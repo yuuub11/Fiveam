@@ -26,5 +26,5 @@ jobs:
           curl -fsS --max-time 20 \
             -H "apikey: $SUPABASE_ANON_KEY" \
             -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
-            "${SUPABASE_URL%/}/rest/v1/app_release?select=id&limit=1" > /dev/null
+            "${SUPABASE_URL%/}/rest/v1/app_release?select=platform&limit=1" > /dev/null
           echo "Supabase keep-alive ping succeeded."
