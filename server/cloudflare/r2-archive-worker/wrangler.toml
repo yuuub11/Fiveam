@@ -1,0 +1,14 @@
+name = "fiveam-r2-archive"
+main = "src/index.js"
+compatibility_date = "2026-12-12"
+
+[observability]
+enabled = true
+
+[[r2_buckets]]
+binding = "ARCHIVE_BUCKET"
+bucket_name = "fiveam-archives"
+
+[vars]
+SUPABASE_URL = "https://tgcqcsxhrkwzwvfodulr.supabase.co"
+ALLOWED_ORIGINS = "https://appfiveam.pages.dev,https://staging.appfiveam.pages.dev,http://localhost"

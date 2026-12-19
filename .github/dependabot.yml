@@ -1,0 +1,28 @@
+# Weekly PRs for outdated or vulnerable dependencies. Each PR runs the
+# required CI checks like any other change.
+# cooldown: a new package version waits 7 days before Dependabot proposes it,
+# so a malicious or broken release is usually pulled before it reaches us.
+# Security updates are not delayed by it.
+version: 2
+updates:
+  - package-ecosystem: pub
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+  - package-ecosystem: npm
+    directory: /tool/wrangler
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+    cooldown:
+      default-days: 7

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Start screen color: the canvas of the light palette ("light"). -->
+    <color name="launch_bg">#F4F5F7</color>
+    <color name="launch_bg_light">#F4F5F7</color>
+    <!-- The canvas of the default dark palette ("graphite"). -->
+    <color name="launch_bg_dark">#111315</color>
+</resources>

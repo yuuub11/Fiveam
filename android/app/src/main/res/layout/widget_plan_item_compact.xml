@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A plan item on a small (2x2) widget: coloured card, title and a
+     circle that marks the item done. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/item_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingTop="3dp"
+    android:paddingBottom="3dp">
+    <LinearLayout
+        android:id="@+id/item_card"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@drawable/widget_card_white"
+        android:paddingStart="8dp"
+        android:paddingEnd="2dp">
+        <ImageView
+            android:id="@+id/item_stripe"
+            android:layout_width="3dp"
+            android:layout_height="18dp"
+            android:src="@drawable/widget_stripe"
+            android:contentDescription="@null" />
+        <TextView
+            android:id="@+id/item_subject"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:textColor="#16191E"
+            android:textSize="12.5sp"
+            android:textStyle="bold"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:includeFontPadding="false" />
+        <ImageView
+            android:id="@+id/item_check"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:padding="7dp"
+            android:src="@drawable/widget_plan_open"
+            android:contentDescription="@string/widget_mark_done" />
+    </LinearLayout>
+</LinearLayout>

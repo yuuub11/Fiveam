@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="schedule_widget_name">KPI schedule</string>
+    <string name="schedule_widget_description">Today\'s classes with links</string>
+    <string name="plan_widget_name">Day plan</string>
+    <string name="plan_widget_description">Today\'s plan items</string>
+    <string name="widget_open_link">Open link</string>
+    <string name="widget_mark_done">Mark done</string>
+</resources>

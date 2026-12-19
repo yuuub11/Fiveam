@@ -1,0 +1,42 @@
+# Cloudflare Pages response headers for the web app.
+# frame-ancestors / X-Frame-Options: no other site may show the app in a
+# frame (a hidden frame could trick a click on "Delete account").
+# Scripts are not limited here: the app loads Google sign-in, Supabase and
+# the AI services; a full script policy needs a test of every one of them.
+/*
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), geolocation=(), microphone=(self)
+
+# The app shell and bootstrap must revalidate so deploys take effect right away.
+/
+  Cache-Control: no-cache
+
+/index.html
+  Cache-Control: no-cache
+
+/flutter_bootstrap.js
+  Cache-Control: no-cache
+
+# Static assets and CanvasKit runtime: cache for 1 day, revalidate in background.
+/assets/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/icons/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/canvaskit/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+# The kill-switch worker must never come from a cache.
+/flutter_service_worker.js
+  Cache-Control: no-cache
+
+# Release files for the in-app Update button (tool/release/stage_downloads.sh):
+# always the newest file, saved as a download.
+/download/*
+  Content-Disposition: attachment
+  Cache-Control: no-cache

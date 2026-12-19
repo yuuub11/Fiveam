@@ -1,0 +1,78 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# Widget Preview related
+.widget_preview/
+
+# ── Fiveam: secrets and local files (never commit) ──────────────────────
+# Every secrets file (secrets.web.json too), except the example.
+config/secrets*.json
+!config/secrets.example.json
+Google Cloud/
+android/key.properties
+android/upload-keystore.jks
+*.jks
+*.keystore
+.env*
+
+# Local tools, scratch and old artifacts
+.agent_memory.json
+.arena/
+.codegraph/
+scratch/
+screenshots*/
+showcase/
+redesign_screens/
+outputs/
+releases/
+/dist/
+Fiveam builds/
+Fiveam GitHub/
+Fiveam Store/
+# Design notes: local only
+DESIGN.md
+.mcp.json
+

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Як встановити / How to install
+    url: https://github.com/yuuub11/Fiveam#завантажити
+    about: Покрокові інструкції для Android, Windows і браузера. Step-by-step install guide.
+  - name: Повідомити про вразливість / Report a vulnerability
+    url: https://github.com/yuuub11/Fiveam/security/advisories/new
+    about: Приватна форма, яку бачите тільки ви й автор. A private form only you and the maintainer see.

@@ -1,0 +1,213 @@
+name: Production
+
+# Manual only (Run workflow). Takes a staging pre-release made by
+# staging.yml and ships those exact files: nothing is built again.
+# - Android: the version code that is already on the Play internal track
+#   goes to production for a part of users (staged rollout). Change the
+#   part, halt or resume with play-rollout.yml.
+# - Windows x64 and ARM64 (and the APKs): a normal GitHub Release v<version>.
+# - Web: the staging web zip goes to the main Cloudflare Pages address.
+
+on:
+  workflow_dispatch:
+    inputs:
+      staging_tag:
+        description: 'Staging pre-release to ship, e.g. staging-v1.0.0-b12'
+        required: true
+        type: string
+      android:
+        description: 'Google Play: start the production rollout (not used yet)'
+        required: false
+        default: false
+        type: boolean
+      rollout:
+        description: 'Play: first part of users, %'
+        required: false
+        default: '10'
+        type: choice
+        options: ['10', '50', '100']
+      github_release:
+        description: 'GitHub Release v<version> (Windows + APKs)'
+        required: false
+        default: true
+        type: boolean
+      web:
+        description: 'Web: deploy to the main Cloudflare Pages address'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+jobs:
+  # The staging build must exist, be a pre-release of a commit on main and
+  # have every file intact.
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.info.outputs.version }}
+      build_number: ${{ steps.info.outputs.build_number }}
+      commit: ${{ steps.info.outputs.commit }}
+      play_internal: ${{ steps.info.outputs.play_internal }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check and download the staging build
+        id: info
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.staging_tag }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$TAG" =~ ^staging-v[0-9]+\.[0-9]+\.[0-9]+-b[0-9]+$ ]]; then
+            echo "::error::Not a staging tag: $TAG"; exit 1
+          fi
+          pre=$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)
+          if [ "$pre" != "true" ]; then echo "::error::$TAG is not a staging pre-release."; exit 1; fi
+          mkdir -p assets
+          gh release download "$TAG" -D assets
+          (cd assets && sha256sum -c SHA256SUMS.txt)
+          commit=$(jq -r .commit assets/staging-info.json)
+          git merge-base --is-ancestor "$commit" origin/main || { echo "::error::$commit is not on main."; exit 1; }
+          echo "version=$(jq -r .version assets/staging-info.json)" >> "$GITHUB_OUTPUT"
+          echo "build_number=$(jq -r .build_number assets/staging-info.json)" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "play_internal=$(jq -r .play_internal assets/staging-info.json)" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Shipping $TAG"
+            echo "Version $(jq -r .version assets/staging-info.json), build $(jq -r .build_number assets/staging-info.json), commit ${commit:0:7}"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shipped-files
+          path: assets/*
+          retention-days: 3
+
+  play:
+    needs: verify
+    if: ${{ inputs.android }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start the production rollout
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          PLAY_INTERNAL: ${{ needs.verify.outputs.play_internal }}
+          BUILD: ${{ needs.verify.outputs.build_number }}
+          ROLLOUT: ${{ inputs.rollout }}
+        run: |
+          set -euo pipefail
+          if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::error::PLAY_SERVICE_ACCOUNT_JSON is not set in the 'release' environment."; exit 1
+          fi
+          # Only a build the testers got on the internal track.
+          if [ "$PLAY_INTERNAL" != "true" ]; then
+            echo "::error::This staging build was not uploaded to the Play internal track."; exit 1
+          fi
+          python3 -m venv "$RUNNER_TEMP/play"
+          "$RUNNER_TEMP/play/bin/pip" install -q google-api-python-client==2.203.0 google-auth==2.63.3
+          case "$ROLLOUT" in
+            10) fraction=0.1 ;;
+            50) fraction=0.5 ;;
+            100) fraction=1 ;;
+            *) echo "::error::Bad rollout: $ROLLOUT"; exit 1 ;;
+          esac
+          "$RUNNER_TEMP/play/bin/python" tool/play_track.py promote --version-code "$BUILD" --fraction "$fraction" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  github-release:
+    needs: verify
+    if: ${{ inputs.github_release }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Publishing to users: only main and v* tags (environment rules).
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: shipped-files
+          path: assets
+      # Users get the APKs and the Windows files; the AAB, the symbols and
+      # the staging info stay on the staging pre-release.
+      - name: Publish GitHub Release v<version>
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          COMMIT: ${{ needs.verify.outputs.commit }}
+          STAGING_TAG: ${{ inputs.staging_tag }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::error::Release $tag exists. Raise the version in pubspec.yaml for a new release."; exit 1
+          fi
+          mkdir -p out
+          find assets -maxdepth 1 -type f \( -name '*.apk' -o -name '*-portable.zip' -o -name '*-setup.exe' \) -exec cp {} out/ \;
+          if [ -z "$(ls -A out)" ]; then echo "::error::No user files in $STAGING_TAG."; exit 1; fi
+          (cd out && sha256sum -- * > SHA256SUMS.txt)
+          gh release create "$tag" out/* --target "$COMMIT" --title "Fiveam $tag" --generate-notes
+          echo "Published $tag from $STAGING_TAG" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy-web:
+    needs: verify
+    if: ${{ inputs.web }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: shipped-files
+          path: assets
+      # wrangler from tool/wrangler/package-lock.json: every package pinned,
+      # installed in a step without the Cloudflare token in its environment.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            tool/wrangler
+            tool/release
+          path: repo
+      - name: Install wrangler (pinned)
+        run: npm ci --prefix repo/tool/wrangler --no-audit --no-fund
+      - name: Deploy the web version
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT || 'appfiveam' }}
+          COMMIT: ${{ needs.verify.outputs.commit }}
+          STAGING_TAG: ${{ inputs.staging_tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Set CLOUDFLARE_API_TOKEN (secret) and CLOUDFLARE_ACCOUNT_ID (variable) in the 'release' environment."; exit 1
+          fi
+          shopt -s nullglob
+          zips=(assets/*-web.zip)
+          if [ "${#zips[@]}" -ne 1 ]; then echo "::error::$STAGING_TAG has no single web zip."; exit 1; fi
+          mkdir site && unzip -q "${zips[0]}" -d site
+          test -f site/index.html
+          # The files of the in-app Update button: site/download/ with names
+          # that do not change (tool/release/stage_downloads.sh).
+          bash repo/tool/release/stage_downloads.sh assets site
+          # Creates the Pages project if staging has not made it yet.
+          if ! out=$("$GITHUB_WORKSPACE/repo/tool/wrangler/node_modules/.bin/wrangler" pages project create "$PROJECT" --production-branch main 2>&1); then
+            if ! grep -qi 'already exists' <<<"$out"; then echo "$out"; exit 1; fi
+          fi
+          # The production branch of the Pages project: the main address.
+          "$GITHUB_WORKSPACE/repo/tool/wrangler/node_modules/.bin/wrangler" pages deploy site --project-name "$PROJECT" \
+            --branch main --commit-hash "$COMMIT" --commit-dirty=true
+          echo "Web deployed from $STAGING_TAG to the production address of $PROJECT." >> "$GITHUB_STEP_SUMMARY"

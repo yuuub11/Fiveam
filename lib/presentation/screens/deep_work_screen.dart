@@ -1,0 +1,1134 @@
+import '../widgets/df_ui.dart';
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' show AppExitResponse;
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/localization/app_strings.dart';
+import '../../core/theme/app_theme.dart';
+import '../../domain/models/planner_entities.dart';
+import '../../data/services/deep_work_service.dart';
+import '../../data/services/cloud_kv_service.dart';
+import '../widgets/app_toast.dart';
+import '../widgets/study_os_svg_icons.dart';
+import '../widgets/permission_dialogs.dart';
+import '../widgets/usage_access_dialog.dart';
+
+class DeepWorkScreen extends StatefulWidget {
+  final VoidCallback? onOpenSettings;
+  final VoidCallback? onOpenVoice;
+  final ValueChanged<bool>? onActiveChanged;
+
+  const DeepWorkScreen(
+      {super.key, this.onOpenSettings, this.onOpenVoice, this.onActiveChanged});
+
+  @override
+  State<DeepWorkScreen> createState() => _DeepWorkScreenState();
+}
+
+class _DeepWorkScreenState extends State<DeepWorkScreen>
+    with WidgetsBindingObserver {
+  final DeepWorkService _deepWorkService = DeepWorkService();
+
+  int _selectedMinutes = 50;
+
+  bool _isActive = false;
+  // The 1 s countdown redraws only the timer card (ValueListenableBuilder),
+  // not the whole screen.
+  final ValueNotifier<int> _seconds = ValueNotifier(0);
+  int get _secondsRemaining => _seconds.value;
+  set _secondsRemaining(int v) => _seconds.value = v;
+  DateTime? _sessionEndTime;
+  Timer? _sessionTimer;
+  bool _completing = false;
+
+  bool _hasOverlayPermission = true;
+  bool _hasUsagePermission = true;
+
+  static const String _xpKey = DeepWorkService.xpKey;
+  int _totalXp = 0;
+  static const int _xpPerLevel = 250;
+
+  int get _currentLevel => (_totalXp ~/ _xpPerLevel) + 1;
+  int get _xpInCurrentLevel => _totalXp % _xpPerLevel;
+  double get _levelProgress => _xpInCurrentLevel / _xpPerLevel;
+
+  String get _levelRankTitle {
+    final lvl = _currentLevel;
+    if (lvl == 1) return tr('Новачок фокусу', 'Focus Novice');
+    if (lvl == 2) return tr('Дослідник потоку', 'Flow Explorer');
+    if (lvl == 3) return tr('Майстер концентрації', 'Concentration Master');
+    if (lvl == 4) return tr('Архітектор Deep Work', 'Deep Work Architect');
+    return tr('Гросмейстер продуктивності', 'Productivity Grandmaster');
+  }
+
+  /// Minutes left, rounded up: the session shows minutes only (it ticks
+  /// once a minute, also on the lock screen).
+  static int _minutesLeft(int totalSeconds) =>
+      totalSeconds <= 0 ? 0 : (totalSeconds + 59) ~/ 60;
+
+  String _formatTime(int totalSeconds) => '${_minutesLeft(totalSeconds)}';
+
+  /// The lock screen text: minutes with the unit.
+  String _lockTime(int totalSeconds) =>
+      '${_minutesLeft(totalSeconds)} ${tr('хв', 'min')}';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // Warm the allowed-apps list, so the picker opens without waiting.
+    unawaited(_deepWorkService.listApps());
+    DeepWorkService.resetSignal.addListener(_onReset);
+    CloudKvService.deepWorkChanged.addListener(_loadXp);
+    _loadXp();
+    _checkPermissions();
+    _restoreActiveSessionIfAny();
+    // Windows: closing the window during a session asks first.
+    if (!kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux)) {
+      _life = AppLifecycleListener(onExitRequested: _confirmExit);
+    }
+  }
+
+  AppLifecycleListener? _life;
+
+  Future<AppExitResponse> _confirmExit() async {
+    if (!_isActive || !mounted) return AppExitResponse.exit;
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Закрити під час фокусу?', 'Close during focus?')),
+        content: Text(tr(
+          'Сесія не зупиниться: таймер продовжиться, коли ви знову відкриєте Fiveam.',
+          'The session does not stop: the timer goes on when you open Fiveam again.',
+        )),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(tr('Залишитися', 'Stay')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(tr('Закрити', 'Close')),
+          ),
+        ],
+      ),
+    );
+    return leave == true ? AppExitResponse.exit : AppExitResponse.cancel;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _checkPermissions();
+      if (_isActive && _sessionEndTime != null) {
+        final diff = _sessionEndTime!.difference(DateTime.now()).inSeconds;
+        if (diff <= 0) {
+          _completeSession();
+        } else if (mounted) {
+          // A ValueNotifier: only the timer text rebuilds, not the screen.
+          _secondsRemaining = diff;
+          // Timers can run late in the background: tick again from now.
+          _startTimers();
+        }
+      }
+    } else if (_isActive &&
+        (state == AppLifecycleState.paused ||
+            state == AppLifecycleState.hidden)) {
+      _deepWorkService.showLockOverlayNow(_lockTime(_secondsRemaining));
+    }
+  }
+
+  /// App data was reset: drop the running session silently.
+  void _onReset() {
+    _sessionTimer?.cancel();
+    // The data is gone: the emergency-exit dialog must not stay open.
+    _closeExitDialog();
+    if (!_isActive) return;
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    widget.onActiveChanged?.call(false);
+    if (mounted) {
+      setState(() {
+        _isActive = false;
+        _sessionEndTime = null;
+      });
+    }
+  }
+
+  Future<void> _restoreActiveSessionIfAny() async {
+    final state = await _deepWorkService.getActiveSessionState();
+    // The screen closed during the read: leave the session as it is (the
+    // next screen restores it). Going on would stop a running session's
+    // lock below.
+    if (!mounted) return;
+    if (state.endEpochMs != null && state.durationMinutes != null) {
+      final end = DateTime.fromMillisecondsSinceEpoch(state.endEpochMs!);
+      final remaining = end.difference(DateTime.now()).inSeconds;
+      if (remaining > 0) {
+        setState(() {
+          _selectedMinutes = state.durationMinutes!;
+          _sessionEndTime = end;
+          _secondsRemaining = remaining;
+          _isActive = true;
+        });
+        widget.onActiveChanged?.call(true);
+        // After an app restart the native lock is off: turn it on again.
+        unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky));
+        await _deepWorkService.startLockOverlay(
+          timeStr: _lockTime(remaining),
+          durationMinutes: state.durationMinutes!,
+          endEpochMs: state.endEpochMs,
+        );
+        // Left the tab while the overlay started: no timer for a dead screen.
+        if (!mounted) return;
+        _startTimers();
+      } else {
+        // The session ended while the app was closed: it still counts.
+        setState(() {
+          _selectedMinutes = state.durationMinutes!;
+          _sessionEndTime = end;
+          _isActive = true;
+        });
+        await _completeSession();
+      }
+    }
+  }
+
+  Future<void> _loadXp() async {
+    final prefs = await SharedPreferences.getInstance();
+    final xp = prefs.getInt(_xpKey) ?? 0;
+    if (mounted) setState(() => _totalXp = xp);
+  }
+
+  Future<void> _resetLevelAndXp() async {
+    final confirmed = await showAppDialog<bool>(
+      barrierColor: AppTheme.scrim,
+      animationStyle: AppTheme.dialogAnimation,
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.elev,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          tr('Скинути рівень Deep Work?', 'Reset Deep Work Level?'),
+          style: TextStyle(color: AppTheme.text, fontWeight: FontWeight.w600),
+        ),
+        content: Text(
+          tr(
+            'Ваш рівень та накопичений досвід XP буде скинуто до Рівня 1 (0 XP).',
+            'Your level and accumulated XP will be reset to Level 1 (0 XP).',
+          ),
+          style: TextStyle(color: AppTheme.text2, fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(AppStrings.cancel,
+                style: TextStyle(color: AppTheme.text3)),
+          ),
+          ElevatedButton(
+            style:
+                ElevatedButton.styleFrom(backgroundColor: AppTheme.danger),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(
+              tr('Скинути', 'Reset'),
+              style:
+                  TextStyle(color: AppTheme.text, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await _deepWorkService.resetXp();
+      unawaited(CloudKvService().pushDeepWork());
+      if (mounted) {
+        setState(() => _totalXp = 0);
+        AppToast.showSuccess(
+          context,
+          tr('Рівень та XP успішно скинуто до 0!', 'Level and XP reset to 0!'),
+        );
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _life?.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    DeepWorkService.resetSignal.removeListener(_onReset);
+    CloudKvService.deepWorkChanged.removeListener(_loadXp);
+    _sessionTimer?.cancel();
+    _penaltyTimer?.cancel();
+    _seconds.dispose();
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    if (_isActive) {
+      final callback = widget.onActiveChanged;
+      if (callback != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          callback(false);
+        });
+      }
+    }
+    super.dispose();
+  }
+
+  Future<void> _checkPermissions() async {
+    if (!kIsWeb && Platform.isAndroid) {
+      final overlay = await _deepWorkService.checkOverlayPermission();
+      final usage = await _deepWorkService.checkUsageStatsPermission();
+      if (mounted) {
+        setState(() {
+          _hasOverlayPermission = overlay;
+          _hasUsagePermission = usage;
+        });
+      }
+    }
+  }
+
+  Future<void> _startSession() async {
+    if (!kIsWeb && Platform.isAndroid) {
+      await _checkPermissions();
+      if (!_hasOverlayPermission) {
+        if (!mounted) return;
+        final ask = await showAppDialog<bool>(
+          barrierColor: AppTheme.scrim,
+          animationStyle: AppTheme.dialogAnimation,
+          context: context,
+          builder: (ctx) => AlertDialog(
+            backgroundColor: AppTheme.elev,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: Text(
+              tr('Дозвіл «Поверх інших додатків»',
+                  'Display Over Other Apps Permission'),
+              style: TextStyle(
+                  color: AppTheme.text,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 17),
+            ),
+            content: Text(
+              tr(
+                'Щоб Deep Work блокував екран поверх усіх інших додатків під час виходу, увімкніть дозвіл «Відображення поверх інших додатків».',
+                'To allow Deep Work to show a lock screen over all other apps when you leave, please grant "Display over other apps".',
+              ),
+              style: TextStyle(color: AppTheme.text2, fontSize: 13),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(
+                  tr('Запустити без оверлею', 'Start without overlay'),
+                  style: TextStyle(color: AppTheme.text3),
+                ),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.primaryAccent),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(
+                  tr('Надати дозвіл', 'Grant permission'),
+                  style: TextStyle(
+                      color: AppTheme.accentFg, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+        );
+        if (ask == true) {
+          await _deepWorkService.requestOverlayPermission();
+          return;
+        }
+      }
+    }
+
+    // The permission check above awaits: the tab may be gone now.
+    if (!mounted) return;
+    final end = DateTime.now().add(Duration(minutes: _selectedMinutes));
+    final initialSeconds = _selectedMinutes * 60;
+
+    setState(() {
+      _isActive = true;
+      _sessionEndTime = end;
+      _secondsRemaining = initialSeconds;
+    });
+
+    widget.onActiveChanged?.call(true);
+
+    // Fullscreen lock - hide Android navigation & status bar + activate OS overlay/AlwaysOnTop
+    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky));
+    final locked = await _deepWorkService.startLockOverlay(
+      timeStr: _lockTime(initialSeconds),
+      durationMinutes: _selectedMinutes,
+      // The stored end is the session's id: the same one as here.
+      endEpochMs: end.millisecondsSinceEpoch,
+    );
+
+    // Left the tab while the overlay started: no timer for a dead screen
+    // (the restore at next open picks the session up).
+    if (!mounted) return;
+    _startTimers();
+    if (!locked) {
+      AppToast.showError(
+        context,
+        tr('Блокування екрана не ввімкнулося. Таймер працює.',
+            'The screen lock did not turn on. The timer is running.'),
+      );
+    }
+  }
+
+  void _startTimers() {
+    _sessionTimer?.cancel();
+
+    // One tick a minute, at the moment the shown minute changes (minutes
+    // are rounded up, so 49:59 left shows 50 and 49:00 shows 49).
+    void tick() {
+      if (!mounted || !_isActive) return;
+      if (_sessionEndTime != null) {
+        final remaining = _sessionEndTime!.difference(DateTime.now()).inSeconds;
+        if (remaining <= 0) {
+          _completeSession();
+          return;
+        }
+        _secondsRemaining = remaining;
+        // Android: the lock screen counts down from the end time itself.
+        // Windows needs no update (the app window shows the time).
+      } else {
+        // No end time known: count here and tell the lock screen.
+        _secondsRemaining = math.max(0, _secondsRemaining - 60);
+        if (_secondsRemaining == 0) {
+          _completeSession();
+          return;
+        }
+        _deepWorkService.updateLockOverlay(_lockTime(_secondsRemaining));
+      }
+      final toNext = _secondsRemaining % 60 == 0 ? 60 : _secondsRemaining % 60;
+      _sessionTimer = Timer(Duration(seconds: toNext), tick);
+    }
+
+    final first = _secondsRemaining % 60 == 0 ? 60 : _secondsRemaining % 60;
+    _sessionTimer = Timer(Duration(seconds: first), tick);
+
+    // Note: Do not run periodic bringToFront() on mobile, as it steals focus from system dialogs
+    // and causes infinite ping-pong between FlutterActivity and Android's WindowManager.
+  }
+
+  Future<void> _completeSession() async {
+    // The timer and the resume handler can both reach the end; finish once.
+    if (_completing || !_isActive) return;
+    _completing = true;
+    try {
+      await _finishSession();
+    } finally {
+      _completing = false;
+    }
+  }
+
+  Future<void> _finishSession() async {
+    _closeExitDialog();
+    _sessionTimer?.cancel();
+
+    final earnedXp = _selectedMinutes * 10;
+
+    // The session ends at its planned end, even if the app was closed for a
+    // while: the record must show when the focus really happened.
+    final endedAt = _sessionEndTime ?? DateTime.now();
+    final session = DeepWorkSession(
+      id: DeepWorkService.sessionIdFor(endedAt),
+      taskGoal: tr('Глибокий фокус', 'Deep Focus'),
+      durationMinutes: _selectedMinutes,
+      completedMinutes: _selectedMinutes,
+      startedAt: endedAt.subtract(Duration(minutes: _selectedMinutes)),
+      endedAt: endedAt,
+      isCompleted: true,
+    );
+
+    // Save first, then clear the lock: if the app dies in between, the
+    // session is still recorded and the lock is restored at next start.
+    var newXp = _totalXp;
+    var saved = true;
+    try {
+      await _deepWorkService.recordSession(session);
+      // Added to this device's XP counter (merges with other devices).
+      newXp = await _deepWorkService.addXp(earnedXp, sessionId: session.id);
+    } catch (e) {
+      debugPrint('[DEEP WORK SAVE ERROR] $e');
+      saved = false;
+    }
+    await _deepWorkService.stopLockOverlay();
+    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+    widget.onActiveChanged?.call(false);
+    unawaited(CloudKvService().pushDeepWork());
+
+    if (mounted) {
+      final oldLevel = _currentLevel;
+      setState(() {
+        _isActive = false;
+        _sessionEndTime = null;
+        _totalXp = newXp;
+      });
+      final newLevel = _currentLevel;
+      final leveledUp = newLevel > oldLevel;
+
+      unawaited(showAppDialog(
+        barrierColor: AppTheme.scrim,
+        context: context,
+        animationStyle: AppTheme.dialogAnimation,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: AppTheme.elev,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: Text(
+            !saved
+                // Not "completed!": the session was not recorded.
+                ? tr('Сесію завершено, але не збережено',
+                    'Session ended, but it was not saved')
+                : leveledUp
+                    ? tr('НОВИЙ РІВЕНЬ: РІВЕНЬ $newLevel!',
+                        'NEW LEVEL: LEVEL $newLevel!')
+                    : tr('Сесію успішно завершено!', 'Session completed!'),
+            style: TextStyle(color: AppTheme.text, fontWeight: FontWeight.w600),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                tr(
+                  'Ви фокусувалися $_selectedMinutes хв без відволікань.',
+                  'You stayed focused for $_selectedMinutes min without distractions.',
+                ),
+                style: TextStyle(color: AppTheme.text2),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: AppTheme.soft(saved ? AppTheme.success : AppTheme.danger),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                      color: (saved ? AppTheme.success : AppTheme.danger)
+                          .withValues(alpha: 0.4)),
+                ),
+                child: Row(
+                  children: [
+                    StudyOsSvgIcons.icon(StudyOsSvgIcons.habitsSvg,
+                        color: saved ? AppTheme.success : AppTheme.danger,
+                        size: 20),
+                    const SizedBox(width: 8),
+                    // The save failed: no XP was added, so none is promised.
+                    Flexible(
+                      child: Text(
+                        saved
+                            ? tr('+$earnedXp XP досвіду отримано!',
+                                '+$earnedXp XP earned!')
+                            : tr('Сесію не вдалося зберегти, XP не додано.',
+                                'The session could not be saved, no XP added.'),
+                        style: TextStyle(
+                            color: saved ? AppTheme.success : AppTheme.danger,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (leveledUp) ...[
+                const SizedBox(height: 8),
+                Text(
+                  '${tr('Новий ранг', 'New rank')}: $_levelRankTitle',
+                  style: TextStyle(
+                      color: AppTheme.warning,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.success),
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(
+                tr('Забрати нагороду', 'Claim reward'),
+                style: TextStyle(
+                    color: AppTheme.accentFg, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+      ));
+    }
+  }
+
+  /// The open emergency-exit dialog and its countdown. A session that ends
+  /// while the dialog is open closes it (see [_closeExitDialog]).
+  BuildContext? _exitDialogCtx;
+  Timer? _penaltyTimer;
+
+  void _closeExitDialog() {
+    _penaltyTimer?.cancel();
+    _penaltyTimer = null;
+    final c = _exitDialogCtx;
+    _exitDialogCtx = null;
+    if (c != null && c.mounted) Navigator.pop(c);
+  }
+
+  void _confirmEmergencyExit() {
+    int penaltySeconds = 15;
+    Timer? penaltyTimer;
+
+    showAppDialog(
+      barrierColor: AppTheme.scrim,
+      context: context,
+      barrierDismissible: false,
+      animationStyle: AppTheme.dialogAnimation,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          _exitDialogCtx = ctx;
+          penaltyTimer ??= _penaltyTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+            // The Android back key can close the dialog without the buttons.
+            if (!ctx.mounted) {
+              t.cancel();
+              return;
+            }
+            if (penaltySeconds > 0) {
+              setDialogState(() => penaltySeconds--);
+            } else {
+              t.cancel();
+            }
+          });
+
+          return AlertDialog(
+            backgroundColor: AppTheme.elev,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: Text(
+              tr('Аварійний вихід з фокусу', 'Emergency Focus Exit'),
+              style: TextStyle(
+                  color: AppTheme.danger, fontWeight: FontWeight.w600),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  tr(
+                    'Досвід (XP) за цю сесію не буде нараховано. Дисципліна тренується подоланням імпульсів.',
+                    'XP for this session will not be awarded. Discipline is built by overcoming impulses.',
+                  ),
+                  style: TextStyle(color: AppTheme.text2, fontSize: 13),
+                ),
+                const SizedBox(height: 14),
+                Center(
+                  child: Text(
+                    penaltySeconds > 0
+                        ? tr('Зачекайте: $penaltySeconds с',
+                            'Wait: $penaltySeconds s')
+                        : tr('Ви можете вийти зараз', 'You can exit now'),
+                    style: TextStyle(
+                      color: penaltySeconds > 0
+                          ? AppTheme.warning
+                          : AppTheme.success,
+                      fontWeight: FontWeight.w600,
+                      fontFamily: AppTheme.monoFontFamily,
+                      fontSize: 16,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  penaltyTimer?.cancel();
+                  _exitDialogCtx = null;
+                  Navigator.pop(ctx);
+                },
+                child: Text(
+                  tr('Повернутись до фокусу', 'Return to focus'),
+                  style: TextStyle(color: AppTheme.text),
+                ),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: penaltySeconds == 0
+                      ? AppTheme.danger
+                      : AppTheme.surface3,
+                ),
+                onPressed: penaltySeconds == 0
+                    ? () async {
+                        penaltyTimer?.cancel();
+                        _exitDialogCtx = null;
+                        Navigator.pop(ctx);
+                        // The session already ended (and was counted), or
+                        // is being completed right now (with XP).
+                        if (!_isActive || _completing) return;
+                        _sessionTimer?.cancel();
+                        // Inactive before the first await: the resume
+                        // handler must not finish (and reward) an aborted
+                        // session in this gap.
+                        _isActive = false;
+                        await _deepWorkService.stopLockOverlay();
+                        unawaited(SystemChrome.setEnabledSystemUIMode(
+                            SystemUiMode.edgeToEdge));
+                        widget.onActiveChanged?.call(false);
+                        if (mounted) {
+                          setState(() {
+                            _isActive = false;
+                            _sessionEndTime = null;
+                          });
+                          AppToast.showInfo(
+                            context,
+                            tr('Сесію перервано. Досвід не нараховано.',
+                                'Session aborted. No XP awarded.'),
+                          );
+                        }
+                      }
+                    : null,
+                child: Text(tr('Перервати', 'Abort'),
+                    style: TextStyle(color: AppTheme.text)),
+              ),
+            ],
+          );
+        },
+      ),
+    ).whenComplete(() {
+      // Every way out of the dialog (buttons, back key) stops the timer.
+      penaltyTimer?.cancel();
+      if (identical(_penaltyTimer, penaltyTimer)) _penaltyTimer = null;
+      _exitDialogCtx = null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final desk = dfIsDesktop(context);
+
+    return PopScope(
+      // Hidden tabs keep their state; only the visible one may stop "back".
+      canPop: !_isActive || !TickerMode.valuesOf(context).enabled,
+      onPopInvokedWithResult: (didPop, result) {
+        // Flutter calls every PopScope of the route when any of them blocks
+        // "back" (for example, the shell closing Settings). Ask only for a
+        // running session on the visible tab.
+        if (!didPop && _isActive && TickerMode.valuesOf(context).enabled) {
+          _confirmEmergencyExit();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: AppTheme.bg,
+        body: DfPage(
+          maxWidth: 560,
+          bottomSpace: 40,
+          children: [
+            _buildHeader(),
+            if (!kIsWeb &&
+                Platform.isAndroid &&
+                (!_hasOverlayPermission || !_hasUsagePermission))
+              _buildPermissionWarningBanner(),
+            if (_isActive)
+              DfBanner(
+                svg: StudyOsSvgIcons.shieldLockSvg,
+                text: AppStrings.screenLockedNotice,
+              ),
+            _buildLevelCard(),
+            DfCard(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  ValueListenableBuilder<int>(
+                    valueListenable: _seconds,
+                    builder: (_, secs, _) => _buildTimerCard(
+                      _formatTime(secs),
+                      (_selectedMinutes > 0 && _isActive)
+                          ? (1.0 - (secs / (_selectedMinutes * 60)))
+                              .clamp(0.0, 1.0)
+                          : 0.0,
+                    ),
+                  ),
+                  DfFold(
+                    title: '',
+                    showHeader: false,
+                    open: !_isActive,
+                    onToggle: () {},
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: _buildDurationSelector(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            _buildActionControls(),
+            if (!kIsWeb && Platform.isAndroid && !_isActive)
+              DfButton(
+                label: tr('Дозволені додатки', 'Allowed apps'),
+                svg: StudyOsSvgIcons.layersSvg,
+                kind: DfButtonKind.secondary,
+                expand: true,
+                onTap: _pickAllowedApps,
+              ),
+            if (!desk) const SizedBox(height: 4),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPermissionWarningBanner() {
+    return DfCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DfBanner(
+            text: tr(
+              'Для блокування екрана під час сесії потрібні дозволи Android',
+              'Screen lock during a session needs Android permissions',
+            ),
+          ),
+          if (!_hasOverlayPermission) ...[
+            const SizedBox(height: 10),
+            DfButton(
+              label: tr('Увімкнути «Поверх інших вікон»',
+                  'Enable "Display over other apps"'),
+              svg: StudyOsSvgIcons.layersSvg,
+              kind: DfButtonKind.secondary,
+              onTap: () async {
+                if (!await confirmOverlay(context)) return;
+                await _deepWorkService.requestOverlayPermission();
+              },
+            ),
+          ],
+          if (!_hasUsagePermission) ...[
+            const SizedBox(height: 10),
+            DfButton(
+              label: tr('Доступ до статистики використання',
+                  'Usage Access Permission'),
+              svg: StudyOsSvgIcons.statsSvg,
+              kind: DfButtonKind.secondary,
+              onTap: () async {
+                if (!await confirmUsageAccess(context)) return;
+                await _deepWorkService.requestUsageStatsPermission();
+              },
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeader() {
+    return DfHeader(
+      title: AppStrings.navDeepWork,
+      actions: [
+        if (!dfIsDesktop(context) &&
+            widget.onOpenSettings != null &&
+            !_isActive)
+          DfIconButton(
+            svg: StudyOsSvgIcons.settingsGearSvg,
+            tooltip: tr('Налаштування', 'Settings'),
+            onTap: widget.onOpenSettings,
+          ),
+      ],
+    );
+  }
+
+  Widget _buildLevelCard() {
+    return DfCard(
+      padding: const EdgeInsets.fromLTRB(16, 10, 8, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${tr('Рівень', 'Level')} $_currentLevel · $_levelRankTitle',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                    color: AppTheme.text,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text('$_xpInCurrentLevel / $_xpPerLevel XP',
+                  style: dfNum(size: 13.5)),
+              DfIconButton(
+                svg: StudyOsSvgIcons.refreshSvg,
+                small: true,
+                tooltip: tr('Скинути рівень', 'Reset level'),
+                onTap: _resetLevelAndXp,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: DfBar(value: _levelProgress),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTimerCard(String timeStr, double progress) {
+    // The ring animates the change itself (one animation, not two nested):
+    // one short step a minute while the session runs.
+    return SizedBox(
+      width: 216,
+      height: 216,
+      child: RepaintBoundary(
+        child: DfRing(
+          key: const ValueKey('deep_work_ring'),
+          value: 1 - progress,
+          size: 216,
+          stroke: 7,
+          duration: AppMotion.of(context, const Duration(milliseconds: 500)),
+          curve: AppMotion.easeOut,
+          center: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _isActive ? timeStr : _formatTime(_selectedMinutes * 60),
+                style: dfNum(size: 50, height: 1, letterSpacing: -2),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _isActive
+                    ? tr('хв залишилось', 'min left')
+                    : '${tr('хв', 'min')} · +${_selectedMinutes * 10} XP',
+                style: TextStyle(fontSize: 13, color: AppTheme.text2),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDurationSelector() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DfSegmented<int>.small(
+          value: _selectedMinutes,
+          onChanged: (m) => setState(() => _selectedMinutes = m),
+          items: [
+            for (final m in const [15, 25, 45, 50, 90]) DfSeg(m, '$m'),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                AppStrings.fineTune,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 13, color: AppTheme.text2),
+              ),
+            ),
+            _buildStepperBtn(
+              svg: StudyOsSvgIcons.minusSvg,
+              tooltip: tr('Зменшити', 'Decrease'),
+              onTap: () {
+                if (_selectedMinutes > 5) {
+                  setState(() => _selectedMinutes -= 5);
+                }
+              },
+            ),
+            SizedBox(
+              width: 76,
+              child: Text(
+                '$_selectedMinutes ${AppStrings.minutesShort}',
+                textAlign: TextAlign.center,
+                style: dfNum(size: 16),
+              ),
+            ),
+            _buildStepperBtn(
+              svg: StudyOsSvgIcons.plusSvg,
+              tooltip: tr('Збільшити', 'Increase'),
+              onTap: () {
+                if (_selectedMinutes < 180) {
+                  setState(() => _selectedMinutes += 5);
+                }
+              },
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStepperBtn(
+      {String? svg, String? tooltip, required VoidCallback onTap}) {
+    return DfIconButton(
+      svg: svg ?? StudyOsSvgIcons.plusSvg,
+      tooltip: tooltip,
+      filled: true,
+      color: AppTheme.text,
+      onTap: onTap,
+    );
+  }
+
+  /// Apps that stay usable from the lock screen during a session.
+  Future<void> _pickAllowedApps() async {
+    final chosen = {...await _deepWorkService.getAllowedApps()};
+    if (!mounted) return;
+    // Apps allowed when the sheet opens go on top. Toggles in this sheet do
+    // not move rows; the new order shows the next time the sheet opens.
+    final allowedAtOpen = {...chosen};
+    // The sheet opens at once; the list fills in when it is ready.
+    List<({String package, String label})>? apps;
+    var started = false;
+    var query = '';
+    await showDfSheet<void>(
+      context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setSheet) {
+        if (!started) {
+          started = true;
+          _deepWorkService.listApps().then((list) {
+            final sorted = DeepWorkService.orderAllowedFirst(
+                list, allowedAtOpen,
+                packageOf: (a) => a.package, labelOf: (a) => a.label);
+            if (ctx.mounted) setSheet(() => apps = sorted);
+          });
+        }
+        final shown = (apps ?? const <({String package, String label})>[])
+            .where((a) => a.label.toLowerCase().contains(query.toLowerCase()))
+            .toList();
+        return DfSheetBody(
+          title: tr('Дозволені додатки', 'Allowed apps'),
+          subtitle: tr('Їх можна відкрити з екрана блокування.',
+              'You can open them from the lock screen.'),
+          children: [
+            TextField(
+              onChanged: (v) => setSheet(() => query = v),
+              style: TextStyle(color: AppTheme.text, fontSize: 15),
+              decoration: InputDecoration(hintText: tr('Пошук', 'Search')),
+            ),
+            if (apps == null)
+              Padding(
+                padding: const EdgeInsets.all(24),
+                child: Center(
+                  child: SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2.4, color: AppTheme.primaryAccent),
+                  ),
+                ),
+              )
+            else if (apps!.isEmpty)
+              Text(
+                  tr('Не вдалося отримати список додатків.',
+                      'Could not get the app list.'),
+                  style: TextStyle(color: AppTheme.text2)),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(ctx).height * 0.5),
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: shown.length,
+                itemBuilder: (_, i) {
+                  final a = shown[i];
+                  final on = chosen.contains(a.package);
+                  return DfRow(
+                    onTap: () => setSheet(() =>
+                        on ? chosen.remove(a.package) : chosen.add(a.package)),
+                    leading: _AppIcon(package: a.package),
+                    body: DfRowText(title: a.label, titleLines: 1),
+                    trailing: DfSwitch(
+                      value: on,
+                      onChanged: (v) => setSheet(() =>
+                          v ? chosen.add(a.package) : chosen.remove(a.package)),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        );
+      }),
+    );
+    await _deepWorkService.setAllowedApps(chosen.toList());
+    if (mounted && chosen.isNotEmpty && !_hasUsagePermission) {
+      AppToast.show(
+          context,
+          tr('Щоб блокування поверталося після дозволеного додатка, дайте доступ до статистики використання.',
+              'To bring the lock back after an allowed app, allow usage access.'));
+    }
+  }
+
+  Widget _buildActionControls() {
+    return DfSwitcher(
+      child: _isActive
+          ? DfButton(
+              key: const ValueKey('dw_exit'),
+              label: AppStrings.emergencyExit,
+              svg: StudyOsSvgIcons.stopSvg,
+              kind: DfButtonKind.danger,
+              expand: true,
+              onTap: _confirmEmergencyExit,
+            )
+          : DfButton(
+              key: const ValueKey('dw_start'),
+              label: AppStrings.startSession,
+              svg: StudyOsSvgIcons.playSvg,
+              expand: true,
+              onTap: _startSession,
+            ),
+    );
+  }
+}
+
+/// App icon in the allowed-apps list, loaded on demand and cached.
+class _AppIcon extends StatefulWidget {
+  final String package;
+  const _AppIcon({required this.package});
+
+  @override
+  State<_AppIcon> createState() => _AppIconState();
+}
+
+class _AppIconState extends State<_AppIcon> {
+  late Future<Uint8List?> _future = DeepWorkService().appIcon(widget.package);
+
+  @override
+  void didUpdateWidget(_AppIcon oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.package != widget.package) {
+      _future = DeepWorkService().appIcon(widget.package);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 32,
+      height: 32,
+      child: FutureBuilder<Uint8List?>(
+        future: _future,
+        builder: (_, snap) {
+          final b = snap.data;
+          if (b == null) return const SizedBox.shrink();
+          return Image.memory(b,
+              width: 32,
+              height: 32,
+              cacheWidth:
+                  (32 * MediaQuery.devicePixelRatioOf(context)).round(),
+              gaplessPlayback: true);
+        },
+      ),
+    );
+  }
+}

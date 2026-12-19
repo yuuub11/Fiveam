@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0E1014">
+  <meta name="description" content="Fiveam — cross-platform habit tracker, day planner, KPI university schedule, and Deep Work focus timer.">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <title>Fiveam — Day Planner, Habit Tracker &amp; Focus Timer</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #0E1014;
+      color: #E8ECF4;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.6;
+    }
+    main {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 48px 24px 64px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 36px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .brand img { width: 36px; height: 36px; border-radius: 8px; }
+    nav a {
+      color: #9FB2FF;
+      text-decoration: none;
+      margin-left: 18px;
+      font-size: 14px;
+    }
+    nav a:hover { text-decoration: underline; }
+    h1 { font-size: 32px; line-height: 1.25; margin: 0 0 14px; }
+    h2 { font-size: 20px; margin: 28px 0 10px; color: #FFFFFF; }
+    p, li { color: #B8C0D0; }
+    .cta {
+      display: inline-block;
+      margin-top: 12px;
+      padding: 12px 22px;
+      background: #8EA2F7;
+      color: #0B0D10;
+      font-weight: 600;
+      border-radius: 10px;
+      text-decoration: none;
+    }
+    .cta:hover { opacity: 0.92; }
+    .card {
+      background: #151922;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+      padding: 20px 22px;
+      margin-top: 20px;
+    }
+    footer {
+      margin-top: 44px;
+      padding-top: 20px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 14px;
+      color: #8D96A8;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      justify-content: space-between;
+    }
+    footer a { color: #9FB2FF; text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+    footer .tm { flex-basis: 100%; margin: 0; font-size: 12.5px; color: #6F7889; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="brand">
+        <img src="/icons/Icon-192.png" alt="Fiveam logo">
+        <span>Fiveam</span>
+      </div>
+      <nav aria-label="Primary">
+        <a href="/">Open Web App</a>
+        <a href="/privacy">Privacy Policy</a>
+        <a href="/delete-account">Delete Account</a>
+      </nav>
+    </header>
+
+    <h1>Fiveam — Day Planner, Habit Tracker &amp; Focus Timer</h1>
+    <p>
+      <strong>Fiveam</strong> is a cross-platform personal productivity application for Android, Windows, and Web.
+      It helps students and professionals plan their day around a customizable 05:00 day boundary, build consistent habits,
+      track university class schedules, and stay focused with Deep Work sessions.
+    </p>
+    <a class="cta" href="/">Launch Fiveam Web App</a>
+
+    <section class="card">
+      <h2>What Fiveam Does</h2>
+      <ul>
+        <li><strong>Day Planner &amp; Tasks:</strong> Schedule time blocks, daily tasks, and reminders with local alarms.</li>
+        <li><strong>Habit Tracker:</strong> Track daily and weekly habits with streaks, history heatmaps, and analytics.</li>
+        <li><strong>University Schedule (KPI):</strong> View class timetables, exams, and subject deadlines offline.</li>
+        <li><strong>Deep Work Focus Timer:</strong> Distraction-free focus sessions with XP progress tracking.</li>
+        <li><strong>Optional Cloud Sync &amp; Google Calendar:</strong> Sign in with Google to sync your data across Android, Windows, and Web, and optionally sync plan items with your Google Calendar.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>How Fiveam Uses Google Data</h2>
+      <p>
+        Signing in with Google is optional. If you sign in, Fiveam uses your Google account ID and email solely to authenticate
+        and isolate your private cloud sync data. If you choose to connect Google Calendar, Fiveam reads your calendar events to
+        display them in your daily plan and creates or updates calendar events for plan items you sync. Fiveam does not sell user
+        data, show ads, or share Google user data with third parties.
+      </p>
+      <p>
+        Fiveam's use and transfer to any other app of information received from Google APIs will adhere to the
+        <a href="https://developers.google.com/terms/api-services-user-data-policy" style="color:#9FB2FF;">Google API Services User Data Policy</a>,
+        including the Limited Use requirements.
+      </p>
+      <p>
+        Read full details in our <a href="/privacy" style="color:#9FB2FF;">Privacy Policy</a> or learn how to remove your data on
+        the <a href="/delete-account" style="color:#9FB2FF;">Account Deletion</a> page.
+      </p>
+    </section>
+
+    <footer>
+      <span>&copy; Fiveam &middot; Contact: <a href="mailto:arsenholo9@gmail.com">arsenholo9@gmail.com</a></span>
+      <span>
+        <a href="/privacy">Privacy Policy</a> &middot;
+        <a href="/delete-account">Delete Account</a>
+      </span>
+      <p class="tm">Google, Google Calendar and Sign in with Google are trademarks of Google LLC. Fiveam is not affiliated with or endorsed by Google.</p>
+    </footer>
+  </main>
+</body>
+</html>

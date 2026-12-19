@@ -1,0 +1,24 @@
+#!/bin/sh
+# Local guard: stops a direct push to main.
+# The real protection is the GitHub ruleset of main; this hook only catches
+# the mistake earlier, and anyone can skip it with --no-verify.
+# Install once: git config core.hooksPath tool/hooks
+
+protected="refs/heads/main"
+# Optional: only branches that grow from this commit may be pushed
+# (git config fiveam.root <sha>). Keeps unrelated local history at home.
+root=$(git config --get fiveam.root || true)
+zero="0000000000000000000000000000000000000000"
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ -n "$root" ] && [ "$local_sha" != "$zero" ] &&
+    ! git merge-base --is-ancestor "$root" "$local_sha"; then
+    echo "pre-push: $local_ref does not grow from the first commit of this repository." >&2
+    exit 1
+  fi
+  if [ "$remote_ref" = "$protected" ]; then
+    echo "pre-push: a direct push to main is blocked." >&2
+    echo "Push a branch (fix/..., feat/..., chore/...) and open a pull request." >&2
+    exit 1
+  fi
+done
+exit 0

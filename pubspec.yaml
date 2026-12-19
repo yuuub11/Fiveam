@@ -1,0 +1,73 @@
+name: daily_tracker_app
+description: "Cross-platform Habit Tracker, Day Planner & Alarm System with Gemini AI voice input and 05:00 day boundary"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.9.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  path_provider: ^2.1.3
+
+  # Alarms & Notifications
+  android_alarm_manager_plus: ^5.0.0
+  flutter_local_notifications: ^23.0.4
+  audioplayers: ^6.0.0
+
+  # Desktop (Windows) window & tray support
+  window_manager: ^0.7.2
+
+  # Cloud Sync (Supabase Free Tier)
+  supabase_flutter: ^2.18.3
+
+  # Voice input (Gemini / Groq calls go through http)
+  record: ^7.2.0
+
+  # UI & Styling
+  flutter_svg: ^2.5.1
+  http: ^1.6.0
+  crypto: ^3.0.8
+  shared_preferences: ^2.5.6
+  url_launcher: ^6.3.3
+  device_calendar_plus: ^0.12.0
+  google_sign_in: ^7.2.0
+  # Per-account token requests (Calendar account may differ from the cloud one).
+  google_sign_in_platform_interface: ^3.1.0
+  google_identity_services_web: ^0.3.3
+  file_picker: ^13.4.1
+  flutter_secure_storage: ^11.2.0
+  sqlite3: ^3.9.3
+  web: ^1.1.0
+  material_ui: ^1.14.0
+  cupertino_ui: ^1.1.8
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/sounds/
+    # Built-in KPI schedules (МА-61, МА-62) for offline use.
+    - assets/kpi/
+    - assets/icons/app_icon_dark.png
+    - assets/icons/app_icon_light.png
+    - assets/icons/app_icon_accent.png
+    - assets/icons/app_icon_dark.ico
+    - assets/icons/app_icon_light.ico
+    - assets/icons/app_icon_accent.ico
+    # Geist font license (SIL OFL 1.1 asks to ship it with the font).
+    - assets/fonts/OFL.txt
+  fonts:
+    - family: Geist
+      fonts:
+        - asset: assets/fonts/Geist-Regular.ttf
+        - asset: assets/fonts/Geist-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Geist-SemiBold.ttf
+          weight: 600

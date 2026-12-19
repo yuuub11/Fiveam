@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Fiveam</string>
+    <string name="schedule_widget_name">Розклад КПІ</string>
+    <string name="schedule_widget_description">Пари на сьогодні з посиланнями</string>
+    <string name="plan_widget_name">План дня</string>
+    <string name="plan_widget_description">Пункти плану на сьогодні</string>
+    <string name="widget_open_link">Відкрити посилання</string>
+    <string name="widget_mark_done">Позначити виконаним</string>
+</resources>

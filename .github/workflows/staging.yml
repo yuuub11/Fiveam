@@ -1,0 +1,513 @@
+name: Staging
+
+# Manual only (Actions -> Staging -> Run workflow, branch main): the CI
+# gate, then signed Android APKs, Windows x64 and ARM64 and web builds,
+# published as a GitHub pre-release "staging-v<version>-b<build>". A merge
+# to main builds nothing by itself. No AAB and no Google Play upload: the
+# app is not on Google Play yet.
+# Production (production.yml) takes the files of this pre-release as they
+# are: nothing is built again.
+
+on:
+  workflow_dispatch:
+    inputs:
+      windows_arm64:
+        # The windows-11-arm runner is free only for public repositories.
+        description: 'Also build Windows ARM64 (windows-11-arm runner)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Each run gets its own staging build, in order.
+concurrency:
+  group: staging
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: '3.50.1'
+  # The commit of that tag: a moved tag cannot swap the SDK the ARM64
+  # build clones (git ls-remote https://github.com/flutter/flutter.git
+  # refs/tags/<version>). Update it with FLUTTER_VERSION.
+  FLUTTER_SHA: 'ae9b586f34a8443573f82ef57c3bf914a908cbf7'
+
+jobs:
+  # analyze, test, secrets, deps and stress (all four time zones) on the
+  # merged commit. Android, web and Windows are built below.
+  gate:
+    uses: ./.github/workflows/ci.yml
+
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      build_number: ${{ steps.meta.outputs.build_number }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Version from pubspec.yaml. The build number only grows: the largest
+      # of the pubspec build, the run number of this workflow and the last
+      # staging tag + 1. With a pubspec build above the run number every
+      # run got the same number, and its pre-release replaced the last one.
+      - name: Version and build number
+        id: meta
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          line=$(grep -E '^version:[[:space:]]*' pubspec.yaml | head -n1 | sed -E 's/^version:[[:space:]]*//' | tr -d '\r ')
+          version="${line%%+*}"
+          pub_build="${line#*+}"
+          if [ "$pub_build" = "$line" ] || ! [[ "$pub_build" =~ ^[0-9]+$ ]]; then pub_build=1; fi
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::pubspec.yaml version must be X.Y.Z+N, got: $line"; exit 1
+          fi
+          # Tags staging-v<version>-b<build> already made (a private repo
+          # needs the token, so the API, not git ls-remote).
+          max_b=$(gh api "repos/$GH_REPO/git/matching-refs/tags/staging-v" --paginate --jq '.[].ref' \
+                  | sed -nE 's#^refs/tags/staging-v[^-]+-b([0-9]+)$#\1#p' | sort -n | tail -n1)
+          max_b=${max_b:-0}
+          build=$(( pub_build > RUN_NUMBER ? pub_build : RUN_NUMBER ))
+          build=$(( build > max_b + 1 ? build : max_b + 1 ))
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "build_number=$build" >> "$GITHUB_OUTPUT"
+          echo "tag=staging-v$version-b$build" >> "$GITHUB_OUTPUT"
+          echo "Staging build: v$version build $build" >> "$GITHUB_STEP_SUMMARY"
+
+  build-android:
+    needs: [gate, prepare]
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    # Signing secrets live in this environment; only main and v* tags may
+    # use it.
+    environment: release
+    steps:
+      # Gradle, NDK and the APK need room: same cleanup as in builds.yml.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL \
+            /usr/local/share/swift /usr/share/swift
+          df -h /
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'gradle'
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: 'stable'
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      # Gradle downloads a missing NDK in the middle of the build, once and
+      # without a retry: on 2026-12-15 the download of NDK 28.2 (the default
+      # of Flutter's plugins, e.g. jni) came broken ("Error reading Zip
+      # content") and stopped the release. Install both NDKs first, with
+      # retries. Versions: the app's ndkVersion and Flutter's default.
+      - name: Install the Android NDKs (with retries)
+        run: |
+          set -euo pipefail
+          app=$(sed -nE 's/^\s*ndkVersion\s*=\s*"([^"]+)".*/\1/p' android/app/build.gradle.kts | head -1)
+          flutter_root=$(dirname "$(dirname "$(command -v flutter)")")
+          plug=$(sed -nE 's/.*val ndkVersion: String = "([^"]+)".*/\1/p' \
+            "$flutter_root/packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt" | head -1)
+          # sdkmanager failed 3 of 3 times on the 722 MB NDK zip, so the zip
+          # comes straight from the SDK repository: curl with retries, then
+          # the SHA-1 the repository lists, then unzip into ndk/<version>.
+          curl -fsSL --retry 5 --retry-all-errors \
+            https://dl.google.com/android/repository/repository2-3.xml -o "$RUNNER_TEMP/repo.xml"
+          for v in $app $plug; do
+            if [ -f "$ANDROID_HOME/ndk/$v/source.properties" ]; then echo "NDK $v already there"; continue; fi
+            read -r url sha < <(python3 - "$RUNNER_TEMP/repo.xml" "$v" <<'PY'
+          import re, sys
+          xml = open(sys.argv[1], encoding="utf-8").read()
+          m = re.search(r'path="ndk;' + re.escape(sys.argv[2]) + r'".*?</remotePackage>', xml, re.S)
+          if not m: sys.exit("NDK %s not in the repository" % sys.argv[2])
+          for a in re.findall(r"<archive>.*?</archive>", m.group(0), re.S):
+              if "linux" in a:
+                  print(re.search(r"<url>(.*?)</url>", a).group(1), re.search(r'<checksum type="sha1">(.*?)</checksum>', a).group(1))
+                  break
+          PY
+            )
+            [ -n "$url" ] || { echo "::error::No Linux archive for NDK $v"; exit 1; }
+            zip="$RUNNER_TEMP/ndk-$v.zip"
+            curl -fL --retry 5 --retry-all-errors --retry-delay 10 -o "$zip" \
+              "https://dl.google.com/android/repository/$url"
+            echo "$sha  $zip" | sha1sum -c -
+            tmp="$RUNNER_TEMP/ndk-$v"
+            rm -rf "$tmp" && mkdir -p "$tmp" && unzip -q "$zip" -d "$tmp" && rm -f "$zip"
+            mkdir -p "$ANDROID_HOME/ndk"
+            rm -rf "$ANDROID_HOME/ndk/$v"
+            mv "$tmp"/android-ndk-* "$ANDROID_HOME/ndk/$v"
+            test -f "$ANDROID_HOME/ndk/$v/source.properties"
+            echo "NDK $v installed"
+          done
+
+      # Only the three keys Android needs: the desktop OAuth client is never
+      # written here, so it never gets into an APK or AAB.
+      - name: Write Android secrets and the signing key
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+          R2_ARCHIVE_URL: ${{ secrets.R2_ARCHIVE_URL }}
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::SUPABASE_URL and SUPABASE_ANON_KEY secrets are required."; exit 1
+          fi
+          if [ -z "$KS_B64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "::error::Android signing secrets are missing in the 'release' environment."; exit 1
+          fi
+          mkdir -p config
+          jq -n '{
+            SUPABASE_URL: env.SUPABASE_URL,
+            SUPABASE_ANON_KEY: env.SUPABASE_ANON_KEY,
+            GOOGLE_WEB_CLIENT_ID: env.GOOGLE_WEB_CLIENT_ID,
+            R2_ARCHIVE_URL: (env.R2_ARCHIVE_URL // "")
+          }' > config/secrets.android.json
+          printf '%s' "$KS_B64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/upload-keystore.jks"
+          test -s "$RUNNER_TEMP/upload-keystore.jks"
+          # key.properties is read as ISO-8859-1: escape \ = : and write
+          # non-ASCII as \uXXXX.
+          python3 - <<'PY'
+          import os
+          def esc(v: str) -> str:
+              v = v.replace('\\', '\\\\').replace('=', '\\=').replace(':', '\\:')
+              out = []
+              for c in v:
+                  if 0x20 <= ord(c) < 0x7f:
+                      out.append(c)
+                  else:
+                      b = c.encode('utf-16-be')
+                      out.extend('\\u%04x' % int.from_bytes(b[i:i + 2], 'big')
+                                 for i in range(0, len(b), 2))
+              v = ''.join(out)
+              return ('\\' + v) if v.startswith((' ', '#', '!')) else v
+          pairs = [
+              ('storeFile', os.path.join(os.environ['RUNNER_TEMP'], 'upload-keystore.jks')),
+              ('storePassword', os.environ['ANDROID_KEYSTORE_PASSWORD']),
+              ('keyAlias', os.environ['ANDROID_KEY_ALIAS']),
+              ('keyPassword', os.environ['ANDROID_KEY_PASSWORD']),
+          ]
+          with open('android/key.properties', 'w', encoding='utf-8', newline='\n') as f:
+              f.write('\n'.join(f"{k}={esc(v)}" for k, v in pairs) + '\n')
+          PY
+
+      # --build-name / --build-number, never --dart-define of them (reserved).
+      - name: Build signed APK
+        env:
+          APP_VERSION: ${{ needs.prepare.outputs.version }}
+          APP_BUILD: ${{ needs.prepare.outputs.build_number }}
+        run: |
+          set -euo pipefail
+          flutter pub get
+          # One APK: arm64, every phone of the last years. No obfuscation:
+          # the code is open anyway, and the in-app error log (ErrorLog)
+          # then shows the file and line of an error, with no symbols file.
+          flutter build apk --release --target-platform android-arm64 \
+            --build-name="$APP_VERSION" --build-number="$APP_BUILD" \
+            --dart-define-from-file=config/secrets.android.json
+          base="Fiveam-v${APP_VERSION}-b${APP_BUILD}"
+          mkdir -p dist
+          src="build/app/outputs/flutter-apk/app-release.apk"
+          # The APK must be there: a silent skip shipped a release without it.
+          [ -f "$src" ] || { echo "::error::Missing $src"; exit 1; }
+          cp "$src" "dist/$base-android.apk"
+          ls -lh dist
+
+      - name: Clean temporary secrets
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload-keystore.jks" android/key.properties config/secrets.android.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: staging-android
+          path: dist/*
+          retention-days: 3
+          if-no-files-found: error
+
+  # The same Windows build twice: x64, and native ARM64 on an ARM64 runner
+  # (Flutter cannot cross-compile Windows ARM64 on an x64 machine).
+  build-windows:
+    needs: [gate, prepare]
+    strategy:
+      fail-fast: false
+      matrix:
+        # ARM64 only when asked at the start of the run (see the input).
+        include: ${{ fromJSON(inputs.windows_arm64 && '[{"arch":"x64","runner":"windows-latest"},{"arch":"arm64","runner":"windows-11-arm"}]' || '[{"arch":"x64","runner":"windows-latest"}]') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        if: matrix.arch == 'x64'
+        with:
+          channel: 'stable'
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      # On Windows ARM64 the SDK comes from git: on its first run the Flutter
+      # tool downloads the ARM64 Dart SDK and engine for this machine.
+      - name: Install Flutter (Windows ARM64)
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sdk = Join-Path $env:RUNNER_TEMP 'flutter'
+          git clone --depth 1 --branch $env:FLUTTER_VERSION https://github.com/flutter/flutter.git $sdk
+          if ($LASTEXITCODE -ne 0) { throw 'git clone of Flutter failed.' }
+          $head = (git -C $sdk rev-parse HEAD).Trim()
+          if ($head -ne $env:FLUTTER_SHA) { throw "Flutter $env:FLUTTER_VERSION is commit $head, expected $env:FLUTTER_SHA." }
+          Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $sdk 'bin')
+          & (Join-Path $sdk 'bin\flutter.bat') --version
+          if ($LASTEXITCODE -ne 0) { throw 'flutter --version failed.' }
+      - name: Write Windows secrets (UTF-8 without BOM)
+        shell: pwsh
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+          GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.GOOGLE_DESKTOP_CLIENT_ID }}
+          GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
+          R2_ARCHIVE_URL: ${{ secrets.R2_ARCHIVE_URL }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ([string]::IsNullOrWhiteSpace($env:SUPABASE_URL) -or [string]::IsNullOrWhiteSpace($env:SUPABASE_ANON_KEY)) {
+            throw 'SUPABASE_URL and SUPABASE_ANON_KEY secrets are required.'
+          }
+          New-Item -ItemType Directory -Force -Path config | Out-Null
+          $obj = [ordered]@{
+            SUPABASE_URL                 = $env:SUPABASE_URL
+            SUPABASE_ANON_KEY            = $env:SUPABASE_ANON_KEY
+            GOOGLE_WEB_CLIENT_ID         = $env:GOOGLE_WEB_CLIENT_ID
+            GOOGLE_DESKTOP_CLIENT_ID     = $env:GOOGLE_DESKTOP_CLIENT_ID
+            GOOGLE_DESKTOP_CLIENT_SECRET = $env:GOOGLE_DESKTOP_CLIENT_SECRET
+            R2_ARCHIVE_URL               = "$($env:R2_ARCHIVE_URL)"
+          }
+          [IO.File]::WriteAllText((Join-Path $PWD 'config\secrets.json'), ($obj | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+      - name: Build Windows ${{ matrix.arch }}, portable zip and installer
+        shell: pwsh
+        env:
+          APP_VERSION: ${{ needs.prepare.outputs.version }}
+          APP_BUILD: ${{ needs.prepare.outputs.build_number }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # With JAVA_HOME the jni plugin links jvm.dll.
+          Remove-Item Env:JAVA_HOME -ErrorAction SilentlyContinue
+          function Invoke-Checked([string]$Name, [scriptblock]$Cmd) {
+            & $Cmd
+            if ($LASTEXITCODE -ne 0) { throw "$Name failed (exit $LASTEXITCODE)" }
+          }
+          Invoke-Checked 'flutter pub get' { flutter pub get }
+          Invoke-Checked 'flutter build windows' {
+            flutter build windows --release "--build-name=$env:APP_VERSION" "--build-number=$env:APP_BUILD" "--dart-define-from-file=config/secrets.json"
+          }
+          $relDir = Join-Path $PWD "build\windows\$env:ARCH\runner\Release"
+          if (-not (Test-Path (Join-Path $relDir 'fiveam.exe'))) { throw "fiveam.exe not found in $relDir" }
+          $dist = Join-Path $PWD 'dist'
+          New-Item -ItemType Directory -Force -Path $dist | Out-Null
+          $base = "Fiveam-v$($env:APP_VERSION)-b$($env:APP_BUILD)-windows-$env:ARCH"
+          Compress-Archive -Path (Join-Path $relDir '*') -DestinationPath (Join-Path $dist "$base-portable.zip") -Force
+          function Find-Iscc {
+            $cmd = (Get-Command iscc -ErrorAction SilentlyContinue)?.Source
+            if ($cmd) { return $cmd }
+            foreach ($p in @((Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'),
+                             (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe'))) {
+              if (Test-Path $p) { return $p }
+            }
+            return $null
+          }
+          $iscc = Find-Iscc
+          # The ARM64 runner image may not have Inno Setup.
+          if (-not $iscc) {
+            Invoke-Checked 'choco install innosetup' { choco install innosetup --no-progress -y }
+            $iscc = Find-Iscc
+          }
+          if (-not $iscc) { throw 'Inno Setup (ISCC.exe) not found on the runner.' }
+          Invoke-Checked 'Inno Setup' {
+            & $iscc "/DAppVersion=$env:APP_VERSION" "/DArch=$env:ARCH" "/DOutputDir=$dist" (Join-Path $PWD 'windows\installer.iss')
+          }
+          # The installer keeps its own name from installer.iss; add the build.
+          Get-ChildItem $dist -Filter *.exe | ForEach-Object { Rename-Item $_.FullName "$base-setup.exe" }
+          Get-ChildItem $dist
+      - name: Clean temporary secrets
+        if: always()
+        shell: pwsh
+        run: Remove-Item -Force -ErrorAction SilentlyContinue config\secrets.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: staging-windows-${{ matrix.arch }}
+          path: dist/*
+          retention-days: 3
+          if-no-files-found: error
+
+  # Web build: a zip on the pre-release (production.yml deploys this same
+  # zip) and a staging preview on Cloudflare Pages (deploy-web below).
+  # Only public-by-design keys: no desktop OAuth pair in the web JS.
+  build-web:
+    needs: [gate, prepare]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: 'stable'
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Write web secrets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+          R2_ARCHIVE_URL: ${{ secrets.R2_ARCHIVE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::SUPABASE_URL and SUPABASE_ANON_KEY secrets are required."; exit 1
+          fi
+          mkdir -p config
+          jq -n --arg u "$SUPABASE_URL" --arg k "$SUPABASE_ANON_KEY" --arg g "$GOOGLE_WEB_CLIENT_ID" --arg r "${R2_ARCHIVE_URL:-}" \
+            '{SUPABASE_URL: $u, SUPABASE_ANON_KEY: $k, GOOGLE_WEB_CLIENT_ID: $g, R2_ARCHIVE_URL: $r}' > config/secrets.web.json
+      - name: Build web and zip it
+        env:
+          APP_VERSION: ${{ needs.prepare.outputs.version }}
+          APP_BUILD: ${{ needs.prepare.outputs.build_number }}
+        run: |
+          set -euo pipefail
+          flutter pub get
+          flutter build web --release --no-web-resources-cdn \
+            "--build-name=$APP_VERSION" "--build-number=$APP_BUILD" \
+            --dart-define-from-file=config/secrets.web.json
+          test -f build/web/index.html
+          # Flutter writes its own caching service worker over the one in
+          # web/. The kill switch from web/ goes in instead: a cached old
+          # version must not stay in the browser after a deploy.
+          cp web/flutter_service_worker.js build/web/flutter_service_worker.js
+          test -f build/web/_headers
+          # Debug symbols (~8 MB) are not for the browser: not deployed.
+          find build/web -name '*.symbols' -delete
+          mkdir -p dist
+          (cd build/web && zip -qr "$GITHUB_WORKSPACE/dist/Fiveam-v$APP_VERSION-b$APP_BUILD-web.zip" .)
+          ls -l dist
+      - name: Clean temporary secrets
+        if: always()
+        run: rm -f config/secrets.web.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: staging-web
+          path: dist/*
+          retention-days: 3
+          if-no-files-found: error
+
+  publish:
+    needs: [prepare, build-android, build-windows, build-web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: staging-*
+          merge-multiple: true
+          path: assets
+      # staging-info.json tells production.yml what this build is.
+      - name: Publish the staging pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          BUILD: ${{ needs.prepare.outputs.build_number }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          jq -n --arg v "$VERSION" --arg b "$BUILD" --arg sha "$SHA" \
+            '{version: $v, build_number: ($b|tonumber), commit: $sha, play_internal: false}' \
+            > assets/staging-info.json
+          (cd assets && sha256sum -- * > SHA256SUMS.txt)
+          ls -l assets
+          notes="Staging build of ${SHA:0:7}. For testers only. Promote with the Production workflow."
+          # A re-run of the same run has the same tag: replace its files.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" assets/* --clobber
+          else
+            gh release create "$TAG" assets/* --target "$SHA" --prerelease \
+              --title "Staging v$VERSION (build $BUILD)" --notes "$notes"
+          fi
+          echo "Published pre-release $TAG" >> "$GITHUB_STEP_SUMMARY"
+
+  # Staging preview of the web version on Cloudflare Pages:
+  # https://staging.<project subdomain>.pages.dev. Skipped (not failed) until the
+  # CLOUDFLARE_API_TOKEN secret and CLOUDFLARE_ACCOUNT_ID variable are set
+  # in the "release" environment. Production (production.yml) deploys the
+  # same zip to the main address.
+  deploy-web:
+    needs: [prepare, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: staging-web
+          path: web-zip
+      # The APK and the Windows installers, for staging/download/ (testers
+      # check the in-app Update button against the staging address).
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: staging-*
+          path: user-files
+          merge-multiple: true
+      # wrangler from tool/wrangler/package-lock.json: every package pinned,
+      # installed in a step without the Cloudflare token in its environment.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            tool/wrangler
+            tool/release
+          path: repo
+      - name: Install wrangler (pinned)
+        run: npm ci --prefix repo/tool/wrangler --no-audit --no-fund
+      - name: Deploy the staging preview
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT || 'appfiveam' }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Cloudflare is not set up: no web deploy." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+          mkdir site && unzip -q web-zip/*-web.zip -d site
+          test -f site/index.html
+          bash repo/tool/release/stage_downloads.sh user-files site
+          # First run: create the Pages project (Direct Upload). "Already
+          # exists" is fine; any other error (bad token, no rights) stops here.
+          if ! out=$("$GITHUB_WORKSPACE/repo/tool/wrangler/node_modules/.bin/wrangler" pages project create "$PROJECT" --production-branch main 2>&1); then
+            if ! grep -qi 'already exists' <<<"$out"; then echo "$out"; exit 1; fi
+          fi
+          "$GITHUB_WORKSPACE/repo/tool/wrangler/node_modules/.bin/wrangler" pages deploy site --project-name "$PROJECT" \
+            --branch staging --commit-hash "$SHA" --commit-dirty=true
+          echo "Web staging deployed (branch alias 'staging' of Pages project $PROJECT)." >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,91 @@
+name: Builds
+
+# Long builds of a pull request without secrets, to prove that the app still
+# builds. Not required and not on every push (they used most of the Actions
+# minutes): add the label build:android or build:windows once, when the pull
+# request is ready. To run again, remove the label and add it, or start this
+# by hand on the branch. Needed when a pull request changes android/, web/,
+# windows/ or pubspec.*; ci.yml reminds of it. Staging builds everything.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+# Per label: one label must not stop the build of the other.
+concurrency:
+  group: builds-${{ github.ref }}-${{ github.event.label.name }}
+  cancel-in-progress: true
+
+# Keep the same version as ci.yml.
+env:
+  FLUTTER_VERSION: '3.50.1'
+
+jobs:
+  # Web, the Android debug build and the Kotlin unit tests.
+  build-smoke:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.label.name == 'build:android' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # The web build, the APK and the Gradle tests filled the runner's
+      # disk ("No space left on device"). Toolchains this job never uses
+      # go first (several GB).
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL \
+            /usr/local/share/swift /usr/share/swift
+          df -h /
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'gradle'
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: 'stable'
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+      - run: flutter build web
+      # Its output is not needed after the build: the room goes to Gradle.
+      - run: rm -rf build/web
+      # One ABI is enough to prove the Android build works.
+      - run: flutter build apk --debug --target-platform android-arm64
+      # JVM unit tests of the native widget and lock screen logic
+      # (android/app/src/test). After the build: it wrote local.properties.
+      - name: Kotlin unit tests
+        working-directory: android
+        run: ./gradlew :app:testDebugUnitTest --console=plain
+
+  build-windows:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.label.name == 'build:windows' }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: 'stable'
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Build Windows x64 (no secrets)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # As in staging.yml: with JAVA_HOME the jni plugin links jvm.dll.
+          Remove-Item Env:JAVA_HOME -ErrorAction SilentlyContinue
+          flutter pub get
+          if ($LASTEXITCODE -ne 0) { throw "flutter pub get failed ($LASTEXITCODE)" }
+          flutter build windows --release
+          if ($LASTEXITCODE -ne 0) { throw "flutter build windows failed ($LASTEXITCODE)" }
+          if (-not (Test-Path 'build\windows\x64\runner\Release\fiveam.exe')) { throw 'fiveam.exe not found' }

@@ -1,0 +1,6 @@
+# Test tags. "stress" marks the large-data tests in test/stress/: CI runs
+# them in their own job (`flutter test --tags stress`), and the main test
+# job skips them (`--exclude-tags stress`). A plain `flutter test` runs all.
+tags:
+  stress:
+    timeout: 3x

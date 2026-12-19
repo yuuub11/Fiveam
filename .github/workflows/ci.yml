@@ -1,0 +1,292 @@
+name: CI
+
+# Checks of every pull request. Each job is one named check; the ruleset of
+# main requires analyze, test, secrets, deps and stress. The long builds
+# are in builds.yml: a label starts them once, before the merge.
+# After a merge, staging.yml runs these checks again on main as its gate.
+# No signed or release build here: see staging.yml, production.yml and
+# docs/release-process.md.
+
+on:
+  workflow_dispatch:
+  workflow_call:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    # No paths-ignore here: a required check that never runs blocks the PR.
+    # test and stress skip their steps instead (tool/ci/needs_tests.sh).
+
+# The token can only read the repository.
+permissions:
+  contents: read
+
+# A new push to a pull request stops its older run; runs on main all finish,
+# so each commit there gets its result.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Actions are pinned to a commit (a tag can be moved); the comment names
+# the version. Flutter is pinned to the version used for local builds.
+# Scanner binaries are pinned by version and SHA-256.
+env:
+  FLUTTER_VERSION: '3.50.1'
+  GITLEAKS_VERSION: '8.30.1'
+  GITLEAKS_SHA256: '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb'
+  OSV_SCANNER_VERSION: '2.7.1'
+  OSV_SCANNER_SHA256: 'fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8'
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # cache: true keeps both the Flutter SDK and the pub cache.
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: 'stable'
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+      # Warnings and errors fail the run. Infos (Material deprecation notes
+      # of Flutter 3.50) do not.
+      - run: flutter analyze --no-fatal-infos lib test tool
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      # Only texts changed: the long steps below are skipped. On a pull
+      # request HEAD is the merge commit and HEAD^1 the base.
+      - id: need
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "pull_request" ]; then
+            git diff --name-only HEAD^1 HEAD | bash tool/ci/needs_tests.sh | tee -a "$GITHUB_OUTPUT"
+          else
+            echo "code=true" | tee -a "$GITHUB_OUTPUT"
+          fi
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        if: ${{ steps.need.outputs.code == 'true' }}
+        with:
+          channel: 'stable'
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+        if: ${{ steps.need.outputs.code == 'true' }}
+      # flutter test builds the native code of the desktop plugins for the
+      # host (Linux here); cnativeapi needs the GTK 3, X11 and Xi headers.
+      - name: Install Linux desktop libraries
+        if: ${{ steps.need.outputs.code == 'true' }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libgtk-3-dev libx11-dev libxi-dev pkg-config
+      # Track logic of the Google Play script (no network).
+      - run: python3 -m unittest tool/test_play_track.py
+        if: ${{ steps.need.outputs.code == 'true' }}
+      # The stress tests run in their own job.
+      # No --coverage: collecting it slowed every run and nobody read it.
+      - run: flutter test --reporter compact --exclude-tags stress
+        if: ${{ steps.need.outputs.code == 'true' }}
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Full history: the scan reads every commit of the pull request.
+          fetch-depth: 0
+      - name: Install gitleaks (pinned, checksum checked)
+        run: |
+          set -euo pipefail
+          f="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL -o "$RUNNER_TEMP/$f" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$f"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$f" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" version
+      # The rules come from the base branch on a pull request: a PR that
+      # changes .github/gitleaks.toml cannot loosen its own scan. A change
+      # of the rules takes effect after it is merged. The old root path
+      # .gitleaks.toml is still read from a base branch that has it.
+      - name: Pick the scan rules
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          picked=""
+          if [ "$EVENT" = "pull_request" ]; then
+            for p in .github/gitleaks.toml .gitleaks.toml; do
+              if git cat-file -e "${BASE_SHA}:${p}" 2>/dev/null; then
+                git show "${BASE_SHA}:${p}" > "$RUNNER_TEMP/gitleaks.toml"
+                picked="$p"
+                break
+              fi
+            done
+          fi
+          if [ -z "$picked" ]; then
+            cp .github/gitleaks.toml "$RUNNER_TEMP/gitleaks.toml"
+          fi
+      # Pull request: every commit from the base to the head, so a key that
+      # was added and then removed in a later commit is still found.
+      - name: Scan the commits of the pull request
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          "$RUNNER_TEMP/gitleaks" git --config "$RUNNER_TEMP/gitleaks.toml" --redact --no-banner --exit-code 1 --max-decode-depth 2 --verbose --log-opts="${BASE_SHA}..${HEAD_SHA}" .
+      # Always: the files as they are now. The staging gate on main runs
+      # only this, so a pull request runs it too and cannot pass where main
+      # would fail.
+      - name: Scan the files
+        run: |
+          "$RUNNER_TEMP/gitleaks" dir --config "$RUNNER_TEMP/gitleaks.toml" --redact --no-banner --exit-code 1 --max-decode-depth 2 --verbose .
+      # Binary key files are not text, so gitleaks does not see them.
+      - name: No key or secrets files in the change
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "pull_request" ]; then
+            files=$(git diff --name-only --diff-filter=ACR "$BASE_SHA" "$HEAD_SHA")
+          else
+            files=$(git ls-files)
+          fi
+          bad=$(printf '%s\n' "$files" | grep -iE '(\.jks|\.keystore|\.p12|\.pfx|\.pem|\.key)$|(^|/)key\.properties$|(^|/)config/secrets[^/]*\.json$|(^|/)\.env($|\.)|(^|/)Google Cloud/|client_secret[^/]*\.json$|service[-_]?account[^/]*\.json$' | grep -vE '(^|/)config/secrets\.example\.json$|(^|/)\.env\.example$' || true)
+          if [ -n "$bad" ]; then
+            echo "::error::Key or secrets files must not be committed:"
+            printf '%s\n' "$bad"
+            exit 1
+          fi
+          echo "No key or secrets files."
+      # The builds do not run on every push: say when one is needed.
+      - name: Remind of the platform builds
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          files=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
+          remind() {
+            if grep -qE "$1" <<< "$files"; then
+              echo "::warning::Before the merge add the label $2 (builds.yml)."
+            fi
+          }
+          remind '^(android/|web/|pubspec\.(yaml|lock)$|\.github/workflows/builds\.yml$)' build:android
+          remind '^(windows/|pubspec\.(yaml|lock)$|\.github/workflows/builds\.yml$)' build:windows
+
+  deps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install osv-scanner (pinned, checksum checked)
+        run: |
+          set -euo pipefail
+          curl -sSfL -o "$RUNNER_TEMP/osv-scanner" "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
+          echo "${OSV_SCANNER_SHA256}  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          "$RUNNER_TEMP/osv-scanner" --version
+      # Known vulnerabilities of the locked Dart packages fail the check.
+      - name: Vulnerabilities in pubspec.lock
+        run: |
+          set -uo pipefail
+          "$RUNNER_TEMP/osv-scanner" scan source --lockfile pubspec.lock 2>&1 | tee osv.txt
+          code=${PIPESTATUS[0]}
+          { echo '### osv-scanner (pubspec.lock)'; echo '```'; cat osv.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+      # Report-only scan of the deploy-only wrangler lockfile.
+      - name: Vulnerabilities in tool/wrangler/package-lock.json (report)
+        if: always()
+        run: |
+          "$RUNNER_TEMP/osv-scanner" scan source --lockfile tool/wrangler/package-lock.json > osv-wrangler.txt 2>&1 || true
+          { echo '### osv-scanner (tool/wrangler/package-lock.json)'; echo '```'; cat osv-wrangler.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      # No "pub outdated" report: Dependabot opens PRs for old packages.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: deps-report
+          path: |
+            osv.txt
+            osv-wrangler.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # Large data, the 05:00 day boundary and no network (test/stress/). Runs
+  # four times, each with another time zone of the process.
+  stress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # A shared runner is slower and noisier than the dev PC: the time
+    # limits (test/stress/stress_limits.dart) are 1.5x here.
+    env:
+      STRESS_TIME_FACTOR: '1.5'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      # Only texts changed: the long steps below are skipped. On a pull
+      # request HEAD is the merge commit and HEAD^1 the base.
+      - id: need
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "pull_request" ]; then
+            git diff --name-only HEAD^1 HEAD | bash tool/ci/needs_tests.sh | tee -a "$GITHUB_OUTPUT"
+          else
+            echo "code=true" | tee -a "$GITHUB_OUTPUT"
+          fi
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        if: ${{ steps.need.outputs.code == 'true' }}
+        with:
+          channel: 'stable'
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+        if: ${{ steps.need.outputs.code == 'true' }}
+      - name: Install Linux desktop libraries
+        if: ${{ steps.need.outputs.code == 'true' }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libgtk-3-dev libx11-dev libxi-dev pkg-config
+      - name: Stress tests, UTC
+        if: ${{ steps.need.outputs.code == 'true' }}
+        env:
+          TZ: UTC
+        run: flutter test --tags stress test/stress
+      - name: Stress tests, Kyiv (DST)
+        if: ${{ steps.need.outputs.code == 'true' }}
+        env:
+          TZ: Europe/Kyiv
+        run: flutter test --tags stress test/stress
+      # The two zones below run on main (the staging gate) and by hand, not
+      # on every pull request: UTC and Kyiv already cross the day boundary
+      # and a DST change.
+      - name: Stress tests, Los Angeles (UTC-8, DST)
+        if: ${{ steps.need.outputs.code == 'true' && github.event_name != 'pull_request' }}
+        env:
+          TZ: America/Los_Angeles
+        run: flutter test --tags stress test/stress
+      - name: Stress tests, Kiritimati (UTC+14)
+        if: ${{ steps.need.outputs.code == 'true' && github.event_name != 'pull_request' }}
+        env:
+          TZ: Pacific/Kiritimati
+        run: flutter test --tags stress test/stress

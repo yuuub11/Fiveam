@@ -1,0 +1,57 @@
+name: Помилка / Bug report
+description: Щось працює не так. Something doesn't work.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Дякуємо, що повідомили. Пишіть українською або англійською.
+        Thanks for the report. Write in Ukrainian or English.
+  - type: textarea
+    id: what
+    attributes:
+      label: Що сталося? / What happened?
+      description: Що ви робили, що очікували і що побачили натомість. What you did, what you expected, what you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Як повторити / Steps to reproduce
+      placeholder: |
+        1. Відкрити вкладку «План»
+        2. Натиснути ...
+    validations:
+      required: false
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Платформа / Platform
+      options:
+        - Android
+        - Windows
+        - Браузер / Web
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Пристрій і система / Device and OS
+      placeholder: Samsung Galaxy A54, Android 14 / Windows 11
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: Версія Fiveam / Fiveam version
+      description: Номер версії з назви файлу, який ви завантажили. The version from the file name you downloaded.
+      placeholder: 1.0.0
+    validations:
+      required: false
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Скриншоти / Screenshots
+      description: Перетягніть сюди зображення, якщо є. Drag images here if you have any. Не додавайте особисті дані. Don't include personal data.
+    validations:
+      required: false

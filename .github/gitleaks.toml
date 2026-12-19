@@ -1,0 +1,74 @@
+# gitleaks rules of the CI "secrets" check (.github/workflows/ci.yml).
+# The default rules plus the keys this project must never commit. Public-by-design values (Supabase URL and anon
+# key, Google OAuth client IDs) are not secrets and must not fail the check.
+
+title = "Fiveam secrets"
+
+[extend]
+useDefault = true
+# The default "jwt" rule flags every JWT, the public Supabase anon key too.
+# A service-role JWT is caught by "supabase-service-role-jwt" below.
+disabledRules = ["jwt"]
+
+# OpenAI and OpenAI-style keys: sk-..., sk-proj-..., sk-test-..., and the
+# Anthropic sk-ant-... keys. No entropy limit, so a fake key in a test PR
+# is caught too.
+[[rules]]
+id = "sk-style-secret-key"
+description = "OpenAI / Anthropic style secret key (sk-...)"
+regex = '''\bsk-(?:proj-|svcacct-|admin-|ant-[a-z0-9]+-|test-|live-)?[A-Za-z0-9_\-]{16,}'''
+keywords = ["sk-"]
+
+[[rules]]
+id = "google-oauth-client-secret"
+description = "Google OAuth client secret (goes only into the Windows build from a CI secret)"
+regex = '''\bGOCSPX-[A-Za-z0-9_\-]{20,}'''
+keywords = ["gocspx-"]
+
+[[rules]]
+id = "groq-api-key"
+description = "Groq API key"
+regex = '''\bgsk_[A-Za-z0-9]{20,}'''
+keywords = ["gsk_"]
+
+[[rules]]
+id = "supabase-secret-key"
+description = "Supabase secret API key (new key format)"
+regex = '''\bsb_secret_[A-Za-z0-9_\-]{20,}'''
+keywords = ["sb_secret_"]
+
+# A JWT is base64: the CI scan runs with --max-decode-depth 2, so the
+# decoded payload of a service-role key shows the role claim.
+[[rules]]
+id = "supabase-service-role-jwt"
+description = "Supabase service-role JWT (role claim service_role)"
+regex = '''"role"\s*:\s*"service_role"'''
+keywords = ["service_role"]
+
+[[rules]]
+id = "supabase-service-role-assignment"
+description = "A value assigned to a service-role key name"
+regex = '''(?i)service[_\-]?role[_\-]?key["']?\s*[:=]\s*["']?([A-Za-z0-9_\-\.]{30,})'''
+secretGroup = 1
+keywords = ["service"]
+
+# Android signing passwords written out (key.properties style). A value
+# read from a property, an env variable or a template is not a password.
+[[rules]]
+id = "android-keystore-password"
+description = "Android keystore or key password in plain text"
+regex = '''(?i)\b(?:storePassword|keyPassword)\s*[=:]\s*["']?([A-Za-z0-9!@#%^&*_+\-.]{6,})(?:["']|\s|$)'''
+secretGroup = 1
+keywords = ["storepassword", "keypassword"]
+
+# The default "generic-api-key" rule also flags non-secrets of this repo:
+# SharedPreferences key names ('ui_hidden_tabs_v1') and fake keys in tests
+# ('gsk_test_key_...'). The specific rules above still catch real keys.
+[[allowlists]]
+description = "Preference key names and fake test keys"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+regexes = [
+  '''^[a-z0-9]+(?:_[a-z0-9]+)*_v[0-9]+$''',
+  '''(?i)test''',
+]

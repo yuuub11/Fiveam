@@ -1,0 +1,770 @@
+import 'dart:async';
+import '../../widgets/personalization_panel.dart';
+import '../../../data/db/record_store.dart';
+import '../../../data/services/cloud_auth_service.dart';
+import '../../../data/services/external_calendar_service.dart';
+import '../../widgets/df_ui.dart';
+import '../../widgets/google_sign_in_button.dart';
+import 'dart:io';
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
+import '../../../core/localization/app_strings.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../domain/models/planner_entities.dart';
+import '../../../data/services/settings_service.dart';
+import '../../../data/services/kpi_schedule_service.dart';
+import '../../../data/services/google_calendar_service.dart';
+import '../../../data/services/obsidian_sync_service.dart';
+import '../../../data/services/deep_work_service.dart';
+import '../../../data/services/habits_storage_service.dart';
+import '../../../data/services/tasks_storage_service.dart';
+import '../../../data/services/subject_tasks_service.dart';
+import '../../../data/services/sync_service.dart';
+import '../../../core/utils/logical_date_helper.dart';
+import '../../widgets/app_toast.dart';
+import '../../widgets/app_confirm_dialog.dart';
+import '../../widgets/study_os_svg_icons.dart';
+import '../../widgets/privacy_link.dart';
+import '../../../core/localization/date_names.dart';
+
+/// Settings → Sync: cloud account, calendars, Obsidian export. The Google
+/// sign-in is a callback of the Settings screen.
+class SyncWindow extends StatefulWidget {
+  final TextEditingController vaultController;
+
+  /// A text field changed: the screen saves the fields a moment later.
+  final VoidCallback onFieldEdited;
+  final Future<void> Function({bool chooseAccount}) onConnectGoogle;
+  final Future<void> Function() onDisconnectGoogle;
+  final Future<void> Function() onSyncGoogle;
+
+  const SyncWindow({
+    super.key,
+    required this.vaultController,
+    required this.onFieldEdited,
+    required this.onConnectGoogle,
+    required this.onDisconnectGoogle,
+    required this.onSyncGoogle,
+  });
+
+  @override
+  State<SyncWindow> createState() => _SyncWindowState();
+}
+
+class _SyncWindowState extends State<SyncWindow> {
+  final SettingsService _settingsService = SettingsService();
+  final GoogleCalendarService _calendarService = GoogleCalendarService();
+  final ObsidianSyncService _obsidianService = ObsidianSyncService();
+  final DeepWorkService _deepWorkService = DeepWorkService();
+  final KpiScheduleService _kpiService = KpiScheduleService();
+  final SubjectTasksService _tasksService = SubjectTasksService();
+  UserSettings get _settings => _settingsService.cachedSettings;
+
+  bool _isSyncingCloud = false;
+  bool _signingOut = false;
+  bool _isSigningInCloud = false;
+
+  @override
+  void dispose() {
+    _settingsService.removeListener(_onSettings);
+    super.dispose();
+  }
+  Future<List<CalendarInfo>>? _calendarsFuture;
+  bool _calendarsOpen = false;
+  late String _calendarSig = _calendarSigOf(_settings);
+
+  static String _calendarSigOf(UserSettings s) =>
+      '${s.calendarSyncTarget}|${s.googleCalendarEmail}|${s.googleCalendarConnected}';
+
+  @override
+  void initState() {
+    super.initState();
+    _settingsService.addListener(_onSettings);
+  }
+
+  void _onSettings() {
+    if (!mounted) return;
+    // Another calendar account or target: its calendar list is read again.
+    final sig = _calendarSigOf(_settings);
+    setState(() {
+      if (sig != _calendarSig) {
+        _calendarSig = sig;
+        _calendarsFuture = null;
+      }
+    });
+  }
+
+  /// Deletes the cloud account and every synced record (Google Play
+  /// requires in-app account deletion). Data on this device stays.
+  Future<void> _deleteCloudAccount(CloudAuthService auth) async {
+    final ok = await AppConfirmDialog.show(
+      context,
+      title: tr('Видалити акаунт?', 'Delete account?'),
+      message: tr(
+          'Буде видалено акаунт синхронізації та всі ваші дані в хмарі. На цьому пристрої план і звички залишаться. Скасувати не можна.',
+          'Your sync account and all your cloud data will be deleted. The plan and habits on this device stay. This cannot be undone.'),
+      confirmLabel: tr('Видалити', 'Delete'),
+    );
+    if (!ok || !mounted) return;
+    final error = await auth.deleteAccount();
+    if (!mounted) return;
+    if (error == null) {
+      AppToast.showSuccess(context, tr('Акаунт видалено', 'Account deleted'));
+      setState(() {});
+    } else {
+      AppToast.showError(context, error);
+    }
+  }
+
+  Future<String> _buildTodayObsidianMarkdown(DateTime now) async {
+    final vaultText = widget.vaultController.text.trim();
+    if (vaultText != (_settings.obsidianVaultPath ?? '')) {
+      await _settingsService
+          .saveSettings(_settings.copyWith(obsidianVaultPath: vaultText));
+    }
+
+    // The three reads at the same time.
+    final loaded = await Future.wait<Object>([
+      _kpiService.fetchSchedule(groupId: _settings.groupId),
+      _tasksService.getAllTasks(),
+      _deepWorkService.getCompletedSessions(),
+    ]);
+    final allLessons = loaded[0] as List<KpiLesson>;
+    final tasks = loaded[1] as List<SubjectTask>;
+    final sessions = loaded[2] as List<DeepWorkSession>;
+    final todayDay =
+        now.weekday == DateTime.sunday ? null : DateNames.kpiDayKey(now.weekday);
+    final currentWeek = _kpiService.getCurrentWeekNumber(now);
+    final todayLessons = todayDay == null
+        ? <KpiLesson>[]
+        : (allLessons.where((l) {
+            final norm = KpiScheduleService.normalizeDayName(l.day);
+            return l.week == currentWeek &&
+                norm.toUpperCase() == todayDay.toUpperCase();
+          }).toList()
+          ..sort((a, b) => a.time.compareTo(b.time)));
+
+    final curLogDate = LogicalDateHelper.formatKey(
+      LogicalDateHelper.currentLogicalDate(),
+    );
+    final habitsStorage = HabitsStorageService();
+    final storedHabits = habitsStorage.activeHabits;
+    final storedLogs = [
+      for (final h in storedHabits)
+        if (habitsStorage.completedDateKeysView(h.id).contains(curLogDate))
+          HabitLog(id: '${h.id}_$curLogDate', habitId: h.id, logicalDate: curLogDate),
+    ];
+    final dailySlots = TasksStorageService()
+        .slotsForDate(curLogDate)
+        .toList();
+    final dailyTasks = TasksStorageService()
+        .allTasks
+        .where((t) =>
+            t.scheduledTime == null &&
+            (t.logicalDate == curLogDate || t.deadline != null))
+        .toList();
+
+    return _obsidianService.generateDailyReportMarkdown(
+      date: now,
+      dayStartHour: _settings.dayStartHour,
+      lessons: todayLessons,
+      tasks: tasks,
+      habits: storedHabits,
+      habitLogs: storedLogs
+          .map((l) => HabitLog(
+                id: l.id,
+                habitId: l.habitId,
+                logicalDate: l.logicalDate,
+              ))
+          .toList(),
+      deepWorkSessions: sessions,
+      dailySlots: dailySlots,
+      dailyTasks: dailyTasks,
+    );
+  }
+
+  Future<void> _triggerObsidianExport() async {
+    // The report is about the logical day (05:00 start), like its tasks.
+    final now = LogicalDateHelper.currentLogicalDate();
+    final md = await _buildTodayObsidianMarkdown(now);
+    final path = await _obsidianService.exportReportToFile(
+      customVaultPath: _settings.obsidianVaultPath,
+      markdownContent: md,
+      date: now,
+    );
+    if (mounted) {
+      AppToast.showSuccess(
+        context,
+        '${tr('Звіт збережено', 'Report saved')}:\n$path',
+      );
+    }
+  }
+
+  Future<void> _launchDirectObsidianApp() async {
+    // The report is about the logical day (05:00 start), like its tasks.
+    final now = LogicalDateHelper.currentLogicalDate();
+    final md = await _buildTodayObsidianMarkdown(now);
+    final launched = await _obsidianService.launchInObsidianApp(
+      vaultNameOrPath: _settings.obsidianVaultPath,
+      date: now,
+      content: md,
+    );
+
+    if (!mounted) return;
+    if (launched) {
+      AppToast.showSuccess(
+        context,
+        tr('Відкрито щоденний звіт у додатку Obsidian!',
+            'Opened daily report in Obsidian app!'),
+      );
+    } else {
+      final path = await _obsidianService.exportReportToFile(
+        customVaultPath: _settings.obsidianVaultPath,
+        markdownContent: md,
+        date: now,
+      );
+      if (mounted) {
+        AppToast.showInfo(
+          context,
+          '${tr('Файл експортовано', 'File exported')}:\n$path',
+        );
+      }
+    }
+  }
+
+  Future<void> _signInCloud() async {
+    setState(() => _isSigningInCloud = true);
+    final err = await CloudAuthService().signIn();
+    if (!mounted) return;
+    setState(() => _isSigningInCloud = false);
+    if (err == null) {
+      if (CloudAuthService().isSignedIn) {
+        AppToast.showSuccess(
+            context, tr('Синхронізацію увімкнено', 'Sync is on'));
+      }
+    } else if (err != 'cancel') {
+      AppToast.showError(context, err);
+    }
+  }
+
+  Future<void> _syncCloudNow() async {
+    final syncService = SyncService();
+    final waitSeconds = syncService.checkSyncRateLimitSeconds();
+    if (waitSeconds > 0) {
+      AppToast.show(
+        context,
+        tr('Зачекайте $waitSeconds с перед наступною синхронізацією',
+            'Wait $waitSeconds s before the next sync'),
+      );
+      return;
+    }
+    syncService.recordSyncAttempt();
+    setState(() => _isSyncingCloud = true);
+    try {
+      final err = await syncService.checkConnection();
+      if (err != null) {
+        if (mounted) AppToast.showError(context, err);
+        return;
+      }
+      final counts = await syncService.syncAll();
+      final total = (counts['tasks'] ?? 0) +
+          (counts['slots'] ?? 0) +
+          (counts['habits'] ?? 0) +
+          (counts['logs'] ?? 0) +
+          (counts['subjects'] ?? 0); // KPI tasks were left out of the total
+      if (!mounted) return;
+      if (syncService.lastSyncFailed) {
+        // Part of the sync failed: say so, not "Synced: 0".
+        AppToast.showError(
+          context,
+          SyncService.lastError.value ??
+              tr('Синхронізація не вдалася, спробуйте пізніше',
+                  'Sync failed, try again later'),
+        );
+      } else {
+        AppToast.showSuccess(
+          context,
+          total == 0
+              ? tr('Усе вже синхронізовано', 'Everything is in sync')
+              : tr('Синхронізовано: $total', 'Synced: $total'),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        AppToast.showError(context, tr('Помилка синхронізації', 'Sync error'));
+      }
+    } finally {
+      if (mounted) setState(() => _isSyncingCloud = false);
+    }
+  }
+
+  // 2. Sync Sub-window
+  @override
+  Widget build(BuildContext context) {
+    final st = _settings;
+    final target = st.calendarSyncTarget;
+    final phone = !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+    final googleOk = st.googleCalendarConnected &&
+        (st.googleCalendarEmail?.isNotEmpty ?? false);
+
+    Future<void> pickTarget(String t) async {
+      if (t == 'device' && !phone) {
+        AppToast.show(
+            context,
+            tr('Календар телефону працює в додатку для Android та iOS. Тут оберіть Google.',
+                'The phone calendar works in the Android and iOS app. Choose Google here.'));
+        return;
+      }
+      if (t == 'google' && !googleOk) {
+        await widget.onConnectGoogle();
+      } else {
+        await _calendarService.setCalendarSyncTarget(t);
+      }
+      ExternalCalendarService().reset();
+      _calendarsFuture = null;
+      if (mounted) setState(() {});
+    }
+
+    Widget targetRow(String id, String title, String sub,
+            {bool enabled = true}) =>
+        DfRow(
+          onTap: enabled ? () => pickTarget(id) : null,
+          leading: DfRadio(selected: target == id),
+          body: DfRowText(title: title, subtitle: sub),
+        );
+
+    Widget field(TextEditingController c, String hint,
+            {ValueChanged<String>? onChanged}) =>
+        TextField(
+          controller: c,
+          onChanged: onChanged,
+          style: TextStyle(color: AppTheme.text, fontSize: 15),
+          decoration: InputDecoration(
+            hintText: hint,
+            filled: true,
+            fillColor: AppTheme.surface,
+          ),
+        );
+
+    Widget note(String text) => Padding(
+          padding: const EdgeInsets.fromLTRB(2, 8, 2, 0),
+          child: Text(text,
+              style: TextStyle(
+                  fontSize: 12.5, height: 1.4, color: AppTheme.text3)),
+        );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DfLabel(tr('Календар', 'Calendar')),
+        const SizedBox(height: 8),
+        DfGroup(
+          children: [
+            targetRow(
+              'google',
+              tr('Google Календар', 'Google Calendar'),
+              googleOk
+                  ? st.googleCalendarEmail!
+                  : tr('Потрібен вхід у Google', 'Google sign-in needed'),
+            ),
+            targetRow(
+              'device',
+              tr('Календар телефону', 'Phone calendar'),
+              phone
+                  ? tr('Без входу в акаунт', 'No sign-in needed')
+                  : tr('У додатку для Android та iOS',
+                      'In the Android and iOS app'),
+            ),
+            targetRow('none', tr('Не синхронізувати', 'Don\'t sync'),
+                tr('Події лише в Fiveam', 'Events stay in Fiveam')),
+          ],
+        ),
+        if (googleOk && target == 'google') ...[
+          const SizedBox(height: 10),
+          DfGroup(
+            children: [
+              DfRow(
+                body: DfRowText(
+                  title: st.googleCalendarEmail!,
+                  subtitle: tr('Акаунт Google', 'Google account'),
+                  titleLines: 1,
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    DfLink(tr('Змінити', 'Change'),
+                        onTap: () => widget.onConnectGoogle(
+                            chooseAccount: true)),
+                    const SizedBox(width: 14),
+                    DfLink(tr('Вийти', 'Sign out'),
+                        color: AppTheme.danger,
+                        onTap: widget.onDisconnectGoogle),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+        if (target == 'google' || (target == 'device' && phone)) ...[
+          const SizedBox(height: 22),
+          DfGroup(
+            children: [
+              DfRow(
+                onTap: () => setState(() => _calendarsOpen = !_calendarsOpen),
+                leading: const DfIconTile(StudyOsSvgIcons.calendarSvg),
+                body: DfRowText(
+                  title: tr('Календарі в додатку', 'Calendars in the app'),
+                  subtitle: tr('Які показувати: свята, дні народження…',
+                      'Which to show: holidays, birthdays…'),
+                ),
+                trailing: AnimatedRotation(
+                  turns: _calendarsOpen ? 0.5 : 0,
+                  duration: AppMotion.of(context, AppMotion.base),
+                  child: StudyOsSvgIcons.icon(StudyOsSvgIcons.chevronDownSvg,
+                      size: 18, color: AppTheme.text3),
+                ),
+              ),
+            ],
+          ),
+          DfFold(
+            title: '',
+            showHeader: false,
+            open: _calendarsOpen,
+            onToggle: () {},
+            child: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: FutureBuilder<List<CalendarInfo>>(
+                // Only once the list is opened: a closed fold still builds
+                // its child, and the request must not run on every visit.
+                future: _calendarsOpen
+                    ? (_calendarsFuture ??=
+                        ExternalCalendarService().loadCalendars())
+                    : null,
+                builder: (context, snap) {
+                  final list = snap.data ?? const <CalendarInfo>[];
+                  if (snap.connectionState != ConnectionState.done &&
+                      list.isEmpty) {
+                    return DfCard(
+                      padding: const EdgeInsets.all(14),
+                      child: Text(
+                          tr('Завантаження календарів…', 'Loading calendars…'),
+                          style:
+                              TextStyle(fontSize: 13.5, color: AppTheme.text3)),
+                    );
+                  }
+                  if (list.isEmpty) {
+                    final needsSignIn = ExternalCalendarService().issue ==
+                        CalendarIssue.needsSignIn;
+                    return DfCard(
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                                needsSignIn
+                                    ? tr('Спершу увійдіть у Google Календар вище.',
+                                        'Sign in to Google Calendar above first.')
+                                    : tr('Календарів не знайдено',
+                                        'No calendars found'),
+                                style: TextStyle(
+                                    fontSize: 13.5, color: AppTheme.text3)),
+                          ),
+                          // An empty list can be a network error: load
+                          // it again on request (the result is cached).
+                          if (!needsSignIn)
+                            DfLink(
+                              tr('Повторити', 'Retry'),
+                              onTap: () =>
+                                  setState(() => _calendarsFuture = null),
+                            ),
+                        ],
+                      ),
+                    );
+                  }
+                  final svc = ExternalCalendarService();
+                  // The service notifies as soon as a calendar is switched,
+                  // so the switches move at once (the events reload after).
+                  return ListenableBuilder(
+                    listenable: svc,
+                    builder: (context, _) => DfGroup(
+                    children: [
+                      for (final c in list)
+                        DfRow(
+                          key: ValueKey('cal_${c.id}'),
+                          onTap: () => svc.setCalendarVisible(
+                              c.id, svc.isHidden(c.id)),
+                          leading: Container(
+                            width: 14,
+                            height: 14,
+                            decoration: BoxDecoration(
+                              color: c.color != null
+                                  ? Color(c.color!)
+                                  : AppTheme.accent,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          body: DfRowText(title: c.name, titleLines: 1),
+                          trailing: DfSwitch(
+                            value: !svc.isHidden(c.id),
+                            onChanged: (v) => svc.setCalendarVisible(c.id, v),
+                          ),
+                        ),
+                    ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+        if (target != 'none') ...[
+          const SizedBox(height: 10),
+          DfGroup(
+            children: [
+              DfRow(
+                onTap: () async {
+                  final upd = _settings.copyWith(
+                      googleCalendarSync: !_settings.googleCalendarSync);
+                  await _settingsService.saveSettings(upd);
+                  if (mounted) setState(() {});
+                },
+                body: DfRowText(
+                  title: tr('Додавати план у календар', 'Add plan to calendar'),
+                  subtitle: tr('Нові пункти розкладу зʼявляються в календарі',
+                      'New schedule items appear in the calendar'),
+                ),
+                trailing: DfSwitch(
+                  value: st.googleCalendarSync,
+                  onChanged: (v) async {
+                    final upd = _settings.copyWith(googleCalendarSync: v);
+                    await _settingsService.saveSettings(upd);
+                    if (mounted) setState(() {});
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          DfButton(
+            expand: true,
+            kind: DfButtonKind.secondary,
+            svg: StudyOsSvgIcons.syncArrowsSvg,
+            label: tr('Синхронізувати план зараз', 'Sync plan now'),
+            onTap: widget.onSyncGoogle,
+          ),
+        ],
+        const SizedBox(height: 26),
+        DfLabel(tr('Між пристроями', 'Between devices')),
+        const SizedBox(height: 8),
+        StreamBuilder(
+          stream: CloudAuthService().changes,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return note(tr('Помилка стану входу', 'Sign-in state error'));
+            }
+            final auth = CloudAuthService();
+            if (!auth.isSignedIn) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  GoogleSignInButton(
+                    busy: _isSigningInCloud,
+                    label: tr('Увійти через Google', 'Sign in with Google'),
+                    onTap: _isSigningInCloud ? null : _signInCloud,
+                  ),
+                  if (_isSigningInCloud &&
+                      !kIsWeb &&
+                      (Platform.isWindows ||
+                          Platform.isMacOS ||
+                          Platform.isLinux)) ...[
+                    const SizedBox(height: 6),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: DfLink(
+                        tr('Скасувати вхід', 'Cancel sign-in'),
+                        onTap: () => CloudAuthService().cancelDesktopSignIn(),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  const PrivacyConsentNote(),
+                  note(tr(
+                      'Увійдіть тим самим акаунтом на ПК і телефоні: звички, план і завдання синхронізуються самі.',
+                      'Sign in with the same account on PC and phone: habits, plan and tasks sync by themselves.')),
+                  if (kIsWeb)
+                    ValueListenableBuilder<bool?>(
+                      valueListenable: RecordStore.webStoragePersisted,
+                      builder: (_, persisted, _) {
+                        if (persisted != false) return const SizedBox.shrink();
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(
+                            tr(
+                              'Браузер не закріпив локальне сховище — за 7+ днів простою дані можуть очиститись. Увійдіть у хмару або періодично зберігайте бекап.',
+                              'Your browser did not grant persistent storage — local data may be cleared after 7+ days of inactivity. Sign in to Cloud Sync or export a backup.',
+                            ),
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              height: 1.4,
+                              color: AppTheme.danger,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                DfGroup(
+                  children: [
+                    DfRow(
+                      body: ValueListenableBuilder<String?>(
+                        valueListenable: SyncService.lastError,
+                        builder: (_, err, _) => DfRowText(
+                          title: auth.email ??
+                              tr('Google-акаунт', 'Google account'),
+                          subtitle: err ??
+                              tr('Синхронізація увімкнена', 'Sync is on'),
+                          titleLines: 1,
+                        ),
+                      ),
+                      trailing: DfLink(
+                        tr('Вийти', 'Sign out'),
+                        color: AppTheme.danger,
+                        onTap: () async {
+                          // A second tap while signing out does nothing.
+                          if (_signingOut) return;
+                          // One tap must not sign out by mistake.
+                          final sure = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              backgroundColor: AppTheme.elev,
+                              title: Text(tr('Вийти з акаунта?', 'Sign out?')),
+                              content: Text(tr(
+                                  'Зміни спершу підуть у хмару. Дані лишаються на пристрої, синхронізація зупиниться до наступного входу.',
+                                  'Changes go to the cloud first. Data stays on this device; sync stops until you sign in again.')),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx, false),
+                                  child: Text(tr('Скасувати', 'Cancel')),
+                                ),
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx, true),
+                                  child: Text(tr('Вийти', 'Sign out'),
+                                      style: TextStyle(color: AppTheme.danger)),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (sure != true || !mounted || _signingOut) return;
+                          setState(() => _signingOut = true);
+                          try {
+                            // Unsent changes go to this account first: the
+                            // next one starts clean. A sync still running
+                            // stops itself.
+                            var syncFailed = false;
+                            try {
+                              await SyncService()
+                                  .syncAll()
+                                  .timeout(const Duration(seconds: 20));
+                            } catch (_) {
+                              syncFailed = true;
+                            }
+                            if (syncFailed && context.mounted) {
+                              final proceed = await showDialog<bool>(
+                                context: context,
+                                builder: (ctx) => AlertDialog(
+                                  backgroundColor: AppTheme.elev,
+                                  title: Text(tr('Синхронізація не завершилась',
+                                      'Sync did not finish')),
+                                  content: Text(tr(
+                                      'Не вдалося надіслати всі зміни в хмару. Вийти все одно?',
+                                      'Could not send all changes to the cloud. Sign out anyway?')),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () =>
+                                          Navigator.pop(ctx, false),
+                                      child: Text(tr('Скасувати', 'Cancel')),
+                                    ),
+                                    TextButton(
+                                      onPressed: () =>
+                                          Navigator.pop(ctx, true),
+                                      child: Text(tr('Вийти', 'Sign out'),
+                                          style:
+                                              TextStyle(color: AppTheme.danger)),
+                                    ),
+                                  ],
+                                ),
+                              );
+                              if (proceed != true) return;
+                            }
+                            await auth.signOut();
+                          } finally {
+                            if (mounted) setState(() => _signingOut = false);
+                          }
+                        },
+                      ),
+                    ),
+                    const SettingsSyncRow(),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                DfButton(
+                  expand: true,
+                  busy: _isSyncingCloud,
+                  svg: StudyOsSvgIcons.syncArrowsSvg,
+                  label: tr('Синхронізувати зараз', 'Sync now'),
+                  onTap: _isSyncingCloud ? null : _syncCloudNow,
+                ),
+                const SizedBox(height: 14),
+                Center(
+                  child: DfLink(
+                    tr('Видалити акаунт і хмарні дані',
+                        'Delete account and cloud data'),
+                    color: AppTheme.danger,
+                    onTap: () => _deleteCloudAccount(auth),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 26),
+        const DfLabel('Obsidian'),
+        const SizedBox(height: 8),
+        field(
+          widget.vaultController,
+          tr('Шлях до Obsidian Vault', 'Obsidian vault path'),
+          onChanged: (val) {
+            widget.onFieldEdited();
+          },
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: DfButton(
+                kind: DfButtonKind.secondary,
+                label: tr('Відкрити', 'Open'),
+                svg: StudyOsSvgIcons.externalLinkSvg,
+                onTap: _launchDirectObsidianApp,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: DfButton(
+                kind: DfButtonKind.secondary,
+                label: tr('Зберегти звіт', 'Save report'),
+                svg: StudyOsSvgIcons.downloadTraySvg,
+                onTap: _triggerObsidianExport,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}

@@ -1,0 +1,4 @@
+# Shell hooks must keep LF: a CRLF shebang does not run.
+tool/hooks/* text eol=lf
+# CI scripts run on Linux.
+tool/ci/*.sh text eol=lf

@@ -1,0 +1,50 @@
+name: Play rollout
+
+# Manual only. Changes the running production rollout on Google Play that
+# production.yml started: raise the part of users, halt it (users who have
+# not updated yet stop getting it) or resume a halted one.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'What to do with the running rollout'
+        required: true
+        type: choice
+        options: ['rollout-50', 'rollout-100', 'halt', 'resume']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+jobs:
+  rollout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Change the production rollout
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          ACTION: ${{ inputs.action }}
+        run: |
+          set -euo pipefail
+          if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::error::PLAY_SERVICE_ACCOUNT_JSON is not set in the 'release' environment."; exit 1
+          fi
+          case "$ACTION" in
+            rollout-50) args=(rollout --fraction 0.5) ;;
+            rollout-100) args=(rollout --fraction 1) ;;
+            halt) args=(halt) ;;
+            resume) args=(resume) ;;
+            *) echo "::error::Unknown action: $ACTION"; exit 1 ;;
+          esac
+          python3 -m venv "$RUNNER_TEMP/play"
+          "$RUNNER_TEMP/play/bin/pip" install -q google-api-python-client==2.203.0 google-auth==2.63.3
+          "$RUNNER_TEMP/play/bin/python" tool/play_track.py "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"

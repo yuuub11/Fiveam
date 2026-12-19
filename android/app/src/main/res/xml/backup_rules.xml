@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older. The backup keeps the plan, habits and settings,
+     so a new phone without cloud sync does not start empty. Sign-in tokens,
+     the cloud session and the user's API keys stay out: they live in the
+     key store files below, and their keys never leave the old phone. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
+    <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
+    <exclude domain="sharedpref" path="FlutterSecureStorageConfig.xml" />
+    <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration.xml" />
+    <exclude domain="sharedpref" path="FlutterSecureStorageBackupStatus.xml" />
+    <exclude domain="sharedpref" path="FlutterSecureStorageLegacyDataDiscarded.xml" />
+    <exclude domain="sharedpref" path="ScheduleWidgetPrefs.xml" />
+    <exclude domain="sharedpref" path="dev.fluttercommunity.plus.android_alarm_manager_plugin.xml" />
+    <exclude domain="file" path="fiveam.db-wal" />
+    <exclude domain="file" path="fiveam.db-shm" />
+    <exclude domain="file" path="backups/" />
+</full-backup-content>
