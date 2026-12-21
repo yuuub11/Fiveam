@@ -1,13 +1,13 @@
 import 'dart:async';
 import '../../widgets/df_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../widgets/habit_look.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/services/habits_storage_service.dart';
 import '../../widgets/app_toast.dart';
 import '../../widgets/app_confirm_dialog.dart';
 import '../../widgets/study_os_svg_icons.dart';
-import '../../../core/utils/color_hex.dart';
 import 'settings_window_card.dart';
 
 /// Settings → Archived habits: restore or delete them, or clear all habits.
@@ -85,8 +85,7 @@ class ArchivedHabitsWindow extends StatelessWidget {
                       separatorBuilder: (_, _) => const SizedBox(height: 10),
                       itemBuilder: (ctx, idx) {
                         final h = archived[idx];
-                        final color = colorFromHex(h.colorHex) ??
-                            AppTheme.primaryAccent;
+                        final color = h.accentColor;
 
                         return Container(
                           padding: const EdgeInsets.all(12),

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:daily_tracker_app/core/theme/app_theme.dart';
 import 'package:daily_tracker_app/data/services/voice_audio_format.dart';
 import 'package:daily_tracker_app/presentation/screens/sign_in_gate.dart';
+import 'package:daily_tracker_app/presentation/widgets/df_ui.dart';
+import 'package:daily_tracker_app/presentation/widgets/habit_look.dart';
 import 'package:daily_tracker_app/presentation/widgets/theme_picker_sheet.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -113,5 +115,43 @@ void main() {
             d.borderRadius == BorderRadius.circular(AppTheme.rInner(14, 9)))
         .toList();
     expect(previews, isNotEmpty);
+  });
+
+  group('habit colour', () {
+    test('own palette colour stays', () {
+      expect(habitColor('a', '#e5677a'), const Color(0xFFE5677A));
+    });
+
+    test('old default or missing colour -> stable palette colour', () {
+      for (final hex in ['#4F6BFF', '#4f46e5', '', 'bad']) {
+        final c = habitColor('h_1797', hex);
+        expect(AppTheme.habitPalette, contains(c));
+        expect(habitColor('h_1797', hex), c);
+      }
+    });
+
+    test('different habits get different colours', () {
+      final set = {
+        for (var i = 0; i < 20; i++) habitColor('h_$i', '#4F6BFF').toARGB32()
+      };
+      expect(set.length, greaterThan(3));
+    });
+  });
+
+  testWidgets('swipe background is clipped to the card corners',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: DfSwipeDone(
+          itemKey: const ValueKey('x'),
+          enabled: true,
+          onDone: () {},
+          child: const SizedBox(height: 60, child: Text('card')),
+        ),
+      ),
+    ));
+    final clip = tester.widget<ClipRRect>(find.ancestor(
+        of: find.byType(Dismissible), matching: find.byType(ClipRRect)));
+    expect(clip.borderRadius, BorderRadius.circular(AppTheme.rCard));
   });
 }
