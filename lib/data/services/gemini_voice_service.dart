@@ -1123,12 +1123,16 @@ ${VoiceRules.promptRules(now: now)}''';
     r'здати|закінчи|підготу|сьогодні|завтра|понеділ|вівтор|серед|четвер|'
     r"п.ятниц|субот|неділ|о \d|\d{1,2}[:.]\d{2}|"
     r'надо|нужно|сделать|купить|позвонить|напомни|сегодня|'
-    r'need to|have to|remind|buy|call|finish|today|tomorrow|at \d)',
+    r'need to|have to|remind|buy|call|finish|today|tomorrow|at \d|'
+    r'лаб|мкр|курсов|до кінця)',
     caseSensitive: false,
   );
 
   static bool looksLikeIntent(String text) =>
-      !isNoise(text) && _intent.hasMatch(text);
+      !isNoise(text) &&
+      (_intent.hasMatch(text) ||
+          FastUkrainianVoiceParser.hasVerb(text) ||
+          VoiceRules.hasRepeatIntent(text));
 
   /// High-accuracy offline Ukrainian/English intent extractor for habits, tasks, KPI, and schedule
   static List<GeminiParsedItem> parseOfflineUkrainian(

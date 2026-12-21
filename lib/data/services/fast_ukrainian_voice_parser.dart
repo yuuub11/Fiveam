@@ -2,6 +2,7 @@ import '../../core/utils/logical_date_helper.dart';
 import '../../domain/models/planner_entities.dart';
 import 'parsed_voice_item.dart';
 import 'settings_service.dart';
+import 'voice_rules.dart';
 import '../../core/utils/time_format.dart';
 
 /// Local parser of Ukrainian and English text. Titles come in the UI language.
@@ -76,20 +77,26 @@ class FastUkrainianVoiceParser {
     if (raw.isEmpty) return [];
     final uiLang = _resolveTargetLanguage(targetLang ?? targetLanguage);
 
-    final parts = splitCompoundText(raw);
+    final parts = [
+      for (final p in splitCompoundText(raw)) ...splitByTimes(p),
+    ];
     final List<GeminiParsedItem> items = [];
+    // A date at the start applies to every item without its own date.
+    final lead = parts.isEmpty ? null : leadingDate(parts.first);
 
     String? lastPart;
-    for (final part in parts) {
-      if (part.trim().isEmpty) continue;
-      final item = _parseSingle(part.trim(), targetUiLang: uiLang);
+    for (var i = 0; i < parts.length; i++) {
+      var part = parts[i].trim();
+      if (part.isEmpty) continue;
+      if (i > 0 && lead != null && !_hasOwnDate(part)) part = '$lead $part';
+      final item = _parseSingle(part, targetUiLang: uiLang);
       if (item != null) {
         items.add(item);
-        lastPart = part.trim();
+        lastPart = part;
       } else if (lastPart != null && items.isNotEmpty) {
         // A part with no title ("купити молоко, завтра о 10") is the date or
         // time of the item before it: parse them together.
-        final joined = '$lastPart ${part.trim()}';
+        final joined = '$lastPart $part';
         final merged = _parseSingle(joined, targetUiLang: uiLang);
         if (merged != null) {
           items[items.length - 1] = merged;
@@ -150,6 +157,88 @@ class FastUkrainianVoiceParser {
 
     return result;
   }
+
+  /// A clock time: "о 15", "в 15.00", "16:30", "5 pm", "at 6".
+  static final RegExp timeAnchor = RegExp(
+    r'(?<![\p{L}\d])(?:(?:о|об|в|у|at)\s+\d{1,2}(?:[:.]\d{2})?(?![\d\-])|'
+    r'\d{1,2}[:.]\d{2}|\d{1,2}\s*(?:am|pm|a\.m|p\.m))',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  /// A separator between actions: a comma, "і/и/та/а/and", "потім/then".
+  static final RegExp _actionSep = RegExp(
+    r'\s*[,;]\s*(?:(?:і|и|та|а|and)\s+)?(?:(?:потім|потом|then)\s+)?|'
+    r'\s+(?:(?:а|і|и|and)\s+)?(?:потім|потом|then)\s+|'
+    r'\s+(?:і|и|та|а|and)\s+',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  /// A verb: an infinitive ("купити", "сходить") or a common English one.
+  static final RegExp _verb = RegExp(
+    r'(?<!\p{L})(?:\p{L}{2,}(?:ти|тись|тися|чи|ться)|\p{L}{2,}(?<!с)ть|'
+    r'buy|call|go|write|pay|send|meet|read|clean|cook|do|make|finish|visit|'
+    r'take|pick|book|email|watch|study|walk|run|drink)(?!\p{L})',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  /// Splits [part] into actions when it holds a clock time and at least two
+  /// actions ("о 16:30 англійська, о 18 тренування"). A piece with no time
+  /// and no verb ("і Петром") stays with the piece before it.
+  /// No time: the list stays one item ("купити хліб, молоко і яйця").
+  static List<String> splitByTimes(String part) {
+    if (!timeAnchor.hasMatch(part)) return [part];
+    final pieces = <String>[];
+    var start = 0;
+    for (final m in _actionSep.allMatches(part)) {
+      pieces.add(part.substring(start, m.start));
+      start = m.end;
+    }
+    pieces.add(part.substring(start));
+    bool strong(String s) => timeAnchor.hasMatch(s) || _verb.hasMatch(s);
+    if (pieces.where(strong).length < 2) return [part];
+    final groups = <String>[];
+    for (final p in pieces) {
+      final t = p.trim();
+      if (t.isEmpty) continue;
+      if (groups.isNotEmpty && !strong(t)) {
+        groups[groups.length - 1] = '${groups.last} і $t';
+      } else {
+        groups.add(t);
+      }
+    }
+    return groups;
+  }
+
+  static final RegExp _dateWords = RegExp(
+    r'(?<!\p{L})(?:сьогодні|сегодня|післязавтра|послезавтра|завтра\p{L}*|'
+    r'today|tonight|tomorrow|'
+    r'(?:в|у|во|on)\s+(?:понеділ\p{L}*|вівтор\p{L}*|серед\p{L}*|четвер\p{L}*|'
+    r"п[ʼ’'`]?ятниц\p{L}*|субот\p{L}*|неділ\p{L}*|понедельник|вторник|сред\p{L}*|"
+    r'пятниц\p{L}*|воскресень\p{L}*|monday|tuesday|wednesday|thursday|friday|'
+    r'saturday|sunday))(?!\p{L})',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  static final RegExp _leadOpeners = RegExp(
+    r'^(?:(?:добав\p{L}*|додай|запиши|нагадай|напомни|будь\s+ласка|please|add)[\s,]+)*',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  /// The date the text starts with ("завтра", "у середу", "tomorrow"), or null.
+  static String? leadingDate(String text) {
+    final rest = text.trim().replaceFirst(_leadOpeners, '');
+    return _dateWords.matchAsPrefix(rest)?.group(0);
+  }
+
+  static bool _hasOwnDate(String text) => _dateWords.hasMatch(text);
+
+  /// True when [text] holds a verb ("доробити", "write").
+  static bool hasVerb(String text) => _verb.hasMatch(text);
 
   /// Words that say what to do, not what about: two items that share only
   /// these are different things ("купити молоко", "купити хліб").
@@ -260,12 +349,108 @@ class FastUkrainianVoiceParser {
         .toList();
   }
 
+  /// "до пʼятниці", "до 25-го", "до кінця тижня", "by Friday".
+  static final RegExp _deadlineRe = RegExp(
+    r'(?<!\p{L})(?:до|by|until|till)\s+(?:'
+    r'(?:кінця|конца|the\s+end\s+of)\s+(?:цього\s+|этого\s+|this\s+|the\s+)?(тижня|недели|week|місяця|месяца|month|дня|day)|'
+    r'(\d{1,2})(?:-?(?:го|ого|е)|\s+числа|th|st|nd|rd)(?![\d:.])|'
+    r"(понеділка|вівторка|середи|четверга|п[ʼ’'`]?ятниці|суботи|неділі|понедельника|"
+    r'вторника|среды|пятницы|субботы|воскресенья|monday|tuesday|wednesday|'
+    r'thursday|friday|saturday|sunday)'
+    r')(?!\p{L})',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  static final RegExp _apostrophes = RegExp(r"[ʼ’'`]");
+
+  static int _weekdayOf(String w) {
+    final s = w.toLowerCase().replaceAll(_apostrophes, '');
+    if (s.startsWith('пон') || s.startsWith('mon')) return 1;
+    if (s.startsWith('вів') || s.startsWith('вто') || s.startsWith('tue')) return 2;
+    if (s.startsWith('сер') || s.startsWith('сре') || s.startsWith('wed')) return 3;
+    if (s.startsWith('чет') || s.startsWith('thu')) return 4;
+    if (s.startsWith('пят') || s.startsWith('fri')) return 5;
+    if (s.startsWith('суб') || s.startsWith('sat')) return 6;
+    return 7;
+  }
+
+  /// The deadline said in [text] (end of that day) and its words, or null.
+  static ({DateTime due, String phrase})? deadlineIn(
+    String text,
+    DateTime today,
+  ) {
+    final m = _deadlineRe.firstMatch(text);
+    if (m == null) return null;
+    DateTime day;
+    if (m.group(1) != null) {
+      final unit = m.group(1)!.toLowerCase();
+      if (unit.startsWith('д') || unit == 'day') {
+        day = today;
+      } else if (unit.startsWith('міс') || unit.startsWith('мес') ||
+          unit == 'month') {
+        day = DateTime(today.year, today.month + 1, 0);
+      } else {
+        day = LogicalDateHelper.addDays(today, (7 - today.weekday) % 7);
+      }
+    } else if (m.group(2) != null) {
+      final n = int.parse(m.group(2)!);
+      if (n < 1 || n > 31) return null;
+      day = DateTime(today.year, today.month, n);
+      if (day.isBefore(today)) day = DateTime(today.year, today.month + 1, n);
+    } else {
+      var ahead = (_weekdayOf(m.group(3)!) - today.weekday) % 7;
+      if (ahead == 0) ahead = 7;
+      day = LogicalDateHelper.addDays(today, ahead);
+    }
+    return (
+      due: DateTime(day.year, day.month, day.day, 23, 59),
+      phrase: m.group(0)!,
+    );
+  }
+
+  static final RegExp _startWords = RegExp(
+    r'(?<!\p{L})(?:з\s+завтра\p{L}*(?:\s+дня)?|с\s+завтра\p{L}*(?:\s+дня)?|'
+    r'from\s+tomorrow|remind\s+me\s+to)(?!\p{L})',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  /// Request and day-part words that are not part of a title.
+  static final RegExp _titleFillers = RegExp(
+    r'(?<!\p{L})(?:добав\p{L}*|надо|нужно|не\s+забу\p{L}*|'
+    r'ввечері|вранці|зранку|вечора|ранку|вечером|утром)(?!\p{L})',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  static final RegExp _spaces = RegExp(r'\s+');
+
+  /// True when [t] is earlier today than now (a time before 05:00 is late
+  /// night of this logical day, so it has not passed).
+  static bool _timeHasPassed(_ParsedTimeInfo? t) {
+    if (t == null || LogicalDateHelper.isBeforeDayStart(t.hour, t.minute)) {
+      return false;
+    }
+    final now = LogicalDateHelper.clock();
+    return t.hour * 60 + t.minute < now.hour * 60 + now.minute;
+  }
+
   static GeminiParsedItem? _parseSingle(
     String raw, {
     String targetUiLang = 'uk',
   }) {
     if (raw.trim().isEmpty) return null;
+    // A deadline is read here; its words leave the date, time and title.
+    final deadline = deadlineIn(raw, LogicalDateHelper.currentLogicalDate());
+    if (deadline != null) {
+      raw = raw.replaceFirst(deadline.phrase, ' ').replaceAll(_spaces, ' ').trim();
+      if (raw.isEmpty) return null;
+    }
     final lower = raw.toLowerCase();
+    // Repetition or "звичка" -> habit (user's rule 2026-12-21).
+    final isHabit = deadline == null &&
+        (hasExplicitHabitKeyword(lower) || VoiceRules.hasRepeatIntent(lower));
     final baseLogicalDate = LogicalDateHelper.currentLogicalDate();
     final currentLogicalDate = LogicalDateHelper.formatKey(baseLogicalDate);
     final nextLogicalDate =
@@ -291,13 +476,13 @@ class FastUkrainianVoiceParser {
     } else if (_inWeekRegex.hasMatch(lower)) {
       targetDate =
           LogicalDateHelper.formatKey(LogicalDateHelper.addDays(baseLogicalDate, 7));
-    } else if (explicitDayOfWeek != null) {
+    } else if (explicitDayOfWeek != null && !isHabit) {
       final targetWeekday = _dayAbbrToWeekday(explicitDayOfWeek);
       if (targetWeekday != null) {
         var daysAhead = (targetWeekday - baseLogicalDate.weekday) % 7;
-        // "в понеділок" said on a Monday means next Monday; today has its
-        // own words ("сьогодні").
-        if (daysAhead == 0) daysAhead = 7;
+        // Today's weekday: today, unless its time has passed (user's rule
+        // 2026-12-21).
+        if (daysAhead == 0 && _timeHasPassed(_extractTime(raw))) daysAhead = 7;
         targetDate = LogicalDateHelper.formatKey(
             LogicalDateHelper.addDays(baseLogicalDate, daysAhead));
       }
@@ -344,8 +529,8 @@ class FastUkrainianVoiceParser {
       );
     }
 
-    // 6. Strict Habit check: ONLY when "звичка" / "habit" is explicitly in text
-    final isHabit = hasExplicitHabitKeyword(lower);
+    // A deadline task has no clock time.
+    if (deadline != null) scheduledDateTime = null;
 
     // 7. Extract KPI subject (canonical or custom) and classify KPI Task vs Plan vs Task
     // Note: KPI schedule lessons ('kpi_lesson') are fixed and never created via Voice Assistant.
@@ -395,8 +580,12 @@ class FastUkrainianVoiceParser {
     // 8. Category & Clean Title localized to active UI language
     final category =
         isKpiTask ? 'Study' : (isHabit ? 'Health' : _detectCategory(lower));
+    // The title drops repetition, start and request words.
+    var titleSource =
+        raw.replaceAll(_startWords, ' ').replaceAll(_titleFillers, ' ');
+    if (isHabit) titleSource = VoiceRules.withoutRepeat(titleSource);
     final rawCleanTitle = _cleanTitle(
-      raw,
+      titleSource.replaceAll(_spaces, ' ').trim(),
       itemType: itemType,
       subjectName: subjectName,
       uiLang: targetUiLang,
@@ -404,8 +593,9 @@ class FastUkrainianVoiceParser {
     if (rawCleanTitle.isEmpty) return null;
     final cleanTitle = localizeTitleForUi(rawCleanTitle, targetUiLang);
 
-    final resolvedDeadline = scheduledDateTime ??
-        (isWeekly
+    // A dated task is due at the end of its day; "на цей тиждень" in 7 days.
+    final resolvedDeadline = deadline?.due ?? scheduledDateTime ??
+        (isExplicitWeekly
             ? LogicalDateHelper.addDays(parsedLogicalDate, 7)
             : (isKpiTask
                 ? DateTime(parsedLogicalDate.year, parsedLogicalDate.month,
@@ -725,6 +915,12 @@ class FastUkrainianVoiceParser {
       return 'Нд';
     }
     return null;
+  }
+
+  /// The weekday (1 = Mon) named in [text], or null.
+  static int? weekdayIn(String text) {
+    final abbr = _extractDayOfWeek(text.toLowerCase());
+    return abbr == null ? null : _dayAbbrToWeekday(abbr);
   }
 
   static int? _dayAbbrToWeekday(String abbr) {
@@ -2417,7 +2613,9 @@ final _re265 = RegExp(
   FastUkrainianVoiceParser._wbStart +
   r'(о|об|в|у|на|at)\s+(\d{1,2})(?:\s*-\s*(?:й|ій|ої|му|у|ї)|(?:й|ій|ої|му|у|ї))?' +
   FastUkrainianVoiceParser._wbEnd +
-  r'(?!\s*(?:пар|літр|л' +
+  // "о 2 пару" is class 2; "о 9 пара" is 09:00 (classes are 1-5).
+  r'(?!(?<=(?<!\d)[1-5])\s*пар)' +
+  r'(?!\s*(?:літр|л' +
   FastUkrainianVoiceParser._wbEnd +
   r'|раз|част|варіант|хв|дн|тижд|міс|рок|бал|вправ|задач|питань|лаб|робіт|робот|min|days|weeks))',
   caseSensitive: false,

@@ -1093,6 +1093,10 @@ class _MainNavigationShellState extends State<MainNavigationShell>
       sheetAnimationStyle: AppTheme.sheetAnimation,
       backgroundColor: Colors.transparent,
       builder: (ctx) => VoiceCommandSheet(
+        onOpenAiSettings: () {
+          Navigator.pop(ctx);
+          _openSettings('ai');
+        },
         onApplyItems: (items) async {
           final subjectTasksService = SubjectTasksService();
           int planSlotsAdded = 0;

@@ -28,9 +28,13 @@ import '../../core/localization/date_names.dart';
 class VoiceCommandSheet extends StatefulWidget {
   final Function(List<GeminiParsedItem> parsedItems) onApplyItems;
 
+  /// Opens Settings → AI (the "Add key" button when there is no key).
+  final VoidCallback? onOpenAiSettings;
+
   const VoiceCommandSheet({
     super.key,
     required this.onApplyItems,
+    this.onOpenAiSettings,
   });
 
   @override
@@ -223,8 +227,8 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     if (apiKey.isEmpty) {
       _isStarting = false;
       setState(() => _errorMessage = tr(
-            'Вкажіть API ключ (Groq або Gemini) у налаштуваннях ШІ для голосового запису, або пишіть текстом у полі вище',
-            'Add an API key (Groq or Gemini) in AI settings for voice recording, or type text directly above',
+            'Голос працює з ключем ШІ. Додайте його в налаштуваннях.',
+            'Voice needs an AI key. Add it in Settings.',
           ));
       return;
     }
@@ -908,6 +912,27 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
             ),
             const SizedBox(height: 12),
 
+            // No AI key: say what it gives; typed text still works.
+            if (_apiKey.isEmpty && !_isRecording) ...[
+              Text(
+                tr(
+                  'Додайте ключ ШІ в налаштуваннях: увімкнеться голос і точніший розбір. Зараз можна писати текстом.',
+                  'Add an AI key in Settings to turn on voice and more accurate parsing. For now you can type.',
+                ),
+                style: TextStyle(color: AppTheme.text2, fontSize: 13, height: 1.35),
+              ),
+              if (widget.onOpenAiSettings != null) ...[
+                const SizedBox(height: 8),
+                DfButton(
+                  kind: DfButtonKind.secondary,
+                  small: true,
+                  label: tr('Додати ключ', 'Add key'),
+                  onTap: widget.onOpenAiSettings,
+                ),
+              ],
+              const SizedBox(height: 12),
+            ],
+
             // Sleek Input Field + Send Button + Mic Button (Page 8 style)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -1036,9 +1061,12 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                               borderRadius: BorderRadius.circular(10),
                               // Recording: the stop button is red, so it is
                               // clearly not the mic button.
+                              // No key: grey, voice is off.
                               color: _isRecording
                                   ? AppTheme.danger
-                                  : AppTheme.primaryAccent,
+                                  : _apiKey.isEmpty
+                                      ? AppTheme.surface2
+                                      : AppTheme.primaryAccent,
                             ),
                             alignment: Alignment.center,
                             child: _isRecording
@@ -1046,7 +1074,9 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                                     color: Colors.white, size: 20)
                                 : StudyOsSvgIcons.icon(
                                     StudyOsSvgIcons.micSvg,
-                                    color: AppTheme.accentFg,
+                                    color: _apiKey.isEmpty
+                                        ? AppTheme.text3
+                                        : AppTheme.accentFg,
                                     size: 18,
                                   ),
                           ),
