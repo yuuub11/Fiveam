@@ -250,6 +250,7 @@ class _StatisticsScreenState extends State<StatisticsScreen>
         children: [
           DfHeader(
             title: tr('Аналітика', 'Analytics'),
+            titleTrailing: desk ? _monthSwitcher(inHeader: true) : null,
             actions: [
               if (!desk && widget.onOpenSettings != null)
                 DfIconButton(
@@ -259,7 +260,7 @@ class _StatisticsScreenState extends State<StatisticsScreen>
                 ),
             ],
           ),
-          _monthSwitcher(),
+          if (!desk) _monthSwitcher(),
           if (habits.isNotEmpty) _filterChips(habits),
           GestureDetector(
             behavior: HitTestBehavior.translucent,
@@ -303,38 +304,40 @@ class _StatisticsScreenState extends State<StatisticsScreen>
 
   // ------------------------------------------------------------ top
 
-  Widget _monthSwitcher() {
+  /// [inHeader]: compact, right after the title (desktop). Phones keep a
+  /// full row: next to the title it does not fit with 48 dp buttons.
+  Widget _monthSwitcher({bool inHeader = false}) {
     final now = _thisMonth();
     final label = _month.year == now.year
         ? _monthName(_month)
         : '${_monthName(_month)} ${_month.year}';
+    final text = DfSwitcher(
+      child: Text(
+        label,
+        key: ValueKey(label),
+        style: TextStyle(
+          fontSize: 17,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.3,
+          color: AppTheme.text,
+        ),
+      ),
+    );
     return Row(
+      mainAxisSize: inHeader ? MainAxisSize.min : MainAxisSize.max,
       children: [
         DfIconButton(
+          small: inHeader,
           svg: StudyOsSvgIcons.backSvg,
           tooltip: tr('Попередній місяць', 'Previous month'),
           onTap: () => _shift(-1),
         ),
-        Expanded(
-          child: Center(
-            child: DfSwitcher(
-              child: Text(
-                label,
-                key: ValueKey(label),
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: -0.3,
-                  color: AppTheme.text,
-                ),
-              ),
-            ),
-          ),
-        ),
+        inHeader ? text : Expanded(child: Center(child: text)),
         AnimatedOpacity(
           duration: AppMotion.of(context, AppMotion.fast),
           opacity: _isCurrent ? 0.3 : 1,
           child: DfIconButton(
+            small: inHeader,
             svg: StudyOsSvgIcons.chevronRightSvg,
             tooltip: tr('Наступний місяць', 'Next month'),
             onTap: _isCurrent ? null : () => _shift(1),
