@@ -1719,6 +1719,7 @@ class UpdateHabitScreen extends StatefulWidget {
 
 class _UpdateHabitScreenState extends State<UpdateHabitScreen> {
   late TextEditingController _titleController;
+  final _titleShake = GlobalKey<DfShakeState>();
   late TextEditingController _descController;
   late Color _selectedColor;
   late bool _repeatEnabled;
@@ -1929,7 +1930,7 @@ class _UpdateHabitScreenState extends State<UpdateHabitScreen> {
   void _save() {
     final title = _titleController.text.trim();
     if (title.isEmpty) {
-      AppToast.show(context, tr('Введіть назву звички', 'Enter habit title'));
+      _titleShake.currentState?.shake();
       return;
     }
 
@@ -2015,10 +2016,15 @@ class _UpdateHabitScreenState extends State<UpdateHabitScreen> {
                         const SizedBox(height: 8),
                         DfEnter(
                           index: 1,
-                          child: field(
-                              _titleController,
-                              tr('Наприклад: Читання 20 хв',
-                                  'e.g. Reading 20 min')),
+                          child: DfShake(
+                            key: _titleShake,
+                            controller: _titleController,
+                            hint: tr('Додайте назву', 'Add a name'),
+                            child: field(
+                                _titleController,
+                                tr('Наприклад: Читання 20 хв',
+                                    'e.g. Reading 20 min')),
+                          ),
                         ),
                         const SizedBox(height: 14),
                         DfEnter(

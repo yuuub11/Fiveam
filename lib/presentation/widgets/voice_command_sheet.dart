@@ -13,6 +13,7 @@ import '../../core/localization/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/logical_date_helper.dart';
 import '../../data/services/gemini_voice_service.dart';
+import '../../data/services/voice_rules.dart';
 import 'ai_consent_dialog.dart';
 import '../../data/services/voice_recordings.dart';
 import '../../data/services/kpi_schedule_service.dart';
@@ -101,9 +102,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     unawaited(VoiceRecordings.cleanOld());
     unawaited(_loadSubjects());
     _audioRecorder = AudioRecorder();
-    ItemCategories.load().then((c) {
-      if (mounted) setState(() => _categories = c);
-    });
     _loadSavedKey();
     // No microphone request here: hasPermission() asks the user, and a
     // person who only types must not see that dialog. It comes on the
@@ -148,37 +146,11 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     }
   }
 
-  /// "...в календар" / "calendar" in the command sends timed items to the
-  /// user's Google / phone calendar instead of the daily plan.
+  /// Shows parsed items for review.
   void _setExtractedItems(List<GeminiParsedItem> items) {
-    items = [
-      for (final i in items)
-        i.type == 'scheduled_event' || i.type == 'calendar_event'
-            // Reminders follow Settings → Notifications; only the user's
-            // own categories are kept.
-            ? i.copyWith(
-                type: 'scheduled_event',
-                alarmRequired: true,
-                category: _ownCategory(i.category))
-            : i.type == 'task'
-                ? i.copyWith(category: _ownCategory(i.category))
-                : i
-    ];
+    items = VoiceRules.forReview(items);
     _extractedItems = items;
     _syncTitleControllers(items);
-  }
-
-  /// Categories the user made (plan and tasks share them).
-  List<String> _categories = const [];
-
-  /// [c] if it is one of the user's categories (any case), else ''.
-  String _ownCategory(String c) {
-    final t = c.trim().toLowerCase();
-    if (t.isEmpty) return '';
-    for (final own in _categories) {
-      if (own.toLowerCase() == t) return own;
-    }
-    return '';
   }
 
   final ValueNotifier<double> _level = ValueNotifier(0);
@@ -1589,9 +1561,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
             final v = await pickItemCategory(context, item.category);
             if (v != null && mounted) {
               update(item.copyWith(category: v));
-              final cats = await ItemCategories.load();
-              if (!mounted) return;
-              _categories = cats;
             }
           },
           on: item.category.isNotEmpty,

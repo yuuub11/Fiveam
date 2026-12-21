@@ -21,6 +21,8 @@ class VoiceRules {
   static final RegExp _repeat = RegExp(
     r'(звичк|\bhabits?\b|'
     r'кож(ен|н[а-яіїєґʼ’]*)\s+(день|дня|ранку|ранок|вечора|вечір|тижня|будн[а-яіїєґʼ’]*)|'
+    r'кож(ен|н[а-яіїєґʼ’]*)\s+(понеділ|вівтор|серед|четвер|п[ʼ’\x27]?ятниц|субот|неділ)[а-яіїєґ]*|'
+    r'\bevery\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|'
     r'щодня|щоденно|щоранку|щовечора|щотижня|'
     r'по\s+будн[а-яіїєґʼ’]*|по\s+вихідн[а-яіїєґʼ’]*|'
     r'\d+\s*(раз|рази|разів)\s+на\s+тиждень|'
@@ -90,7 +92,8 @@ class VoiceRules {
     return item.logicalDate.compareTo(last) > 0;
   }
   static final _severalActions = RegExp(
-      r"(,|;|потім|then|(?<![а-яіїєґa-z'ʼ])(і|та|and)(?![а-яіїєґa-z'ʼ]))",
+      // "и", "потом": Russian speech (it lost the second item).
+      r"(,|;|потім|потом|then|(?<![а-яіїєґыэъa-z'ʼ])(і|та|и|and)(?![а-яіїєґыэъa-z'ʼ]))",
       unicode: true);
 
   static DateTime _plusDay(DateTime t) =>
@@ -183,6 +186,18 @@ class VoiceRules {
       _severalActions.hasMatch(text.toLowerCase());
 
   /// Rules text for the model prompts (Ukrainian; dates filled in).
+  /// Items as the review sheet shows them: no category (the user picks it;
+  /// user's rule 2026-12-21), timed items are plan items with a reminder.
+  static List<GeminiParsedItem> forReview(List<GeminiParsedItem> items) => [
+        for (final i in items)
+          i.type == 'scheduled_event' || i.type == 'calendar_event'
+              ? i.copyWith(
+                  type: 'scheduled_event', alarmRequired: true, category: '')
+              : i.copyWith(category: ''),
+      ];
+
+  /// The short strict rules of the AI prompt. The answer shape is fixed by
+  /// the JSON schema ([VoiceSchema]); code checks the rest ([normalize]).
   static String promptRules({DateTime? now}) {
     final at = now ?? LogicalDateHelper.clock();
     final today = LogicalDateHelper.getLogicalDate(at);
@@ -194,25 +209,19 @@ class VoiceRules {
           return '${LogicalDateHelper.formatKey(d)} (${wd[d.weekday]}${i == 0 ? ', сьогодні' : i == 1 ? ', завтра' : ''})';
         }()
     ].join('; ');
+    final hh = at.hour.toString().padLeft(2, '0');
+    final mm = at.minute.toString().padLeft(2, '0');
     return '''
-ПРАВИЛА ТИПУ ТА ДАТИ (обовʼязкові):
-A. Є конкретний час ("о 15:00", "з 10 до 11") -> "scheduled_event" з "scheduled_time".
-B. Часу немає -> "task".
-C. Повторення ("кожен день", "щодня", "щоранку", "по буднях", "3 рази на тиждень", "every day") або слово "звичка" -> "habit".
-   Для "habit" заповни "repeat_days" (1=Пн..7=Нд) і "times_per_week"; час повторення (якщо сказано) -> "scheduled_time" як нагадування.
-D. Назва дисципліни КПІ + "лаба", "ДЗ", "здати" -> "kpi_task" з "subject_name".
-E. Дату не названо -> сьогодні.
-F. Загальна дата на початку ("все це на завтра", "на понеділок") діє на ВСІ пункти.
-G. Дата біля окремого пункту діє ТІЛЬКИ на нього і має перевагу над загальною.
-H. "завтра" = наступна логічна дата; "післязавтра" = +2 дні; день тижня = найближчий такий день (сьогодні, якщо сьогодні цей день).
-I. "до 25-го", "до кінця тижня", "за тиждень", "до пʼятниці" -> це ДЕДЛАЙН: "type": "task" (або "kpi_task"), "deadline": "YYYY-MM-DDT23:59:00", "scheduled_time": null. Якщо число вже минуло цього місяця -> наступний місяць.
-J. Час без дати, який сьогодні вже минув -> завтра.
-K. "logical_date" кожного пункту = його дата (YYYY-MM-DD) за правилами E-H, НЕ завжди сьогодні.
-M. ПОВНОТА: кожна окрема дія = окремий пункт. Перед відповіддю порахуй усі дії в тексті й поверни РІВНО стільки пунктів — не пропускай жодної, особливо в кінці довгого тексту. Сумнів у числі ("2 або 3 рази") -> обери те, на чому користувач зупинився.
-N. ЗВИЧКА З ДАТОЮ СТАРТУ ("з завтрашнього дня", "з того дня", "починаємо сьогодні"): "logical_date" звички = дата старту.
-O. ДИСЦИПЛІНА КПІ ("subject_name"): тільки предмет, названий для ЦЬОГО пункту ("лаба з програмування" -> "Програмування"). Не бери предмет з іншого речення. Не назвали предмет -> null.
-L. ОПИС ("description"): деталі пункту, які не є назвою, датою чи часом — "з описом ...", "нотатка ...", сторінки ("на сторінці 45", "с. 12-14"), номери задач/вправ ("номери 3, 5, 7"), параграфи, теми, що взяти з собою. Назва лишається короткою ("Контрольна з математики"), а деталі йдуть у "description" ("Сторінки 45-47, номери 3, 5, 7"). Немає деталей -> "description": null.
-Дні найближчого тижня: $week.
+Зараз $hh:$mm. Доба починається о 05:00. Дні: $week.
+ПРАВИЛА:
+1. Кожна окрема дія — окремий пункт ("і", "та", "потім", кома розділяють дії). Нічого не вигадуй. Немає дії — "items": [].
+2. type: є час доби -> "scheduled_event"; повторення ("щодня", "кожен понеділок", "3 рази на тиждень") або слово "звичка" -> "habit"; лаба, ДЗ, МКР, курсова з предмета КПІ -> "kpi_task" (subject_name = предмет); інакше "task".
+3. Час: "15.00", "15:00", "о 3", "в 6 вечора" -> 24 години. Година 1–8 без "ранку"/"am" = 13–20. Кожен пункт бере лише свій час.
+4. logical_date: не сказано -> сьогодні; "завтра" -> завтра; день тижня -> найближчий (сьогодні включно). Дата на початку фрази діє на всі пункти, біля пункту — лише на нього. Час без дати, що вже минув, -> завтра.
+5. scheduled_time = logical_date + час ("YYYY-MM-DDTHH:mm:00") або null. duration_minutes — якщо сказано тривалість, інакше null.
+6. "до пʼятниці", "до 25-го", "за тиждень" -> deadline "YYYY-MM-DDT23:59:00", type "task" або "kpi_task", scheduled_time null.
+7. habit: repeat_days (1=Пн..7=Нд), times_per_week; сказаний час -> scheduled_time; дата старту ("з завтра") -> logical_date.
+8. title: коротка дія з великої літери, без часу, дати і слів-паразитів. description: деталі (сторінки, нотатки) або null.
 ''';
   }
 }

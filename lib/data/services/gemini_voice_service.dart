@@ -7,7 +7,7 @@ import '../../core/utils/logical_date_helper.dart';
 import '../../domain/models/planner_entities.dart';
 import 'fast_ukrainian_voice_parser.dart';
 import 'settings_service.dart';
-import 'item_categories.dart';
+import 'voice_schema.dart';
 import 'voice_rules.dart';
 import 'ai_consent.dart';
 import 'parsed_voice_item.dart';
@@ -231,7 +231,6 @@ class GeminiVoiceService {
     final rules = planningPrompt(
       now: LogicalDateHelper.clock(),
       uiLang: uiLang,
-      categoryRule: _categoryRuleFor(await _userCategories()),
       withTranscript: true,
     );
 
@@ -246,7 +245,10 @@ class GeminiVoiceService {
     ];
 
     try {
-      final raw = (await _generateWithFallback(prompt)).trim();
+      final raw = (await _generateWithFallback(
+        prompt,
+        schema: VoiceSchema.gemini(withTranscript: true),
+      )).trim();
       if (raw.isNotEmpty) {
         final decoded = jsonDecode(_extractJsonPayload(raw));
         if (decoded is Map<String, dynamic>) {
@@ -459,6 +461,7 @@ class GeminiVoiceService {
     List<Map<String, dynamic>> parts, {
     bool json = false,
     int? maxOutputTokens,
+    Map<String, dynamic>? schema,
   }) => {
     'contents': [
       {'role': 'user', 'parts': parts},
@@ -466,6 +469,8 @@ class GeminiVoiceService {
     'generationConfig': {
       'temperature': 0.1,
       if (json) 'responseMimeType': 'application/json',
+      // Structured output: the answer must match the schema.
+      if (json && schema != null) 'responseSchema': schema,
       'maxOutputTokens': ?maxOutputTokens,
     },
   };
@@ -514,6 +519,7 @@ class GeminiVoiceService {
     List<Map<String, dynamic>> parts, {
     bool json = false,
     int? maxOutputTokens,
+    Map<String, dynamic>? schema,
   }) async {
     // The same parts go to every model in turn: the body (with the audio
     // as base64, ~19 MB for a long recording) is encoded once, not again
@@ -528,6 +534,7 @@ class GeminiVoiceService {
             buildGeminiRequest(
               parts,
               json: json,
+              schema: schema,
               maxOutputTokens: maxOutputTokens,
             ),
           );
@@ -551,8 +558,9 @@ class GeminiVoiceService {
   }
 
   Future<String> _generateWithFallback(
-    List<Map<String, dynamic>> prompt,
-  ) async {
+    List<Map<String, dynamic>> prompt, {
+    Map<String, dynamic>? schema,
+  }) async {
     final modelsToTry = resolvedModels(
       _candidateModels,
       cached: _freshModel,
@@ -571,6 +579,7 @@ class GeminiVoiceService {
             modelName,
             prompt,
             json: true,
+            schema: schema,
             // A long dictation (10+ items) must not be cut off.
             maxOutputTokens: 8192,
           );
@@ -616,7 +625,8 @@ class GeminiVoiceService {
     final sw = Stopwatch()..start();
     for (final modelName in modelsToTry) {
       if (fatal) break;
-      for (final useJsonObjectFormat in [true, false]) {
+      // Strict schema first; a model without it gets JSON mode, then none.
+      for (final format in groqFormats) {
         final left = _aiBudget - sw.elapsed;
         if (left < const Duration(seconds: 2)) {
           lastError ??= TimeoutException('Groq: no time left');
@@ -634,9 +644,8 @@ class GeminiVoiceService {
               {'role': 'user', 'content': userMessage},
             ],
           };
-          if (useJsonObjectFormat) {
-            bodyMap['response_format'] = {'type': 'json_object'};
-          }
+          final rf = groqResponseFormat(format);
+          if (rf != null) bodyMap['response_format'] = rf;
 
           final response = await _http
               .post(
@@ -682,8 +691,8 @@ class GeminiVoiceService {
             );
             break;
           }
-          // If 400 with json_object format unsupported, retry same model without response_format
-          if (response.statusCode == 400 && useJsonObjectFormat) {
+          // 400: this format is not supported by the model; try the next one.
+          if (response.statusCode == 400 && format != groqFormats.last) {
             continue;
           }
           lastError = Exception(
@@ -710,6 +719,18 @@ class GeminiVoiceService {
     }
     throw lastError ?? Exception('All Groq candidate models failed');
   }
+
+  /// Groq answer formats, strictest first.
+  static const groqFormats = ['schema', 'object', 'none'];
+
+  /// The `response_format` of [format]; null for plain text.
+  @visibleForTesting
+  static Map<String, dynamic>? groqResponseFormat(String format) =>
+      switch (format) {
+        'schema' => VoiceSchema.groq(),
+        'object' => {'type': 'json_object'},
+        _ => null,
+      };
 
   /// [base] plus one second per 50 KB sent (about 400 kbit/s uplink).
   @visibleForTesting
@@ -752,78 +773,19 @@ class GeminiVoiceService {
   static String planningPrompt({
     required DateTime now,
     required String uiLang,
-    required String categoryRule,
     bool withTranscript = false,
   }) {
     final today = LogicalDateHelper.formatKey(
       LogicalDateHelper.getLogicalDate(now),
     );
-    final tomorrow = LogicalDateHelper.formatKey(
-      LogicalDateHelper.addDays(LogicalDateHelper.getLogicalDate(now), 1),
-    );
-    final outputLangDirective = switch (uiLang) {
-      'en' =>
-        'ENGLISH ("en"). Always translate and write "title" in clean, natural, idiomatic English (e.g. "Go to the gym", "Meet with a friend", "Finish physics lab", "Drink 2 liters of water"). NEVER mix languages in one title!',
-      _ =>
-        'UKRAINIAN ("uk", українською мовою). ЗАВЖДИ пиши "title" і "description" українською з великої літери. Слово не з української мови перекладай на українську. Англійські назви й терміни (Arduino, Python, Google Docs, Zoom) залишай англійською: "зробити проект Arduino" -> "Зробити проєкт Arduino".',
-    };
-    final transcriptLine = withTranscript
-        ? '\n  "transcript": "точний текст сказаного мовою оригіналу",'
-        : '';
+    final lang = uiLang == 'en'
+        ? 'англійською (English), природно: "Go to the gym"'
+        : 'українською: "Піти в зал". Назви продуктів і термінів (Python, Zoom) лишай як є';
+    final shape = [if (withTranscript) 'transcript', 'items: [${VoiceSchema.fields.join(', ')}]'].join('; ');
     return '''
-Ти — розумний ШІ-асистент планування дня, завдань, звичок та навчальних дедлайнів КПІ.
-Вхідний текст — це жива розмовна мова користувача (українською або англійською), яка може містити слова-паразити, паузи та декілька різних намірів в одному реченні.
-КРИТИЧНА ВИМОГА ДО МОВИ ВИВОДУ: Обрана мова створення записів — $outputLangDirective
-
-Поточний контекст часу:
-- Реальний поточний час: ${now.toIso8601String()}
-- Поточна логічна дата (доба триває з 05:00 до 04:59 наступного дня): $today
-- Завтрашня логічна дата: $tomorrow
-
-КРИТИЧНІ ПРАВИЛА АНАЛІЗУ ТА ТИПІЗАЦІЇ ("type"):
-0. СУВОРІСТЬ: додавай пункт ТІЛЬКИ якщо в тексті є справа, подія, звичка або завдання — сказані прямо або чітким натяком ("треба", "потрібно", "не забути", "завтра", "о 15:00", дієслово дії).
-   Якщо текст безглуздий, випадковий набір слів, жарт, питання без дії, шум або розмова не про плани — поверни {"items": []}.
-   НІКОЛИ не вигадуй пункти, назви чи час, яких не було в тексті. Краще порожній список, ніж вигаданий пункт.
-   МОВА: українська може містити англійські назви й терміни.
-   КАТЕГОРІЯ ("category"): $categoryRule
-1. ДОЗВОЛЕНІ ТИПИ: ТІЛЬКИ "scheduled_event", "task", "kpi_task", "habit".
-   ЗАБОРОНЕНО використовувати "kpi_lesson" — розклад уроків/пар КПІ є фіксованим і через голосовий помічник НЕ додається!
-2. "habit": коли сказано слово "звичка"/"habit" АБО повторення ("кожен день", "щодня", "по буднях", "3 рази на тиждень", "every day") — див. правило C.
-   Приклад: "додай звичку про те, щоб я кожен день випивав 2 літри води" -> type: "habit", title: "Випивати 2 літри води" (для uk).
-3. "kpi_task": Якщо користувач говорить про навчальне завдання університету/КПІ: лабораторну роботу ("другу лабораторну", "лабу", "ЛР"), домашнє завдання ("ДЗ", "домашку"), МКР, РГР, курсову, реферат або підготовку до предмету КПІ.
-   Приклад: "доробити лабу з фізики сьогодні" -> type: "kpi_task", title: "Доробити лабу з фізики" (для uk), subject_name: "Загальна фізика", deadline: "${today}T23:59:00".
-4. "scheduled_event" (План на день): Будь-яка справа або подія (наприклад, похід у зал, тренування, зустріч з другом, кава), ДЕ ВКАЗАНО ЧАС ("на три години", "о 14:00", "в 6 вечора", "at 3 pm").
-   Приклад: "потом мне на 3 часа надо встретиться с другом" -> type: "scheduled_event", title: "Зустрітися з другом" (для uk), scheduled_time: "${today}T15:00:00", duration_minutes: 60, alarm_required: true.
-5. "task" (Завдання): Звичайна справа БЕЗ конкретного часу доби (і не звичка, і не лабораторна/ДЗ КПІ).
-
-${VoiceRules.promptRules(now: now)}
-ПРАВИЛА ФОРМУВАННЯ НАЗВИ ("title"):
-- Повністю очищуй назву від розмовного сміття: прибирай "так", "смотри", "дивись", "ну", "окей", "додай мені, будь ласка", "щоб я міг", "то что мне надо", "про те, щоб я кожен день", "мені потрібно", "мне надо", "потом мне", а також прибирай час ("на три години", "на 3 часа", "о 15:00", "сегодня", "до завтрашнього дня") із самої назви!
-- Формулюй назву коротко, природно і грамотно мовою $uiLang ("Ходити в зал", "Зустрітися з другом", "Доробити лабу з фізики").
-- Якщо сказано годину від 1 до 8 без слова "ранку"/"утра"/"am" (наприклад "на три години", "на 3 часа", "о 3-й", "о 8-й"), завжди став денний/вечірній час 13:00..20:00 ("на 3 часа" = 15:00).
-
-Поверни ВИКЛЮЧНО валідний JSON об'єкт з ключем "items":
-{$transcriptLine
-  "items": [
-    {
-      "type": "scheduled_event" | "task" | "kpi_task" | "habit",
-      "title": "Чиста коротка назва мовою $uiLang",
-      "description": "деталі за правилом L або null",
-      "scheduled_time": "YYYY-MM-DDTHH:mm:00" або null,
-      "deadline": "YYYY-MM-DDTHH:mm:00" або null,
-      "duration_minutes": 60,
-      "alarm_required": true | false,
-      "priority": "low" | "medium" | "high",
-      "category": "одна з категорій користувача або порожній рядок",
-      "logical_date": "YYYY-MM-DD",
-      "subject_name": "Назва предмету КПІ або null",
-      "is_weekly": false,
-      "repeat_days": [1, 2, 3, 4, 5, 6, 7] або null,
-      "times_per_week": 7 або null
-    }
-  ]
-}
-''';
+Ти розбираєш фразу користувача (українською, англійською або російською) на пункти плану. Відповідай лише JSON: $shape.
+Сьогодні: $today. Пиши title і description $lang.
+${VoiceRules.promptRules(now: now)}''';
   }
 
   /// Parses natural Ukrainian or English speech/text into structured daily items
@@ -843,7 +805,6 @@ ${VoiceRules.promptRules(now: now)}
     final systemPrompt = planningPrompt(
       now: LogicalDateHelper.clock(),
       uiLang: uiLang,
-      categoryRule: _categoryRuleFor(await _userCategories()),
     );
 
     try {
@@ -859,7 +820,7 @@ ${VoiceRules.promptRules(now: now)}
             'text':
                 '$systemPrompt\n\nВхідне повідомлення користувача:\n"$transcript"',
           },
-        ]);
+        ], schema: VoiceSchema.gemini());
       }
 
       if (jsonText.trim().isEmpty) {
@@ -1117,24 +1078,6 @@ ${VoiceRules.promptRules(now: now)}
     }
     return result;
   }
-
-  /// The user's own categories (Settings → plan/task categories).
-  static Future<List<String>> _userCategories() async {
-    try {
-      // Through the owner: it also moves the older category list.
-      return await ItemCategories.load();
-    } catch (_) {
-      return const [];
-    }
-  }
-
-  /// Prompt line: pick only a user category that fits the meaning.
-  static String _categoryRuleFor(List<String> cats) => cats.isEmpty
-      ? 'завжди порожній рядок "" (у користувача немає категорій).'
-      : 'ТІЛЬКИ одна з категорій користувача: ${cats.map((c) => '"$c"').join(', ')} — '
-            'і тільки якщо справа явно підходить за змістом (піти в зал -> тренування, '
-            'лікар чи аптека -> здоров\'я). Якщо жодна не підходить — порожній рядок "". '
-            'Не вигадуй нових категорій.';
 
   /// Whisper writes sentences with full stops; the app shows them as one
   /// line joined by commas ("9.30" stays as is).
