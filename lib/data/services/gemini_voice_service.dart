@@ -91,7 +91,7 @@ class GeminiVoiceService {
   static const List<String> _candidateModels = [
     'gemini-3.6-flash',
     'gemini-3.5-flash-lite',
-    'gemini-2.5-flash-lite',
+    'gemini-3.8-flash',
   ];
 
   /// Gemini REST API (the google_generative_ai SDK is discontinued).
@@ -981,6 +981,15 @@ ${VoiceRules.promptRules(now: now)}''';
         item = item.copyWith(scheduledTime: localMatch.scheduledTime);
       }
 
+      // "ввечері" is no clock time: the AI must not make 19:00 of it.
+      if (item.scheduledTime != null &&
+          localMatch != null &&
+          localMatch.scheduledTime == null &&
+          _anyDayPart.hasMatch(originalTranscript) &&
+          !_saysHour(originalTranscript, item.scheduledTime!)) {
+        item = item.copyWith(clearScheduledTime: true, alarmRequired: false);
+      }
+
       // 4. Clean and localize title if needed
       final localizedTitle = FastUkrainianVoiceParser.localizeTitleForUi(
         item.title,
@@ -1038,6 +1047,16 @@ ${VoiceRules.promptRules(now: now)}''';
       r'(ранку|вранці|зранку|утра|утром|ночі|вночі|уночі|ночи|ночью|morning|\bam\b|a\.m)',
       caseSensitive: false,
       unicode: true);
+
+  static final _anyDayPart = RegExp(
+      r'(ранку|ранок|вранці|зранку|вечора|вечір|ввечері|увечері|вдень|удень|вночі|уночі|щоранку|щовечора|утром|вечером|morning|afternoon|evening|tonight)',
+      caseSensitive: false,
+      unicode: true);
+
+  /// True when [text] has a number equal to the hour of [t] (12h or 24h).
+  static bool _saysHour(String text, DateTime t) => RegExp(r'\d+')
+      .allMatches(FastUkrainianVoiceParser.canonical(text))
+      .any((m) => (int.tryParse(m[0]!) ?? -1) % 12 == t.hour % 12);
 
   static bool _saysDayPart(String text) => _dayPart.hasMatch(text);
 

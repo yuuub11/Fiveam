@@ -1,6 +1,6 @@
 import 'package:daily_tracker_app/core/utils/logical_date_helper.dart';
 import 'package:daily_tracker_app/data/services/fast_ukrainian_voice_parser.dart';
-import 'package:daily_tracker_app/data/services/parsed_voice_item.dart';
+import 'package:daily_tracker_app/data/services/gemini_voice_service.dart';
 import 'package:daily_tracker_app/data/services/voice_rules.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -111,5 +111,46 @@ void main() {
   test('"о 9 пара" is 09:00; "на 2 пару" is class 2', () {
     expect(parse('о 9 пара').single.scheduledTime?.hour, 9);
     expect(parse('на 2 пару лаба').single.pairNumber, 2);
+  });
+
+  group('a time the AI made up from "ввечері"', () {
+    List<GeminiParsedItem> guard(String text, String title, DateTime at) =>
+        GeminiVoiceService.enforceRoutingGuard([
+          GeminiParsedItem(
+            type: 'scheduled_event',
+            title: title,
+            logicalDate: LogicalDateHelper.formatKey(at),
+            scheduledTime: at,
+          ),
+        ], text);
+
+    test('is dropped, the day stays', () {
+      for (final (text, title, at) in [
+        ('в середу ввечері приготувати вечерю', 'Приготувати вечерю',
+            DateTime(2026, 12, 23, 18)),
+        ('завтра зранку купити каву, а ввечері сходити в кіно', 'Купити каву',
+            DateTime(2026, 12, 22, 8)),
+        ('завтра о 9 пара, о 13 обід з Олею, ввечері почитати', 'Почитати',
+            DateTime(2026, 12, 22, 19)),
+      ]) {
+        final out = guard(text, title, at).single;
+        expect(out.type, 'task', reason: text);
+        expect(out.scheduledTime, isNull, reason: text);
+        expect(out.logicalDate, LogicalDateHelper.formatKey(at), reason: text);
+      }
+    });
+
+    test('a said time stays', () {
+      for (final (text, title, at) in [
+        ('завтра о 7 вечора вечеря', 'Вечеря', DateTime(2026, 12, 22, 19)),
+        ('завтра о сьомій вечора вечеря', 'Вечеря', DateTime(2026, 12, 22, 19)),
+        ('завтра ввечері о пів на восьму вечеря', 'Вечеря',
+            DateTime(2026, 12, 22, 19, 30)),
+        ('завтра о 9 пара, о 13 обід з Олею, ввечері почитати', 'Пара',
+            DateTime(2026, 12, 22, 9)),
+      ]) {
+        expect(guard(text, title, at).single.scheduledTime, at, reason: text);
+      }
+    });
   });
 }
