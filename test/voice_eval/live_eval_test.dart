@@ -18,7 +18,9 @@ import 'voice_eval.dart';
 /// Optional: VOICE_EVAL_MIN=55 fails below that score.
 void main() {
   final key = Platform.environment['VOICE_EVAL_KEY'] ?? '';
-  final set = loadCases();
+  // VOICE_EVAL_SET: cases (default), holdout or hard.
+  final name = Platform.environment['VOICE_EVAL_SET'] ?? 'cases';
+  final set = loadCases('test/voice_eval/$name.json');
 
   test(
     'model score on the phrase set',
@@ -33,8 +35,12 @@ void main() {
         final out = VoiceRules.forReview(
           await ai.parseSpeechToSchedule(c.text, targetUiLanguage: 'uk'),
         );
-        if (ai.lastAiError != null) aiErrors++;
-        final why = mismatch(c.items, out, set.now);
+        // The local parser answered instead: not a point for the model.
+        final error = ai.lastAiError;
+        if (error != null) aiErrors++;
+        final why = error != null
+            ? 'AI error: $error'
+            : mismatch(c.items, out, set.now);
         if (why == null) {
           ok++;
         } else {
@@ -45,8 +51,8 @@ void main() {
       }
       // ignore: avoid_print
       print(
-        '[voice eval] model: $ok/${set.cases.length}, '
-        'AI errors (local parser used): $aiErrors\n${fails.join('\n')}',
+        '[voice eval] model on $name: $ok/${set.cases.length}, '
+        'AI errors: $aiErrors\n${fails.join('\n')}',
       );
       final min = int.tryParse(Platform.environment['VOICE_EVAL_MIN'] ?? '');
       if (min != null) expect(ok, greaterThanOrEqualTo(min));

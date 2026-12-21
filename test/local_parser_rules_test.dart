@@ -91,6 +91,23 @@ void main() {
     expect(out.scheduledTime, DateTime(2026, 12, 28, 9));
   });
 
+  test('a habit keeps its days, times a week and time', () {
+    final sat = parse('кожну суботу о 10 футбол').single;
+    expect(sat.repeatDays, [6]);
+    expect(sat.scheduledTime?.hour, 10);
+    final yoga = parse('двічі на тиждень йога').single;
+    expect(yoga.type, 'habit');
+    expect(yoga.timesPerWeek, 2);
+  });
+
+  test('exact dates', () {
+    expect(parse('25 грудня о 17:00 корпоратив').single.logicalDate,
+        '2026-12-25');
+    expect(parse('5 січня о 10 візит').single.logicalDate, '2027-01-05');
+    expect(parse('наступної пʼятниці о 10 візит').single.logicalDate,
+        '2027-01-01');
+  });
+
   test('"о 9 пара" is 09:00; "на 2 пару" is class 2', () {
     expect(parse('о 9 пара').single.scheduledTime?.hour, 9);
     expect(parse('на 2 пару лаба').single.pairNumber, 2);

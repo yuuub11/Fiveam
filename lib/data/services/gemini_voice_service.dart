@@ -1128,10 +1128,40 @@ ${VoiceRules.promptRules(now: now)}''';
     caseSensitive: false,
   );
 
+  static const _askStrong =
+      'яка|який|яке|які|скільки|чому|какая|какой|сколько|почему|what|why|how|who';
+
+  /// "яка завтра погода", "коли пара?": a question, not a request.
+  static final RegExp _question = RegExp(
+    '^(?:а\\s+)?(?:(?:$_askStrong)(?!\\p{L})|'
+    r'(?:як|що|коли|де|как|что|когда|где|when|where)(?!\p{L}).*\?\s*$)',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  /// "я сьогодні дуже втомився": the user tells, not asks.
+  static final RegExp _tellsPast = RegExp(
+    r'^я\s.*\p{L}{2}(?:вся|лася|лась|лся|ла|в)(?!\p{L})',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  static bool _onlyTalk(String text) {
+    final t = text.trim();
+    return _question.hasMatch(t) ||
+        (_tellsPast.hasMatch(t) &&
+            !FastUkrainianVoiceParser.hasVerb(t) &&
+            !FastUkrainianVoiceParser.timeAnchor.hasMatch(t));
+  }
+
   static bool looksLikeIntent(String text) =>
       !isNoise(text) &&
+      !_onlyTalk(text) &&
       (_intent.hasMatch(text) ||
           FastUkrainianVoiceParser.hasVerb(text) ||
+          FastUkrainianVoiceParser.deadlineIn(
+                  text, LogicalDateHelper.currentLogicalDate()) !=
+              null ||
           VoiceRules.hasRepeatIntent(text));
 
   /// High-accuracy offline Ukrainian/English intent extractor for habits, tasks, KPI, and schedule
