@@ -47,7 +47,7 @@ class _DfRowEntry<T> {
 
 class _DfAnimatedColumnState<T> extends State<DfAnimatedColumn<T>> {
   late List<_DfRowEntry<T>> _rows = [
-    for (final it in widget.items) _DfRowEntry<T>(widget.idOf(it), it)
+    for (final it in widget.items) _DfRowEntry<T>(widget.idOf(it), it),
   ];
   final Set<Object> _initial = {};
 
@@ -156,8 +156,10 @@ class _DfAppearState extends State<_DfAppear>
     reverseDuration: AppMotion.slow,
     value: widget.animateIn ? 0 : 1,
   );
-  late final CurvedAnimation _a =
-      CurvedAnimation(parent: _c, curve: AppMotion.easeOut);
+  late final CurvedAnimation _a = CurvedAnimation(
+    parent: _c,
+    curve: AppMotion.easeOut,
+  );
 
   @override
   void initState() {
@@ -223,9 +225,11 @@ class DfReplayRebuild extends StatelessWidget {
 
 /// Lets a page replay its staggered enter animation (used when a tab is shown again).
 class DfReplayScope extends InheritedNotifier<ValueNotifier<int>> {
-  const DfReplayScope(
-      {super.key, required ValueNotifier<int> notifier, required super.child})
-      : super(notifier: notifier);
+  const DfReplayScope({
+    super.key,
+    required ValueNotifier<int> notifier,
+    required super.child,
+  }) : super(notifier: notifier);
 
   static ValueNotifier<int>? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<DfReplayScope>()?.notifier;
@@ -238,6 +242,9 @@ class DfSwipeDone extends StatefulWidget {
   final Color? color;
   final VoidCallback onDone;
   final Widget child;
+
+  /// Corner radius of the card: the swipe background takes the same shape.
+  final double radius;
   const DfSwipeDone({
     super.key,
     required this.itemKey,
@@ -245,6 +252,7 @@ class DfSwipeDone extends StatefulWidget {
     required this.onDone,
     required this.child,
     this.color,
+    this.radius = AppTheme.rCard,
   });
 
   @override
@@ -271,27 +279,35 @@ class _DfSwipeDoneState extends State<DfSwipeDone> {
     }
     if (!w.enabled) return w.child;
     final c = w.color ?? AppTheme.success;
-    return Dismissible(
-      key: w.itemKey,
-      direction: DismissDirection.startToEnd,
-      dismissThresholds: const {DismissDirection.startToEnd: 0.35},
-      movementDuration: AppMotion.base,
-      // The list collapses the row itself (DfAnimatedColumn).
-      resizeDuration: null,
-      onDismissed: (_) {
-        DoneFeedback.swipe();
-        DoneFeedback.done();
-        setState(() => _dismissed = true);
-        w.onDone();
-      },
-      background: Container(
-        alignment: Alignment.centerLeft,
-        padding: const EdgeInsets.only(left: 20),
-        color: c.withValues(alpha: 0.22),
-        child:
-            StudyOsSvgIcons.icon(StudyOsSvgIcons.checkSvg, size: 20, color: c),
+    // Clipped to the card shape: a square background showed under the
+    // rounded card while swiping.
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(w.radius),
+      child: Dismissible(
+        key: w.itemKey,
+        direction: DismissDirection.startToEnd,
+        dismissThresholds: const {DismissDirection.startToEnd: 0.35},
+        movementDuration: AppMotion.base,
+        // The list collapses the row itself (DfAnimatedColumn).
+        resizeDuration: null,
+        onDismissed: (_) {
+          DoneFeedback.swipe();
+          DoneFeedback.done();
+          setState(() => _dismissed = true);
+          w.onDone();
+        },
+        background: Container(
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.only(left: 20),
+          color: c.withValues(alpha: 0.22),
+          child: StudyOsSvgIcons.icon(
+            StudyOsSvgIcons.checkSvg,
+            size: 20,
+            color: c,
+          ),
+        ),
+        child: w.child,
       ),
-      child: w.child,
     );
   }
 
@@ -384,27 +400,32 @@ class DfThemeFadeState extends State<DfThemeFade>
     with SingleTickerProviderStateMixin {
   final GlobalKey _boundary = GlobalKey();
   ui.Image? _snapshot;
-  late final AnimationController _c = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 260))
-    ..addStatusListener((s) {
-      if (s == AnimationStatus.completed && mounted) {
-        setState(() {
-          _snapshot?.dispose();
-          _snapshot = null;
-        });
-      }
-    });
+  late final AnimationController _c =
+      AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 260),
+      )..addStatusListener((s) {
+        if (s == AnimationStatus.completed && mounted) {
+          setState(() {
+            _snapshot?.dispose();
+            _snapshot = null;
+          });
+        }
+      });
   // Made once, not on every build.
-  late final Animation<double> _fadeOut =
-      Tween<double>(begin: 1, end: 0).animate(_c);
+  late final Animation<double> _fadeOut = Tween<double>(
+    begin: 1,
+    end: 0,
+  ).animate(_c);
 
   /// Captures the current frame; call before the new theme is painted.
   void capture() {
     try {
       final ro = _boundary.currentContext?.findRenderObject();
       if (ro is! RenderRepaintBoundary || ro.debugNeedsPaint) return;
-      final img =
-          ro.toImageSync(pixelRatio: MediaQuery.devicePixelRatioOf(context));
+      final img = ro.toImageSync(
+        pixelRatio: MediaQuery.devicePixelRatioOf(context),
+      );
       setState(() {
         _snapshot?.dispose();
         _snapshot = img;

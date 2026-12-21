@@ -15,6 +15,8 @@ import '../../core/utils/logical_date_helper.dart';
 import '../../data/services/gemini_voice_service.dart';
 import 'ai_consent_dialog.dart';
 import '../../data/services/voice_recordings.dart';
+import '../../data/services/voice_audio_format.dart';
+import '../../data/services/ai_consent.dart';
 import '../../data/services/kpi_schedule_service.dart';
 import '../../data/services/settings_service.dart';
 import 'study_os_svg_icons.dart';
@@ -311,11 +313,8 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
       // Browsers differ: take the first codec this platform can record.
       // The upload detects the real format from the file bytes.
       var encoder = AudioEncoder.aacLc;
-      for (final e in const [
-        AudioEncoder.aacLc,
-        AudioEncoder.opus,
-        AudioEncoder.wav,
-      ]) {
+      for (final e
+          in recordEncoders(gemini: AiConsent.isGeminiKey(_apiKey))) {
         if (await _audioRecorder!.isEncoderSupported(e)) {
           encoder = e;
           break;

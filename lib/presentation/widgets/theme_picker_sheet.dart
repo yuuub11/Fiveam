@@ -132,6 +132,9 @@ class _ThemeTile extends StatelessWidget {
     required this.onTap,
   });
 
+  static const double radius = 14;
+  static const double inset = 9;
+
   Widget _preview(AppPalettePreset p) {
     Widget bar(double w, Color c) => FractionallySizedBox(
       widthFactor: w,
@@ -151,7 +154,9 @@ class _ThemeTile extends StatelessWidget {
           padding: const EdgeInsets.all(9),
           decoration: BoxDecoration(
             color: p.canvas,
-            borderRadius: BorderRadius.circular(9),
+            // Nested in the tile: tile radius minus its padding.
+            borderRadius: BorderRadius.circular(
+                AppTheme.rInner(_ThemeTile.radius, _ThemeTile.inset)),
             border: Border.all(
                 color: p.textPrimary.withValues(
                     alpha: p.isDark
@@ -181,17 +186,15 @@ class _ThemeTile extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: AppMotion.of(context, AppMotion.fast),
-        padding: const EdgeInsets.all(9),
+        padding: const EdgeInsets.all(inset),
+        // The outline is the tile's own edge: no ring outside it.
         decoration: BoxDecoration(
           color: AppTheme.surface,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(radius),
           border: Border.all(
             color: selected ? AppTheme.primaryAccent : AppTheme.line,
-            width: selected ? 1.5 : 1,
+            width: 1.5,
           ),
-          boxShadow: selected
-              ? [BoxShadow(color: AppTheme.accentSoft, spreadRadius: 3)]
-              : null,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

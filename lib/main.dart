@@ -37,6 +37,7 @@ import 'data/services/subject_tasks_service.dart';
 import 'data/services/kpi_schedule_service.dart';
 
 import 'presentation/widgets/fiveam_logo.dart';
+import 'presentation/screens/sign_in_gate.dart';
 import 'data/services/feedback_service.dart';
 import 'presentation/widgets/feedback_panel.dart';
 import 'presentation/widgets/update_dialog.dart';
@@ -786,7 +787,11 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
               key: _themeFade, child: child ?? const SizedBox.shrink()),
         ),
       ),
-      home: _home,
+      // Web: the app opens only after Google sign-in.
+      home: SignInGate(
+        enabled: kIsWeb && AppConfig.hasSupabaseConfig,
+        child: _home,
+      ),
     );
   }
 }
