@@ -38,6 +38,12 @@ class VoiceRules {
   /// True when the text asks for a habit: the word "звичка" or a repetition.
   static bool hasRepeatIntent(String text) => _repeat.hasMatch(text);
 
+  /// [text] without repetition words; "звичка" stays (the title code drops it).
+  static String withoutRepeat(String text) => text.replaceAllMapped(
+        _repeat,
+        (m) => m[0]!.toLowerCase().startsWith('звичк') ? m[0]! : ' ',
+      );
+
   /// Weekdays (1 = Mon .. 7 = Sun) and times per week said in [text].
   /// Default: every day.
   static ({List<int> days, int timesPerWeek}) habitSchedule(String text) {
@@ -144,7 +150,10 @@ class VoiceRules {
               todayKey &&
           t.isBefore(at) &&
           !_today.hasMatch(transcript)) {
-        t = _plusDay(t);
+        // Today's weekday said ("в понеділок" on Monday): next week.
+        t = FastUkrainianVoiceParser.weekdayIn(transcript) == today.weekday
+            ? DateTime(t.year, t.month, t.day + 7, t.hour, t.minute)
+            : _plusDay(t);
       }
       return item.copyWith(
         scheduledTime: t,

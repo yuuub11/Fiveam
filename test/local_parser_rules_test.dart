@@ -1,0 +1,97 @@
+import 'package:daily_tracker_app/core/utils/logical_date_helper.dart';
+import 'package:daily_tracker_app/data/services/fast_ukrainian_voice_parser.dart';
+import 'package:daily_tracker_app/data/services/parsed_voice_item.dart';
+import 'package:daily_tracker_app/data/services/voice_rules.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+// Rules agreed with the user on 2026-12-21. Now: Monday 2026-12-21 10:00.
+void main() {
+  setUp(() => LogicalDateHelper.clock = () => DateTime(2026, 12, 21, 10));
+  tearDown(() => LogicalDateHelper.clock = DateTime.now);
+
+  List<GeminiParsedItem> parse(String s) => FastUkrainianVoiceParser.parse(s);
+
+  test('each timed action is its own piece', () {
+    expect(
+      FastUkrainianVoiceParser.splitByTimes(
+        'о 16:30 англійська, о 18 тренування',
+      ),
+      ['о 16:30 англійська', 'о 18 тренування'],
+    );
+    expect(
+      FastUkrainianVoiceParser.splitByTimes('зустріч з Іваном і Петром о 9:30'),
+      ['зустріч з Іваном і Петром о 9:30'],
+    );
+  });
+
+  test('a list without a time stays one task', () {
+    expect(parse('купити сир, масло і каву').single.type, 'task');
+  });
+
+  test('a date at the start applies to every item', () {
+    expect(
+      FastUkrainianVoiceParser.leadingDate('Добавь завтра в зал'),
+      'завтра',
+    );
+    expect(FastUkrainianVoiceParser.leadingDate('в зал завтра'), isNull);
+    final items = parse('завтра в зал о 15:00 і почитати книгу о 18:00');
+    expect(items.map((i) => i.logicalDate), ['2026-12-22', '2026-12-22']);
+  });
+
+  test('a date next to an item applies to it only', () {
+    final items = parse('сьогодні о 19 тренування, завтра о 19 тренування');
+    expect(items.map((i) => i.logicalDate), ['2026-12-21', '2026-12-22']);
+  });
+
+  test('deadlines', () {
+    final today = DateTime(2026, 12, 21);
+    DateTime? due(String s) =>
+        FastUkrainianVoiceParser.deadlineIn(s, today)?.due;
+    expect(due('до пʼятниці'), DateTime(2026, 12, 25, 23, 59));
+    expect(due('до понеділка'), DateTime(2026, 12, 28, 23, 59));
+    expect(due('до 25-го'), DateTime(2026, 12, 25, 23, 59));
+    expect(due('до 5-го'), DateTime(2027, 1, 5, 23, 59));
+    expect(due('до кінця тижня'), DateTime(2026, 12, 27, 23, 59));
+    expect(due('до кінця місяця'), DateTime(2026, 12, 31, 23, 59));
+    expect(due('by Friday'), DateTime(2026, 12, 25, 23, 59));
+    expect(due('до 18:00'), isNull);
+    final i = parse('здати ДЗ з математики до пʼятниці').single;
+    expect(i.type, 'kpi_task');
+    expect(i.title.toLowerCase(), isNot(contains('пʼятниці')));
+  });
+
+  test('repetition makes a habit without the word "звичка"', () {
+    for (final s in [
+      'щодня пити воду',
+      'кожен понеділок прибирання',
+      'по буднях зарядка о 7',
+    ]) {
+      expect(parse(s).single.type, 'habit', reason: s);
+    }
+    expect(parse('кожен понеділок прибирання').single.title, 'Прибирання');
+  });
+
+  test('today\'s weekday: today until its time passes (AI path too)', () {
+    expect(parse('в понеділок о 11 нарада').single.logicalDate, '2026-12-21');
+    expect(
+      parse('в понеділок о 9 ранку нарада').single.logicalDate,
+      '2026-12-28',
+    );
+    final ai = GeminiParsedItem(
+      type: 'scheduled_event',
+      title: 'Нарада',
+      logicalDate: '2026-12-21',
+      scheduledTime: DateTime(2026, 12, 21, 9),
+    );
+    final out = VoiceRules.normalize(
+      ai,
+      transcript: 'в понеділок о 9 ранку нарада',
+    );
+    expect(out.scheduledTime, DateTime(2026, 12, 28, 9));
+  });
+
+  test('"о 9 пара" is 09:00; "на 2 пару" is class 2', () {
+    expect(parse('о 9 пара').single.scheduledTime?.hour, 9);
+    expect(parse('на 2 пару лаба').single.pairNumber, 2);
+  });
+}

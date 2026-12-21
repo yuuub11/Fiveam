@@ -44,8 +44,10 @@ void main() {
     expect(one('завтра купити хліб').logicalDate, '2026-11-10');
   });
 
-  test('"в понеділок" said on Monday is next Monday', () {
-    expect(one('в понеділок купити хліб').logicalDate, '2026-11-16');
+  test('"в понеділок" on Monday: today, next week once its time passed', () {
+    expect(one('в понеділок купити хліб').logicalDate, '2026-11-09');
+    expect(one('в понеділок о 15:00 нарада').logicalDate, '2026-11-09');
+    expect(one('в понеділок о 9 ранку нарада').logicalDate, '2026-11-16');
   });
 
   test('offline: a task past 7 days is not made a task for today', () {
