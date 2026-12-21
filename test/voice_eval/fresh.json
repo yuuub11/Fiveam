@@ -1,0 +1,31 @@
+{
+  "now": "2026-12-21T10:00:00",
+  "note": "Fresh phrases written after the fixes for hard.json. Format as cases.json.",
+  "cases": [
+    {"text": "щосереди плавання", "items": [{"type": "habit", "day": null, "days": [3], "title": "плаван"}]},
+    {"text": "чотири рази на тиждень вчити англійську", "items": [{"type": "habit", "day": null, "perWeek": 4, "title": "англ"}]},
+    {"text": "додай звичку лягати до одинадцятої", "items": [{"type": "habit", "day": null, "title": "ляг"}]},
+    {"text": "кожного понеділка, середи та п'ятниці тренування", "items": [{"type": "habit", "day": null, "days": [1, 3, 5], "title": "трен"}]},
+    {"text": "щовечора о 21 медитація", "items": [{"type": "habit", "day": null, "title": "медит"}]},
+    {"text": "every Tuesday and Thursday piano", "items": [{"type": "habit", "day": null, "days": [2, 4]}]},
+    {"text": "завтра о п'ятнадцятій масаж", "items": [{"type": "scheduled_event", "time": "15:00", "day": 1, "title": "масаж"}]},
+    {"text": "о сьомій тридцять вечора концерт", "items": [{"type": "scheduled_event", "time": "19:30", "day": 0, "title": "концерт"}]},
+    {"text": "за годину до обіду випити таблетку", "items": [{"type": "task", "time": null, "day": 0, "title": "таблет"}]},
+    {"text": "в суботу з 14 до 16 майстер-клас", "items": [{"type": "scheduled_event", "time": "14:00", "day": 5}]},
+    {"text": "мені треба завтра купити шкарпетки і подарунок для Марини", "items": [{"type": "task", "time": null, "day": 1, "title": "шкарпет"}]},
+    {"text": "у четвер о 11 перукарня, а в п'ятницю о 12 манікюр", "items": [{"type": "scheduled_event", "time": "11:00", "day": 3, "title": "перук"}, {"type": "scheduled_event", "time": "12:00", "day": 4, "title": "манік"}]},
+    {"text": "оплатити рахунки до кінця місяця і забрати документи завтра", "items": [{"type": "task", "deadline": 10, "title": "рахун"}, {"type": "task", "time": null, "day": 1, "title": "документ"}]},
+    {"text": "підготувати презентацію до середи", "items": [{"type": "task", "deadline": 2, "title": "презентац"}]},
+    {"text": "28 грудня купити ялинку", "items": [{"type": "task", "time": null, "day": 7, "title": "ялинк"}]},
+    {"text": "сегодня в 18:00 тренировка, завтра в 12 обед с мамой", "items": [{"type": "scheduled_event", "time": "18:00", "day": 0}, {"type": "scheduled_event", "time": "12:00", "day": 1}]},
+    {"text": "в субботу помыть машину", "items": [{"type": "task", "time": null, "day": 5}]},
+    {"text": "напомни через 20 минут выключить плиту", "items": [{"type": "scheduled_event", "time": "10:20", "day": 0, "title": "плит"}]},
+    {"text": "dentist next Tuesday at 4 pm", "items": [{"type": "scheduled_event", "time": "16:00", "day": 8}]},
+    {"text": "finish homework tomorrow", "items": [{"type": "kpi_task", "day": 1}]},
+    {"text": "о 14 дзвінок, о 15:30 зустріч з командою, потім о 18 вечеря", "items": [{"type": "scheduled_event", "time": "14:00", "day": 0, "title": "дзвін"}, {"type": "scheduled_event", "time": "15:30", "day": 0, "title": "команд"}, {"type": "scheduled_event", "time": "18:00", "day": 0, "title": "вечер"}]},
+    {"text": "зробити прибирання, помити посуд", "items": [{"type": "task", "time": null, "day": 0, "title": "прибиран"}, {"type": "task", "time": null, "day": 0, "title": "посуд"}]},
+    {"text": "скільки часу?", "items": []},
+    {"text": "я вчора ходив у кіно", "items": []},
+    {"text": "гарний сьогодні день", "items": []}
+  ]
+}

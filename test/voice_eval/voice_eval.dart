@@ -12,13 +12,17 @@ class Want {
   final int? day; // days from today; null = not checked
   final int? deadline; // deadline day from today
   final String? title;
+  final int? perWeek; // habit: times a week
+  final List<int>? days; // habit: 1 = Mon .. 7 = Sun
   Want.fromJson(Map<String, dynamic> j)
     : type = j['type'] as String,
       time = j['time'] as String?,
       checkTime = j.containsKey('time'),
       day = j['day'] as int?,
       deadline = j['deadline'] as int?,
-      title = j['title'] as String?;
+      title = j['title'] as String?,
+      perWeek = j['perWeek'] as int?,
+      days = (j['days'] as List?)?.cast<int>();
 }
 
 class EvalCase {
@@ -57,6 +61,8 @@ int _offset(DateTime now, DateTime d) {
 
 bool _fits(Want w, GeminiParsedItem g, DateTime now) {
   if (g.type != w.type) return false;
+  if (w.perWeek != null && g.timesPerWeek != w.perWeek) return false;
+  if (w.days != null && '${g.repeatDays}' != '${w.days}') return false;
   if (w.deadline != null) {
     if (g.deadline == null) return false;
     if (_offset(now, g.deadline!) != w.deadline) return false;
@@ -101,7 +107,8 @@ String? mismatch(List<Want> want, List<GeminiParsedItem> got, DateTime now) {
 String describe(GeminiParsedItem g) =>
     '${g.type} "${g.title}" ${g.logicalDate} '
     '${g.scheduledTime == null ? '-' : _hhmm(g.scheduledTime!)}'
-    '${g.deadline == null ? '' : ' dl ${g.deadline!.toIso8601String()}'}';
+    '${g.deadline == null ? '' : ' dl ${g.deadline!.toIso8601String()}'}'
+    '${g.type == 'habit' ? ' days ${g.repeatDays} x${g.timesPerWeek}' : ''}';
 
 /// A correct model answer for [w] in the schema's JSON shape.
 Map<String, dynamic> idealAnswer(Want w, DateTime now) {

@@ -18,16 +18,37 @@ class VoiceRules {
   VoiceRules._();
 
   // Word endings use [а-я…]* because `\w` in Dart patterns is ASCII-only.
+  static const _ukDay =
+      r"(?:понеділ|вівтор|серед|четвер|п[ʼ’\x27]?ятниц|субот|неділ)[а-яіїєґ]*";
+  static const _enDay =
+      r'(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?';
+
+  /// "кожен вівторок і четвер", "щосереди", "по суботах", "every Monday".
+  static const _dayList =
+      r'(?:кож(?:ен|н[а-яіїєґʼ’]*)\s+|по\s+(?=[а-яіїєґʼ’\x27]+х(?![а-яіїєґ]))|(?<![а-яіїєґ])що)'
+      '$_ukDay'
+      r'(?:(?:\s*,\s*|\s+(?:і|й|та)\s+)(?:кож[а-яіїєґ]*\s+|(?:у|в)\s+)?'
+      '$_ukDay)*'
+      r'|\bevery\s+'
+      '$_enDay'
+      r'\b(?:(?:\s*,\s*|\s+and\s+)'
+      '$_enDay'
+      r'\b)*';
+  static final _dayListRe =
+      RegExp('(?:$_dayList)', caseSensitive: false, unicode: true);
+  static final _oneDay =
+      RegExp('$_ukDay|$_enDay', caseSensitive: false, unicode: true);
+
   static final RegExp _repeat = RegExp(
     r'(звичк|\bhabits?\b|'
     r'кож(ен|н[а-яіїєґʼ’]*)\s+(день|дня|ранку|ранок|вечора|вечір|тижня|будн[а-яіїєґʼ’]*)|'
-    r'кож(ен|н[а-яіїєґʼ’]*)\s+(понеділ|вівтор|серед|четвер|п[ʼ’\x27]?ятниц|субот|неділ)[а-яіїєґ]*|'
-    r'\bevery\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|'
+    '$_dayList|'
     r'щодня|щоденно|щоранку|щовечора|щотижня|'
     r'по\s+будн[а-яіїєґʼ’]*|по\s+вихідн[а-яіїєґʼ’]*|'
-    r'\d+\s*(раз|рази|разів)\s+на\s+тиждень|(двічі|тричі|дважды|трижды)\s+на\s+(тиждень|неделю)|'
-    r'\bevery\s+(day|morning|evening|week)\b|\bdaily\b|\bon\s+weekdays\b|'
-    r'\d+\s*times?\s+a\s+week)',
+    r'(\d+|один|одну|два|дві|три|чотири|п[\x27’ʼ]?ять|шість|сім)\s*(рази?|разів)\s+на\s+тиждень|'
+    r'(двічі|тричі|раз)\s+на\s+тиждень|'
+    r'\bevery\s+(day|morning|evening|week|weekday)\b|\bdaily\b|\bon\s+weekdays\b|'
+    r'(\d+|two|three|four|five|six)\s*times?\s+a\s+week|\b(once|twice)\s+a\s+week)',
     caseSensitive: false,
     unicode: true,
   );
@@ -36,7 +57,14 @@ class VoiceRules {
       RegExp(r'(сьогодні|\btoday\b|\btonight\b)', caseSensitive: false, unicode: true);
 
   /// True when the text asks for a habit: the word "звичка" or a repetition.
-  static bool hasRepeatIntent(String text) => _repeat.hasMatch(text);
+  static bool hasRepeatIntent(String text) =>
+      _repeat.hasMatch(FastUkrainianVoiceParser.canonical(text));
+
+  /// The schedule said in [text], or null when none is said.
+  static ({List<int> days, int timesPerWeek})? saidSchedule(String text) {
+    final t = FastUkrainianVoiceParser.canonical(text).toLowerCase();
+    return _saysSchedule(t) ? habitSchedule(t) : null;
+  }
 
   /// [text] without repetition words; "звичка" stays (the title code drops it).
   static String withoutRepeat(String text) => text.replaceAllMapped(
@@ -47,7 +75,16 @@ class VoiceRules {
   /// Weekdays (1 = Mon .. 7 = Sun) and times per week said in [text].
   /// Default: every day.
   static ({List<int> days, int timesPerWeek}) habitSchedule(String text) {
-    final t = text.toLowerCase();
+    final t = FastUkrainianVoiceParser.canonical(text).toLowerCase();
+    final list = _dayListRe.firstMatch(t);
+    if (list != null) {
+      final days = {
+        for (final d in _oneDay.allMatches(list[0]!))
+          ?FastUkrainianVoiceParser.weekdayIn(d[0]!),
+      }.toList()
+        ..sort();
+      if (days.isNotEmpty) return (days: days, timesPerWeek: days.length);
+    }
     // "щотижня", "раз на тиждень": once a week (it became a daily habit).
     if (_onceWeekly.hasMatch(t) && !_timesPerWeek.hasMatch(t)) {
       return (days: const [1, 2, 3, 4, 5, 6, 7], timesPerWeek: 1);
@@ -62,7 +99,7 @@ class VoiceRules {
     if (n != null) {
       final word = n.group(3);
       final k = (word != null
-              ? (word == 'тричі' ? 3 : 2)
+              ? (word == 'тричі' ? 3 : word == 'once' ? 1 : 2)
               : FastUkrainianVoiceParser.smallNumber(n.group(1)) ?? 7)
           .clamp(1, 7);
       return (days: const [1, 2, 3, 4, 5, 6, 7], timesPerWeek: k);
@@ -77,16 +114,17 @@ class VoiceRules {
   static final _weekends =
       RegExp(r'(по\s+вихідн|on\s+weekends)', unicode: true);
   static final _timesPerWeek = RegExp(
-      r"(?:(\d+|один|одну|два|дві|три|чотири|п[\x27’ʼ]?ять|шість|сім|one|two|three|four|five|six|seven)\s*(раз|рази|разів|times?)|(двічі|тричі|twice))\s+(на|a)\s+(тиждень|week)",
+      r"(?:(\d+|один|одну|два|дві|три|чотири|п[\x27’ʼ]?ять|шість|сім|one|two|three|four|five|six|seven)\s*(раз|рази|разів|times?)|(двічі|тричі|once|twice))\s+(на|a)\s+(тиждень|week)",
       unicode: true);
 
   /// Once a week, with no number.
   static final _onceWeekly = RegExp(
-      r'(щотижня|щотижнево|кожного\s+тижня|кожен\s+тиждень|раз\s+на\s+тиждень|every\s+week|once\s+a\s+week|\bweekly\b)',
+      r'(щотижня|щотижнево|кожного\s+тижня|кожен\s+тиждень|раз\s+на\s+тиждень|every\s+week(?!day)|once\s+a\s+week|\bweekly\b)',
       unicode: true);
 
   /// True when [text] says how often (days or times a week).
   static bool _saysSchedule(String t) =>
+      _dayListRe.hasMatch(t) ||
       _onceWeekly.hasMatch(t) ||
       _weekdays.hasMatch(t) ||
       _weekends.hasMatch(t) ||

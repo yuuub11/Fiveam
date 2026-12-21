@@ -59,8 +59,9 @@ void main() {
     }
   });
 
-  test('held-out phrases (holdout.json): local parser score', () {
-    final held = loadCases('test/voice_eval/holdout.json');
+  for (final file in ['holdout', 'hard', 'fresh']) {
+    test('$file.json: local parser score', () {
+    final held = loadCases('test/voice_eval/$file.json');
     LogicalDateHelper.clock = () => held.now;
     var ok = 0;
     final fails = <String>[];
@@ -76,8 +77,9 @@ void main() {
       }
     }
     // ignore: avoid_print
-    print('[voice eval] held-out: $ok/${held.cases.length}\n${fails.join('\n')}');
+    print('[voice eval] $file: $ok/${held.cases.length}\n${fails.join('\n')}');
   });
+  }
 
   test('local parser score (baseline, report only)', () {
     var ok = 0;
