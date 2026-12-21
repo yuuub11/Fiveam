@@ -69,6 +69,7 @@ void main() {
       expect(parse(s).single.type, 'habit', reason: s);
     }
     expect(parse('кожен понеділок прибирання').single.title, 'Прибирання');
+    expect(VoiceRules.habitSchedule('двічі на тиждень йога').timesPerWeek, 2);
   });
 
   test('today\'s weekday: today until its time passes (AI path too)', () {

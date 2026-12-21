@@ -25,7 +25,7 @@ class VoiceRules {
     r'\bevery\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|'
     r'щодня|щоденно|щоранку|щовечора|щотижня|'
     r'по\s+будн[а-яіїєґʼ’]*|по\s+вихідн[а-яіїєґʼ’]*|'
-    r'\d+\s*(раз|рази|разів)\s+на\s+тиждень|'
+    r'\d+\s*(раз|рази|разів)\s+на\s+тиждень|(двічі|тричі|дважды|трижды)\s+на\s+(тиждень|неделю)|'
     r'\bevery\s+(day|morning|evening|week)\b|\bdaily\b|\bon\s+weekdays\b|'
     r'\d+\s*times?\s+a\s+week)',
     caseSensitive: false,
@@ -60,7 +60,10 @@ class VoiceRules {
     }
     final n = _timesPerWeek.firstMatch(t);
     if (n != null) {
-      final k = (FastUkrainianVoiceParser.smallNumber(n.group(1)) ?? 7)
+      final word = n.group(3);
+      final k = (word != null
+              ? (word == 'тричі' ? 3 : 2)
+              : FastUkrainianVoiceParser.smallNumber(n.group(1)) ?? 7)
           .clamp(1, 7);
       return (days: const [1, 2, 3, 4, 5, 6, 7], timesPerWeek: k);
     }
@@ -74,7 +77,7 @@ class VoiceRules {
   static final _weekends =
       RegExp(r'(по\s+вихідн|on\s+weekends)', unicode: true);
   static final _timesPerWeek = RegExp(
-      r"(\d+|один|одну|два|дві|три|чотири|п[\x27’ʼ]?ять|шість|сім|one|two|three|four|five|six|seven)\s*(раз|рази|разів|times?)\s+(на|a)\s+(тиждень|week)",
+      r"(?:(\d+|один|одну|два|дві|три|чотири|п[\x27’ʼ]?ять|шість|сім|one|two|three|four|five|six|seven)\s*(раз|рази|разів|times?)|(двічі|тричі|twice))\s+(на|a)\s+(тиждень|week)",
       unicode: true);
 
   /// Once a week, with no number.

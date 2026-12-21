@@ -28,9 +28,11 @@ class EvalCase {
 }
 
 /// The phrase set and its fixed "now".
-({DateTime now, List<EvalCase> cases}) loadCases() {
+({DateTime now, List<EvalCase> cases}) loadCases([
+  String path = 'test/voice_eval/cases.json',
+]) {
   final j =
-      jsonDecode(File('test/voice_eval/cases.json').readAsStringSync())
+      jsonDecode(File(path).readAsStringSync())
           as Map<String, dynamic>;
   return (
     now: DateTime.parse(j['now'] as String),

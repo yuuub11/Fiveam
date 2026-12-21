@@ -59,6 +59,26 @@ void main() {
     }
   });
 
+  test('held-out phrases (holdout.json): local parser score', () {
+    final held = loadCases('test/voice_eval/holdout.json');
+    LogicalDateHelper.clock = () => held.now;
+    var ok = 0;
+    final fails = <String>[];
+    for (final c in held.cases) {
+      final out = VoiceRules.forReview(
+        GeminiVoiceService.parseOfflineUkrainian(c.text, targetUiLang: 'uk'),
+      );
+      final why = mismatch(c.items, out, held.now);
+      if (why == null) {
+        ok++;
+      } else {
+        fails.add('${c.text}: $why');
+      }
+    }
+    // ignore: avoid_print
+    print('[voice eval] held-out: $ok/${held.cases.length}\n${fails.join('\n')}');
+  });
+
   test('local parser score (baseline, report only)', () {
     var ok = 0;
     final fails = <String>[];
