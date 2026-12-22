@@ -1,0 +1,24 @@
+{
+  "now": "2026-12-21T10:00:00",
+  "note": "18 phrases that fit one day of a free Gemini key.",
+  "cases": [
+    {"text": "завтра на десяту в мене співбесіда треба підготувати резюме", "items": [{"type": "scheduled_event", "day": 1, "time": "10:00", "title": "співбесід"}, {"type": "task", "day": 1, "time": null, "title": "резюме"}]},
+    {"text": "слухай завтра мені треба на дев'яту ранку в стоматологію а потім забрати посилку", "items": [{"type": "scheduled_event", "day": 1, "time": "09:00", "title": "стоматолог"}, {"type": "task", "day": 1, "time": null, "title": "посилк"}]},
+    {"text": "тренування в залі у понеділок середу та п'ятницю", "items": [{"type": "habit", "days": [1, 3, 5]}]},
+    {"text": "завтра о 10, ой ні, о 11 масаж", "items": [{"type": "scheduled_event", "day": 1, "time": "11:00", "title": "масаж"}]},
+    {"text": "завтра з 8 до 17 робота", "items": [{"type": "scheduled_event", "day": 1, "time": "08:00", "title": "робот"}]},
+    {"text": "о 16 забрати сина і купити хліб молоко та яйця", "items": [{"type": "scheduled_event", "day": 0, "time": "16:00", "title": "син"}, {"type": "task", "day": 0, "time": null, "title": "хліб"}]},
+    {"text": "щосереди о 18:30 гончарство", "items": [{"type": "habit", "days": [3], "title": "гончар"}]},
+    {"text": "двічі на тиждень йога", "items": [{"type": "habit", "perWeek": 2, "title": "йог"}]},
+    {"text": "до кінця місяця закрити кредит", "items": [{"type": "task", "deadline": 10, "title": "кредит"}]},
+    {"text": "здати лабу з фізики до четверга", "items": [{"type": "kpi_task", "deadline": 3}]},
+    {"text": "за чверть сьома вечора вийти на автобус", "items": [{"type": "scheduled_event", "day": 0, "time": "18:45", "title": "автобус"}]},
+    {"text": "2 січня поїхати до бабусі", "items": [{"type": "task", "day": 12, "time": null, "title": "бабус"}]},
+    {"text": "у вівторок стоматолог у середу окуліст у четвер аналізи", "items": [{"type": "task", "day": 1, "time": null, "title": "стоматолог"}, {"type": "task", "day": 2, "time": null, "title": "окуліст"}, {"type": "task", "day": 3, "time": null, "title": "аналіз"}]},
+    {"text": "не в понеділок а у вівторок здати звіт", "items": [{"type": "task", "day": 1, "time": null, "title": "звіт"}]},
+    {"text": "вчора ми їздили в ліс", "items": []},
+    {"text": "завтра п'ятниця", "items": []},
+    {"text": "завтра в девять утра к зубному и вечером позвонить брату", "items": [{"type": "scheduled_event", "day": 1, "time": "09:00", "title": "зубн"}, {"type": "task", "day": 1, "time": null, "title": "брат"}]},
+    {"text": "take vitamins every morning and call mom tomorrow at 3 pm", "items": [{"type": "habit", "perWeek": 7}, {"type": "scheduled_event", "day": 1, "time": "15:00"}]}
+  ]
+}

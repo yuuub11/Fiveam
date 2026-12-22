@@ -1,0 +1,12 @@
+{
+  "now": "2026-12-22T12:00:00",
+  "note": "The user's own way to speak (2026-12-22).",
+  "cases": [
+    {"text": "ну там в 6 я буду грати в баскетбол потім там на 10 у мене зустріч", "items": [{"type": "scheduled_event", "day": 0, "time": "18:00", "title": "баскетбол"}, {"type": "scheduled_event", "day": 1, "time": "10:00", "title": "зустріч"}]},
+    {"text": "в 6 мені треба буде піти в баскетбол пограти", "items": [{"type": "scheduled_event", "day": 0, "time": "18:00", "title": "баскетбол"}]},
+    {"text": "я хочу бігати кожен день наприклад", "items": [{"type": "habit", "perWeek": 7, "title": "біга"}]},
+    {"text": "з математики в мене треба зробити практичну номер 2", "items": [{"type": "kpi_task", "day": 0}]},
+    {"text": "по фізиці треба буде захиститися в понеділок на 5-й парі", "items": [{"type": "kpi_task", "day": 6}]},
+    {"text": "мені потрібно пройти курс в GitHub щось таке", "items": [{"type": "task", "day": 0, "time": null, "title": "github"}]}
+  ]
+}

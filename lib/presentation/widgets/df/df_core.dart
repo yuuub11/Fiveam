@@ -394,9 +394,14 @@ class DfText extends StatelessWidget {
 }
 
 /// Shakes its child when [shake] is called through the key. Used for invalid input.
+/// Shakes [child] on [shake] and shows a grey [hint] under it: a gentle
+/// "fill this in" for an empty required field. The hint goes when
+/// [controller] gets text.
 class DfShake extends StatefulWidget {
   final Widget child;
-  const DfShake({super.key, required this.child});
+  final String? hint;
+  final TextEditingController? controller;
+  const DfShake({super.key, required this.child, this.hint, this.controller});
 
   @override
   State<DfShake> createState() => DfShakeState();
@@ -405,18 +410,47 @@ class DfShake extends StatefulWidget {
 class DfShakeState extends State<DfShake> with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 300));
+  bool _hint = false;
 
-  void shake() => _c.forward(from: 0);
+  /// True while the hint shows.
+  bool get hintShown => _hint;
+
+  void shake() {
+    _c.forward(from: 0);
+    if (!_hint && mounted) setState(() => _hint = true);
+  }
+
+  void _onText() {
+    if (_hint && widget.controller!.text.trim().isNotEmpty) {
+      setState(() => _hint = false);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller?.addListener(_onText);
+  }
+
+  @override
+  void didUpdateWidget(DfShake oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller?.removeListener(_onText);
+      widget.controller?.addListener(_onText);
+    }
+  }
 
   @override
   void dispose() {
+    widget.controller?.removeListener(_onText);
     _c.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
+    final moving = AnimatedBuilder(
       animation: _c,
       child: widget.child,
       builder: (_, child) {
@@ -424,6 +458,29 @@ class DfShakeState extends State<DfShake> with SingleTickerProviderStateMixin {
         final dx = math.sin(t * math.pi * 3) * 7 * (1 - t);
         return Transform.translate(offset: Offset(dx, 0), child: child);
       },
+    );
+    final hint = widget.hint;
+    if (hint == null) return moving;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        moving,
+        AnimatedSize(
+          duration: AppMotion.of(context, AppMotion.fast),
+          curve: AppMotion.easeOut,
+          alignment: Alignment.topLeft,
+          child: _hint
+              ? Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+                  child: Text(
+                    hint,
+                    style: TextStyle(fontSize: 12.5, color: AppTheme.text3),
+                  ),
+                )
+              : const SizedBox(width: double.infinity),
+        ),
+      ],
     );
   }
 }

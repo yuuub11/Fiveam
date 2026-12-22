@@ -6,12 +6,15 @@ import '../../core/config/app_config.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 
+/// The policy page in the interface language (the page has a switcher).
+Uri privacyPolicyUri() => Uri.parse(AppConfig.privacyPolicyUrl)
+    .replace(queryParameters: {'lang': AppStrings.isEn ? 'en' : 'uk'});
+
 /// Opens the privacy policy page in the browser. A missing browser or a
 /// blocked link must not throw into the UI.
 Future<void> openPrivacyPolicy() async {
   try {
-    await launchUrl(Uri.parse(AppConfig.privacyPolicyUrl),
-        mode: LaunchMode.externalApplication);
+    await launchUrl(privacyPolicyUri(), mode: LaunchMode.externalApplication);
   } catch (e) {
     debugPrint('[PRIVACY LINK] $e');
   }

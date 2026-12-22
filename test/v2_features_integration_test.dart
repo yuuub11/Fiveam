@@ -311,7 +311,7 @@ void main() {
 
   group('FastUkrainianVoiceParser & 5-Way Routing Tests', () {
     test(
-        'Strict Habit Guard: creates habit ONLY when "звичка" is explicitly spoken',
+        'Habit: the word "звичка" or a repetition ("щодня")',
         () {
       // Explicit habit keyword -> habit
       final explicitHabit =
@@ -320,11 +320,12 @@ void main() {
       expect(explicitHabit.first.type, equals('habit'));
       expect(explicitHabit.first.title.toLowerCase().contains('води'), isTrue);
 
-      // Without explicit habit keyword -> never habit!
-      final noHabitKeyword =
+      // A repetition is a habit too; a one-off is not.
+      final repeated =
           FastUkrainianVoiceParser.parse('пити 2 літри води щодня');
-      expect(noHabitKeyword.isNotEmpty, isTrue);
-      expect(noHabitKeyword.first.type, equals('task'));
+      expect(repeated.single.type, equals('habit'));
+      expect(FastUkrainianVoiceParser.parse('пити 2 літри води').single.type,
+          equals('task'));
     });
 
     test(

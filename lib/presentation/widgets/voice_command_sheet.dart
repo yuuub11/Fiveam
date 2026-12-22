@@ -13,6 +13,7 @@ import '../../core/localization/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/logical_date_helper.dart';
 import '../../data/services/gemini_voice_service.dart';
+import '../../data/services/voice_rules.dart';
 import 'ai_consent_dialog.dart';
 import '../../data/services/voice_recordings.dart';
 import '../../data/services/voice_audio_format.dart';
@@ -29,9 +30,13 @@ import '../../core/localization/date_names.dart';
 class VoiceCommandSheet extends StatefulWidget {
   final Function(List<GeminiParsedItem> parsedItems) onApplyItems;
 
+  /// Opens Settings → AI (the "Add key" button when there is no key).
+  final VoidCallback? onOpenAiSettings;
+
   const VoiceCommandSheet({
     super.key,
     required this.onApplyItems,
+    this.onOpenAiSettings,
   });
 
   @override
@@ -103,9 +108,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     unawaited(VoiceRecordings.cleanOld());
     unawaited(_loadSubjects());
     _audioRecorder = AudioRecorder();
-    ItemCategories.load().then((c) {
-      if (mounted) setState(() => _categories = c);
-    });
     _loadSavedKey();
     // No microphone request here: hasPermission() asks the user, and a
     // person who only types must not see that dialog. It comes on the
@@ -150,37 +152,11 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     }
   }
 
-  /// "...в календар" / "calendar" in the command sends timed items to the
-  /// user's Google / phone calendar instead of the daily plan.
+  /// Shows parsed items for review.
   void _setExtractedItems(List<GeminiParsedItem> items) {
-    items = [
-      for (final i in items)
-        i.type == 'scheduled_event' || i.type == 'calendar_event'
-            // Reminders follow Settings → Notifications; only the user's
-            // own categories are kept.
-            ? i.copyWith(
-                type: 'scheduled_event',
-                alarmRequired: true,
-                category: _ownCategory(i.category))
-            : i.type == 'task'
-                ? i.copyWith(category: _ownCategory(i.category))
-                : i
-    ];
+    items = VoiceRules.forReview(items);
     _extractedItems = items;
     _syncTitleControllers(items);
-  }
-
-  /// Categories the user made (plan and tasks share them).
-  List<String> _categories = const [];
-
-  /// [c] if it is one of the user's categories (any case), else ''.
-  String _ownCategory(String c) {
-    final t = c.trim().toLowerCase();
-    if (t.isEmpty) return '';
-    for (final own in _categories) {
-      if (own.toLowerCase() == t) return own;
-    }
-    return '';
   }
 
   final ValueNotifier<double> _level = ValueNotifier(0);
@@ -253,8 +229,8 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     if (apiKey.isEmpty) {
       _isStarting = false;
       setState(() => _errorMessage = tr(
-            'Вкажіть API ключ (Groq, Gemini або OpenAI) у налаштуваннях ШІ для голосового запису, або пишіть текстом у полі вище',
-            'Add an API key (Groq, Gemini or OpenAI) in AI settings for voice recording, or type text directly above',
+            'Голос працює з ключем ШІ. Додайте його в налаштуваннях.',
+            'Voice needs an AI key. Add it in Settings.',
           ));
       return;
     }
@@ -935,6 +911,27 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
             ),
             const SizedBox(height: 12),
 
+            // No AI key: say what it gives; typed text still works.
+            if (_apiKey.isEmpty && !_isRecording) ...[
+              Text(
+                tr(
+                  'Додайте ключ ШІ в налаштуваннях: увімкнеться голос і точніший розбір. Зараз можна писати текстом.',
+                  'Add an AI key in Settings to turn on voice and more accurate parsing. For now you can type.',
+                ),
+                style: TextStyle(color: AppTheme.text2, fontSize: 13, height: 1.35),
+              ),
+              if (widget.onOpenAiSettings != null) ...[
+                const SizedBox(height: 8),
+                DfButton(
+                  kind: DfButtonKind.secondary,
+                  small: true,
+                  label: tr('Додати ключ', 'Add key'),
+                  onTap: widget.onOpenAiSettings,
+                ),
+              ],
+              const SizedBox(height: 12),
+            ],
+
             // Sleek Input Field + Send Button + Mic Button (Page 8 style)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -1063,9 +1060,12 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                               borderRadius: BorderRadius.circular(10),
                               // Recording: the stop button is red, so it is
                               // clearly not the mic button.
+                              // No key: grey, voice is off.
                               color: _isRecording
                                   ? AppTheme.danger
-                                  : AppTheme.accentFill,
+                                  : _apiKey.isEmpty
+                                      ? AppTheme.surface2
+                                      : AppTheme.accentFill,
                             ),
                             alignment: Alignment.center,
                             child: _isRecording
@@ -1073,7 +1073,9 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                                     color: Colors.white, size: 20)
                                 : StudyOsSvgIcons.icon(
                                     StudyOsSvgIcons.micSvg,
-                                    color: AppTheme.accentFg,
+                                    color: _apiKey.isEmpty
+                                        ? AppTheme.text3
+                                        : AppTheme.accentFg,
                                     size: 18,
                                   ),
                           ),
@@ -1430,11 +1432,13 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
           '${formatShortDate(day)}',
     };
     return _metaChip(StudyOsSvgIcons.calendarSvg, label, () async {
+      // The picker throws when the start date is out of its range.
+      final yearOn = LogicalDateHelper.addDays(today, 365);
       final picked = await showDatePicker(
         context: context,
         initialDate: day.isBefore(today) ? today : day,
         firstDate: today,
-        lastDate: LogicalDateHelper.addDays(today, 365),
+        lastDate: day.isAfter(yearOn) ? day : yearOn,
       );
       if (picked != null && mounted) _setItemDay(index, picked);
     }, on: diff != 0);
@@ -1588,9 +1592,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
             final v = await pickItemCategory(context, item.category);
             if (v != null && mounted) {
               update(item.copyWith(category: v));
-              final cats = await ItemCategories.load();
-              if (!mounted) return;
-              _categories = cats;
             }
           },
           on: item.category.isNotEmpty,

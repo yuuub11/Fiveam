@@ -404,6 +404,8 @@ class _SlotEditorState extends State<_SlotEditor> {
                             padding: const EdgeInsets.fromLTRB(56, 4, 16, 14),
                             child: DfShake(
                               key: _shake,
+                              controller: _title,
+                              hint: tr('Додайте назву', 'Add a name'),
                               child: TextField(
                                 controller: _title,
                                 autofocus: !_isEdit,

@@ -858,7 +858,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     var saving = false;
     String category = '';
     PriorityLevel priority = PriorityLevel.low;
-    bool titleError = false;
     final titleShakeKey = GlobalKey<DfShakeState>();
 
     showAppSheet(
@@ -961,16 +960,12 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                   const SizedBox(height: 14),
                   DfShake(
                     key: titleShakeKey,
+                    controller: titleController,
+                    hint: tr('Додайте назву', 'Add a name'),
                     child: TextField(
                       controller: titleController,
                       style: TextStyle(color: AppTheme.text, fontSize: 14),
-                      onChanged: (_) {
-                        if (titleError) setModalState(() => titleError = false);
-                      },
                       decoration: InputDecoration(
-                        errorText: titleError
-                            ? tr('Вкажіть назву', 'Enter a title')
-                            : null,
                         filled: true,
                         fillColor: AppTheme.field,
                         labelText: tr('Назва задачі', 'Task title'),
@@ -1024,7 +1019,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                     onTap: () async {
                       final title = titleController.text.trim();
                       if (title.isEmpty) {
-                        setModalState(() => titleError = true);
                         titleShakeKey.currentState?.shake();
                         return;
                       }
@@ -1152,6 +1146,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     bool moveToSchedule = false;
     TimeOfDay startTime = const TimeOfDay(hour: 9, minute: 0);
     TimeOfDay endTime = const TimeOfDay(hour: 10, minute: 0);
+    final editShakeKey = GlobalKey<DfShakeState>();
 
     showAppSheet(
       barrierColor: AppTheme.scrim,
@@ -1264,20 +1259,25 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                   const SizedBox(height: 14),
 
                   // Title
-                  TextField(
+                  DfShake(
+                    key: editShakeKey,
                     controller: titleController,
-                    style: TextStyle(color: AppTheme.text, fontSize: 14),
-                    decoration: InputDecoration(
-                      filled: true,
-                      fillColor: AppTheme.field,
-                      labelText: tr('Назва задачі', 'Task title'),
-                      labelStyle: TextStyle(
-                        color: AppTheme.text2,
-                        fontSize: 12,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide.none,
+                    hint: tr('Додайте назву', 'Add a name'),
+                    child: TextField(
+                      controller: titleController,
+                      style: TextStyle(color: AppTheme.text, fontSize: 14),
+                      decoration: InputDecoration(
+                        filled: true,
+                        fillColor: AppTheme.field,
+                        labelText: tr('Назва задачі', 'Task title'),
+                        labelStyle: TextStyle(
+                          color: AppTheme.text2,
+                          fontSize: 12,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
                       ),
                     ),
                   ),
@@ -1525,7 +1525,11 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                     label: tr('Зберегти зміни', 'Save Changes'),
                     onTap: () async {
                       final title = titleController.text.trim();
-                      if (title.isEmpty || saving) return;
+                      if (title.isEmpty) {
+                        editShakeKey.currentState?.shake();
+                        return;
+                      }
+                      if (saving) return;
                       saving = true;
 
                       final String targetDate;
