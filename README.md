@@ -1,128 +1,122 @@
+<p align="right"><a href="docs/README.en.md">English</a></p>
+
 <p align="center">
-  <img src="docs/images/icon.png" width="96" height="96" alt="Іконка Fiveam">
+  <img src="docs/images/icon.png" width="88" height="88" alt="Іконка Fiveam">
 </p>
 
-<h1 align="center">Fiveam</h1>
+<h1 align="center">День закінчується, коли ти лягаєш спати</h1>
 
 <p align="center">
-  <b>План дня і трекер звичок для Android, Windows і браузера.</b><br>
-  Доба починається о 5:00, а не опівночі.
-</p>
-
-<p align="center">
-  <a href="https://github.com/yuuub11/Fiveam/releases/latest"><b>Завантажити</b></a> · <a href="https://appfiveam.pages.dev">Відкрити в браузері</a> · <a href="https://github.com/yuuub11/Fiveam/wiki">Довідка</a> · <a href="docs/README.en.md">English</a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/yuuub11/Fiveam/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/yuuub11/Fiveam/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/yuuub11/Fiveam/releases/latest"><img alt="Платформи: Android, Windows, Web" src="https://img.shields.io/badge/platform-Android%20%7C%20Windows%20%7C%20Web-5B8DEF"></a>
-  <a href="https://github.com/yuuub11/Fiveam/blob/main/LICENSE"><img alt="Ліцензія MIT" src="https://img.shields.io/badge/license-MIT-2EA44F"></a>
+  Fiveam це планер для студентів: пари, дедлайни, звички й таймер фокусу.<br>
+  Новий день тут починається о 5 ранку, а не опівночі.
 </p>
 
 <p align="center">
-  <img src="docs/images/feature-graphic.png" width="720" alt="Fiveam на телефоні: план дня з парами, фокус-сесією і тренуванням">
+  <a href="https://appfiveam.pages.dev/download"><img src="docs/images/button-download-uk.svg" width="340" alt="Завантажити"></a><br><br>
+  <a href="https://appfiveam.pages.dev"><img src="docs/images/button-web-uk.svg" width="340" alt="Відкрити в браузері"></a>
 </p>
 
-План дня, звички, розклад пар і таймер фокусу в одному застосунку. Працює без акаунта й без інтернету. Щоб бачити ті самі дані на телефоні й комп'ютері, увійдіть через Google. Реклами й підписок немає.
+<p align="center">Безкоштовно, без реклами й підписок.</p>
 
-## Що вміє
-
-- Планує день: тайм-блоки, завдання на сьогодні, завтра й тиждень, цілі на тиждень і місяць, нагадування.
-- Веде звички: серії й рівні, тижнева сітка, теплова карта, статистика за місяць.
-- Показує розклад пар вашої групи, сесію й дедлайни. Посилання на Zoom чи Meet стоїть біля пари.
-- Тримає фокус: таймер Deep Work. На Android він може ще й блокувати інші застосунки до кінця сесії.
-- Робить записи з голосу чи тексту: «о 15:00 зал» стає подією, «2 л води щодня» звичкою. Потрібен ключ Groq, Gemini або OpenAI.
-- Синхронізується з Google Календарем в обидва боки.
-
-## Як це виглядає
-
-| План дня | Завдання | Звички | Тиждень |
-|:---:|:---:|:---:|:---:|
-| <img src="docs/images/uk-01-plan.png" width="200" alt="План дня"> | <img src="docs/images/uk-02-tasks.png" width="200" alt="Список завдань"> | <img src="docs/images/uk-04-habits.png" width="200" alt="Трекер звичок"> | <img src="docs/images/uk-05-habits-week.png" width="200" alt="Тижнева сітка звичок"> |
-| **Розклад пар** | **Deep Work** | **Аналітика** | **Налаштування** |
-| <img src="docs/images/uk-03-kpi.png" width="200" alt="Розклад пар"> | <img src="docs/images/uk-06-deep-work.png" width="200" alt="Таймер Deep Work"> | <img src="docs/images/uk-07-analytics.png" width="200" alt="Аналітика за місяць"> | <img src="docs/images/uk-08-settings.png" width="200" alt="Налаштування"> |
+<p align="center">
+  <img src="docs/images/uk-01-plan.png" width="200" alt="План дня">
+  <img src="docs/images/uk-03-kpi.png" width="200" alt="Дедлайни з предметів">
+  <img src="docs/images/uk-04-habits.png" width="200" alt="Звички на сьогодні">
+  <img src="docs/images/uk-06-deep-work.png" width="200" alt="Таймер фокусу">
+</p>
 
 ## Завантажити
 
-Усі файли лежать у розділі **Assets** [останнього релізу](https://github.com/yuuub11/Fiveam/releases/latest).
+Вперше на GitHub? Тут лежить код програми, він тобі не потрібен. Натисни синю кнопку вгорі: відкриється сторінка, яка сама зрозуміє, телефон у тебе чи комп'ютер, і дасть потрібний файл. Реєструватися не треба.
 
-| Платформа | Файл |
-|---|---|
-| Android | `Fiveam-v…-android.apk` |
-| Windows 10/11 x64 | `…-windows-x64-setup.exe`, `…-x64-portable.zip` |
-| Windows 10/11 ARM64 | `…-windows-arm64-setup.exe`, `…-arm64-portable.zip` |
-| Веб | [appfiveam.pages.dev](https://appfiveam.pages.dev) |
-
-Нова версія ставиться поверх старої, і дані нікуди не зникають.
+Телефон або Windows можуть налякати попередженням. Це тому, що Fiveam ще немає в Google Play, а сертифікат для Windows платний. Що натискати, розписано по кроках.
 
 <details>
-<summary><b>Як встановити на Android</b></summary>
+<summary><b>Android</b></summary>
 
-У Google Play Fiveam поки немає, тому APK доведеться поставити вручну.
+1. Завантаж [файл для Android](https://appfiveam.pages.dev/download/Fiveam-android.apk).
+2. Відкрий його зі сповіщення або з папки «Завантаження».
+3. Телефон спитає, чи можна ставити застосунки з цього джерела. Дозволь.
+4. Натисни «Встановити».
+5. Якщо вискочить Google Play Захист, натисни «Докладніше», а потім «Усе одно встановити».
 
-1. Завантажте `Fiveam-v…-android.apk` на телефон.
-2. Відкрийте файл зі сповіщення або з «Мої файли» → «Завантаження».
-3. Дозвольте встановлення з цього джерела.
-4. Натисніть «Встановити».
-5. Якщо Google Play Захист покаже попередження, виберіть «Докладніше» → «Усе одно встановити».
+На Samsung установку іноді блокує «Автоблокувальник» (Налаштування → Безпека та конфіденційність). Вимкни його, постав Fiveam і ввімкни назад.
 
-На Samsung з One UI 6 і новішим установку може блокувати «Автоблокувальник» (Налаштування → Безпека та конфіденційність). Вимкніть його на час установки, а потім увімкніть знову.
-
-Щоб нагадування приходили вчасно, дозвольте сповіщення й поставте для Fiveam режим батареї «Без обмежень».
+Щоб нагадування не запізнювалися, дозволь сповіщення й постав для Fiveam режим батареї «Без обмежень».
 
 </details>
 
 <details>
-<summary><b>Як встановити на Windows</b></summary>
+<summary><b>Windows</b></summary>
 
-1. Запустіть `…-setup.exe`.
-2. Якщо SmartScreen покаже синє вікно, натисніть «Докладніше» → «Усе одно запустити». Windows так реагує на програми без платного сертифіката.
-
-Портативну версію досить розпакувати й запустити `fiveam.exe`.
-
-</details>
-
-## Часті питання
-
-<details>
-<summary><b>Чому доба починається о 5:00?</b></summary>
-
-Щоб звичка, відмічена о першій ночі, зарахувалася за вечір, а не за наступний день. Годину можна змінити в налаштуваннях.
+1. Завантаж [файл для Windows](https://appfiveam.pages.dev/download/Fiveam-windows-x64-setup.exe) і відкрий його. Для ноутбука на Snapdragon є [окремий файл](https://appfiveam.pages.dev/download/Fiveam-windows-arm64-setup.exe).
+2. Якщо з'явиться синє вікно, натисни «Докладніше», а потім «Усе одно запустити».
+3. Пройди встановлення до кінця. Fiveam буде в меню «Пуск».
 
 </details>
 
 <details>
-<summary><b>Розклад пар працює для мого університету?</b></summary>
+<summary><b>iPhone, Mac, Linux</b></summary>
 
-Поки що розклад підтягується тільки для груп КПІ. Якщо ви не звідти, просто не вказуйте групу, а решта працюватиме як завжди.
+Застосунку для них поки немає. Відкрий [Fiveam у браузері](https://appfiveam.pages.dev) і увійди через Google. Нагадувань там не буде.
+
+</details>
+
+Нова версія ставиться поверх старої, дані нікуди не зникають.
+
+## Що тут є
+
+У плані видно, що сьогодні за чим іде, а поруч лежать задачі на сьогодні, завтра й тиждень. Нагадування приходять перед початком справи.
+
+Розклад підтягується сам, якщо ти з КПІ: пари, сесія, посилання на Zoom біля пари. До кожного предмета можна записати лаби й дедлайни.
+
+Звички відмічаються одним дотиком. Є серії, тиждень сіткою і статистика за місяць.
+
+Коли треба нарешті сісти за роботу, вмикаєш Deep Work. На Android він ще й не пускає в інші застосунки, поки сесія не закінчиться.
+
+Записати справу можна фразою, голосом або текстом. З «о 15:00 зал» вийде подія, з «2 л води щодня» звичка. Для цього потрібен свій ключ Groq, Gemini або OpenAI, [у довідці](https://github.com/yuuub11/Fiveam/wiki) є як його взяти.
+
+А ще Fiveam дружить із Google Календарем і тримає ті самі дані на телефоні й комп'ютері, якщо увійти через Google.
+
+## Що зазвичай питають
+
+<details>
+<summary><b>Навіщо день починати о 5 ранку?</b></summary>
+
+Бо о першій ночі для більшості з нас ще сьогодні. Відмітиш звичку перед сном, і вона зарахується за цей день, а не за наступний. Годину можна змінити в налаштуваннях.
 
 </details>
 
 <details>
-<summary><b>Коли потрібен інтернет?</b></summary>
+<summary><b>Я не з КПІ. Мені підійде?</b></summary>
 
-Для синхронізації, Google Календаря, швидкого додавання й завантаження розкладу. Решта працює офлайн.
+Так, тільки розклад сам не підтягнеться. Не вказуй групу, а пари додай у план. Решта працює так само.
 
 </details>
 
 <details>
-<summary><b>Є версія для iPhone або Mac?</b></summary>
+<summary><b>Потрібен акаунт чи інтернет?</b></summary>
 
-Поки ні. Можна відкрити веб-версію, але нагадувань у ній немає.
+На телефоні й Windows ні. Інтернет потрібен для синхронізації, Google Календаря, запису фразою і щоб завантажити розклад. У браузері без входу через Google не вийде.
 
 </details>
-
-## Приватність
 
 <details>
-<summary><b>Докладніше</b></summary>
+<summary><b>Хто бачить мої дані?</b></summary>
 
-Поки ви не ввійшли в акаунт, план, звички й завдання не залишають пристрій. Після входу вони зберігаються в Supabase, і кожен акаунт бачить лише свої записи. Старі місяці стискаються в архів у Cloudflare R2. Фрази для швидкого додавання йдуть одразу в Groq або Gemini з вашим ключем, і ми їх не бачимо.
+Поки ти без акаунта, план, звички й задачі лежать лише на твоєму пристрої. Після входу вони зберігаються в Supabase, і кожен акаунт бачить тільки свої записи. Старі місяці стискаються в архів у Cloudflare R2. Фрази для швидкого запису йдуть одразу до Groq, Gemini чи OpenAI з твоїм ключем, ми їх не бачимо.
 
-Документи: [політика конфіденційності](docs/privacy.md) і [видалення даних](docs/delete-account.md).
+Докладніше: [політика конфіденційності](docs/privacy.md) і [як видалити дані](docs/delete-account.md).
 
 </details>
 
-## Зворотний зв'язок
+## Щось не так?
 
-Знайшли помилку? Пишіть у [GitHub Issues](https://github.com/yuuub11/Fiveam/issues/new/choose). Питання й ідеї обговорюємо в [Discussions](https://github.com/yuuub11/Fiveam/discussions). Про вразливості повідомляйте приватно, як описано в [SECURITY.md](.github/SECURITY.md).
+Про помилку [напиши тут](https://github.com/yuuub11/Fiveam/issues/new/choose), для цього потрібен акаунт GitHub. Ідеї та питання живуть в [обговореннях](https://github.com/yuuub11/Fiveam/discussions), а як що працює, описано в [довідці](https://github.com/yuuub11/Fiveam/wiki).
+
+<details>
+<summary><b>Для тих, хто знає, що таке GitHub</b></summary>
+
+Усі файли, портативні версії й контрольні суми лежать в [останньому релізі](https://github.com/yuuub11/Fiveam/releases/latest). Застосунок написаний на Flutter, ліцензія [MIT](LICENSE). Про вразливості пиши приватно, як описано в [SECURITY.md](.github/SECURITY.md).
+
+</details>
