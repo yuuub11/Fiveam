@@ -19,7 +19,7 @@ class VoiceRules {
 
   // Word endings use [а-я…]* because `\w` in Dart patterns is ASCII-only.
   static const _ukDay =
-      r"(?:понеділ|вівтор|серед|четвер|п[ʼ’\x27]?ятниц|субот|неділ)[а-яіїєґ]*";
+      r"(?:понеділ|вівтор|серед|четвер|п[ʼ’\x27]?ятниц|субот(?!ник)|неділ)[а-яіїєґ]*";
   static const _enDay =
       r'(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?';
 
@@ -106,6 +106,12 @@ class VoiceRules {
     final before = text.substring(0, m.start).trim();
     return before.isEmpty || _openers.hasMatch(before) ? m[0] : null;
   }
+
+  /// Every repetition said in [text].
+  static Iterable<RegExpMatch> repeats(String text) =>
+      _repeatHint.hasMatch(text)
+          ? _repeat.allMatches(text).where((m) => !m[0]!.toLowerCase().startsWith('звичк'))
+          : const [];
 
   static final _openers = RegExp(
     r'^(?:(?:хочу|мені|я|треба|потрібно|надо|мне|і|а|ну|додай|звичку)\s*)+$',
@@ -368,7 +374,8 @@ class VoiceRules {
   /// True when the text joins actions: a comma, "і/та/and", "потім".
   /// Word edges by letters: `\b` in Dart sees only ASCII letters.
   static bool hasSeveralActions(String text) =>
-      _severalActions.hasMatch(text.toLowerCase());
+      _severalActions.hasMatch(text.toLowerCase()) ||
+      repeats(text).length > 1;
 
   /// Rules text for the model prompts (Ukrainian; dates filled in).
   /// Items as the review sheet shows them: no category (the user picks it;

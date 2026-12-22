@@ -69,8 +69,9 @@ void main() {
    
    
    
-    'fresh39', 'fresh40', 'fresh41', 'fresh42', 'fresh43', 'fresh44',
-    'noise1', 'noise2', 'noise3', 'noise4', 'noise5',
+    'fresh39', 'fresh40', 'fresh41', 'fresh42', 'fresh43', 'fresh44', 'fresh45', 'fresh46',
+    'long1', 'long2', 'fresh47', 'long3', 'fresh48', 'long4', 'fresh49', 'long5', 'fresh50', 'long6', 'fresh51', 'fresh52', 'fresh53', //
+    'noise1', 'noise2', 'noise3', 'noise4', 'noise5', 'noise6',
   ];
   for (final file in files) {
     final held = loadCases('test/voice_eval/$file.json');

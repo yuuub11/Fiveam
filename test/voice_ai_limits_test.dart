@@ -104,6 +104,24 @@ void main() {
     expect(out.map((i) => i.type), ['scheduled_event', 'task']);
   });
 
+  test('a time the AI gave to one item is not added to the other', () {
+    final out = GeminiVoiceService.enforceRoutingGuard([
+      GeminiParsedItem(
+        type: 'task',
+        title: 'Купити хліб',
+        logicalDate: '2026-12-21',
+      ),
+      GeminiParsedItem(
+        type: 'scheduled_event',
+        title: 'Забрати сина',
+        logicalDate: '2026-12-21',
+        scheduledTime: DateTime(2026, 12, 21, 18),
+      ),
+    ], 'хліб купити о 18 забрати сина');
+    expect(out.map((i) => i.type), ['task', 'scheduled_event']);
+    expect(out.first.scheduledTime, isNull);
+  });
+
   test('waking hours are in the morning, a said evening stays', () {
     List<int?> hours(String s) => [
       for (final i in GeminiVoiceService.parseOfflineUkrainian(s))
