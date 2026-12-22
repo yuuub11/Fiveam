@@ -85,7 +85,7 @@ void main() {
       expect(c.timesPerWeek, 3);
     });
 
-    test('the AI path drops a plain task more than 7 days ahead', () {
+    test('the AI path keeps a plain task more than 7 days ahead', () {
       final far = GeminiParsedItem(
         type: 'task',
         title: 'Купити хліб',
@@ -93,11 +93,11 @@ void main() {
         priority: PriorityLevel.low,
         category: 'General',
       );
-      expect(VoiceRules.beyondWindow(far), isTrue);
-      expect(
-        VoiceRules.beyondWindow(far.copyWith(logicalDate: '2026-11-18')),
-        isFalse,
+      final out = GeminiVoiceService.enforceRoutingGuard(
+        [far],
+        '25 листопада купити хліб',
       );
+      expect(out.single.logicalDate, '2026-11-25');
     });
 
     test('the guard keeps a morning time from the AI', () {

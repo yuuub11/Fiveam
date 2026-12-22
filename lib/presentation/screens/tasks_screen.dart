@@ -298,6 +298,7 @@ class TasksScreenState extends State<TasksScreen>
     final titleController = TextEditingController();
     final descController = TextEditingController();
     final customSubjectController = TextEditingController();
+    final createShakeKey = GlobalKey<DfShakeState>();
     final draft =
         FormDraft('kpi', {'title': titleController, 'desc': descController});
     // A second tap while the first save runs must not add the task twice.
@@ -406,18 +407,23 @@ class TasksScreenState extends State<TasksScreen>
                   ],
                   const SizedBox(height: 12),
 
-                  TextField(
+                  DfShake(
+                    key: createShakeKey,
                     controller: titleController,
-                    style: TextStyle(color: AppTheme.text),
-                    decoration: InputDecoration(
-                      labelText: tr('Назва завдання (напр. Лабораторна №2)',
-                          'Task title (e.g. Lab #2)'),
-                      labelStyle:
-                          TextStyle(color: AppTheme.text3, fontSize: 12),
-                      filled: true,
-                      fillColor: AppTheme.field,
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppTheme.rCtl)),
+                    hint: tr('Додайте назву', 'Add a name'),
+                    child: TextField(
+                      controller: titleController,
+                      style: TextStyle(color: AppTheme.text),
+                      decoration: InputDecoration(
+                        labelText: tr('Назва завдання (напр. Лабораторна №2)',
+                            'Task title (e.g. Lab #2)'),
+                        labelStyle:
+                            TextStyle(color: AppTheme.text3, fontSize: 12),
+                        filled: true,
+                        fillColor: AppTheme.field,
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(AppTheme.rCtl)),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -512,9 +518,11 @@ class TasksScreenState extends State<TasksScreen>
                     kind: DfButtonKind.primary,
                     label: tr('Створити завдання', 'Create Task'),
                     onTap: () async {
-                      if (titleController.text.trim().isEmpty || saving) {
+                      if (titleController.text.trim().isEmpty) {
+                        createShakeKey.currentState?.shake();
                         return;
                       }
+                      if (saving) return;
                       saving = true;
                       final fullDue = DateTime(
                         selectedDate.year,
@@ -578,6 +586,7 @@ class TasksScreenState extends State<TasksScreen>
     var saving = false;
     final subjectsList = List<String>.from(_kpiSubjects);
     final titleController = TextEditingController(text: task.title);
+    final editShakeKey = GlobalKey<DfShakeState>();
     final descController = TextEditingController(text: task.description ?? '');
     final isCustomSubject = !subjectsList.contains(task.subjectName);
     final customSubjectController = TextEditingController(
@@ -684,17 +693,22 @@ class TasksScreenState extends State<TasksScreen>
                   ],
                   const SizedBox(height: 12),
 
-                  TextField(
+                  DfShake(
+                    key: editShakeKey,
                     controller: titleController,
-                    style: TextStyle(color: AppTheme.text),
-                    decoration: InputDecoration(
-                      labelText: tr('Назва завдання', 'Task title'),
-                      labelStyle:
-                          TextStyle(color: AppTheme.text3, fontSize: 12),
-                      filled: true,
-                      fillColor: AppTheme.field,
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppTheme.rCtl)),
+                    hint: tr('Додайте назву', 'Add a name'),
+                    child: TextField(
+                      controller: titleController,
+                      style: TextStyle(color: AppTheme.text),
+                      decoration: InputDecoration(
+                        labelText: tr('Назва завдання', 'Task title'),
+                        labelStyle:
+                            TextStyle(color: AppTheme.text3, fontSize: 12),
+                        filled: true,
+                        fillColor: AppTheme.field,
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(AppTheme.rCtl)),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -840,7 +854,10 @@ class TasksScreenState extends State<TasksScreen>
                                   borderRadius: BorderRadius.circular(12)),
                             ),
                             onPressed: () async {
-                              if (titleController.text.trim().isEmpty) return;
+                              if (titleController.text.trim().isEmpty) {
+                                editShakeKey.currentState?.shake();
+                                return;
+                              }
                               // A second tap while saving must not pop twice.
                               if (saving) return;
                               saving = true;

@@ -7,7 +7,7 @@ import '../../core/utils/logical_date_helper.dart';
 import '../../domain/models/planner_entities.dart';
 import 'fast_ukrainian_voice_parser.dart';
 import 'settings_service.dart';
-import 'item_categories.dart';
+import 'voice_schema.dart';
 import 'voice_rules.dart';
 import 'ai_consent.dart';
 import 'parsed_voice_item.dart';
@@ -52,6 +52,32 @@ class GeminiVoiceService {
   /// Longest wait for one AI answer across all fallback models.
   static const _aiBudget = Duration(seconds: 40);
 
+  /// One model's time for a text request: a hanging model must not eat the
+  /// whole budget.
+  static const _textTimeout = Duration(seconds: 15);
+
+  /// Models over their limit (429) and when they may be asked again. In
+  /// memory only; the key is a part, so a new key starts clean.
+  static final Map<(String, String), DateTime> _limitedUntil = {};
+  static final _retryDelay = RegExp(r'"retryDelay":\s*"(\d+)');
+
+  void _noteLimit(String model, Object error) {
+    final m = _retryDelay.firstMatch(error.toString());
+    if (m == null || !error.toString().contains(' 429 ')) return;
+    _limitedUntil[(apiKey, model)] =
+        DateTime.now().add(Duration(seconds: int.parse(m[1]!)));
+  }
+
+  /// [models] without the ones over their limit (all of them when each is).
+  List<String> _withinLimit(List<String> models) {
+    final now = DateTime.now();
+    final free = [
+      for (final m in models)
+        if (_limitedUntil[(apiKey, m)]?.isBefore(now) ?? true) m,
+    ];
+    return free.isEmpty ? models : free;
+  }
+
   /// Errors no other model can fix: a bad key, no network, no answer in
   /// time. Trying the next model would only make the user wait longer.
   /// A quota error (429) is per model, so the next model is still tried.
@@ -91,7 +117,7 @@ class GeminiVoiceService {
   static const List<String> _candidateModels = [
     'gemini-3.6-flash',
     'gemini-3.5-flash-lite',
-    'gemini-2.5-flash-lite',
+    'gemini-3.8-flash',
   ];
 
   /// Gemini REST API (the google_generative_ai SDK is discontinued).
@@ -231,7 +257,6 @@ class GeminiVoiceService {
     final rules = planningPrompt(
       now: LogicalDateHelper.clock(),
       uiLang: uiLang,
-      categoryRule: _categoryRuleFor(await _userCategories()),
       withTranscript: true,
     );
 
@@ -246,7 +271,10 @@ class GeminiVoiceService {
     ];
 
     try {
-      final raw = (await _generateWithFallback(prompt)).trim();
+      final raw = (await _generateWithFallback(
+        prompt,
+        schema: VoiceSchema.gemini(withTranscript: true),
+      )).trim();
       if (raw.isNotEmpty) {
         final decoded = jsonDecode(_extractJsonPayload(raw));
         if (decoded is Map<String, dynamic>) {
@@ -459,6 +487,7 @@ class GeminiVoiceService {
     List<Map<String, dynamic>> parts, {
     bool json = false,
     int? maxOutputTokens,
+    Map<String, dynamic>? schema,
   }) => {
     'contents': [
       {'role': 'user', 'parts': parts},
@@ -466,6 +495,8 @@ class GeminiVoiceService {
     'generationConfig': {
       'temperature': 0.1,
       if (json) 'responseMimeType': 'application/json',
+      // Structured output: the answer must match the schema.
+      if (json && schema != null) 'responseSchema': schema,
       'maxOutputTokens': ?maxOutputTokens,
     },
   };
@@ -514,6 +545,8 @@ class GeminiVoiceService {
     List<Map<String, dynamic>> parts, {
     bool json = false,
     int? maxOutputTokens,
+    Map<String, dynamic>? schema,
+    Duration? timeout,
   }) async {
     // The same parts go to every model in turn: the body (with the audio
     // as base64, ~19 MB for a long recording) is encoded once, not again
@@ -528,6 +561,7 @@ class GeminiVoiceService {
             buildGeminiRequest(
               parts,
               json: json,
+              schema: schema,
               maxOutputTokens: maxOutputTokens,
             ),
           );
@@ -542,7 +576,7 @@ class GeminiVoiceService {
           },
           body: body,
         )
-        .timeout(uploadTimeout(body.length, _geminiTimeout));
+        .timeout(timeout ?? uploadTimeout(body.length, _geminiTimeout));
     final text = utf8.decode(response.bodyBytes);
     if (response.statusCode != 200) {
       throw Exception('Gemini API ${response.statusCode} ($modelName): $text');
@@ -551,13 +585,15 @@ class GeminiVoiceService {
   }
 
   Future<String> _generateWithFallback(
-    List<Map<String, dynamic>> prompt,
-  ) async {
-    final modelsToTry = resolvedModels(
+    List<Map<String, dynamic>> prompt, {
+    Map<String, dynamic>? schema,
+  }) async {
+    final modelsToTry = _withinLimit(resolvedModels(
       _candidateModels,
       cached: _freshModel,
       override: SettingsService().cachedSettings.customAiModel,
-    );
+    ));
+    final textOnly = !prompt.any((p) => p.containsKey('inline_data'));
 
     dynamic lastError;
     // All models together get one budget: 4 slow models must not keep the
@@ -571,8 +607,10 @@ class GeminiVoiceService {
             modelName,
             prompt,
             json: true,
+            schema: schema,
             // A long dictation (10+ items) must not be cut off.
             maxOutputTokens: 8192,
+            timeout: textOnly ? _textTimeout : null,
           );
           _cachedWorkingModel = modelName;
           _cachedModelAt = DateTime.now();
@@ -584,6 +622,9 @@ class GeminiVoiceService {
             );
           }
           lastError = e;
+          _noteLimit(modelName, e);
+          // A text is cheap to send again: the next model may answer.
+          if (textOnly && e is TimeoutException) continue;
           if (_stopsAllModels(e)) break;
         }
       }
@@ -616,7 +657,8 @@ class GeminiVoiceService {
     final sw = Stopwatch()..start();
     for (final modelName in modelsToTry) {
       if (fatal) break;
-      for (final useJsonObjectFormat in [true, false]) {
+      // Strict schema first; a model without it gets JSON mode, then none.
+      for (final format in groqFormats) {
         final left = _aiBudget - sw.elapsed;
         if (left < const Duration(seconds: 2)) {
           lastError ??= TimeoutException('Groq: no time left');
@@ -634,9 +676,8 @@ class GeminiVoiceService {
               {'role': 'user', 'content': userMessage},
             ],
           };
-          if (useJsonObjectFormat) {
-            bodyMap['response_format'] = {'type': 'json_object'};
-          }
+          final rf = groqResponseFormat(format);
+          if (rf != null) bodyMap['response_format'] = rf;
 
           final response = await _http
               .post(
@@ -682,8 +723,8 @@ class GeminiVoiceService {
             );
             break;
           }
-          // If 400 with json_object format unsupported, retry same model without response_format
-          if (response.statusCode == 400 && useJsonObjectFormat) {
+          // 400: this format is not supported by the model; try the next one.
+          if (response.statusCode == 400 && format != groqFormats.last) {
             continue;
           }
           lastError = Exception(
@@ -710,6 +751,18 @@ class GeminiVoiceService {
     }
     throw lastError ?? Exception('All Groq candidate models failed');
   }
+
+  /// Groq answer formats, strictest first.
+  static const groqFormats = ['schema', 'object', 'none'];
+
+  /// The `response_format` of [format]; null for plain text.
+  @visibleForTesting
+  static Map<String, dynamic>? groqResponseFormat(String format) =>
+      switch (format) {
+        'schema' => VoiceSchema.groq(),
+        'object' => {'type': 'json_object'},
+        _ => null,
+      };
 
   /// [base] plus one second per 50 KB sent (about 400 kbit/s uplink).
   @visibleForTesting
@@ -752,78 +805,19 @@ class GeminiVoiceService {
   static String planningPrompt({
     required DateTime now,
     required String uiLang,
-    required String categoryRule,
     bool withTranscript = false,
   }) {
     final today = LogicalDateHelper.formatKey(
       LogicalDateHelper.getLogicalDate(now),
     );
-    final tomorrow = LogicalDateHelper.formatKey(
-      LogicalDateHelper.addDays(LogicalDateHelper.getLogicalDate(now), 1),
-    );
-    final outputLangDirective = switch (uiLang) {
-      'en' =>
-        'ENGLISH ("en"). Always translate and write "title" in clean, natural, idiomatic English (e.g. "Go to the gym", "Meet with a friend", "Finish physics lab", "Drink 2 liters of water"). NEVER mix languages in one title!',
-      _ =>
-        'UKRAINIAN ("uk", українською мовою). ЗАВЖДИ пиши "title" і "description" українською з великої літери. Слово не з української мови перекладай на українську. Англійські назви й терміни (Arduino, Python, Google Docs, Zoom) залишай англійською: "зробити проект Arduino" -> "Зробити проєкт Arduino".',
-    };
-    final transcriptLine = withTranscript
-        ? '\n  "transcript": "точний текст сказаного мовою оригіналу",'
-        : '';
+    final lang = uiLang == 'en'
+        ? 'англійською (English), природно: "Go to the gym"'
+        : 'українською: "Піти в зал". Назви продуктів і термінів (Python, Zoom) лишай як є';
+    final shape = [if (withTranscript) 'transcript', 'items: [${VoiceSchema.fields.join(', ')}]'].join('; ');
     return '''
-Ти — розумний ШІ-асистент планування дня, завдань, звичок та навчальних дедлайнів КПІ.
-Вхідний текст — це жива розмовна мова користувача (українською або англійською), яка може містити слова-паразити, паузи та декілька різних намірів в одному реченні.
-КРИТИЧНА ВИМОГА ДО МОВИ ВИВОДУ: Обрана мова створення записів — $outputLangDirective
-
-Поточний контекст часу:
-- Реальний поточний час: ${now.toIso8601String()}
-- Поточна логічна дата (доба триває з 05:00 до 04:59 наступного дня): $today
-- Завтрашня логічна дата: $tomorrow
-
-КРИТИЧНІ ПРАВИЛА АНАЛІЗУ ТА ТИПІЗАЦІЇ ("type"):
-0. СУВОРІСТЬ: додавай пункт ТІЛЬКИ якщо в тексті є справа, подія, звичка або завдання — сказані прямо або чітким натяком ("треба", "потрібно", "не забути", "завтра", "о 15:00", дієслово дії).
-   Якщо текст безглуздий, випадковий набір слів, жарт, питання без дії, шум або розмова не про плани — поверни {"items": []}.
-   НІКОЛИ не вигадуй пункти, назви чи час, яких не було в тексті. Краще порожній список, ніж вигаданий пункт.
-   МОВА: українська може містити англійські назви й терміни.
-   КАТЕГОРІЯ ("category"): $categoryRule
-1. ДОЗВОЛЕНІ ТИПИ: ТІЛЬКИ "scheduled_event", "task", "kpi_task", "habit".
-   ЗАБОРОНЕНО використовувати "kpi_lesson" — розклад уроків/пар КПІ є фіксованим і через голосовий помічник НЕ додається!
-2. "habit": коли сказано слово "звичка"/"habit" АБО повторення ("кожен день", "щодня", "по буднях", "3 рази на тиждень", "every day") — див. правило C.
-   Приклад: "додай звичку про те, щоб я кожен день випивав 2 літри води" -> type: "habit", title: "Випивати 2 літри води" (для uk).
-3. "kpi_task": Якщо користувач говорить про навчальне завдання університету/КПІ: лабораторну роботу ("другу лабораторну", "лабу", "ЛР"), домашнє завдання ("ДЗ", "домашку"), МКР, РГР, курсову, реферат або підготовку до предмету КПІ.
-   Приклад: "доробити лабу з фізики сьогодні" -> type: "kpi_task", title: "Доробити лабу з фізики" (для uk), subject_name: "Загальна фізика", deadline: "${today}T23:59:00".
-4. "scheduled_event" (План на день): Будь-яка справа або подія (наприклад, похід у зал, тренування, зустріч з другом, кава), ДЕ ВКАЗАНО ЧАС ("на три години", "о 14:00", "в 6 вечора", "at 3 pm").
-   Приклад: "потом мне на 3 часа надо встретиться с другом" -> type: "scheduled_event", title: "Зустрітися з другом" (для uk), scheduled_time: "${today}T15:00:00", duration_minutes: 60, alarm_required: true.
-5. "task" (Завдання): Звичайна справа БЕЗ конкретного часу доби (і не звичка, і не лабораторна/ДЗ КПІ).
-
-${VoiceRules.promptRules(now: now)}
-ПРАВИЛА ФОРМУВАННЯ НАЗВИ ("title"):
-- Повністю очищуй назву від розмовного сміття: прибирай "так", "смотри", "дивись", "ну", "окей", "додай мені, будь ласка", "щоб я міг", "то что мне надо", "про те, щоб я кожен день", "мені потрібно", "мне надо", "потом мне", а також прибирай час ("на три години", "на 3 часа", "о 15:00", "сегодня", "до завтрашнього дня") із самої назви!
-- Формулюй назву коротко, природно і грамотно мовою $uiLang ("Ходити в зал", "Зустрітися з другом", "Доробити лабу з фізики").
-- Якщо сказано годину від 1 до 8 без слова "ранку"/"утра"/"am" (наприклад "на три години", "на 3 часа", "о 3-й", "о 8-й"), завжди став денний/вечірній час 13:00..20:00 ("на 3 часа" = 15:00).
-
-Поверни ВИКЛЮЧНО валідний JSON об'єкт з ключем "items":
-{$transcriptLine
-  "items": [
-    {
-      "type": "scheduled_event" | "task" | "kpi_task" | "habit",
-      "title": "Чиста коротка назва мовою $uiLang",
-      "description": "деталі за правилом L або null",
-      "scheduled_time": "YYYY-MM-DDTHH:mm:00" або null,
-      "deadline": "YYYY-MM-DDTHH:mm:00" або null,
-      "duration_minutes": 60,
-      "alarm_required": true | false,
-      "priority": "low" | "medium" | "high",
-      "category": "одна з категорій користувача або порожній рядок",
-      "logical_date": "YYYY-MM-DD",
-      "subject_name": "Назва предмету КПІ або null",
-      "is_weekly": false,
-      "repeat_days": [1, 2, 3, 4, 5, 6, 7] або null,
-      "times_per_week": 7 або null
-    }
-  ]
-}
-''';
+Ти розбираєш фразу користувача (українською, англійською або російською) на пункти плану. Відповідай лише JSON: $shape.
+Сьогодні: $today. Пиши title і description $lang.
+${VoiceRules.promptRules(now: now)}''';
   }
 
   /// Parses natural Ukrainian or English speech/text into structured daily items
@@ -843,7 +837,6 @@ ${VoiceRules.promptRules(now: now)}
     final systemPrompt = planningPrompt(
       now: LogicalDateHelper.clock(),
       uiLang: uiLang,
-      categoryRule: _categoryRuleFor(await _userCategories()),
     );
 
     try {
@@ -859,7 +852,7 @@ ${VoiceRules.promptRules(now: now)}
             'text':
                 '$systemPrompt\n\nВхідне повідомлення користувача:\n"$transcript"',
           },
-        ]);
+        ], schema: VoiceSchema.gemini());
       }
 
       if (jsonText.trim().isEmpty) {
@@ -974,6 +967,17 @@ ${VoiceRules.promptRules(now: now)}
       var item = entry.value;
       final localMatch = localFor[idx];
 
+      // "о 20:15 серіал і лягти спати": the time is of the first item only,
+      // the AI must not copy it to the second.
+      if (idx > 0 &&
+          item.scheduledTime != null &&
+          item.scheduledTime == items[idx - 1].scheduledTime &&
+          localMatch != null &&
+          localMatch.scheduledTime == null &&
+          localFor[idx - 1]?.scheduledTime != null) {
+        item = item.copyWith(clearScheduledTime: true, alarmRequired: false);
+      }
+
       // 0. Never allow kpi_lesson from voice assistant
       if (item.type == 'kpi_lesson') {
         item = item.copyWith(type: 'kpi_task', category: 'Study');
@@ -1010,14 +1014,36 @@ ${VoiceRules.promptRules(now: now)}
 
       // 3. Evening Hour Normalization for bare hours 1..8, only when no
       // part of the day was said ("о 7 вранці" is 07:00: the AI was right).
-      if (localMatch != null &&
+      // The local time follows the shared rules first ("встати о 7" is 07:00).
+      final localTime = localMatch == null
+          ? null
+          : VoiceRules.normalize(localMatch, transcript: originalTranscript)
+              .scheduledTime;
+      if (localTime != null &&
           !_saysDayPart(originalTranscript) &&
           item.scheduledTime != null &&
-          localMatch.scheduledTime != null &&
           item.scheduledTime!.hour >= 1 &&
           item.scheduledTime!.hour <= 8 &&
-          localMatch.scheduledTime!.hour == item.scheduledTime!.hour + 12) {
-        item = item.copyWith(scheduledTime: localMatch.scheduledTime);
+          localTime.hour == item.scheduledTime!.hour + 12) {
+        item = item.copyWith(scheduledTime: localTime);
+      }
+
+      // "потім на 10 зустріч" is 10:00, not 22:00, when no evening was said.
+      if (localTime != null &&
+          !_saysDayPart(originalTranscript) &&
+          localTime.hour >= 9 &&
+          localTime.hour <= 11 &&
+          item.scheduledTime?.hour == localTime.hour + 12) {
+        item = item.copyWith(scheduledTime: localTime);
+      }
+
+      // "ввечері" is no clock time: the AI must not make 19:00 of it.
+      if (item.scheduledTime != null &&
+          localMatch != null &&
+          localMatch.scheduledTime == null &&
+          _anyDayPart.hasMatch(originalTranscript) &&
+          !_saysHour(originalTranscript, item.scheduledTime!)) {
+        item = item.copyWith(clearScheduledTime: true, alarmRequired: false);
       }
 
       // 4. Clean and localize title if needed
@@ -1029,10 +1055,18 @@ ${VoiceRules.promptRules(now: now)}
         item = item.copyWith(title: localizedTitle);
       }
 
+      // "хліб купити о 18 забрати сина": the AI gave 18:00 to the other
+      // item, so it is not added here.
+      final taken = localMatch?.scheduledTime != null &&
+          items.any((o) =>
+              !identical(o, entry.value) &&
+              o.scheduledTime == localMatch!.scheduledTime);
+
       if (item.type == 'task' && item.scheduledTime != null) {
         item = item.copyWith(type: 'scheduled_event', alarmRequired: true);
       } else if (item.type == 'task' &&
           item.scheduledTime == null &&
+          !taken &&
           localMatch?.scheduledTime != null) {
         item = item.copyWith(
           type: 'scheduled_event',
@@ -1041,7 +1075,7 @@ ${VoiceRules.promptRules(now: now)}
           alarmRequired: true,
         );
       } else if (item.type == 'scheduled_event' && item.scheduledTime == null) {
-        if (localMatch?.scheduledTime != null) {
+        if (!taken && localMatch?.scheduledTime != null) {
           item = item.copyWith(
             scheduledTime: localMatch!.scheduledTime,
             durationMinutes: localMatch.durationMinutes,
@@ -1052,11 +1086,21 @@ ${VoiceRules.promptRules(now: now)}
         }
       }
 
-      return VoiceRules.normalize(item, transcript: originalTranscript);
-    })
-        // A plain task more than 7 days ahead is not added (as offline).
-        .where((i) => !VoiceRules.beyondWindow(i))
-        .toList();
+      final ready =
+          VoiceRules.normalize(item, transcript: originalTranscript);
+      // "щовечора англійська завтра о 10 співбесіда": the repetition is
+      // about the other item.
+      if (ready.type == 'habit' &&
+          item.type != 'habit' &&
+          items.length > 1 &&
+          localMatch != null &&
+          localMatch.type != 'habit') {
+        return VoiceRules.normalize(item, transcript: item.title);
+      }
+      return ready;
+    }).toList();
+
+    VoiceRules.morningChain(normalized, originalTranscript);
 
     // One timed phrase with no "і/та/," ("О 15:00 піти в зал"): the AI
     // sometimes splits it into an event and a duplicate task. Keep the
@@ -1077,6 +1121,16 @@ ${VoiceRules.promptRules(now: now)}
       r'(ранку|вранці|зранку|утра|утром|ночі|вночі|уночі|ночи|ночью|morning|\bam\b|a\.m)',
       caseSensitive: false,
       unicode: true);
+
+  static final _anyDayPart = RegExp(
+      r'(ранку|ранок|вранці|зранку|вечора|вечір|ввечері|увечері|вдень|удень|вночі|уночі|щоранку|щовечора|утром|вечером|morning|afternoon|evening|tonight)',
+      caseSensitive: false,
+      unicode: true);
+
+  /// True when [text] has a number equal to the hour of [t] (12h or 24h).
+  static bool _saysHour(String text, DateTime t) => RegExp(r'\d+')
+      .allMatches(FastUkrainianVoiceParser.canonical(text))
+      .any((m) => (int.tryParse(m[0]!) ?? -1) % 12 == t.hour % 12);
 
   static bool _saysDayPart(String text) => _dayPart.hasMatch(text);
 
@@ -1118,24 +1172,6 @@ ${VoiceRules.promptRules(now: now)}
     return result;
   }
 
-  /// The user's own categories (Settings → plan/task categories).
-  static Future<List<String>> _userCategories() async {
-    try {
-      // Through the owner: it also moves the older category list.
-      return await ItemCategories.load();
-    } catch (_) {
-      return const [];
-    }
-  }
-
-  /// Prompt line: pick only a user category that fits the meaning.
-  static String _categoryRuleFor(List<String> cats) => cats.isEmpty
-      ? 'завжди порожній рядок "" (у користувача немає категорій).'
-      : 'ТІЛЬКИ одна з категорій користувача: ${cats.map((c) => '"$c"').join(', ')} — '
-            'і тільки якщо справа явно підходить за змістом (піти в зал -> тренування, '
-            'лікар чи аптека -> здоров\'я). Якщо жодна не підходить — порожній рядок "". '
-            'Не вигадуй нових категорій.';
-
   /// Whisper writes sentences with full stops; the app shows them as one
   /// line joined by commas ("9.30" stays as is).
   static final _dotBeforeSpace = RegExp(r'\.(\s+)');
@@ -1175,17 +1211,244 @@ ${VoiceRules.promptRules(now: now)}
 
   /// Words that ask to do something: a task can be made from such text.
   static final RegExp _intent = RegExp(
-    r'(треба|потрібно|необхідно|маю|мені|не забу|нагада|зроби|зробити|додай|'
+    r'(треба|потрібно|необхідно|(?:^|\s)маю|не забу|нагада|зроби|зробити|додай|'
     r'запиши|купи|купити|піти|сходи|подзвони|написати|напиши|прочита|вивчи|'
     r'здати|закінчи|підготу|сьогодні|завтра|понеділ|вівтор|серед|четвер|'
     r"п.ятниц|субот|неділ|о \d|\d{1,2}[:.]\d{2}|"
     r'надо|нужно|сделать|купить|позвонить|напомни|сегодня|'
-    r'need to|have to|remind|buy|call|finish|today|tomorrow|at \d)',
+    r'need to|have to|remind|buy|call|finish|today|tomorrow|at \d|'
+    r'monday|tuesday|wednesday|thursday|friday|saturday|sunday|постав|(?:^|\s)дз\s|homework|контрольн|колоквіум|іспит|екзамен|лаб|мкр|курсов|домашк|реферат|deadline|до кінця|дедлайн|\d(?:-го)? (?:січ|лют|берез|квіт|трав|черв|лип|серп|верес|жовт|листоп|груд)|через |in \d|by )',
     caseSensitive: false,
   );
 
+  static const _askStrong =
+      'яка|який|яке|які|скільки|чому|куди|звідки|кому|чи|какая|какой|сколько|почему|what|why|how|who';
+
+  /// "яка завтра погода", "коли пара?": a question, not a request.
+  static final RegExp _question = RegExp(
+    '^(?:(?:ой|ну|а|слухай)[\\s,]+)*(?:(?:$_askStrong)(?!\\p{L})|'
+    r'(?:що|чим|куди|де|кого)\s+(?:\p{L}+\s+)?\p{L}+ти(?:с[ья])?(?!\p{L})(?!.*\d)|'
+    r'як\s+(?:\p{L}+\s+)?\p{L}+ти(?:с[ья])?\s*$|'
+    r'(?:як|как)\s+(?:тебе|тебя|вас|справи|дела|ся\s+маєш)(?!\p{L})|'
+    r'(?:що|что)\s+(?:мені|мне|я|нам|там|по|сьогодні|завтра|сегодня)(?!\p{L})(?!.*\sа\s+\p{L}+ти)|'
+    r'(?:о|в|у|на|во)\s+(?:котрій|котру|скільки|сколько)(?!\p{L})|'
+    r'(?:як|що|коли|де|как|что|когда|где|when|where)(?!\p{L}).*\?\s*$)',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  /// "я сьогодні дуже втомився": the user tells, not asks.
+  static final RegExp _tellsPast = RegExp(
+    r'^я\s.*\p{L}{2}(?:вся|лася|лась|лся|ла|в|[аеиыу]л)(?!\p{L})|'
+    r'^(?:він|вона|вони|ми|ти|он|она|они|мы|ты)\s.*\p{L}{2}(?:вся|лася|лись|ла|ли|[аиіуяо]в|[аеиыу]л)(?!\p{L})',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  /// "здається, завтра буде дощ", "гарний сьогодні день".
+  static final RegExp _opinion = RegExp(
+    r'(?<!\p{L})(?:здається|подобається|болить|люблю|мене\s+звати|меня\s+зовут|my\s+name|не\s+знаю|weather|мабуть|i\s+am|i.m|напевно|кажется|наверное|seems|дощ|сніг|погода|спека|мороз|'
+    r'(?:гарн|чудов|поган|важк|класн|хорош)\p{L}*\s+(?:\p{L}+\s+)?(?:день|настрій|погода))(?!\p{L})',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  /// "він сьогодні не прийде": no request in it.
+  static final RegExp _aboutOthers = RegExp(
+    r'^(?:(?:мабуть|напевно|може|можливо|здається|думаю|ну|а)\s+)*(?:він|вона|вони)\s(?!.*(?:прос|сказа|каза|треба|щоб|\d)).*$|'
+    r'^(?:я\s+)?не\s+(?:можу|вмію|буду|встигаю|люблю|збираюс[ья])(?!\p{L})(?!.*\d)|^(?:мені|нам)\s+(?:байдуже|все\s+одно)(?!\p{L}).*$|'
+    r'^(?:він|вона|вони|он|она|они|he|she|they)\s(?!.*(?:\p{L}ти|(?<!опя)ть|\d)(?:\s|$)).*$',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  /// "у п'ятницю було весело", "я тобі потім напишу": a story or an answer.
+  static final RegExp _story = RegExp(
+    r'(?<!\p{L})(?:'
+    r'\p{L}+(?:[аиіїуюя]ли|[аиіїуюя]лис[ья])|було|була|був|были|было|был|нема|немає|нету|'
+    r'(?:по)?бачи(?:в|ла)|спа(?:в|ла)|ліг|лягла|хворі(?:в|ла)|працюва(?:в|ла)|ходи(?:в|ла)|їзди(?:в|ла)|'
+    r'минул\p{L}+|позавчора|'
+    r'щаслив\p{L}*|дивн(?:ий|а|е|і)|весело|тихо|сумно|нудно|слизько|спекотно|холодно|тепло|'
+    r'тобі|тебе|тобою|вам|вас|нікого|ніхто|нічого|'
+    r'буду|будем|поговоримо|обговоримо|побачимо|подумаю|подивимос[ья]|розберемос[ья]|созвонимся|увидимся|'
+    r'мене\s+\p{L}+(?:ить|ає|ує|іє)|останній\s+день|не\s+(?!забу)\p{L}+[ую]|'
+    r'^(?!.*\d).*\p{L}(?:ий|ій)\s+день\s*$|обіцяють|обещают|прогнозують|передають|(?:мінус|плюс)\s+\p{L}+|завжди|постійно|всегда|'
+    r'\p{L}+[иі]й\s+(?:день|тиждень|рік|раз)\s+(?:без|не|поспіль|підряд)|\p{L}+[аяуюе]ют|спят|идут|едут|'
+    r'(?:мені|нам)\s+потріб(?:ен|на|ні)|не\s+(?!забу)\p{L}+ться|'
+    r'i\s+will|i\s+am|i\s+had|you'
+    r')(?!\p{L})|'
+    r'^(?:(?:сьогодні|завтра|сегодня)\s+)?не\s+(?!забу|забы|пізніше)|(?:вчора|учора|вчера|yesterday)(?!\p{L})|'
+    r'(?:^|\s)відпочинок\s+від|(?:^|\s)всі\s+\p{L}+[юя]ть(?!\p{L})|\sбез\s+(?:світла|опалення|води|газу|інтернету)',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  /// "мій брат купив машину", "сьогодні мама заснула".
+  static final RegExp _someoneDid = RegExp(
+    r'^(?:(?:сьогодні|вчора|зранку|вранці|вже|ой|ну|а|і)\s+)*(?:(?:мій|моя|моє|мої|наш\p{L}*|твій|твоя|його|її|їх|цей|ця)\s+)?'
+    r'(?!(?:в|у|на|з|із|до|по|для|від|про|о|об|за|я)\s)(?!(?!діти|гості)\p{L}+ти(?:с[ья])?\s)\p{L}+\s+'
+    r'(?:(?:вже|сьогодні|нарешті|знову|не|так|все|щойно|мені|мене|нам|нас)\s+)*'
+    r'(?!(?:с?прав|трав|страв|вправ|заяв|канав|булав|вистав|держав|постав|застав|октав)(?!\p{L}))'
+    r'\p{L}+(?:[аиїуя]в|[аиіїуя]ла|[аиіїуя]ли|шов|шла|шли)(?:с[ья])?(?!\p{L})',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  /// "я сьогодні без машини", "у нього завтра свято", "де грає збірна",
+  /// "завтра теж ні": no action, no time.
+  /// "завтра магазини зачинені", "у неділю він грав", "сьогодні в офісі
+  /// порожньо": how things are, not what to do.
+  static final RegExp _howItIs = RegExp(
+    r'^(?:(?:в|у|на)\s+)?(?:сьогодні|завтра|сегодня|понеділок|вівторок|середу|четвер|п.ятницю|суботу|неділю|вихідних)\s+'
+    r'(?:(?:всі|усі|всім|усім|нас|він|вона|вони|його|її|йому|їй|їм|такий|така|таке|такі|навряд)(?!\p{L}).*|'
+    r'(?:.*\s)?(?:буде\s+(?:легше|краще|гірше|важко|легко)|не\s+\p{L}+(?:ить|ять|уть|ють|уде|ає|ує))|'
+    r'\p{L}+\s+(?:\p{L}+\s+){0,3}\p{L}+(?:ий|чна|чне|чні|ені|ані|лива|ливі|льні|шні)|'
+    // "світить сонце", but "приїжджають гості" is a plan.
+    r'(?!при|від|ви|почина|прилі|зустр)(?:\p{L}+(?:їть|ають|яють|ує|ює)|світить|свистить|гріє|сяє)(?:\s.*)?|'
+    r'.*\p{L}(?:ньо|жно|шно|тно|льно|мно|дно|чно|сно|вно))\s*$|'
+    r'^(?:мені|мне|йому|їй|нам)\s+(?:сьогодні\s+|сегодня\s+|вже\s+)*\p{L}+(?:о|ять)\s*$',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  /// "почистить снег".
+  static final RegExp _ruFirst =
+      RegExp(r'^(?!мабуть)\p{L}{3,}ть(?:ся)?\s', caseSensitive: false, unicode: true);
+
+  static final RegExp _oneWord =
+      RegExp(r'^[\p{L}ʼ’\x27]+(?<!(?<!і)ть|ться)[.!?\s]*$', unicode: true);
+
+  static final RegExp _aboutMe = RegExp(
+    r'^(?:(?:ну|а|та|ой|і|сьогодні|завтра|вже|уже)\s+)*(?:я|ми)(?!\p{L})(?!.*(?<!\p{L})\p{L}{2,}(?:[ую]|мо|[ую]с[ья]|мос[ья])(?!\p{L}))(?!.*\d)|'
+    r'^(?:(?:ну|а|та|ой|і|сьогодні|завтра)\s+)*(?:(?:у|в)\s+(?:нього|неї|них|тебе|вас)|ти|ви|хто|що|что|де|куди|звідки|чому|як|скільки|навіщо)(?!\p{L})(?!.*\d)|'
+    r'^(?:у|в)\s+(?:мене|нас)\s+(?:(?:сьогодні|завтра)\s+)?(?:вихідний|відпустка|все|тихо)(?!\p{L})|'
+    r'^(?:сьогодні|завтра)\s+(?:теж|точно|якось|ніяк|все|буде|ж|день|я)(?:\s+(?:не|так|ні|як|день|вихідні|вихідний|\p{L}+о|краще|гірше|легше|\p{L}{3,5}))*\s*$|'
+    r'\sне\s+(?!забу)\p{L}+(?:ить|ує|ає)(?!\p{L})|\sне\s+(?:треба|потрібно|надо)\s*$|(?<=\s)(?!мабуть|путь)\p{L}+(?:иться|уть|ається|яться|ються)(?!\p{L})|(?<=\s)(?:\p{L}+отить|штормить|будить|вчить|робить|сидить|лежить|стоїть)(?!\p{L})|'
+    r'(?<!\p{L})(?:дощи|сніжи)\p{L}+|^\p{L}{2,}(?:[аиіїуюя]в|[аиіїуюя]ла|[аиіїуюя]ли)(?:\s+(?:уже|вже))?\s*$|'
+    r'^i\s+(?:hate|love|like|think|know|feel|ate|went|was|did)(?!\p{L})',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  /// Idioms with an infinitive that ask for nothing.
+  static final RegExp _idiom = RegExp(
+    r'^(?:(?:ну|та|а|ой)\s+)*(?:важко|складно|страшно|приємно|рад(?:ий|а|і)|можна|не\s+варто|не\s+(?:треба|потрібно)\s+було|навіщо|нащо|чого|(?:довго|скільки)\s+ще|'
+    r'(?:лягай|іди|йди|сідай|дай)\s+(?:спати|їсти)|треба\s+ж\s+(?:таке|було)|чути|(?:(?:мені|нам|вам|тобі|тут|вже)\s+)*нема(?:є)?\s+(?:про\s+що|чого|куди|коли|сил|часу|бажання)|опять\s+двадцать|let\s+me)(?!\p{L})(?!\s+(?:мені\s+)?(?:додати|записати|нагадати|створити|поставити)).*$|'
+    r'чим\s+(?:я\s+)?можу\s+допомогти|^надобраніч|допоможіть|рятуйте|^(?:сьогодні|завтра)\s+(?:все|усе)\s(?!.*(?:\p{L}ти|\d)(?!\p{L}))|(?:^|\s)(?:(?:скигл|дзижч|скрип|щаст|хрип|шип|рип|сюрч|кип|свист|блищ|тремт|мигт|пищ|гарч|бурч|дзвон|шелест|дзюрч|цокот|торохт)ить|пече\s+сонце|пахне|дме|віє|ллє|сяє|гріє)(?!\p{L})|^(?:сьогодні|завтра)\s+(?:видно|(?:\p{L}+(?:на|ний|ня|ка)\s+)?(?:тиша|красота|краса|хаос|аншлаг|буря|зима|літо|осінь|весна|ніч|небо|сонце|вода|погода|настрій|обіцянка|місяць|благодать|халепа|біда|туга|нудота))(?!\p{L})(?!.*(?:\p{L}ти|\d)(?!\p{L}))|^(?:я|ми)\s+(?:так\s+і\s+)?не\s+\p{L}+(?:в|ла|ли)(?!\p{L})(?!.*\d)|\s(?:тут|там|завжди)\s+\p{L}+о\s*$|^(?:ніхто|ніщо|хтось)\s(?!.*\d)|(?:^|\s)(?:ніде|нікуди|нікому|ніколи)\s+\p{L}+ти\s*$|^скоро\s|^(?:раніше|колись)\s+(?:я|ми|він|вона|вони|тут|там|було)(?!\p{L})|^(?:завтра|сьогодні)\s+(?:він|вона|вони|он|она|они)\s(?!.*\d)|^\p{L}+\s+знову\s+(?:ця|цей|це|ці|та|той)(?!\p{L})|\s(?:важко|складно)\s+\p{L}+ти\s*$|не\s+може\s+бути\s*$|\sще\s+(?:година|хвилина|день|тиждень)\s*$|^(?:після|через|без|від)\s+\p{L}+\s+\p{L}+о\s*$|^\p{L}+ing\s+(?:today|again|outside)|^(?:хай|нехай)\s+\p{L}+\s*$|^ти\s+обіця|^(?:завтра|сьогодні)\s+знову\s+рано|^\p{L}+\s+(?:не\s+)?(?:перестав|перестала|перестали|почав|почала|почали|любить|вміє)(?!\p{L})|^[\p{L}ʼ’\x27]+\s+не\s+да(?:є|ють|в|ла|ли)(?!\p{L})|(?<=[иі]\s)\p{L}+(?:чать|жать|шать)(?!\p{L})|^(?:ти|ви)\s+(?:вмієш|вмієте|хочеш|хочете|любиш|любите|будеш|будете|вже)(?!\p{L})|^(?:дякую|спасибі|спасибо|дяки|вітаю)(?!\p{L})(?!.*(?:запиш|додай|нагадай|постав|\d))|^(?:щод|щор|щов|кож)\p{L}+(?:\s+\p{L}+)?\s+(?:одне|якісь|як\s|будить|дощ|знову)|^(?:вже|уже|зараз)\s+(?:пів|чверть|за\s+чверть|\p{L}{4,}а)(?!\p{L})|\s(?:вже|уже)\s+(?:темно|світло|пізно|спав|спала)\s*$|^(?:сьогодні\s+)?так(?:ий|а|е)\s+\p{L}+\s+(?:що|як)|\sне\s+хочу\s*$|^(?:\p{L}+\s+){0,2}не\s+(?:треба|потрібно|надо)\s*$|^(?:все|усе)\s+як\s+\p{L}+\s*$|^(?:so|too|very|such)\s(?!.*\d).*$|^(?:it|that|he|she)(?:.s|\s+is|\s+was)\s(?!.*\d).*$|^(?:я|ми)\s+(?:вчора|учора|позавчора)(?!\p{L})(?!.*забу)|^давай\s+(?:завтра|потім|пізніше|созвонимся)(?:\s+созвонимся)?[.!\s]*$',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  /// "carve the pumpkin".
+  static final RegExp _enOrder = RegExp(
+    r'^(?!(?:wait|let|have|got|what|who|where|when|why|how|is|are|was|in|on|at|it|this|that|for|by|and|or|not|all|of|such|like|with|to|from|many|quite|half|i|you|he|she|we|they)\b)[a-z]{3,}\s+(?:the|my|a|an|some|up|out|off)\s+[a-z]',
+    caseSensitive: false,
+  );
+
+  static final RegExp _weather = RegExp(
+    r'(?<!\p{L})(?:дощ|дощить|стемніє|темніє|світає|розвидніється|сніжить|темніє|холодає|сніг|гроза|злива|мороз|спека|туман|вітер|ожеледиця|ожеледь|паморозь|мряка|хурделиця|затори|пробки|хуртовина|завірюха|заметіль|град|дождь|снег)(?!\p{L})|^(?:ой\s+)?(?:щось|что-то)\s',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  /// Set phrases of small talk, the whole text.
+  static final RegExp _phrases = RegExp(
+    r'^(?:(?:ну|та|а|ой|і|ось|от|добре|ок|окей|все|давай|тоді)[,\s]+)*(?:'
+    r'(?:побачи\p{L}*|зустрінемос[ья]|увидимся|see\s+you)(?:\s+(?:(?:в|у|на)\s+)?\p{L}+)?|'
+    r'до\s+(?:завтра|вечора|зустрічі|побачення|понеділка|вівторка|середи|четверга|п.ятниці|суботи|неділі|свидания|встречи)|'
+    r'(?:(?:дуже|так|трохи|мені|вже)\s+)*(?:хочу|хочеться|хочется)\s+(?:дуже\s+)?(?:спати|їсти|пити|додому|спать|есть|пить)|'
+    r'(?:спати|їсти|пити|додому|спать|есть|пить)\s+(?:дуже\s+)?(?:хочу|хочеться|хочется)|'
+    r'не\s+(?:сьогодні|завтра|зараз|тепер|тут|там|те|я|ти|він|вона|так|дуже|зовсім)|'
+    r'(?:я|ми)\s+(?:вже\s+)?(?:йду|іду|йдемо|пішов|пішла|пішли)(?:\s+(?:спати|їсти|додому|гуляти))?|'
+    r'мені\s+(?:дуже\s+)?(?:лінь|шкода|жаль|байдуже)|(?:мабуть|напевно|звісно|певно)\s+(?:ні|так)|може\s+бути|'
+    r'(?:від|про|при)?пусти(?:\s+мене)?|прости|досить|годі|перестань|пробач(?:те)?(?:\s+мені)?|вибач(?:те)?(?:\s+мені)?|обіймаю|цілую|'
+    r'(?:зроби|говори|кажи|можна)\s+(?:\p{L}+іше)|як\s+(?:ти|ви)(?:\s+(?:сьогодні|там|взагалі))?|'
+    r'(?!кіно|авто|фото|відео|пиво|село|місто|свято|вікно|пальто|кардіо)\p{L}+о\s+(?:сьогодні|зараз|там|тут|вже|надворі)|\p{L}+\s+\p{L}+ий\s+сьогодні|\p{L}+\s+сьогодні\s+\p{L}+(?:ий|не|на|ні)'
+    r')[.!?\s]*$',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  /// Words of a request, with no repetition words.
+  static final RegExp _orders = RegExp(
+    r'треба|потрібно|надо|нужно|хочу|хотіл|хотів|нагада|запиш|додай|купи(?!в|л)|постав|звичк|не забу|(?:^|\s)маю|домовил|каза|сказал|написал|передал|повідомил|призначил|запро|перенес|прос|клич|план',
+    caseSensitive: false,
+  );
+
+  /// Words of a request.
+  static final RegExp _asks = RegExp(
+    r'треба|потрібно|надо|нужно|хочу|нагада|запиш|додай|купи(?!в|л)|постав|звичк|щод|щор|щов|щоп|щос(?!ь)|щот|щоч|щон|(?:^|\s)по\s\S+х(?:\s|$)|кож|кажд|не забу|(?:^|\s)маю|домовил|казал|написал|передал|повідомил|призначил|запросил|перенес|(?<!за)раз\s+(?:на|в)',
+    caseSensitive: false,
+  );
+
+  static final RegExp _yesNo = RegExp(
+    r'^(?:а\s+)?(?:чи\s+)?(?:ти\s+)?(?:можеш|зможеш|вмієш)\s+(?:ти\s+)?(?:мені\s+)?(?:допомогти|щось\s+\p{L}+)?\s*\?*$',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  /// "мені сумно", "не треба".
+  static final RegExp _feeling = RegExp(
+    r'^(?:(?:ну|та|так|ні|мені|дуже|так\s+собі|вже)[\s,]+)+(?:\p{L}+о|не\s+(?:треба|потрібно|хочу))[.!\s]*$|'
+    r'^(?:сьогодні|зараз|надворі|сегодня)\s+(?:дуже\s+|так\s+)?\p{L}+о[.!\s]*$|'
+    r'^(?:(?:сьогодні|завтра|сегодня|дуже|так|стільки)\s+)*(?:багато|мало|много)\s+\p{L}+[.!\s]*$|'
+    r'^дай(?:те)?\s+(?:мені\s+)?(?:подумати|хвилин|секунд|спокій)|'
+    r'^(?:мене\s+звати|меня\s+зовут|my\s+name\s+is)(?!\p{L})|'
+    r'^(?:погано|добре|нічого|майже)\s+(?:не\s+)?(?:чути|видно|бачу|чую)[.!\s]*$|'
+    r'^(?:\p{L}+\s+){1,2}(?:спить|світить|сидить|стоїть|лежить|біжить|кричить|мовчить|говорить|летить|горить|шумить|грає|плаче|їсть|гавкає)[.!\s]*$|'
+    r'^(?:(?:ну|та|я|навіть|чесно)[,\s]+)*не\s+зна(?:ю|єш)(?!\p{L})|^ну\s+[іи]\s+\p{L}+(?:\s+сьогодні|\s+сегодня)?[.!\s]*$|'
+    r'^(?:(?:ну|та|ні|нічого|ничего|спасибо|дякую|вже)[,\s]+)*не\s+(?:треба|потрібно|надо)(?:[,\s]+дякую)?[.!\s]*$|'
+    r'^(?:(?:добре|ок|ну|та)[,\s]+)*я\s+(?:подумаю|не\s+(?:хочу|знаю|буду)(?!\p{L}).*)$|'
+    r'^(?:сьогодні|завтра|післязавтра|нарешті|знову|ура|скоро|вже|уже|майже|лише)\s+(?:(?:вже|уже|ще|тільки|лише|ж|майже|знову|нарешті)\s+)*(?:свято|вихідний|вихідні|січень|лютий|березень|квітень|травень|червень|липень|серпень|вересень|жовтень|листопад|грудень|зима|весна|літо|осінь|выходной|понедельник|вторник|среда|пятница|суббота|воскресенье|понеділок|вівторок|середа|четвер|п.ятниця|субота|неділя)(?:\s+чи\s+\p{L}+)?(?:\s+(?:знову|вже|нарешті|сьогодні))?[.!\s]*$',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  static bool _onlyTalk(String text) {
+    final t = text.trim();
+    return _question.hasMatch(t) ||
+        // One word with no "-ти" asks for nothing: "відпусти", "лови".
+        (_oneWord.hasMatch(t) && !FastUkrainianVoiceParser.saysInfinitive(t)) ||
+        _phrases.hasMatch(t) ||
+        _idiom.hasMatch(t) ||
+        (!_asks.hasMatch(t) &&
+            !FastUkrainianVoiceParser.saysInfinitive(t) &&
+            (_story.hasMatch(t) ||
+                _howItIs.hasMatch(t) ||
+                ((_someoneDid.hasMatch(t) || _aboutMe.hasMatch(t)) &&
+                    !FastUkrainianVoiceParser.timeAnchor.hasMatch(t)))) ||
+        (!_asks.hasMatch(t) && FastUkrainianVoiceParser.tellsToday(t)) ||
+        (!_orders.hasMatch(t) && FastUkrainianVoiceParser.onlyStates(t)) ||
+        (_weather.hasMatch(t) &&
+            !_ruFirst.hasMatch(t) &&
+            !_asks.hasMatch(t) &&
+            !FastUkrainianVoiceParser.saysInfinitive(t) &&
+            !FastUkrainianVoiceParser.timeAnchor.hasMatch(t)) ||
+        _aboutOthers.hasMatch(t) ||
+        (!_asks.hasMatch(t) && FastUkrainianVoiceParser.tellsState(t)) ||
+        (FastUkrainianVoiceParser.tellsPast(t) &&
+            !VoiceRules.hasSeveralActions(t)) ||
+        _yesNo.hasMatch(t) ||
+        (t.endsWith('?') &&
+            !FastUkrainianVoiceParser.hasVerb(t) &&
+            !FastUkrainianVoiceParser.timeAnchor.hasMatch(t)) ||
+        _feeling.hasMatch(t) ||
+        ((_tellsPast.hasMatch(t) || _opinion.hasMatch(t)) &&
+            !FastUkrainianVoiceParser.hasVerb(t) &&
+            !FastUkrainianVoiceParser.timeAnchor.hasMatch(t));
+  }
+
   static bool looksLikeIntent(String text) =>
-      !isNoise(text) && _intent.hasMatch(text);
+      !isNoise(text) &&
+      !_onlyTalk(text) &&
+      (_intent.hasMatch(text) ||
+          _intent.hasMatch(FastUkrainianVoiceParser.canonical(text)) ||
+          FastUkrainianVoiceParser.hasVerb(text) ||
+          _enOrder.hasMatch(text) ||
+          FastUkrainianVoiceParser.deadlineIn(
+                  text, LogicalDateHelper.currentLogicalDate()) !=
+              null ||
+          VoiceRules.hasRepeatIntent(text));
 
   /// High-accuracy offline Ukrainian/English intent extractor for habits, tasks, KPI, and schedule
   static List<GeminiParsedItem> parseOfflineUkrainian(
@@ -1197,11 +1460,7 @@ ${VoiceRules.promptRules(now: now)}
       transcript,
       targetLanguage: uiLang,
     );
-    // "через 10 днів купити хліб": the date is past the 7-day window, so
-    // nothing is added (not a task for today).
-    if (parsed.isEmpty && FastUkrainianVoiceParser.skippedBeyondWindow > 0) {
-      return const [];
-    }
+    if (_onlyTalk(transcript)) return const [];
     if (parsed.isEmpty) {
       // Nothing recognised: add a task only when the words clearly ask
       // for one. Random speech, noise or a question adds nothing.

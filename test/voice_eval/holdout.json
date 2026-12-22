@@ -1,0 +1,70 @@
+{
+  "now": "2026-12-21T10:00:00",
+  "note": "Held-out set: written before the parser work, checked only at the end. Same format as cases.json.",
+  "cases": [
+    {"text": "післязавтра о 14 лекція", "items": [
+      {"type": "scheduled_event", "time": "14:00", "day": 2, "title": "лекц"}]},
+    {"text": "у суботу о 10 ранку прибирання", "items": [
+      {"type": "scheduled_event", "time": "10:00", "day": 5, "title": "прибиран"}]},
+    {"text": "завтра о 7 ранку біг і о 9 сніданок", "items": [
+      {"type": "scheduled_event", "time": "07:00", "day": 1},
+      {"type": "scheduled_event", "time": "09:00", "day": 1, "title": "сніданок"}]},
+    {"text": "о 17 спортзал, о 19 вечеря з батьками", "items": [
+      {"type": "scheduled_event", "time": "17:00", "day": 0},
+      {"type": "scheduled_event", "time": "19:00", "day": 0, "title": "вечер"}]},
+    {"text": "купити хліб, молоко і яйця", "items": [
+      {"type": "task", "time": null, "day": 0, "title": "хліб"}]},
+    {"text": "щоранку робити зарядку", "items": [
+      {"type": "habit", "day": null, "title": "зарядк"}]},
+    {"text": "кожну середу басейн", "items": [
+      {"type": "habit", "day": null, "title": "басейн"}]},
+    {"text": "двічі на тиждень йога", "items": [
+      {"type": "habit", "day": null, "title": "йог"}]},
+    {"text": "звичка медитувати", "items": [
+      {"type": "habit", "day": null, "title": "медит"}]},
+    {"text": "доробити курсову з економіки", "items": [
+      {"type": "kpi_task", "day": null, "title": "курсов"}]},
+    {"text": "лаба з хімії до четверга", "items": [
+      {"type": "kpi_task", "deadline": 3}]},
+    {"text": "до середи відправити резюме", "items": [
+      {"type": "task", "deadline": 2, "title": "резюме"}]},
+    {"text": "до кінця місяця заплатити податки", "items": [
+      {"type": "task", "deadline": 10, "title": "подат"}]},
+    {"text": "в четвер подзвонити в банк", "items": [
+      {"type": "task", "time": null, "day": 3, "title": "банк"}]},
+    {"text": "зустріч з Олегом о 4", "items": [
+      {"type": "scheduled_event", "time": "16:00", "day": 0, "title": "олег"}]},
+    {"text": "о 12:45 дзвінок з клієнтом", "items": [
+      {"type": "scheduled_event", "time": "12:45", "day": 0, "title": "дзвін"}]},
+    {"text": "tomorrow buy milk and at 5 pm dentist", "items": [
+      {"type": "task", "time": null, "day": 1},
+      {"type": "scheduled_event", "time": "17:00", "day": 1}]},
+    {"text": "every Sunday call grandma", "items": [
+      {"type": "habit", "day": null}]},
+    {"text": "pay rent by Friday", "items": [
+      {"type": "task", "deadline": 4}]},
+    {"text": "lunch with Anna at 1 pm", "items": [
+      {"type": "scheduled_event", "time": "13:00", "day": 0}]},
+    {"text": "привіт", "items": []},
+    {"text": "що ти вмієш?", "items": []},
+    {"text": "Завтра в 10 стоматолог а потом купить продукты", "items": [
+      {"type": "scheduled_event", "time": "10:00", "day": 1},
+      {"type": "task", "time": null, "day": 1, "title": "продукт"}]},
+    {"text": "напомни в 20:00 позвонить маме", "items": [
+      {"type": "scheduled_event", "time": "20:00", "day": 0, "title": "мам"}]},
+    {"text": "в неділю відпочити", "items": [
+      {"type": "task", "time": null, "day": 6, "title": "відпоч"}]},
+    {"text": "сьогодні о 19 тренування, завтра о 19 тренування", "items": [
+      {"type": "scheduled_event", "time": "19:00", "day": 0},
+      {"type": "scheduled_event", "time": "19:00", "day": 1}]},
+    {"text": "в понеділок о 9 ранку збори", "items": [
+      {"type": "scheduled_event", "time": "09:00", "day": 7}]},
+    {"text": "о 8 зустріч з друзями", "items": [
+      {"type": "scheduled_event", "time": "20:00", "day": 0, "title": "друз"}]},
+    {"text": "щодня о 23:00 лягати спати", "items": [
+      {"type": "habit", "day": null, "title": "спат"}]},
+    {"text": "забрати костюм з хімчистки і завтра о 18 весілля", "items": [
+      {"type": "task", "time": null, "day": 0, "title": "костюм"},
+      {"type": "scheduled_event", "time": "18:00", "day": 1}]}
+  ]
+}

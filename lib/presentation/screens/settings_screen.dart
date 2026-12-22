@@ -978,6 +978,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _showAddExtraKpiClassDialog() {
     final nameCtrl = TextEditingController();
+    final nameShakeKey = GlobalKey<DfShakeState>();
     final teacherCtrl = TextEditingController();
     final roomCtrl = TextEditingController();
     final zoomCtrl = TextEditingController();
@@ -1033,23 +1034,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                TextField(
+                DfShake(
+                  key: nameShakeKey,
                   controller: nameCtrl,
-                  style: TextStyle(color: AppTheme.text),
-                  decoration: InputDecoration(
-                    labelText: tr('Назва предмета або практики',
-                        'Subject or practice name'),
-                    hintText: tr('Напр. Додаткова практика з матаналізу',
-                        'e.g. Extra Calculus Practice'),
-                    hintStyle:
-                        TextStyle(color: AppTheme.text3, fontSize: 12),
-                    labelStyle:
-                        TextStyle(color: AppTheme.text3, fontSize: 12),
-                    filled: true,
-                    fillColor: AppTheme.field,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide.none,
+                  hint: tr('Додайте назву', 'Add a name'),
+                  child: TextField(
+                    controller: nameCtrl,
+                    style: TextStyle(color: AppTheme.text),
+                    decoration: InputDecoration(
+                      labelText: tr('Назва предмета або практики',
+                          'Subject or practice name'),
+                      hintText: tr('Напр. Додаткова практика з матаналізу',
+                          'e.g. Extra Calculus Practice'),
+                      hintStyle:
+                          TextStyle(color: AppTheme.text3, fontSize: 12),
+                      labelStyle:
+                          TextStyle(color: AppTheme.text3, fontSize: 12),
+                      filled: true,
+                      fillColor: AppTheme.field,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide.none,
+                      ),
                     ),
                   ),
                 ),
@@ -1271,7 +1277,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     onPressed: () async {
                       final name = nameCtrl.text.trim();
                       // A second tap while saving would add the class twice.
-                      if (name.isEmpty || saving) return;
+                      if (name.isEmpty) {
+                        nameShakeKey.currentState?.shake();
+                        return;
+                      }
+                      if (saving) return;
                       saving = true;
                       final times = lessonTime.split(' - ');
                       final startTime = times[0];
