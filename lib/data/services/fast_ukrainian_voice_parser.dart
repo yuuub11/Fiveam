@@ -81,6 +81,10 @@ class FastUkrainianVoiceParser {
         for (final q in splitByTimes(p))
           for (final r in _splitRunOn(q)) ..._expandPairs(r),
     ];
+    // "запиши на завтра: ...": the order is no item and hides the date.
+    while (parts.length > 1 && _onlyOrder.hasMatch(parts.first)) {
+      parts.removeAt(0);
+    }
     final List<GeminiParsedItem> items = [];
     // A date at the start applies to every item without its own date.
     var lead = parts.isEmpty ? null : leadingDate(parts.first);
@@ -218,9 +222,13 @@ class FastUkrainianVoiceParser {
       (r'(?:к|в)\s+десят[иь](?=\s+(?:утра|вечера))', 'о 10'),
       (r'(?:к|в)\s+шест[иь](?=\s+(?:утра|вечера))', 'о 6'),
       (r'к(?=\s+\d{1,2}(?::\d{2})?(?:\s|$))', 'о'),
+      (r'кажд(?:ую\s+неделю|ой\s+недели)|еженедельно', 'щотижня'),
       (r'кажд(?:ый|ую|ое|ого|ой|ые)', 'кожен'),
       (r'ежедневно', 'щодня'),
-      (r'раза?\s+в\s+неделю', 'рази на тиждень'),
+      (r'дважды\s+в\s+неделю', 'двічі на тиждень'),
+      (r'трижды\s+в\s+неделю', 'тричі на тиждень'),
+      (r'раз\s+в\s+неделю', 'раз на тиждень'),
+      (r'раза\s+в\s+неделю', 'рази на тиждень'),
       (r'по\s+будням', 'по буднях'),
       (r'по\s+выходным', 'по вихідних'),
       (r'понедельник', 'понеділок'),
@@ -239,6 +247,22 @@ class FastUkrainianVoiceParser {
       (r'субботу', 'суботу'),
       (r'воскресенье', 'неділю'),
       (r'напомни(?:ть)?', 'нагадай'),
+      (r'(?<=\d\s|го\s)января', 'січня'),
+      (r'(?<=\d\s|го\s)февраля', 'лютого'),
+      (r'(?<=\d\s|го\s)марта', 'березня'),
+      (r'(?<=\d\s|го\s)апреля', 'квітня'),
+      (r'(?<=\d\s|го\s)мая', 'травня'),
+      (r'(?<=\d\s|го\s)июня', 'червня'),
+      (r'(?<=\d\s|го\s)июля', 'липня'),
+      (r'(?<=\d\s|го\s)августа', 'серпня'),
+      (r'(?<=\d\s|го\s)сентября', 'вересня'),
+      (r'(?<=\d\s|го\s)октября', 'жовтня'),
+      (r'(?<=\d\s|го\s)ноября', 'листопада'),
+      (r'(?<=\d\s|го\s)декабря', 'грудня'),
+      (r'через\s+неделю', 'через тиждень'),
+      (r'через\s+месяц', 'через місяць'),
+      (r'следующ(?:ий|ую|ее|ей|его)', 'наступний'),
+      (r'выходн(?:ые|ых)', 'вихідних'),
       (r'в\s+час\s+дня', 'о 13:00'),
       (r'в\s+час\s+ночи', 'о 01:00'),
       (r'пятнадцать(?=\s+минут)', '15'),
@@ -344,15 +368,29 @@ class FastUkrainianVoiceParser {
   /// Letters of the words in [_ruWords]: without them the table is skipped.
   static final RegExp _ruHint = RegExp(
     r'завтра|сегод|кажд|часа|утр|вечер|ежедн|недел|будн|выход|втор|сред|четверг|пятниц|'
-    r'суббот|воскр|пол|noon|midnight|опів|напомн|минут|(?:^|\s)к\s',
+    r'суббот|воскр|следующ|выходн|января|февраля|марта|апреля|мая|июня|июля|августа|бря|пол|noon|midnight|опів|напомн|минут|(?:^|\s)к\s',
     caseSensitive: false,
   );
+
+  /// "до двадцатого", "двадцать пятого декабря".
+  static const _ruOnes = [
+    'первого', 'второго', 'третьего', 'четвертого', 'пятого', 'шестого',
+    'седьмого', 'восьмого', 'девятого', 'десятого', 'одиннадцатого',
+    'двенадцатого', 'тринадцатого', 'четырнадцатого', 'пятнадцатого',
+    'шестнадцатого', 'семнадцатого', 'восемнадцатого', 'девятнадцатого',
+    'двадцатого', 'тридцатого', //
+  ];
+  static final RegExp _ruDay = _ci('(?<!пол\\s*)(?:(двадцать|тридцать)\\s+)?'
+      '(${_ruOnes.join('|')})(?=\\s+(?:числа|января|февраля|марта|апреля|мая|'
+      'июня|июля|августа|сентября|октября|ноября|декабря)|\\s*[,.]|\\s*\$)');
 
   /// "в девять сорок" -> "о 9:40".
   static const _ruHours = [
     'два', 'три', 'четыре', 'пять', 'шесть', 'семь', 'восемь', 'девять',
     'десять', 'одиннадцать', 'двенадцать', //
   ];
+  static final RegExp _ruPart = RegExp('утра|вечера|дня|часов', caseSensitive: false);
+  static final RegExp _ruHour = _ci('(?:в|к|на)\\s+(${_ruHours.join('|')})(?=\\s+(?:утра|вечера|дня|часов))');
   static const _ruTens = {
     'десять': 10, 'пятнадцать': 15, 'двадцать': 20, 'тридцать': 30,
     'сорок': 40, 'пятьдесят': 50, //
@@ -368,10 +406,20 @@ class FastUkrainianVoiceParser {
 
   static String _canonical(String text) {
     var t = text.replaceAll(_hum, ' ');
+    if (_ruPart.hasMatch(t)) {
+      t = t.replaceAllMapped(_ruHour, (m) => 'о ${_ruHours.indexOf(m[1]!.toLowerCase()) + 2}');
+    }
     if (t.toLowerCase().contains('в ')) {
       t = t.replaceAllMapped(_ruClock, (m) {
         final min = _ruTens[m[2]!.toLowerCase()]! + (m[3] == null ? 0 : 5);
         return 'о ${_ruHours.indexOf(m[1]!.toLowerCase()) + 2}:$min';
+      });
+    }
+    if (t.contains('ого')) {
+      t = t.replaceAllMapped(_ruDay, (m) {
+      final one = _ruOnes.indexOf(m[2]!.toLowerCase()) + 1;
+      final tens = m[1] == null ? 0 : (m[1]!.toLowerCase().startsWith('дв') ? 20 : 30);
+      return '${one == 21 ? 30 : one + tens}-го';
       });
     }
     if (_ruHint.hasMatch(t)) {
@@ -419,7 +467,7 @@ class FastUkrainianVoiceParser {
           .replaceAll(_fixedDay, '')
           .replaceAllMapped(_eitherTime, (m) => m[1]!);
   static final RegExp _oneTimeHint = RegExp(
-    r'(?<!\p{L})(?:ні|не|тобто|стоп|нет|no|точніше|вірніше|вернее|точнее|вибач|sorry|actually|або|чи|или|or)(?!\p{L})',
+    r'(?<!\p{L})(?:ні|ой|не|тобто|стоп|чекай|чекайте|зачекай|стривай|хоча|нет|no|точніше|вірніше|вернее|точнее|вибач|sorry|actually|або|чи|или|or)(?!\p{L})',
     caseSensitive: false,
     unicode: true,
   );
@@ -438,7 +486,7 @@ class FastUkrainianVoiceParser {
       "(?:пів\\s+на\\s+[\\p{L}'’ʼ]+|\\d{1,2}(?:[:.]\\d{2})?)(?![\\d])");
 
   static final RegExp _spokenSmallPart = RegExp(
-    '(?<!\\p{L})об?\\s+(${_smallHours.join('|')})(?=\\s+(?:дня|вечора|ранку|ночі)(?!\\p{L}))',
+    '(?<!\\p{L})об?\\s+(${_smallHours.join('|')})(?!\\p{L})(?!\\s+(?:частин|пар|лекці|сесі|книз|глав))',
     caseSensitive: false,
     unicode: true,
   );
@@ -501,7 +549,7 @@ class FastUkrainianVoiceParser {
   static const _saidDay =
       '(?:(?:у|в|на|on)\\s+)?(?:$_wd|сьогодні|завтра|післязавтра|today|tomorrow)';
   static const _correction =
-      r'\s*[,.\-–—]*\s*(?:(?:ой|а|стоп|тобто|ні|нет|no|вибач|точніше|вірніше|вернее|точнее|sorry|actually)[\s,]+)+';
+      r'\s*[,.\-–—]*\s*(?:(?:ой|а\s+ні|стоп|чекай(?:те)?|зачекай|стривай|вірніш|краще|лучше|хоча|тобто|ні|нет|no|вибач|точніше|вірніше|вернее|точнее|sorry|actually)[\s,]+)+';
 
   static const _minutes =
       r"\d{1,2}|чверть|чверті|п.ять|п.яти|десять|десяти|п.ятнадцять|п.ятнадцяти|двадцять|двадцяти";
@@ -527,6 +575,10 @@ class FastUkrainianVoiceParser {
 
   /// Other ways to say the same, in one form.
   static final List<(String, RegExp, String Function(Match))> _spokenForms = [
+    (
+      'список', _ci(r'^\s*(?:ось\s+)?список\s+(?:справ\s+)?на\s+(завтра|сьогодні|післязавтра)\s*:?(?=\s+\p{L}+ти(?!\p{L}))'),
+      (m) => '${m[1]}',
+    ),
     // "план на завтра: ..." is a heading.
     (
       'план', _ci(r'^\s*(?:мій\s+)?план\p{L}*\s+на\s+(завтра|сьогодні|післязавтра)(?=\s*[:,\-–—])\s*[:,\-–—]'),
@@ -635,6 +687,11 @@ class FastUkrainianVoiceParser {
       ' ', _ci(r'((?:по|за)?(?:дзвонити|телефонувати)|написати|набрати)([^,;]*?\s)(і|й|та)(?=\s+(?:сказати|запитати|спитати|попросити|уточнити|нагадати|дізнатис[ья]|домовитис[ья]))'),
       (m) => '${m[1]}${m[2]}${m[3]}$_joint',
     ),
+    // "а ще кожен вівторок басейн": the next item.
+    (
+      ' ще ', _ci(r'(?:а|і|й|та)\s+ще(?=\s+(?:кож|щод|щор|щов|щос|щоп|щот|щоч|щон|по\s|раз\s|двічі|тричі|через\s|звичк)\p{L}*)'),
+      (m) => 'потім',
+    ),
     ('починаючи', _ci(r'починаючи\s+(?:з|від)(?=\s+\d)'), (m) => 'о'),
     ('за ', _ci('за\\s+(пів\\s*години|годину|(?:$_numberWord|\\d+)\\s+(?:годин\\p{L}*|хвилин\\p{L}*))(?!\\s+(?:до|перед))'),
       (m) => 'через ${m[1]}'),
@@ -675,7 +732,7 @@ class FastUkrainianVoiceParser {
     ('then ', _ci(r',?\s*(?:and\s+)?(?<=\s)then(?=\s+\p{L})'), (m) => ' потім'),
     // "зробити три речі: ..." is a heading.
     (
-      ' ', _ci('(?:зробити|є|маю|купа|сделать)\\s+(?:$_numberWord|кілька|декілька|купу)\\s+(?:справ\\p{L}*|реч\\p{L}*|завдан\\p{L}*|дел\\p{L}*)\\s*:?(?=\\s+\\p{L}+ти(?!\\p{L}))'),
+      ' ', _ci('(?:(?:зробити|є|маю|купа|сделать)\\s+)?(?:$_numberWord|кілька|декілька|купу)\\s+(?:справ\\p{L}*|реч\\p{L}*|завдан\\p{L}*|дел\\p{L}*)\\s*:?(?=\\s+\\p{L}+ти(?!\\p{L}))'),
       (m) => ' ',
     ),
     // "через дві з половиною години" -> "через 150 хвилин".
@@ -754,6 +811,8 @@ class FastUkrainianVoiceParser {
   );
 
   /// "наступного понеділка", "next Friday": that day of the next week.
+  static final RegExp _inLong = _ci(
+      '(?:через|за)\\s+(?:($_numberWord)\\s+)?(тижні|тижнів|місяць|місяці|місяців)(?!\\s+до)');
   static final RegExp _monthDay = _ci(r'(\d{1,2})(?:-?го)?\s+числа');
 
   static final RegExp _nextWeekday = RegExp(
@@ -778,6 +837,14 @@ class FastUkrainianVoiceParser {
   static DateTime? _exactDate(String text, DateTime today) {
     final m = _monthDate.firstMatch(text);
     if (m != null) return _dayOfMonth(m[1]!, m[2]!, today);
+    // "через два тижні", "через місяць".
+    final far = _inLong.firstMatch(text);
+    if (far != null) {
+      final n = far[1] == null ? 1 : smallNumber(far[1]) ?? 1;
+      return far[2]!.startsWith('т')
+          ? LogicalDateHelper.addDays(today, n * 7)
+          : DateTime(today.year, today.month + n, today.day);
+    }
     // "10-го числа": this month, or the next one when it has passed.
     final n = int.tryParse(_monthDay.firstMatch(text)?[1] ?? '');
     if (n != null && n >= 1 && n <= 31) {
@@ -809,16 +876,16 @@ class FastUkrainianVoiceParser {
 
   /// A verb: an infinitive ("купити", "сходить") or a common English one.
   static final RegExp _verb = RegExp(
-    r'(?<!\p{L})(?<!(?<!\p{L})(?:від|для|до|без|біля|про|з|із|зі|у|в|на|за|по|під|над|перед)\s)(?!(?:'
+    r'(?<!\p{L})(?:(?=\p{L}+т[иь](?:с[ья])?(?!\p{L}))(?!(?:'
     '$_notVerbs'
-    r')(?!\p{L}))'
-    r'(?:\p{L}*[аеиіїуюясзгй]ти|\p{L}*[дтп]ерти|(?:по|с|з|пере)?(?:бороти|молоти|полоти|колоти)|\p{L}{2,}(?:тись|тися|ться)|\p{L}{2,}(?<!с)ть|'
-    r'(?:по|до|за|ви|пере|при|на|від|об|під|роз|про|с|з)?(?:їсть|сісти|пекти|лягти|бігти|могти|чистить|вести|нести|везти)|'
+    r')(?!\p{L}))(?<!(?<!\p{L})(?:від|для|до|без|біля|про|з|із|зі|у|в|на|за|по|під|над|перед|щодо|після|замість|крім|через|заради|проти|стосовно)\s)'
+    r'(?:\p{L}*[аеиіїуюясзгй]ти|\p{L}*(?:[дтпжм]ер|б)ти|\p{L}*(?:бороти|молоти|полоти|колоти|пороти)|\p{L}{2,}(?:тись|тися|ться)|\p{L}{2,}(?<!с)ть|'
+    r'(?:по|до|за|ви|пере|при|на|від|об|під|роз|про|с|з)?(?:їсть|сісти|пекти|лягти|бігти|могти|чистить|вести|нести|везти))|'
     // "куплю", "зроби": the first person and commands.
     r'(?:куп|зроб|подзвон|зателефон|запис|перевір|забер|віднес|приготу|вивч|приб|пом|поч|вин)(?:и|іть|ю|лю|у|ую|ери|ий|еси)|'
     r'піду|піди|поїду|поїдь|схожу|сходи|напишу|напиши|прочитаю|прочитай|відправлю|відправ|здам|оплачу|оплати|'
     r'buy|call|go|write|pay|send|meet|read|clean|cook|do|make|finish|submit|visit|get|fix|'
-    r'take|pick|book|email|watch|study|walk|run|drink|wash|feed|invite|reserve|confirm|collect|translate|remove|wipe|sweep|mop|apply|register|compare|upload|transfer|sort|drop|grab|fill|change|tidy|vacuum|sign|schedule|organize|update|repair|install|cancel|charge|reply|bake|throw|order|return|prepare|check|text|water|pack|leave|wake|renew|return|plan|practice|learn|review|bring|print)(?!\p{L})',
+    r'take|pick|book|email|watch|study|walk|run|drink|wash|feed|invite|wrap|decorate|hire|pour|peel|boil|roast|grill|iron|knit|sew|mail|scan|donate|refill|replace|unpack|vote|rent|reserve|confirm|collect|translate|remove|wipe|sweep|mop|apply|register|compare|upload|transfer|sort|drop|grab|fill|change|tidy|vacuum|sign|schedule|organize|update|repair|install|cancel|charge|reply|bake|throw|order|return|prepare|check|text|water|pack|leave|wake|renew|return|plan|practice|learn|review|bring|print)(?!\p{L})',
     caseSensitive: false,
     unicode: true,
   );
@@ -826,13 +893,13 @@ class FastUkrainianVoiceParser {
   /// Nouns that end like a verb.
   static const _notVerbs =
       '\\p{L}*дцяти|квіти|зошити|ліміти|магніти|канати|формати|апарати|адвокати|солдати|контакти|елементи|діти|гості|білети|квитки|котлети|газети|пакети|букети|предмети|конспекти|проєкти|'
-      'проекти|салати|томати|халати|автомати|дати|цитати|карти|торти|концерти|десерти|шорти|'
+      'проекти|салати|томати|халати|автомати|дати(?!\\s+\\p{L})|цитати|карти|торти|концерти|десерти|шорти|'
       'реквізити|депозити|транзити|кабінети|буклети|банкети|дієти|монети|анкети|секрети|портрети|бюджети|'
       'комплекти|чати|лопати|сертифікати|дублікати|результати|депутати|кандидати|інститути|салюти|'
       'туристи|артисти|програмісти|юристи|мости|капусти|'
       'маршрути|фрукти|продукти|кредити|візити|мати|хати|плати|зарплати|п.яти|дев.яти|десяти|'
       'шести|семи|листи|тести|пости|тексти|тости|браслети|планшети|рецепти|спорти|'
-      'п.ять|дев.ять|десять|\\p{L}*дцять|пам.ять|путь|мить|мережить|мать|кровать|тетрадь|'
+      'п.ять|дев.ять|десять|дети|смерть|честь|шерсть|четверть|гість|опять|\\p{L}+(?:ість|ость)|\\p{L}*дцять|пам.ять|путь|мить|мережить|мать|кровать|тетрадь|'
       'здається|подобається|болить|кажется|називається|виявляється|область|площадь|лошадь|день|тінь|осінь|мазь|сіль|кишеть';
 
   /// Splits [part] into actions: each piece with its own time, verb or day
@@ -854,7 +921,9 @@ class FastUkrainianVoiceParser {
         part.substring(p.start, p.end).trim();
     // "до нотаріуса і ввечері до Олі": the day part starts an own item.
     final byDayPart = pieces.skip(1).any((p) =>
-        _dayPartWord.matchAsPrefix(text(p)) != null && _hasContent(text(p)));
+        (_dayPartWord.matchAsPrefix(text(p)) != null ||
+            timeAnchor.matchAsPrefix(text(p)) != null) &&
+        _hasContent(text(p)));
     if (!byDayPart && pieces.where((p) => _isAction(text(p))).length < 2) {
       return [part];
     }
@@ -875,10 +944,10 @@ class FastUkrainianVoiceParser {
 
   /// An infinitive, not a command.
   static final RegExp _infinitive = RegExp(
-    r'(?<!\p{L})(?<!(?<!\p{L})(?:від|для|до|без|біля|про|з|із|зі|у|в|на|за|по|під|над|перед)\s)(?!(?:'
+    r'(?<!\p{L})(?=\p{L}+ти(?:с[ья])?(?!\p{L}))(?<!(?<!\p{L})(?:від|для|до|без|біля|про|з|із|зі|у|в|на|за|по|під|над|перед|щодо|після|замість|крім|через|заради|проти|стосовно)\s)(?!(?:'
     '$_notVerbs'
     r')(?!\p{L}))'
-    r'(?:\p{L}*[аеиіїуюясзгй]ти|\p{L}*[дтп]ерти|\p{L}*[бпмк]ороти|\p{L}*колоти|\p{L}{3,}ти(?:сь|ся))(?!\p{L})',
+    r'(?:\p{L}*[аеиіїуюясзгй]ти|\p{L}*(?:[дтпжм]ер|б)ти|\p{L}*[пт]екти|\p{L}*[бпмк]ороти|\p{L}*(?:колоти|полоти|молоти)|\p{L}{3,}ти(?:сь|ся))(?!\p{L})',
     caseSensitive: false,
     unicode: true,
   );
@@ -886,13 +955,24 @@ class FastUkrainianVoiceParser {
   /// Verbs that take another verb: "сходити в магазин купити хліб",
   /// "попросити Олега надіслати файл" are one action.
   static final RegExp _leadsToVerb = RegExp(
-    r'(?<!\p{L})(?:(?:с|за|при|по|пере|ви|під|до)?(?:ходити|йти|їхати|бігти|скочити|бігати)|піти|зустріти(?:сь|ся)|сісти|лягти|'
+    r'(?<!\p{L})(?:(?:с|за|при|по|пере|ви|під|до)?(?:ходити|йти|їхати|бігти|скочити|бігати)|піти|зустріти(?:сь|ся)|випустити|вивести|відпустити|запросити|покликати|кликати|повести|нагадувати|змусити|навчити|вчити(?:сь|ся)|допомагати|звикнути|перестати|продовжувати|мріяти|взятис[ья]|сісти|лягти|'
     r'(?:до)?помогти|(?:по)?просити|нагадати|сказати|дозволити|(?:на)?вчити\p{L}*|(?:за)?пропонувати|'
     r'домовити\p{L}*|звичк\p{L}*|почати|закінчити|забути|встигнути|спробувати|могти|хотіти|почина\p{L}*|'
     r'треба|потрібно|хочу|можна|маю|планую|буду|щоб|як|що|де|коли|не)(?!\p{L})',
     caseSensitive: false,
     unicode: true,
   );
+
+  /// "сходити в магазин купити хліб" is one action, "сходити в магазин
+  /// скасувати підписку" is two.
+  static final RegExp _goes = _ci(
+      r'(?:(?:с|за|при|по|пере|ви|під|до|з|об)?.?(?:ходити|йти|їхати|їздити|бігти|скочити|бігати|їжджати)|піти|прийти|зайти|вийти|підійти)');
+  static final RegExp _cooksItself =
+      _ci(r'(?:по|за)?ставити[^,]*\p{L}(?:итис[ья]|атис[ья])');
+  static final RegExp _purpose = _ci(
+      r'(?:за|при|до)?купити|придбати|(?:за|ві[дп]і?|пере|роз)?брати|взяти|узяти|(?:від|пере|з)?дати|отримати|замовити|(?:по|об|з)міняти|зняти|'
+      r'(?:о|с|за)?платити|покласти|(?:по)?дивити\p{L}*|глянути|привітати|(?:від|про)відати|(?:до)?помогти|зустріти\p{L}*|(?:по|ви)?гуляти|прогулятис[ья]|'
+      r'(?:по|ви)?пити|(?:по)?їсти|(?:по)?обідати|(?:по)?вечеряти|(?:по)?грати|(?:по)?плавати|(?:по)?тренувати\p{L}*|(?:від|по)?святкувати|(?:по)?спати|записати\p{L}*|віднести|відвезти|повернути|поговорити|дізнати\p{L}*|показати\p{L}*|(?:від)?почи\p{L}*');
 
   /// Speech with no commas: "о 10 зустріч о 12 обід", "помити посуд
   /// прибрати кімнату".
@@ -910,10 +990,15 @@ class FastUkrainianVoiceParser {
     }
     final bare = _dayPartNoun.firstMatch(part);
     if (bare != null &&
-        !_verb.hasMatch(part) &&
-        !timeAnchor.hasMatch(part) &&
+        !VoiceRules.hasRepeatIntent(part) &&
+        // "подивитись ввечері фільм" is one action.
+        !_verbOnly.hasMatch(part.substring(0, bare.start)) &&
+        !timeAnchor.hasMatch(part.substring(bare.start)) &&
         _hasContent(part.substring(0, bare.start))) {
-      return [part.substring(0, bare.start), part.substring(bare.start).trim()];
+      return [
+        ..._splitRunOn(part.substring(0, bare.start)),
+        part.substring(bare.start).trim(),
+      ];
     }
     final byDate = _cutByDates(part);
     if (byDate.length > 1) return [for (final p in byDate) ..._splitRunOn(p)];
@@ -922,11 +1007,27 @@ class FastUkrainianVoiceParser {
       final head = part.substring(0, atEvent.start);
       if (_hasContent(head) &&
           !timeAnchor.hasMatch(head) &&
-          _eventNoun.hasMatch(head) && !_verb.hasMatch(head)) {
+          !VoiceRules.hasRepeatIntent(head) &&
+          (_eventNoun.hasMatch(head) || _namesEvent(head)) && !_verb.hasMatch(head)) {
         return [
           part.substring(0, atEvent.end).trim(),
           ..._splitRunOn(part.substring(atEvent.end).trim()),
         ];
+      }
+    }
+    // "о 14 весілля друзів | купити костюм": the event is said first.
+    final lead = _timeThenEvent.firstMatch(part);
+    if (lead != null) {
+      final act = _infinitive.firstMatch(part.substring(lead.end));
+      if (act != null) {
+        final head = part.substring(0, lead.end + act.start);
+        if (!_leadsToVerb.hasMatch(head) &&
+            timeAnchor.allMatches(part).length == 1) {
+          return [
+            head.trim(),
+            ..._splitRunOn(part.substring(lead.end + act.start).trim()),
+          ];
+        }
       }
     }
     final cuts = <int>[];
@@ -937,7 +1038,8 @@ class FastUkrainianVoiceParser {
         for (var i = 1; i < times.length; i++) gap(times[i - 1].end, times[i].start),
       ].every((x) => x);
       if (between) {
-        final head = gap(0, times.first.start);
+        final head = _hasContent(
+            part.substring(0, times.first.start).replaceAll(_smallTalk, ' '));
         final tail = gap(times.last.end, part.length);
         if (!head && tail) {
           cuts.addAll(times.skip(1).map((m) => m.start));
@@ -954,7 +1056,12 @@ class FastUkrainianVoiceParser {
       for (var i = 1; i < verbs.length; i++) {
         final before = part.substring(verbs[i - 1].start, verbs[i].start);
         final object = part.substring(verbs[i - 1].end, verbs[i].start);
-        if (_leadsToVerb.hasMatch(before) ||
+        // "покласти малу спати": not a new item.
+        if (verbs[i][0]!.toLowerCase() == 'спати' ||
+            _cooksItself.hasMatch(before + verbs[i][0]!) ||
+            (_goes.hasMatch(before)
+                ? _purpose.hasMatch(verbs[i][0]!)
+                : _leadsToVerb.hasMatch(before)) ||
             _actionSep.hasMatch(object) ||
             object.contains(_joint) ||
             !_hasContent(object)) {
@@ -991,9 +1098,15 @@ class FastUkrainianVoiceParser {
     unicode: true,
   );
 
+  static final RegExp _verbOnly = RegExp(
+    r'(?:^|\s)\p{L}+(?:ти|ть)(?:с[ья])?\s*$',
+    caseSensitive: false,
+    unicode: true,
+  );
+
   /// "кіно | ввечері бар": not before "в парку", "з Катею".
   static final RegExp _dayPartNoun = RegExp(
-    r'\s+(?=(?:ввечері|увечері|вранці|зранку|вечором)\s+(?!(?:в|у|на|з|із|до|по|о|об|для|під|і|та|й|біля|разом|сьогодні|завтра)(?!\p{L}))\p{L}{3,}(?:\s|$))',
+    r'\s+(?=(?:ввечері|увечері|вранці|зранку|вечором)\s+(?!(?:в|у|на|з|із|до|по|о|об|для|під|і|та|й|біля|разом|сьогодні|завтра|натщ\p{L}*)(?!\p{L}))\p{L}{3,}(?:\s|$))',
     caseSensitive: false,
     unicode: true,
   );
@@ -1028,7 +1141,60 @@ class FastUkrainianVoiceParser {
 
   static final RegExp _onDay = _ci(r'(?:на|з|до)\s+\p{L}+');
 
-  static final RegExp _smallTalk = _ci('ну|коротше|короче|мені|мне|я|ще|еще|так|значить|слухай|нас|мене|мій|маю|от|ось|і|а|же|ж|ой|блін|чорт|взагалі|там|уже|вже|нарешті|точно|давай|добре|окей|ага|мабуть|здається|знаєш|типу|блин|хочу');
+  static final RegExp _timeThenEvent = RegExp(
+    r'(?:^|\s)(?:о|об|в|у|на)\s+\d{1,2}(?::\d{2})?\s+(?:(?:ранку|дня|вечора)\s+)?'
+    r'(?:(?!\p{L}+ти(?!\p{L}))[\p{L}-]+\s+){0,2}'
+    r'(?:зустріч|тренування|нарада|обід|вечеря|концерт|весілля|хрестини|матч|вистава|день\s+народження|ювілей|корпоратив|'
+    r'співбесіда|екскурсія|прийом|масаж|манікюр|стоматолог|лікар|футбол|кіно|театр|басейн|йога|збори|вебінар|фотосесія|рейс|потяг|поїзд|літак|автобус)(?!\p{L})',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  static final RegExp _smallTalk = _ci('ну|потім|далі|також|спочатку|спершу|тоді|коротше|короче|мені|мне|я|ще|еще|так|значить|слухай|нас|мене|мій|маю|от|ось|і|а|же|ж|ой|блін|чорт|взагалі|там|уже|вже|нарешті|точно|давай|добре|окей|ага|мабуть|здається|знаєш|типу|блин|хочу|треба|потрібно|надо|нужно|буде|мушу|маю|терміново|обов.язково|напевно|напевне|взагалі|забув|забула|згадав|згадала|дивись|привіт|речі|до|що|(?:в|у)\\s+(?:мене|нас)');
+
+  /// "фотосесія", "завтра оглядини": a noun in the first form leads.
+  static bool _namesEvent(String head) {
+    final s = head
+        .replaceAll(_dateWords, ' ')
+        .replaceAll(_smallTalk, ' ')
+        .replaceAll(_dayPartWord, ' ')
+        .trim();
+    return _firstForm.hasMatch(s) && !_command.hasMatch(s);
+  }
+
+  static final RegExp _command = _ci(
+      r'(?:нагад|постав|встанов|запи[шс]|дода|створ|внес|запланов|заплану|напомн)\p{L}*|\p{L}+(?:ли|но|ше|ай|ий|єш|еш|иш|сь|ив|ав|ла)|будь|ласка');
+
+  static final RegExp _firstForm = RegExp(
+    r'^(?!(?:в|у|на|з|із|до|по|для|від|про|о|об|за)(?!\p{L}))\p{L}{2,}[^іую\s\d](?:\s|$)',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  /// "все лежить": a statement, not a request ("-ть" is also the Russian
+  /// infinitive, so Ukrainian letters decide).
+  static bool tellsState(String said) =>
+      (_ukLetter.hasMatch(said) || _manyDo.hasMatch(said)) &&
+      _tellsState(canonical(said));
+  static bool _tellsState(String text) =>
+      _stateVerb.hasMatch(text.replaceAll(_filler, ' ')) &&
+      !_whenSaid.hasMatch(text) &&
+      !_numberEnd.hasMatch(text) &&
+      !_infinitive.hasMatch(text) &&
+      !timeAnchor.hasMatch(text) &&
+      !_hasOwnDate(text);
+  static final RegExp _filler = _ci('значить|здається|кажуть|мабуть');
+  static final RegExp _whenSaid = _ci(r"об?\s+[\p{L}'’ʼ]+ій|через\s.*|за\s+(?:годин|хвилин)\p{L}*");
+  static final RegExp _numberEnd =
+      RegExp(r"дцять|десять|(?<!\p{L})п['’ʼ]?ять|\d", caseSensitive: false, unicode: true);
+  static final RegExp _stateVerb = RegExp(
+    r'(?<=\s)\p{L}{2,}(?:[иїюяау]ть|ає|ує|ює|іє)(?!\p{L})|'
+    r'(?<!\p{L})\p{L}{2,}(?:ють|їть|ється|їться|еться|иться|ються|яться|уться|лися|лись|лася|лась|лося|лось)(?!\p{L})',
+    caseSensitive: false,
+    unicode: true,
+  );
+  static final RegExp _manyDo = _ci(r'\p{L}{2,}[аяуює]ють');
+  static final RegExp _ukLetter = RegExp('[іїєґ]', caseSensitive: false);
 
   /// Words after which "треба" goes on with the same thought.
   static final RegExp _asksWhat =
@@ -1236,7 +1402,7 @@ class FastUkrainianVoiceParser {
   static final RegExp _leadOpeners = RegExp(
     r'^(?:(?:добав\p{L}*|додай|запиши|нагадай|напомни|будь\s+ласка|please|add|'
     r'мені|мне|я|ми|у\s+мене|у\s+нас|треба|потрібно|надо|нужно|хочу|маю|ну|так|слухай|'
-    r'в\s+загальному|взагалі|дивись|значить|мабуть|думаю|можливо|може|стривай|ще|також|і|ж|точно|постав|заплануй|внеси|'
+    r'в\s+загальному|взагалі|дивись|значить|мабуть|думаю|можливо|може|стривай|ще|також|і|ж|точно|буде|напевно|терміново|обов.язково|мушу|не\s+забу\p{L}+|завдання|задачу|нагадування|створи|можеш|можна|нагадати|додати|забув|забула|згадав|згадала|до\s+речі|що|ой|ага|окей|добре|постав|заплануй|внеси|'
     r'коротше|короче|отже|а|планую|на(?!\s+(?:понед|вівт|сер|четв|п.?ятн|суб|нед)))[\s,]+)*',
     caseSensitive: false,
     unicode: true,
@@ -1296,7 +1462,10 @@ class FastUkrainianVoiceParser {
     unicode: true,
   );
 
-  static bool _hasOwnDate(String text) => _dateWords.hasMatch(text);
+  static bool saysInfinitive(String text) => _infinitive.hasMatch(text);
+
+  static bool _hasOwnDate(String text) =>
+      _dateWords.hasMatch(text) || inHoursRe.hasMatch(text);
 
   /// True when [text] holds a verb ("доробити", "write").
   static bool hasVerb(String text) => _verb.hasMatch(text);
@@ -1494,8 +1663,14 @@ class FastUkrainianVoiceParser {
   );
 
   /// Request and day-part words that are not part of a title.
+  /// "в мене спортзал" -> "спортзал".
+  static final RegExp _atMine = RegExp(
+      r'^\s*(?:(?:завтра|сьогодні|післязавтра)\s+)?(?:в|у)\s+(?:мене|нас)(?!\p{L})',
+      caseSensitive: false,
+      unicode: true);
+
   static final RegExp _titleFillers = RegExp(
-    r'(?<!\p{L})(?:добав\p{L}*|надо|нужно|не\s+забу\p{L}*|'
+    r'(?<!\p{L})(?:добав\p{L}*|терміново|обов.язково|мушу|надо|нужно|не\s+забу\p{L}*|'
     r'ввечері|вранці|зранку|вдень|удень|вечора|ранку|вечером|утром)(?!\p{L})',
     caseSensitive: false,
     unicode: true,
@@ -1654,11 +1829,13 @@ class FastUkrainianVoiceParser {
     // Repetition first: "кожного ранку" must go as a whole.
     var titleSource = (isHabit ? VoiceRules.withoutRepeat(raw) : raw)
         .replaceAll(_startWords, ' ')
-        .replaceAll(_titleFillers, ' ');
+        .replaceAll(_titleFillers, ' ')
+        .replaceFirst(_atMine, '');
     if (exact != null) {
       titleSource = titleSource
           .replaceAll(_monthDate, ' ')
           .replaceAll(_monthDay, ' ')
+          .replaceAll(_inLong, ' ')
           .replaceAll(_nextWeekday, ' ');
     }
     var rawCleanTitle = _cleanTitle(
@@ -1667,8 +1844,13 @@ class FastUkrainianVoiceParser {
       subjectName: subjectName,
       uiLang: targetUiLang,
     );
-    if (rawCleanTitle == 'Поставити' && lower.contains('будильник')) {
-      rawCleanTitle = 'Поставити будильник';
+    if (rawCleanTitle.endsWith('ставити') &&
+        !rawCleanTitle.contains(' ') &&
+        lower.contains('будильник')) {
+      rawCleanTitle = '$rawCleanTitle будильник';
+    }
+    if (rawCleanTitle.isEmpty && pairNumber != null) {
+      rawCleanTitle = targetUiLang == 'en' ? 'Class $pairNumber' : '$pairNumber пара';
     }
     if (rawCleanTitle.isEmpty) {
       if (scheduledDateTime == null || !lower.contains('будильник')) return null;
@@ -1950,7 +2132,7 @@ class FastUkrainianVoiceParser {
   }
 
   static final RegExp _lab = _ci(r'лаб[ауиі]|лабораторн\p{L}*');
-  static final RegExp _course = _ci(r'репетитор\p{L}*|[ву]чител\p{L}*|викладач\p{L}*|курси|курсів|курсах');
+  static final RegExp _course = _ci(r'репетитор\p{L}*|запис(?:ати|атис[ья]|ать|аться)|[ву]чител\p{L}*|викладач\p{L}*|курси|курсів|курсах');
   static final RegExp _wordsToLearn = RegExp(
     r'(?<!\p{L})(?:слів|слова)(?!\p{L})',
     unicode: true,
@@ -2946,7 +3128,7 @@ class _ParsedTimeInfo {
 // has no state, so one object serves every call.
 final _re1 = RegExp(r"[^a-zа-яіїєґ'’]+");
 final _re2 = RegExp(
-  r'^(?:ага|угу|(?:хотів|хотіла|хотіли)\s+(?:би|б)|було\s+(?:би|б)\s+(?:добре|класно|круто)|пора\s+(?:вже)?|в\s+загальному|стривай|(?:чи\s+)?(?:можеш|можна|міг\s+би|могла\s+б)\s+(?:мені\s+)?(?:додати|записати|створити|поставити)|ой|ай|ем|е-е|блін|що\s+я\s+(?:хотів|хотіла|хотел)\s+(?:сказати|додати|сказать)|а\s+давай|забу(?:в|ла)(?=\s*,)|а\s+ну-?ка|а\s+ну|ну-?ка|ану-?ка|так|ну|окей|ок|добре|значить|слухай|дивись|отже|загалом|коротше|будь\s+ласка|будь-ласка|прошу|привіт|давай|ok|okay|well|so|please|hey|hi)(?!\p{L})\s*[,!.:;\-–—]*\s*',
+  r'^(?:що(?=\s+(?:завтра|сьогодні|в|у)\s.*\p{L}ти(?!\p{L}))|добр(?:ого|ий)\s+(?:ранку|дня|день|вечора|вечір)|що\s+там(?:\s+ще)?(?:\s+а)?(?=\s+\p{L}+ти(?!\p{L}))|ага|угу|план\s+(?:такий|простий)|(?:хотів|хотіла|хотіли)\s+(?:би|б)|було\s+(?:би|б)\s+(?:добре|класно|круто)|пора\s+(?:вже)?|в\s+загальному|стривай|(?:чи\s+)?(?:можеш|можна|міг\s+би|могла\s+б)\s+(?:мені\s+)?(?:додати|записати|створити|поставити|нагадати)|до\s+речі|(?:(?:я|ой)\s+)?(?:забув|забула|згадав|згадала)(?=\s)|напевно|мабуть|ой|ай|ем|е-е|блін|що\s+я\s+(?:хотів|хотіла|хотел)\s+(?:сказати|додати|сказать)|а\s+давай|забу(?:в|ла)(?=\s*,)|а\s+ну-?ка|а\s+ну|ну-?ка|ану-?ка|так|ну|окей|ок|добре|значить|слухай|дивись|отже|загалом|коротше|будь\s+ласка|будь-ласка|прошу|привіт|давай|ok|okay|well|so|please|hey|hi)(?!\p{L})\s*[,!.:;\-–—]*\s*',
   caseSensitive: false,
   unicode: true,
 );
@@ -2980,7 +3162,11 @@ final _re9 = RegExp(
   caseSensitive: false,
   unicode: true,
 );
-final _re10 = RegExp(r'\.{2,}|\n+|;\s*|[.!?]+(?=\s+[А-ЯA-Z0-9ВуУіІ]|\s*$)');
+// A sentence end: not after a short form ("укр. мова", "вул. Лесі").
+final _re10 = RegExp(
+    r'\.{2,}|\n+|;\s*|[.!?]+(?=\s+[А-ЯA-Z0-9ВуУіІ]|\s*$)|'
+    r'(?<=[\p{L}\d]{3})(?<!(?:^|\s)(?:укр|англ|нім|вул|буд|тел|проф|доц|грн|год|хвил|стор|див|грам|літ))[.!?]+(?=\s+\p{L})',
+    unicode: true);
 final _re11 = RegExp(
   r'(?:^|[.,!?:;\s]+)(?=(?:в|у|in)\s+(?:план(?:[іе]?|ом|у)?(?:\s+на\s+день)?|задач(?:ах|і|а|ам|у)|завданнях|завданні|завдання|розклад(?:[іе]?|ом|у)?|звичк(?:ах|і|а|у))' +
   FastUkrainianVoiceParser._wbEnd +
@@ -3329,7 +3515,7 @@ final _re186 = RegExp(
   FastUkrainianVoiceParser._wbStart +
   r'(?:лаб[ауиі]|лабораторн' +
   FastUkrainianVoiceParser._w +
-  r'*|лр|реферат' +
+  r'*|лр|контрольн\p{L}*|реферат' +
   FastUkrainianVoiceParser._w +
   r'*|залік' +
   FastUkrainianVoiceParser._w +
@@ -3498,7 +3684,7 @@ final _re210 = RegExp(
   unicode: true,
 );
 final _re211 = RegExp(
-  r'^(?:нов[уіеий]\s+|new\s+)?(?:звичку|habit|завдання|задачу|справу|task|план|пару|урок)\s*(?:в\s+кпі\s+|у\s+кпі\s+|)?(?:про\s+те\s*,?\s*щоб(?:\s+я)?\s*|те\s+що\s*|щоб(?:\s+я)?\s*)?(?::\s*|,?\s+)',
+  r'^(?:нов[уіеий]\s+|new\s+)?(?:звичку|habit|завдання|задачу|справу|task|план|пару)\s*(?:в\s+кпі\s+|у\s+кпі\s+|)?(?:про\s+те\s*,?\s*щоб(?:\s+я)?\s*|те\s+що\s*|щоб(?:\s+я)?\s*)?(?::\s*|,?\s+)',
   caseSensitive: false,
   unicode: true,
 );

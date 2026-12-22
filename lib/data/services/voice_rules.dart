@@ -195,7 +195,7 @@ class VoiceRules {
 
   /// Once a week, with no number.
   static final _onceWeekly = RegExp(
-      r'(щотижня|щотижнево|кожного\s+тижня|кожен\s+тиждень|раз\s+на\s+тиждень|every\s+week(?!day)|once\s+a\s+week|\bweekly\b)',
+      r'(щотижня|щотижнево|кожного\s+тижня|кожен\s+тиждень|раз\s+на\s+тиждень|every\s+week(?!day|end)|once\s+a\s+week|\bweekly\b)',
       unicode: true);
 
   /// True when [text] says how often (days or times a week).
@@ -210,7 +210,7 @@ class VoiceRules {
 
   static final _severalActions = RegExp(
       // "и", "потом": Russian speech (it lost the second item).
-      r"(,|;|потім|потом|then|(?<![а-яіїєґыэъa-z'ʼ])(і|та|и|and)(?![а-яіїєґыэъa-z'ʼ]))",
+      r"(,|;|потім|потом|then|(?<![а-яіїєґыэъa-z'ʼ])(і|й|а|та|и|and)(?![а-яіїєґыэъa-z'ʼ])|[.!?]\s)",
       unicode: true);
 
   /// [item] at [t]; a timed item is also due at that time.
