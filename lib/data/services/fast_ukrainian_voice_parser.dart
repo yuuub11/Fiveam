@@ -405,6 +405,12 @@ class FastUkrainianVoiceParser {
   static final RegExp _ruClock = _ci('в\\s+(${_ruHours.join('|')})\\s+'
       '(${_ruTens.keys.join('|')})(\\s+пять)?(?!\\s+минут)');
 
+  /// "ну там наприклад", "щось таке": said while thinking.
+  static final RegExp _fillers = RegExp(
+      r'(?<!\p{L})(?:наприклад|типу|щось\s+таке|як\s+його|в\s+принципі|так\s+би\s+мовити|например|типа|там(?=\s+\S))(?!\p{L})\s*,?\s*',
+      caseSensitive: false,
+      unicode: true);
+
   /// "е-е", "ммм".
   static final RegExp _hum = RegExp(
       r'(?<!\p{L})(?:[еэ](?:-[еэ])+|[еэ]{2,}|[еэ]+м+|м{2,}|а{3,}|[гх]м+)(?!\p{L})[,.\s]*',
@@ -412,7 +418,7 @@ class FastUkrainianVoiceParser {
       unicode: true);
 
   static String _canonical(String text) {
-    var t = text.replaceAll(_hum, ' ');
+    var t = text.replaceAll(_hum, ' ').replaceAll(_fillers, ' ').trim();
     if (_ruPart.hasMatch(t)) {
       t = t.replaceAllMapped(_ruHour, (m) => 'о ${_ruHours.indexOf(m[1]!.toLowerCase()) + 2}');
     }
@@ -1184,6 +1190,8 @@ class FastUkrainianVoiceParser {
   /// "співбесіда о 10 | треба підготувати резюме", "о 10 рев'ю | після обіду
   /// дописати звіт": a new action with no comma before it.
   static final RegExp _newThought = RegExp(
+    // "... | з математики в мене треба зробити".
+    r'\s+(?=(?:з|із|по)\s+\p{L}{4,}\s+(?:(?:(?:в|у)\s+мене|мені|ще)\s+)*(?:треба|потрібно|надо|нужно)\s)|'
     r"\s+(?:(?:мені|ще|тож|тому)\s+)*(?:треба|потрібно|надо|нужно)\s+(?:ще\s+|буде\s+)?(?=\p{L}+т[иь](?:с[ья])?(?!\p{L}))|"
     r'\s+(?=не\s+забу(?:ти|дь)(?!\p{L}))|'
     r'\s+(?=(?:після\s+(?:обіду|роботи|пар|школи)|ввечері|увечері|вдень)\s+\p{L}+ти(?:с[ья])?(?!\p{L}))',
@@ -1924,6 +1932,33 @@ class FastUkrainianVoiceParser {
       caseSensitive: false,
       unicode: true);
 
+  /// "Я буду грати в баскетбол" -> "Грати в баскетбол"; "З математики в мене
+  /// зробити" -> "З математики зробити".
+  static String _withoutTeller(String title) {
+    final t = title
+        .replaceFirst(_tellerStart, '')
+        .replaceAll(_tellerInside, ' ')
+        .replaceFirst(_pairEnd, '')
+        .trim();
+    return t.isEmpty ? title : t[0].toUpperCase() + t.substring(1);
+  }
+
+  static final RegExp _tellerStart = RegExp(
+    r'^(?:(?:я|ми|мені|нам|буду|будемо|буде|треба|потрібно|також|(?:у|в)\s+(?:мене|нас))\s+)+(?=\S)',
+    caseSensitive: false,
+    unicode: true,
+  );
+  static final RegExp _tellerInside = RegExp(
+    r'\s+(?:(?:(?:у|в)\s+мене|мені|буде|треба|потрібно)\s+)+(?=\p{L}+ти(?:с[ья])?(?!\p{L}))',
+    caseSensitive: false,
+    unicode: true,
+  );
+  static final RegExp _pairEnd = RegExp(
+    r"\s+на\s+(?:перш|друг|трет|четверт|п['’ʼ]?ят)\p{L}*\s+пар\p{L}+\s*$",
+    caseSensitive: false,
+    unicode: true,
+  );
+
   static final RegExp _titleFillers = RegExp(
     r'(?<!\p{L})(?:добав\p{L}*|терміново|обов.язково|мушу|надо|нужно|не\s+забу\p{L}*|'
     r'ввечері|вранці|зранку|вдень|удень|вечора|ранку|вечером|утром)(?!\p{L})',
@@ -2099,6 +2134,7 @@ class FastUkrainianVoiceParser {
       subjectName: subjectName,
       uiLang: targetUiLang,
     );
+    rawCleanTitle = _withoutTeller(rawCleanTitle);
     if (rawCleanTitle.endsWith('ставити') &&
         !rawCleanTitle.contains(' ') &&
         lower.contains('будильник')) {
@@ -2387,6 +2423,9 @@ class FastUkrainianVoiceParser {
   }
 
   static final RegExp _lab = _ci(r'лаб[ауиі]|лабораторн\p{L}*');
+  /// "захиститися по фізиці".
+  static final RegExp _defend = _ci(r'захистит\p{L}*|захищат\p{L}*');
+  static final RegExp _bySubject = _ci(r'(?:з|із|по)\s+\p{L}{4,}');
   static final RegExp _course = _ci(r'репетитор\p{L}*|запис(?:ати|атис[ья]|ать|аться)|[ву]чител\p{L}*|викладач\p{L}*|курси|курсів|курсах');
   static final RegExp _wordsToLearn = RegExp(
     r'(?<!\p{L})(?:слів|слова)(?!\p{L})',
@@ -2402,7 +2441,11 @@ class FastUkrainianVoiceParser {
     if (_wordsToLearn.hasMatch(lower)) return false;
     final hasExplicitKpiOrHomework = _re184.hasMatch(lower);
 
-    if (hasExplicitKpiOrHomework || _lab.hasMatch(lower)) return true;
+    if (hasExplicitKpiOrHomework ||
+        _lab.hasMatch(lower) ||
+        _defend.hasMatch(lower) && _bySubject.hasMatch(lower)) {
+      return true;
+    }
     if (_course.hasMatch(lower)) return false;
 
     if (hasClockTime && matchedSubject == null) {
@@ -3386,7 +3429,7 @@ class _ParsedTimeInfo {
 // has no state, so one object serves every call.
 final _re1 = RegExp(r"[^a-zа-яіїєґ'’]+");
 final _re2 = RegExp(
-  r'^(?:що(?=\s+(?:завтра|сьогодні|в|у)\s.*\p{L}ти(?!\p{L}))|добр(?:ого|ий)\s+(?:ранку|дня|день|вечора|вечір)|що\s+там(?:\s+ще)?(?:\s+а)?(?=\s+\p{L}+ти(?!\p{L}))|ага|угу|план\s+(?:такий|простий)|(?:хотів|хотіла|хотіли)\s+(?:би|б)|було\s+(?:би|б)\s+(?:добре|класно|круто)|пора\s+(?:вже)?|в\s+загальному|стривай|(?:чи\s+)?(?:можеш|можна|міг\s+би|могла\s+б)\s+(?:мені\s+)?(?:додати|записати|створити|поставити|нагадати)|до\s+речі|(?:(?:я|ой)\s+)?(?:забув|забула|згадав|згадала)(?=\s)|напевно|мабуть|ой|ай|ем|е-е|блін|що\s+я\s+(?:хотів|хотіла|хотел)\s+(?:сказати|додати|сказать)|а\s+давай|забу(?:в|ла)(?=\s*,)|а\s+ну-?ка|а\s+ну|ну-?ка|ану-?ка|так|ну|окей|ок|добре|значить|слухай|дивись|отже|загалом|коротше|будь\s+ласка|будь-ласка|прошу|привіт|давай|ok|okay|well|so|please|hey|hi)(?!\p{L})\s*[,!.:;\-–—]*\s*',
+  r'^(?:що(?=\s+(?:завтра|сьогодні|в|у)\s.*\p{L}ти(?!\p{L}))|добр(?:ого|ий)\s+(?:ранку|дня|день|вечора|вечір)|що(?:\s+там)?(?:\s+ще)?(?:\s+а)?(?=\s+\p{L}+ти(?!\p{L}))|ага|угу|план\s+(?:такий|простий)|(?:хотів|хотіла|хотіли)\s+(?:би|б)|було\s+(?:би|б)\s+(?:добре|класно|круто)|пора\s+(?:вже)?|в\s+загальному|стривай|(?:чи\s+)?(?:можеш|можна|міг\s+би|могла\s+б)\s+(?:мені\s+)?(?:додати|записати|створити|поставити|нагадати)|до\s+речі|(?:(?:я|ой)\s+)?(?:забув|забула|згадав|згадала)(?=\s)|напевно|мабуть|ой|ай|ем|е-е|блін|що\s+я\s+(?:хотів|хотіла|хотел)\s+(?:сказати|додати|сказать)|а\s+давай|забу(?:в|ла)(?=\s*,)|а\s+ну-?ка|а\s+ну|ну-?ка|ану-?ка|так|ну|окей|ок|добре|значить|слухай|дивись|отже|загалом|коротше|будь\s+ласка|будь-ласка|прошу|привіт|давай|ok|okay|well|so|please|hey|hi)(?!\p{L})\s*[,!.:;\-–—]*\s*',
   caseSensitive: false,
   unicode: true,
 );

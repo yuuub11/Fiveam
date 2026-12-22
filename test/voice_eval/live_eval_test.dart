@@ -18,7 +18,7 @@ import 'voice_eval.dart';
 /// Optional: VOICE_EVAL_MIN=55 fails below that score.
 void main() {
   final key = Platform.environment['VOICE_EVAL_KEY'] ?? '';
-  // VOICE_EVAL_SET: cases (default), mini (fits a free key) or any set here.
+  // VOICE_EVAL_SET: cases (default), mini or mine (fit a free key) or any set here.
   final name = Platform.environment['VOICE_EVAL_SET'] ?? 'cases';
   final set = loadCases('test/voice_eval/$name.json');
 

@@ -153,4 +153,30 @@ void main() {
       }
     });
   });
+
+  test('real speech of the user: no "там", "у мене", "я буду" in titles', () {
+    LogicalDateHelper.clock = () => DateTime(2026, 12, 22, 12);
+    addTearDown(() => LogicalDateHelper.clock = DateTime.now);
+    final items = GeminiVoiceService.parseOfflineUkrainian(
+      'ну там в 6 я буду грати в баскетбол потім там на 10 у мене зустріч '
+      'потім я хочу бігати кожен день наприклад там з математики в мене треба '
+      'зробити практичну номер 2 по фізиці треба буде захиститися в понеділок '
+      'на 5-й парі також мені потрібно пройти курс в GitHub',
+      targetUiLang: 'uk',
+    );
+    expect(
+      [for (final i in items) '${i.type}: ${i.title}'],
+      [
+        'scheduled_event: Грати в баскетбол',
+        'scheduled_event: Зустріч',
+        'habit: Бігати',
+        'kpi_task: З математики зробити практичну номер 2',
+        'kpi_task: По фізиці захиститися',
+        'task: Пройти курс в GitHub',
+      ],
+    );
+    expect(items[0].scheduledTime, DateTime(2026, 12, 22, 18));
+    expect(items[4].logicalDate, '2026-12-28');
+    expect(items[4].scheduledTime, DateTime(2026, 12, 28, 16, 10));
+  });
 }

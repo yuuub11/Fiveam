@@ -63,7 +63,7 @@ void main() {
     'holdout', 'hard', 'fresh', 'tough1', 'tough2', 'tough3', 'tough4', //
     'tough5', 'tough6', 'tough7', 'tough8', 'tough9',
     'tough10', 'real1', 'real2', 'real3', 'real4', 'real5', 'real6', //
-    'real7', 'real8', 'real9', 'real10', 'mini', 'fresh11', 'fresh12', 'fresh13',
+    'real7', 'real8', 'real9', 'real10', 'mini', 'mine', 'fresh11', 'fresh12', 'fresh13',
     'fresh14', 'fresh15', 'fresh16', 'fresh17', 'fresh18', //
     'fresh19', 'fresh20', 'fresh21', 'fresh22', 'fresh23', 'fresh24', 'fresh25', 'fresh26', 'fresh27', 'fresh28', 'fresh29', 'fresh30', 'fresh31', 'fresh32', 'fresh33', 'fresh34', 'fresh35', 'fresh36', 'fresh37', 'fresh38',
    
