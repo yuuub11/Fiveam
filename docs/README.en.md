@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/yuuub11/Fiveam/releases/latest"><b>Download</b></a> · <a href="https://appfiveam.pages.dev">Open in browser</a> · <a href="../README.md">Українська</a>
+  <a href="https://github.com/yuuub11/Fiveam/releases/latest"><b>Download</b></a> · <a href="https://appfiveam.pages.dev">Open in browser</a> · <a href="https://github.com/yuuub11/Fiveam/wiki/Home-EN">Help</a> · <a href="../README.md">Українська</a>
 </p>
 
 <p align="center">
@@ -110,7 +110,7 @@ For sync, Google Calendar, quick add, and downloading the schedule. Everything e
 <details>
 <summary><b>Is there a version for iPhone or Mac?</b></summary>
 
-Not yet. You can use the web version, but its reminders only fire while the tab is open.
+Not yet. You can use the web version, but it has no reminders.
 
 </details>
 
@@ -127,4 +127,4 @@ Documents: the [privacy policy](privacy.md) and the [data deletion guide](delete
 
 ## Feedback
 
-Found a bug or have an idea? Open a [GitHub issue](https://github.com/yuuub11/Fiveam/issues/new/choose). Report security problems privately as described in [SECURITY.md](../.github/SECURITY.md).
+Found a bug? Open a [GitHub issue](https://github.com/yuuub11/Fiveam/issues/new/choose). Questions and ideas go to [Discussions](https://github.com/yuuub11/Fiveam/discussions). Report security problems privately as described in [SECURITY.md](../.github/SECURITY.md).

@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/yuuub11/Fiveam/releases/latest"><b>Завантажити</b></a> · <a href="https://appfiveam.pages.dev">Відкрити в браузері</a> · <a href="docs/README.en.md">English</a>
+  <a href="https://github.com/yuuub11/Fiveam/releases/latest"><b>Завантажити</b></a> · <a href="https://appfiveam.pages.dev">Відкрити в браузері</a> · <a href="https://github.com/yuuub11/Fiveam/wiki">Довідка</a> · <a href="docs/README.en.md">English</a>
 </p>
 
 <p align="center">
@@ -108,7 +108,7 @@
 <details>
 <summary><b>Є версія для iPhone або Mac?</b></summary>
 
-Поки ні. Можна відкрити веб-версію, але нагадування з неї приходять, тільки поки вкладка відкрита.
+Поки ні. Можна відкрити веб-версію, але нагадувань у ній немає.
 
 </details>
 
@@ -125,4 +125,4 @@
 
 ## Зворотний зв'язок
 
-Знайшли помилку або маєте ідею? Пишіть у [GitHub Issues](https://github.com/yuuub11/Fiveam/issues/new/choose). Про вразливості повідомляйте приватно, як описано в [SECURITY.md](.github/SECURITY.md).
+Знайшли помилку? Пишіть у [GitHub Issues](https://github.com/yuuub11/Fiveam/issues/new/choose). Питання й ідеї обговорюємо в [Discussions](https://github.com/yuuub11/Fiveam/discussions). Про вразливості повідомляйте приватно, як описано в [SECURITY.md](.github/SECURITY.md).
