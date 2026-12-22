@@ -481,8 +481,8 @@ jobs:
         with:
           name: staging-web
           path: web-zip
-      # The APK and the Windows installers, for staging/download/ (testers
-      # check the in-app Update button against the staging address).
+      # File names for the staging/download/ redirects (testers check the
+      # in-app Update button against the staging address).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: staging-*
@@ -504,6 +504,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT || 'appfiveam' }}
           SHA: ${{ github.sha }}
+          TAG: ${{ needs.prepare.outputs.tag }}
         run: |
           set -euo pipefail
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
@@ -511,7 +512,7 @@ jobs:
           fi
           mkdir site && unzip -q web-zip/*-web.zip -d site
           test -f site/index.html
-          bash repo/tool/release/stage_downloads.sh user-files site
+          bash repo/tool/release/stage_downloads.sh user-files site "$TAG"
           # First run: create the Pages project (Direct Upload). "Already
           # exists" is fine; any other error (bad token, no rights) stops here.
           if ! out=$("$GITHUB_WORKSPACE/repo/tool/wrangler/node_modules/.bin/wrangler" pages project create "$PROJECT" --production-branch main 2>&1); then

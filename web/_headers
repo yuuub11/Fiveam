@@ -34,9 +34,3 @@
 # The kill-switch worker must never come from a cache.
 /flutter_service_worker.js
   Cache-Control: no-cache
-
-# Release files for the in-app Update button (tool/release/stage_downloads.sh):
-# always the newest file, saved as a download.
-/download/*
-  Content-Disposition: attachment
-  Cache-Control: no-cache
