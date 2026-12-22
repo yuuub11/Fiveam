@@ -1201,7 +1201,7 @@ ${VoiceRules.promptRules(now: now)}''';
 
   /// "яка завтра погода", "коли пара?": a question, not a request.
   static final RegExp _question = RegExp(
-    '^(?:а\\s+)?(?:(?:$_askStrong)(?!\\p{L})|'
+    '^(?:(?:ой|ну|а|слухай)[\\s,]+)*(?:(?:$_askStrong)(?!\\p{L})|'
     r'(?:як|що|коли|де|как|что|когда|где|when|where)(?!\p{L}).*\?\s*$)',
     caseSensitive: false,
     unicode: true,
