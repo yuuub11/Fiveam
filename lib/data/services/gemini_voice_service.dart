@@ -52,6 +52,32 @@ class GeminiVoiceService {
   /// Longest wait for one AI answer across all fallback models.
   static const _aiBudget = Duration(seconds: 40);
 
+  /// One model's time for a text request: a hanging model must not eat the
+  /// whole budget.
+  static const _textTimeout = Duration(seconds: 15);
+
+  /// Models over their limit (429) and when they may be asked again. In
+  /// memory only; the key is a part, so a new key starts clean.
+  static final Map<(String, String), DateTime> _limitedUntil = {};
+  static final _retryDelay = RegExp(r'"retryDelay":\s*"(\d+)');
+
+  void _noteLimit(String model, Object error) {
+    final m = _retryDelay.firstMatch(error.toString());
+    if (m == null || !error.toString().contains(' 429 ')) return;
+    _limitedUntil[(apiKey, model)] =
+        DateTime.now().add(Duration(seconds: int.parse(m[1]!)));
+  }
+
+  /// [models] without the ones over their limit (all of them when each is).
+  List<String> _withinLimit(List<String> models) {
+    final now = DateTime.now();
+    final free = [
+      for (final m in models)
+        if (_limitedUntil[(apiKey, m)]?.isBefore(now) ?? true) m,
+    ];
+    return free.isEmpty ? models : free;
+  }
+
   /// Errors no other model can fix: a bad key, no network, no answer in
   /// time. Trying the next model would only make the user wait longer.
   /// A quota error (429) is per model, so the next model is still tried.
@@ -520,6 +546,7 @@ class GeminiVoiceService {
     bool json = false,
     int? maxOutputTokens,
     Map<String, dynamic>? schema,
+    Duration? timeout,
   }) async {
     // The same parts go to every model in turn: the body (with the audio
     // as base64, ~19 MB for a long recording) is encoded once, not again
@@ -549,7 +576,7 @@ class GeminiVoiceService {
           },
           body: body,
         )
-        .timeout(uploadTimeout(body.length, _geminiTimeout));
+        .timeout(timeout ?? uploadTimeout(body.length, _geminiTimeout));
     final text = utf8.decode(response.bodyBytes);
     if (response.statusCode != 200) {
       throw Exception('Gemini API ${response.statusCode} ($modelName): $text');
@@ -561,11 +588,12 @@ class GeminiVoiceService {
     List<Map<String, dynamic>> prompt, {
     Map<String, dynamic>? schema,
   }) async {
-    final modelsToTry = resolvedModels(
+    final modelsToTry = _withinLimit(resolvedModels(
       _candidateModels,
       cached: _freshModel,
       override: SettingsService().cachedSettings.customAiModel,
-    );
+    ));
+    final textOnly = !prompt.any((p) => p.containsKey('inline_data'));
 
     dynamic lastError;
     // All models together get one budget: 4 slow models must not keep the
@@ -582,6 +610,7 @@ class GeminiVoiceService {
             schema: schema,
             // A long dictation (10+ items) must not be cut off.
             maxOutputTokens: 8192,
+            timeout: textOnly ? _textTimeout : null,
           );
           _cachedWorkingModel = modelName;
           _cachedModelAt = DateTime.now();
@@ -593,6 +622,9 @@ class GeminiVoiceService {
             );
           }
           lastError = e;
+          _noteLimit(modelName, e);
+          // A text is cheap to send again: the next model may answer.
+          if (textOnly && e is TimeoutException) continue;
           if (_stopsAllModels(e)) break;
         }
       }
@@ -935,6 +967,17 @@ ${VoiceRules.promptRules(now: now)}''';
       var item = entry.value;
       final localMatch = localFor[idx];
 
+      // "о 20:15 серіал і лягти спати": the time is of the first item only,
+      // the AI must not copy it to the second.
+      if (idx > 0 &&
+          item.scheduledTime != null &&
+          item.scheduledTime == items[idx - 1].scheduledTime &&
+          localMatch != null &&
+          localMatch.scheduledTime == null &&
+          localFor[idx - 1]?.scheduledTime != null) {
+        item = item.copyWith(clearScheduledTime: true, alarmRequired: false);
+      }
+
       // 0. Never allow kpi_lesson from voice assistant
       if (item.type == 'kpi_lesson') {
         item = item.copyWith(type: 'kpi_task', category: 'Study');
@@ -971,14 +1014,18 @@ ${VoiceRules.promptRules(now: now)}''';
 
       // 3. Evening Hour Normalization for bare hours 1..8, only when no
       // part of the day was said ("о 7 вранці" is 07:00: the AI was right).
-      if (localMatch != null &&
+      // The local time follows the shared rules first ("встати о 7" is 07:00).
+      final localTime = localMatch == null
+          ? null
+          : VoiceRules.normalize(localMatch, transcript: originalTranscript)
+              .scheduledTime;
+      if (localTime != null &&
           !_saysDayPart(originalTranscript) &&
           item.scheduledTime != null &&
-          localMatch.scheduledTime != null &&
           item.scheduledTime!.hour >= 1 &&
           item.scheduledTime!.hour <= 8 &&
-          localMatch.scheduledTime!.hour == item.scheduledTime!.hour + 12) {
-        item = item.copyWith(scheduledTime: localMatch.scheduledTime);
+          localTime.hour == item.scheduledTime!.hour + 12) {
+        item = item.copyWith(scheduledTime: localTime);
       }
 
       // "ввечері" is no clock time: the AI must not make 19:00 of it.
@@ -1027,6 +1074,8 @@ ${VoiceRules.promptRules(now: now)}''';
         // A plain task more than 7 days ahead is not added (as offline).
         .where((i) => !VoiceRules.beyondWindow(i))
         .toList();
+
+    VoiceRules.morningChain(normalized, originalTranscript);
 
     // One timed phrase with no "і/та/," ("О 15:00 піти в зал"): the AI
     // sometimes splits it into an event and a duplicate task. Keep the
@@ -1143,12 +1192,12 @@ ${VoiceRules.promptRules(now: now)}''';
     r"п.ятниц|субот|неділ|о \d|\d{1,2}[:.]\d{2}|"
     r'надо|нужно|сделать|купить|позвонить|напомни|сегодня|'
     r'need to|have to|remind|buy|call|finish|today|tomorrow|at \d|'
-    r'лаб|мкр|курсов|до кінця)',
+    r'лаб|мкр|курсов|до кінця|дедлайн|\d (?:січ|лют|берез|квіт|трав|черв|лип|серп|верес|жовт|листоп|груд)|через |in \d|by )',
     caseSensitive: false,
   );
 
   static const _askStrong =
-      'яка|який|яке|які|скільки|чому|какая|какой|сколько|почему|what|why|how|who';
+      'яка|який|яке|які|скільки|чому|куди|звідки|кому|чи|какая|какой|сколько|почему|what|why|how|who';
 
   /// "яка завтра погода", "коли пара?": a question, not a request.
   static final RegExp _question = RegExp(
@@ -1165,10 +1214,41 @@ ${VoiceRules.promptRules(now: now)}''';
     unicode: true,
   );
 
+  /// "здається, завтра буде дощ", "гарний сьогодні день".
+  static final RegExp _opinion = RegExp(
+    r'(?<!\p{L})(?:здається|подобається|болить|люблю|не\s+знаю|weather|мабуть|i\s+am|i.m|напевно|кажется|наверное|seems|дощ|сніг|погода|спека|мороз|'
+    r'(?:гарн|чудов|поган|важк|класн|хорош)\p{L}*\s+(?:\p{L}+\s+)?(?:день|настрій|погода))(?!\p{L})',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  static final RegExp _yesNo = RegExp(
+    r'^(?:а\s+)?(?:чи\s+)?(?:ти\s+)?(?:можеш|зможеш|вмієш)\s+(?:ти\s+)?(?:мені\s+)?(?:допомогти|щось\s+\p{L}+)?\s*\?*$',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  /// "мені сумно", "не треба".
+  static final RegExp _feeling = RegExp(
+    r'^(?:(?:ну|та|так|ні|мені|дуже|так\s+собі|вже)[\s,]+)+(?:\p{L}+о|не\s+(?:треба|потрібно|хочу))[.!\s]*$|'
+    r'^(?:сьогодні|зараз|надворі|сегодня)\s+(?:дуже\s+|так\s+)?\p{L}+о[.!\s]*$|'
+    r'^(?:(?:добре|ок|ну|та)[,\s]+)*я\s+(?:подумаю|не\s+(?:хочу|знаю|буду)(?!\p{L}).*)$|'
+    r'^(?:сьогодні|завтра|післязавтра)\s+(?:свято|вихідний|понеділок|вівторок|середа|четвер|п.ятниця|субота|неділя)[.!\s]*$',
+    caseSensitive: false,
+    unicode: true,
+  );
+
   static bool _onlyTalk(String text) {
     final t = text.trim();
     return _question.hasMatch(t) ||
-        (_tellsPast.hasMatch(t) &&
+        (FastUkrainianVoiceParser.tellsPast(t) &&
+            !VoiceRules.hasSeveralActions(t)) ||
+        _yesNo.hasMatch(t) ||
+        (t.endsWith('?') &&
+            !FastUkrainianVoiceParser.hasVerb(t) &&
+            !FastUkrainianVoiceParser.timeAnchor.hasMatch(t)) ||
+        _feeling.hasMatch(t) ||
+        ((_tellsPast.hasMatch(t) || _opinion.hasMatch(t)) &&
             !FastUkrainianVoiceParser.hasVerb(t) &&
             !FastUkrainianVoiceParser.timeAnchor.hasMatch(t));
   }
@@ -1195,6 +1275,7 @@ ${VoiceRules.promptRules(now: now)}''';
     );
     // "через 10 днів купити хліб": the date is past the 7-day window, so
     // nothing is added (not a task for today).
+    if (_onlyTalk(transcript)) return const [];
     if (parsed.isEmpty && FastUkrainianVoiceParser.skippedBeyondWindow > 0) {
       return const [];
     }

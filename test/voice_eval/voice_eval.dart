@@ -61,7 +61,8 @@ int _offset(DateTime now, DateTime d) {
 
 bool _fits(Want w, GeminiParsedItem g, DateTime now) {
   if (g.type != w.type) return false;
-  if (w.perWeek != null && g.timesPerWeek != w.perWeek) return false;
+  // No number said: the app makes a daily habit.
+  if (w.perWeek != null && (g.timesPerWeek ?? 7) != w.perWeek) return false;
   if (w.days != null && '${g.repeatDays}' != '${w.days}') return false;
   if (w.deadline != null) {
     if (g.deadline == null) return false;
@@ -122,12 +123,14 @@ Map<String, dynamic> idealAnswer(Want w, DateTime now) {
     'description': null,
     'logical_date': date,
     'scheduled_time': w.time != null && w.type != 'habit'
-        ? '${date}T${w.time}:00'
+        // Before 05:00 is the night after the logical day.
+        ? '${w.time!.compareTo('05:00') < 0 ? day((w.day ?? 0) + 1) : date}T${w.time}:00'
         : null,
     'duration_minutes': null,
     'deadline': w.deadline == null ? null : '${day(w.deadline!)}T23:59:00',
     'subject_name': w.type == 'kpi_task' ? 'Фізика' : null,
-    'repeat_days': w.type == 'habit' ? [1, 2, 3, 4, 5, 6, 7] : null,
-    'times_per_week': w.type == 'habit' ? 7 : null,
+    'repeat_days': w.type == 'habit' ? w.days ?? [1, 2, 3, 4, 5, 6, 7] : null,
+    'times_per_week':
+        w.type == 'habit' ? w.perWeek ?? w.days?.length ?? 7 : null,
   };
 }

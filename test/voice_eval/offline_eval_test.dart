@@ -59,26 +59,51 @@ void main() {
     }
   });
 
-  for (final file in ['holdout', 'hard', 'fresh']) {
-    test('$file.json: local parser score', () {
+  const files = [
+    'holdout', 'hard', 'fresh', 'tough1', 'tough2', 'tough3', 'tough4', //
+    'tough5', 'tough6', 'tough7', 'tough8',
+  ];
+  for (final file in files) {
     final held = loadCases('test/voice_eval/$file.json');
-    LogicalDateHelper.clock = () => held.now;
-    var ok = 0;
-    final fails = <String>[];
-    for (final c in held.cases) {
-      final out = VoiceRules.forReview(
-        GeminiVoiceService.parseOfflineUkrainian(c.text, targetUiLang: 'uk'),
-      );
-      final why = mismatch(c.items, out, held.now);
-      if (why == null) {
-        ok++;
-      } else {
-        fails.add('${c.text}: $why');
+
+    test('$file.json: the local parser reads every phrase', () {
+      LogicalDateHelper.clock = () => held.now;
+      final fails = <String>[];
+      for (final c in held.cases) {
+        final out = VoiceRules.forReview(
+          GeminiVoiceService.parseOfflineUkrainian(c.text, targetUiLang: 'uk'),
+        );
+        final why = mismatch(c.items, out, held.now);
+        if (why != null) fails.add('${c.text}: $why');
       }
-    }
-    // ignore: avoid_print
-    print('[voice eval] $file: $ok/${held.cases.length}\n${fails.join('\n')}');
-  });
+      // ignore: avoid_print
+      print('[voice eval] $file: '
+          '${held.cases.length - fails.length}/${held.cases.length}\n'
+          '${fails.join('\n')}');
+      expect(fails, isEmpty);
+    });
+
+    test('$file.json: a correct AI answer is not changed', () {
+      LogicalDateHelper.clock = () => held.now;
+      final fails = <String>[];
+      for (final c in held.cases.where((c) => c.items.isNotEmpty)) {
+        final out = VoiceRules.forReview(
+          GeminiVoiceService.enforceRoutingGuard(
+            [
+              for (final w in c.items)
+                GeminiParsedItem.fromJson(idealAnswer(w, held.now)),
+            ],
+            c.text,
+            targetUiLang: 'uk',
+          ),
+        );
+        final why = mismatch(c.items, out, held.now);
+        if (why != null) fails.add('AI ${c.text}: $why');
+      }
+      // ignore: avoid_print
+      if (fails.isNotEmpty) print(fails.join('\n'));
+      expect(fails, isEmpty);
+    });
   }
 
   test('local parser score (baseline, report only)', () {
@@ -159,4 +184,4 @@ void main() {
 }
 
 /// Local parser cases that pass now; raise it when the parser gets better.
-const _localFloor = 0;
+const _localFloor = 60;
