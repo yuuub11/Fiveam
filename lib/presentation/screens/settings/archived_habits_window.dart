@@ -135,47 +135,26 @@ Future<void> confirmClearAllHabits(BuildContext context) async {
     barrierColor: AppTheme.scrim,
     animationStyle: AppTheme.dialogAnimation,
     context: context,
-    builder: (ctx) => AlertDialog(
-      backgroundColor: AppTheme.elev,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      title: Row(
-        children: [
-          StudyOsSvgIcons.icon(StudyOsSvgIcons.trashSvg,
-              color: AppTheme.danger, size: 22),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              tr('Очистити всі звички?', 'Reset all habits?'),
-              style: TextStyle(
-                  color: AppTheme.text,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600),
-            ),
-          ),
-        ],
-      ),
-      content: Text(
-        tr(
-          'Це повністю видалить усі звички та статистику. Ви зможете почати все абсолютно по-новому.',
-          'This will clear all habits and stats so you can start completely fresh.',
-        ),
-        style: TextStyle(color: AppTheme.text2, fontSize: 13),
-      ),
+    builder: (ctx) => DfDialog(
+      title: tr('Очистити всі звички?', 'Reset all habits?'),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: Text(AppStrings.cancel,
-              style: TextStyle(color: AppTheme.text2)),
+        DfButton(
+          label: AppStrings.cancel,
+          kind: DfButtonKind.secondary,
+          onTap: () => Navigator.pop(ctx, false),
         ),
-        ElevatedButton(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppTheme.danger,
-            foregroundColor: AppTheme.dangerFg,
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10)),
+        DfButton(
+          label: tr('Очистити все', 'Clear all'),
+          kind: DfButtonKind.danger,
+          onTap: () => Navigator.pop(ctx, true),
+        ),
+      ],
+      children: [
+        DfText(
+          tr(
+            'Це повністю видалить усі звички та статистику. Ви зможете почати все абсолютно по-новому.',
+            'This will clear all habits and stats so you can start completely fresh.',
           ),
-          onPressed: () => Navigator.pop(ctx, true),
-          child: Text(tr('Очистити все', 'Clear all')),
         ),
       ],
     ),

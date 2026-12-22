@@ -426,23 +426,28 @@ class _SyncWindowState extends State<SyncWindow> {
                           // A second tap while signing out does nothing.
                           if (_signingOut) return;
                           // One tap must not sign out by mistake.
-                          final sure = await showDialog<bool>(
+                          final sure = await showAppDialog<bool>(
                             context: context,
-                            builder: (ctx) => AlertDialog(
-                              backgroundColor: AppTheme.elev,
-                              title: Text(tr('Вийти з акаунта?', 'Sign out?')),
-                              content: Text(tr(
-                                  'Зміни спершу підуть у хмару. Дані лишаються на пристрої, синхронізація зупиниться до наступного входу.',
-                                  'Changes go to the cloud first. Data stays on this device; sync stops until you sign in again.')),
+                            builder: (ctx) => DfDialog(
+                              title: tr('Вийти з акаунта?', 'Sign out?'),
                               actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(ctx, false),
-                                  child: Text(tr('Скасувати', 'Cancel')),
+                                DfButton(
+                                  label: tr('Скасувати', 'Cancel'),
+                                  kind: DfButtonKind.secondary,
+                                  onTap: () => Navigator.pop(ctx, false),
                                 ),
-                                TextButton(
-                                  onPressed: () => Navigator.pop(ctx, true),
-                                  child: Text(tr('Вийти', 'Sign out'),
-                                      style: TextStyle(color: AppTheme.danger)),
+                                DfButton(
+                                  label: tr('Вийти', 'Sign out'),
+                                  kind: DfButtonKind.danger,
+                                  onTap: () => Navigator.pop(ctx, true),
+                                ),
+                              ],
+                              children: [
+                                DfText(
+                                  tr(
+                                    'Зміни спершу підуть у хмару. Дані лишаються на пристрої, синхронізація зупиниться до наступного входу.',
+                                    'Changes go to the cloud first. Data stays on this device; sync stops until you sign in again.',
+                                  ),
                                 ),
                               ],
                             ),
@@ -462,27 +467,31 @@ class _SyncWindowState extends State<SyncWindow> {
                               syncFailed = true;
                             }
                             if (syncFailed && context.mounted) {
-                              final proceed = await showDialog<bool>(
+                              final proceed = await showAppDialog<bool>(
                                 context: context,
-                                builder: (ctx) => AlertDialog(
-                                  backgroundColor: AppTheme.elev,
-                                  title: Text(tr('Синхронізація не завершилась',
-                                      'Sync did not finish')),
-                                  content: Text(tr(
-                                      'Не вдалося надіслати всі зміни в хмару. Вийти все одно?',
-                                      'Could not send all changes to the cloud. Sign out anyway?')),
+                                builder: (ctx) => DfDialog(
+                                  title: tr(
+                                    'Синхронізація не завершилась',
+                                    'Sync did not finish',
+                                  ),
                                   actions: [
-                                    TextButton(
-                                      onPressed: () =>
-                                          Navigator.pop(ctx, false),
-                                      child: Text(tr('Скасувати', 'Cancel')),
+                                    DfButton(
+                                      label: tr('Скасувати', 'Cancel'),
+                                      kind: DfButtonKind.secondary,
+                                      onTap: () => Navigator.pop(ctx, false),
                                     ),
-                                    TextButton(
-                                      onPressed: () =>
-                                          Navigator.pop(ctx, true),
-                                      child: Text(tr('Вийти', 'Sign out'),
-                                          style:
-                                              TextStyle(color: AppTheme.danger)),
+                                    DfButton(
+                                      label: tr('Вийти', 'Sign out'),
+                                      kind: DfButtonKind.danger,
+                                      onTap: () => Navigator.pop(ctx, true),
+                                    ),
+                                  ],
+                                  children: [
+                                    DfText(
+                                      tr(
+                                        'Не вдалося надіслати всі зміни в хмару. Вийти все одно?',
+                                        'Could not send all changes to the cloud. Sign out anyway?',
+                                      ),
                                     ),
                                   ],
                                 ),

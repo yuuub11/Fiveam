@@ -143,26 +143,22 @@ class _CupertinoWheelTimePickerState extends State<CupertinoWheelTimePicker> {
                     ),
                   ),
 
-                  // Confirm (✓) circular orange button matching screenshot
+                  // Confirm (✓) circular button
                   Tooltip(
                     message: tr('Готово', 'Done'),
                     child: Material(
-                      color: AppTheme.warning,
+                      color: AppTheme.accentFill,
                       shape: const CircleBorder(),
                       child: InkWell(
                         customBorder: const CircleBorder(),
                         onTap: () => Navigator.of(context).pop(_selectedTime),
                         child: Padding(
                           padding: const EdgeInsets.all(10),
-                          child:
-                              // Readable on the orange in every theme.
-                              Icon(
-                                Icons.check,
-                                color: AppTheme.warning.computeLuminance() > 0.5
-                                    ? const Color(0xFF15181C)
-                                    : Colors.white,
-                                size: 22,
-                              ),
+                          child: Icon(
+                            Icons.check,
+                            color: AppTheme.accentFg,
+                            size: 22,
+                          ),
                         ),
                       ),
                     ),

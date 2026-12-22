@@ -23,12 +23,10 @@ Future<bool> ensureAiConsent(BuildContext context, String apiKey) async {
         DfButton(
           label: tr('Не зараз', 'Not now'),
           kind: DfButtonKind.secondary,
-          small: true,
           onTap: () => Navigator.of(ctx).pop(false),
         ),
         DfButton(
           label: tr('Згоден', 'I agree'),
-          small: true,
           onTap: () => Navigator.of(ctx).pop(true),
         ),
       ],

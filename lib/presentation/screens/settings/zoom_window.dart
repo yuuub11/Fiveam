@@ -1,5 +1,7 @@
 import 'package:flutter/services.dart';
 import '../../widgets/df_ui.dart';
+import '../../widgets/link_sheet.dart';
+
 import 'package:material_ui/material_ui.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_theme.dart';
@@ -235,75 +237,26 @@ class _ZoomWindowState extends State<ZoomWindow> {
   }
 
   void _editExistingZoomLink(
-      String key, String displayTitle, String currentLink) {
-    final controller = TextEditingController(text: currentLink);
-    showAppDialog(
-      barrierColor: AppTheme.scrim,
-      context: context,
-      animationStyle: AppTheme.dialogAnimation,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppTheme.elev,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          '${tr('Редагувати Zoom лінк', 'Edit Zoom link')}: $displayTitle',
-          style: TextStyle(
-              color: AppTheme.text, fontSize: 15, fontWeight: FontWeight.w600),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              tr(
-                'Змініть збережене посилання на онлайн-пару (Zoom / Google Meet):',
-                'Update the saved online class link (Zoom / Google Meet):',
-              ),
-              style: TextStyle(color: AppTheme.text2, fontSize: 12),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              style: TextStyle(color: AppTheme.text, fontSize: 13),
-              decoration: InputDecoration(
-                filled: true,
-                fillColor: AppTheme.field,
-                hintText: 'https://zoom.us/j/...',
-                hintStyle: TextStyle(color: AppTheme.text3, fontSize: 12),
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(AppTheme.rCtl)),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(AppStrings.cancel,
-                style: TextStyle(color: AppTheme.text2)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.accentFill),
-            onPressed: () async {
-              final newLink = controller.text.trim();
-              await _kpiService.saveZoomLinkKey(key, newLink);
-              if (!mounted) return;
-              final next = Map<String, String>.from(_zoomLinks);
-              if (newLink.isEmpty) {
-                next.remove(key);
-              } else {
-                next[key] = newLink;
-              }
-              _setLinks(next);
-              if (ctx.mounted) Navigator.pop(ctx);
-            },
-            child: Text(AppStrings.save,
-                style: TextStyle(
-                    color: AppTheme.accentFg, fontWeight: FontWeight.w600)),
-          ),
-        ],
-      ),
-    ).whenComplete(() => disposeAfterClose([controller]));
+    String key,
+    String displayTitle,
+    String currentLink,
+  ) {
+    showLinkSheet(
+      context,
+      title: displayTitle,
+      link: currentLink,
+      onSave: (url, _) async {
+        await _kpiService.saveZoomLinkKey(key, url);
+        if (!mounted) return;
+        final next = Map<String, String>.from(_zoomLinks);
+        if (url.isEmpty) {
+          next.remove(key);
+        } else {
+          next[key] = url;
+        }
+        _setLinks(next);
+      },
+    );
   }
 
   // 1. Zoom Links Sub-window (Supports both Adding AND Editing/Deleting!)

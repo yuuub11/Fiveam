@@ -19,12 +19,10 @@ Future<bool> confirmUsageAccess(BuildContext context) async {
         DfButton(
           label: tr('Не зараз', 'Not now'),
           kind: DfButtonKind.secondary,
-          small: true,
           onTap: () => Navigator.of(ctx).pop(false),
         ),
         DfButton(
           label: tr('Продовжити', 'Continue'),
-          small: true,
           onTap: () => Navigator.of(ctx).pop(true),
         ),
       ],

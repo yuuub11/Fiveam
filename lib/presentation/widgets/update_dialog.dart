@@ -23,58 +23,43 @@ Future<void> showUpdateDialog(
     context: context,
     // A required update must be read: no closing by a tap outside.
     barrierDismissible: !required,
-    builder: (ctx) => AlertDialog(
-      backgroundColor: AppTheme.elev,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      title: Text(
-        required
-            ? tr('Потрібне оновлення', 'Update required')
-            : tr('Вийшла версія ${release.latest}',
-                'Version ${release.latest} is out'),
-        style: TextStyle(color: AppTheme.text, fontWeight: FontWeight.w600),
-      ),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              required
-                  ? tr(
-                      'Ця версія застаріла. Синхронізацію вимкнено, щоб не зіпсувати дані. Ваші дані на пристрої в безпеці. Оновіть Fiveam до версії ${release.latest}.',
-                      'This version is out of date. Sync is off so that your data is not damaged. Your data on this device is safe. Update Fiveam to version ${release.latest}.')
-                  : tr('Оновіть Fiveam, щоб отримати виправлення й нові можливості.',
-                      'Update Fiveam to get the fixes and new features.'),
-              style:
-                  TextStyle(fontSize: 13, height: 1.4, color: AppTheme.text2),
+    builder: (ctx) => DfDialog(
+      title: required
+          ? tr('Потрібне оновлення', 'Update required')
+          : tr(
+              'Вийшла версія ${release.latest}',
+              'Version ${release.latest} is out',
             ),
-            if (notes.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Text(
-                notes,
-                style:
-                    TextStyle(fontSize: 13, height: 1.4, color: AppTheme.text),
-              ),
-            ],
-          ],
-        ),
-      ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: Text(tr('Пізніше', 'Later'),
-              style: TextStyle(color: AppTheme.text2)),
+        DfButton(
+          label: tr('Пізніше', 'Later'),
+          kind: DfButtonKind.secondary,
+          onTap: () => Navigator.pop(ctx, false),
         ),
         if (canOpen)
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.accentFill),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(tr('Оновити', 'Update'),
-                style: TextStyle(
-                    color: AppTheme.accentFg, fontWeight: FontWeight.w600)),
+          DfButton(
+            label: tr('Оновити', 'Update'),
+            onTap: () => Navigator.pop(ctx, true),
           ),
+      ],
+      children: [
+        DfText(
+          required
+              ? tr(
+                  'Ця версія застаріла. Синхронізацію вимкнено, щоб не зіпсувати дані. Ваші дані на пристрої в безпеці. Оновіть Fiveam до версії ${release.latest}.',
+                  'This version is out of date. Sync is off so that your data is not damaged. Your data on this device is safe. Update Fiveam to version ${release.latest}.',
+                )
+              : tr(
+                  'Оновіть Fiveam, щоб отримати виправлення й нові можливості.',
+                  'Update Fiveam to get the fixes and new features.',
+                ),
+        ),
+        if (notes.isNotEmpty) ...[
+          Text(
+            notes,
+            style: TextStyle(fontSize: 13, height: 1.4, color: AppTheme.text),
+          ),
+        ],
       ],
     ),
   );

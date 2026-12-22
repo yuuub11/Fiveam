@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../../core/localization/app_strings.dart';
+import '../../core/localization/date_names.dart';
 import '../../core/theme/app_theme.dart';
 import '../../domain/models/planner_entities.dart';
 import '../../data/services/ai_consent.dart';
@@ -1012,368 +1013,195 @@ class _SettingsScreenState extends State<SettingsScreen> {
         0; // 0 = Щотижня (1 та 2 тиждень), 1 = 1-й тиждень, 2 = 2-й тиждень
     var saving = false;
 
-    showAppSheet(
-      barrierColor: AppTheme.scrim,
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      sheetAnimationStyle: AppTheme.sheetAnimation,
-      backgroundColor: AppTheme.elev,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+    showDfSheet<void>(
+      context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => Padding(
-          padding: EdgeInsets.only(
-            left: 20,
-            right: 20,
-            top: 0,
-            bottom: MediaQuery.viewInsetsOf(ctx).bottom + 20,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+        builder: (ctx, setModalState) => DfSheetBody(
+          title: tr('Додаткова пара', 'Extra class'),
+          showClose: true,
+          children: [
+            DfShake(
+              key: nameShakeKey,
+              controller: nameCtrl,
+              hint: tr('Додайте назву', 'Add a name'),
+              child: DfField(
+                controller: nameCtrl,
+                label: tr('Предмет', 'Subject'),
+                hint: tr('Матаналіз', 'Calculus'),
+              ),
+            ),
+            Row(
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        tr('Додати додаткове заняття / практику',
-                            'Add Extra Class / Practice'),
-                        style: TextStyle(
-                          color: AppTheme.text,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w600,
+                Expanded(
+                  child: DfDropdown<String>(
+                    label: tr('День тижня', 'Day of week'),
+                    value: lessonDay,
+                    items: [
+                      for (var i = 0; i < 6; i++)
+                        (
+                          DateNames.ukWeekdays[i],
+                          tr(
+                            DateNames.ukWeekdaysLong[i],
+                            DateNames.enWeekdaysLong[i],
+                          ),
                         ),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      icon: StudyOsSvgIcons.icon(StudyOsSvgIcons.closeSvg,
-                          color: AppTheme.text3, size: 16),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                DfShake(
-                  key: nameShakeKey,
-                  controller: nameCtrl,
-                  hint: tr('Додайте назву', 'Add a name'),
-                  child: TextField(
-                    controller: nameCtrl,
-                    style: TextStyle(color: AppTheme.text),
-                    decoration: InputDecoration(
-                      labelText: tr('Назва предмета або практики',
-                          'Subject or practice name'),
-                      hintText: tr('Напр. Додаткова практика з матаналізу',
-                          'e.g. Extra Calculus Practice'),
-                      hintStyle:
-                          TextStyle(color: AppTheme.text3, fontSize: 12),
-                      labelStyle:
-                          TextStyle(color: AppTheme.text3, fontSize: 12),
-                      filled: true,
-                      fillColor: AppTheme.field,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
+                    ],
+                    onChanged: (v) => setModalState(() => lessonDay = v),
                   ),
                 ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: lessonDay,
-                        dropdownColor: AppTheme.surface3,
-                        style: TextStyle(color: AppTheme.text, fontSize: 13),
-                        decoration: InputDecoration(
-                          labelText: tr('День тижня', 'Day of week'),
-                          filled: true,
-                          fillColor: AppTheme.field,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            borderSide: BorderSide.none,
-                          ),
-                        ),
-                        items: [
-                          DropdownMenuItem(
-                              value: 'Пн',
-                              child:
-                                  Text(tr('Понеділок (Пн)', 'Monday (Mon)'))),
-                          DropdownMenuItem(
-                              value: 'Вт',
-                              child:
-                                  Text(tr('Вівторок (Вт)', 'Tuesday (Tue)'))),
-                          DropdownMenuItem(
-                              value: 'Ср',
-                              child:
-                                  Text(tr('Середа (Ср)', 'Wednesday (Wed)'))),
-                          DropdownMenuItem(
-                              value: 'Чт',
-                              child: Text(tr('Четвер (Чт)', 'Thursday (Thu)'))),
-                          DropdownMenuItem(
-                              value: 'Пт',
-                              child:
-                                  Text(tr('П\'ятниця (Пт)', 'Friday (Fri)'))),
-                          DropdownMenuItem(
-                              value: 'Сб',
-                              child: Text(tr('Субота (Сб)', 'Saturday (Sat)'))),
-                        ],
-                        onChanged: (v) =>
-                            setModalState(() => lessonDay = v ?? lessonDay),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: DropdownButtonFormField<int>(
-                        initialValue: weekScope,
-                        dropdownColor: AppTheme.surface3,
-                        style: TextStyle(color: AppTheme.text, fontSize: 13),
-                        decoration: InputDecoration(
-                          labelText: tr('Періодичність', 'Frequency'),
-                          filled: true,
-                          fillColor: AppTheme.field,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            borderSide: BorderSide.none,
-                          ),
-                        ),
-                        items: [
-                          DropdownMenuItem(
-                            value: 0,
-                            child: Text(tr(
-                                'Щотижня (1 і 2 тижд.)', 'Every week (1 & 2)')),
-                          ),
-                          DropdownMenuItem(
-                            value: 1,
-                            child:
-                                Text(tr('Тільки 1-й тиждень', '1st week only')),
-                          ),
-                          DropdownMenuItem(
-                            value: 2,
-                            child:
-                                Text(tr('Тільки 2-й тиждень', '2nd week only')),
-                          ),
-                        ],
-                        onChanged: (v) =>
-                            setModalState(() => weekScope = v ?? weekScope),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: lessonType,
-                        dropdownColor: AppTheme.surface3,
-                        style: TextStyle(color: AppTheme.text, fontSize: 13),
-                        decoration: InputDecoration(
-                          labelText: tr('Тип заняття', 'Class type'),
-                          filled: true,
-                          fillColor: AppTheme.field,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            borderSide: BorderSide.none,
-                          ),
-                        ),
-                        items: [
-                          ('Практика', tr('Практика', 'Practice')),
-                          ('Лекція', tr('Лекція', 'Lecture')),
-                          ('Лабораторна', tr('Лабораторна', 'Lab')),
-                          ('Консультація', tr('Консультація', 'Consultation')),
-                          ('Факультатив', tr('Факультатив', 'Elective')),
-                        ]
-                            .map((t) => DropdownMenuItem(
-                                value: t.$1, child: Text(t.$2)))
-                            .toList(),
-                        onChanged: (v) =>
-                            setModalState(() => lessonType = v ?? lessonType),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: lessonTime,
-                        dropdownColor: AppTheme.surface3,
-                        style: TextStyle(color: AppTheme.text, fontSize: 13),
-                        decoration: InputDecoration(
-                          labelText: tr('Час пари', 'Class time'),
-                          filled: true,
-                          fillColor: AppTheme.field,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            borderSide: BorderSide.none,
-                          ),
-                        ),
-                        items: [
-                          '08:30 - 10:05',
-                          '10:25 - 12:00',
-                          '12:20 - 13:55',
-                          '14:15 - 15:50',
-                          '16:10 - 17:45',
-                          '18:05 - 19:40',
-                          '19:50 - 21:25',
-                        ]
-                            .map((t) =>
-                                DropdownMenuItem(value: t, child: Text(t)))
-                            .toList(),
-                        onChanged: (v) =>
-                            setModalState(() => lessonTime = v ?? lessonTime),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: teacherCtrl,
-                        style: TextStyle(color: AppTheme.text, fontSize: 13),
-                        decoration: InputDecoration(
-                          labelText:
-                              tr('Викладач (опційно)', 'Lecturer (optional)'),
-                          labelStyle: TextStyle(
-                              color: AppTheme.text3, fontSize: 12),
-                          filled: true,
-                          fillColor: AppTheme.field,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            borderSide: BorderSide.none,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextField(
-                        controller: roomCtrl,
-                        style: TextStyle(color: AppTheme.text, fontSize: 13),
-                        decoration: InputDecoration(
-                          labelText: tr('Аудиторія / Онлайн', 'Room / Online'),
-                          labelStyle: TextStyle(
-                              color: AppTheme.text3, fontSize: 12),
-                          filled: true,
-                          fillColor: AppTheme.field,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            borderSide: BorderSide.none,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: zoomCtrl,
-                  style: TextStyle(color: AppTheme.text, fontSize: 13),
-                  decoration: InputDecoration(
-                    labelText: tr('Посилання Zoom / Meet (опційно)',
-                        'Zoom / Meet link (optional)'),
-                    labelStyle:
-                        TextStyle(color: AppTheme.text3, fontSize: 12),
-                    filled: true,
-                    fillColor: AppTheme.field,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.accentFill,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)),
-                    ),
-                    onPressed: () async {
-                      final name = nameCtrl.text.trim();
-                      // A second tap while saving would add the class twice.
-                      if (name.isEmpty) {
-                        nameShakeKey.currentState?.shake();
-                        return;
-                      }
-                      if (saving) return;
-                      saving = true;
-                      final times = lessonTime.split(' - ');
-                      final startTime = times[0];
-                      final endTime = times.length > 1 ? times[1] : '12:00';
-                      final weeksToAdd = weekScope == 0 ? [1, 2] : [weekScope];
-                      final ts = DateTime.now().millisecondsSinceEpoch;
-
-                      for (final w in weeksToAdd) {
-                        await _kpiService.addCustomLesson(
-                          KpiLesson(
-                            id: 'custom_${ts}_w$w',
-                            name: name,
-                            lecturer: teacherCtrl.text.trim().isEmpty
-                                ? null
-                                : teacherCtrl.text.trim(),
-                            type: lessonType,
-                            time: startTime,
-                            endTime: endTime,
-                            day: lessonDay,
-                            week: w,
-                            location: roomCtrl.text.trim().isEmpty
-                                ? null
-                                : roomCtrl.text.trim(),
-                            zoomUrl: zoomCtrl.text.trim().isEmpty
-                                ? null
-                                : zoomCtrl.text.trim(),
-                            dates: const [],
-                          ),
-                        );
-                      }
-
-                      final updatedCustom = await _kpiService.getCustomLessons(
-                          zoomLinks: _zoomLinks);
-                      final updatedRaw = await _kpiService.fetchSchedule(
-                        groupId: _settings.groupId,
-                        includeHidden: true,
-                      );
-                      if (mounted) {
-                        setState(() {
-                          _customLessons = updatedCustom;
-                          _rawGroupLessons = updatedRaw;
-                          _groupSubjects = updatedRaw
-                              .map((l) => l.name.trim())
-                              .where((s) => s.isNotEmpty)
-                              .toSet()
-                              .toList()
-                            ..sort();
-                        });
-                      }
-                      if (ctx.mounted) Navigator.pop(ctx);
-                      if (mounted) {
-                        AppToast.showSuccess(
-                          context,
-                          tr('Додаткове заняття збережено в розкладі!',
-                              'Extra class added to schedule!'),
-                        );
-                      }
-                    },
-                    child: Text(
-                      tr('Зберегти в розклад', 'Save to schedule'),
-                      style: TextStyle(
-                          color: AppTheme.accentFg,
-                          fontWeight: FontWeight.w600),
-                    ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: DfDropdown<int>(
+                    label: tr('Періодичність', 'Frequency'),
+                    value: weekScope,
+                    items: [
+                      (0, tr('Щотижня', 'Every week')),
+                      (1, tr('1-й тиждень', 'Week 1')),
+                      (2, tr('2-й тиждень', 'Week 2')),
+                    ],
+                    onChanged: (v) => setModalState(() => weekScope = v),
                   ),
                 ),
               ],
             ),
-          ),
+            Row(
+              children: [
+                Expanded(
+                  child: DfDropdown<String>(
+                    label: tr('Тип заняття', 'Class type'),
+                    value: lessonType,
+                    items: [
+                      ('Практика', tr('Практика', 'Practice')),
+                      ('Лекція', tr('Лекція', 'Lecture')),
+                      ('Лабораторна', tr('Лабораторна', 'Lab')),
+                      ('Консультація', tr('Консультація', 'Consultation')),
+                      ('Факультатив', tr('Факультатив', 'Elective')),
+                    ],
+                    onChanged: (v) => setModalState(() => lessonType = v),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: DfDropdown<String>(
+                    label: tr('Час пари', 'Class time'),
+                    value: lessonTime,
+                    items: [
+                      for (final t in [
+                        '08:30 - 10:05',
+                        '10:25 - 12:00',
+                        '12:20 - 13:55',
+                        '14:15 - 15:50',
+                        '16:10 - 17:45',
+                        '18:05 - 19:40',
+                        '19:50 - 21:25',
+                      ])
+                        (t, t.split(' - ').first),
+                    ],
+                    onChanged: (v) => setModalState(() => lessonTime = v),
+                  ),
+                ),
+              ],
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: DfField(
+                    controller: teacherCtrl,
+                    label: tr('Викладач', 'Lecturer'),
+                    hint: tr('Необовʼязково', 'Optional'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: DfField(
+                    controller: roomCtrl,
+                    label: tr('Аудиторія', 'Room'),
+                    hint: tr('або онлайн', 'or online'),
+                  ),
+                ),
+              ],
+            ),
+            DfField(
+              controller: zoomCtrl,
+              label: tr('Посилання Zoom або Meet', 'Zoom or Meet link'),
+              hint: 'https://zoom.us/j/…',
+              paste: true,
+            ),
+            DfButton(
+              expand: true,
+              label: AppStrings.save,
+              onTap: () async {
+                final name = nameCtrl.text.trim();
+                // A second tap while saving would add the class twice.
+                if (name.isEmpty) {
+                  nameShakeKey.currentState?.shake();
+                  return;
+                }
+                if (saving) return;
+                saving = true;
+                final times = lessonTime.split(' - ');
+                final startTime = times[0];
+                final endTime = times.length > 1 ? times[1] : '12:00';
+                final weeksToAdd = weekScope == 0 ? [1, 2] : [weekScope];
+                final ts = DateTime.now().millisecondsSinceEpoch;
+
+                for (final w in weeksToAdd) {
+                  await _kpiService.addCustomLesson(
+                    KpiLesson(
+                      id: 'custom_${ts}_w$w',
+                      name: name,
+                      lecturer: teacherCtrl.text.trim().isEmpty
+                          ? null
+                          : teacherCtrl.text.trim(),
+                      type: lessonType,
+                      time: startTime,
+                      endTime: endTime,
+                      day: lessonDay,
+                      week: w,
+                      location: roomCtrl.text.trim().isEmpty
+                          ? null
+                          : roomCtrl.text.trim(),
+                      zoomUrl: zoomCtrl.text.trim().isEmpty
+                          ? null
+                          : zoomCtrl.text.trim(),
+                      dates: const [],
+                    ),
+                  );
+                }
+
+                final updatedCustom = await _kpiService.getCustomLessons(
+                  zoomLinks: _zoomLinks,
+                );
+                final updatedRaw = await _kpiService.fetchSchedule(
+                  groupId: _settings.groupId,
+                  includeHidden: true,
+                );
+                if (mounted) {
+                  setState(() {
+                    _customLessons = updatedCustom;
+                    _rawGroupLessons = updatedRaw;
+                    _groupSubjects =
+                        updatedRaw
+                            .map((l) => l.name.trim())
+                            .where((s) => s.isNotEmpty)
+                            .toSet()
+                            .toList()
+                          ..sort();
+                  });
+                }
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (mounted) {
+                  AppToast.showSuccess(
+                    context,
+                    tr(
+                      'Додаткове заняття збережено в розкладі!',
+                      'Extra class added to schedule!',
+                    ),
+                  );
+                }
+              },
+            ),
+          ],
         ),
       ),
     ).whenComplete(() => disposeAfterClose([nameCtrl, teacherCtrl, roomCtrl, zoomCtrl]));
