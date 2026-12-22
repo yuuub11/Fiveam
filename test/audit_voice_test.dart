@@ -50,10 +50,10 @@ void main() {
     expect(one('в понеділок о 9 ранку нарада').logicalDate, '2026-11-16');
   });
 
-  test('offline: a task past 7 days is not made a task for today', () {
-    expect(
-        GeminiVoiceService.parseOfflineUkrainian('через 10 днів купити хліб'),
-        isEmpty);
+  test('offline: a task past 7 days keeps its date', () {
+    final items =
+        GeminiVoiceService.parseOfflineUkrainian('через 10 днів купити хліб');
+    expect(items.single.deadline, DateTime(2026, 11, 19, 23, 59));
   });
 
   test('AI items get the local item about the same thing, not by index', () {

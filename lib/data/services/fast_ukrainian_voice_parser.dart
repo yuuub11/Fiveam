@@ -73,7 +73,6 @@ class FastUkrainianVoiceParser {
     String? targetLang,
   }) {
     final raw = canonical(rawText.trim());
-    skippedBeyondWindow = 0;
     if (raw.isEmpty) return [];
     final uiLang = _resolveTargetLanguage(targetLang ?? targetLanguage);
 
@@ -1325,16 +1324,6 @@ class FastUkrainianVoiceParser {
       itemType = 'task';
     }
 
-    // A plain task more than 7 days ahead is not added (a product rule).
-    // A 7-day window from today, not the calendar week: on Sunday,
-    // "tomorrow" is still added.
-    final lastKey =
-        LogicalDateHelper.formatKey(LogicalDateHelper.addDays(baseLogicalDate, 7));
-    if (itemType == 'task' && targetDate.compareTo(lastKey) > 0) {
-      skippedBeyondWindow++;
-      return null;
-    }
-
     final bool isWeekly =
         isExplicitWeekly || (isBeyondTomorrow && scheduledDateTime == null);
 
@@ -2514,10 +2503,6 @@ class FastUkrainianVoiceParser {
     caseSensitive: false,
     unicode: true,
   );
-
-  /// Tasks the last [parse] left out because they are more than 7 days
-  /// ahead. The offline fallback must not turn them into a task for today.
-  static int skippedBeyondWindow = 0;
 
   static int? _extractSpokenWordHour(String lower) {
     for (final (regex, value, key) in _spokenWordHours) {

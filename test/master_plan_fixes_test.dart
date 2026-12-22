@@ -101,7 +101,7 @@ void main() {
     });
   });
 
-  group('voice tasks: a 7-day window from today', () {
+  group('voice tasks: dates ahead', () {
     test('on Sunday, "tomorrow" is added', () {
       LogicalDateHelper.clock = () => DateTime(2026, 11, 15, 12); // Sunday
       final items = FastUkrainianVoiceParser.parse('завтра купити хліб');
@@ -109,10 +109,10 @@ void main() {
       expect(items.first.logicalDate, '2026-11-16');
     });
 
-    test('a task two weeks ahead is not added', () {
+    test('a task two weeks ahead is added', () {
       LogicalDateHelper.clock = () => DateTime(2026, 11, 11, 12);
       final items = FastUkrainianVoiceParser.parse('здати звіт через 14 днів');
-      expect(items, isEmpty);
+      expect(items.single.logicalDate, '2026-11-25');
     });
   });
 

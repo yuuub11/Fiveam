@@ -40,7 +40,7 @@
     {"text": "через 3 дні забрати паспорт", "items": [{"type": "task", "day": 3, "title": "паспорт"}]},
     {"text": "через годину онлайн урок з англійської", "items": [{"type": "scheduled_event", "day": 0, "time": "11:00", "title": "англ"}]},
     {"text": "через тиждень оплатити оренду", "items": [{"type": "task", "day": 7, "title": "оренд"}]},
-    {"text": "новий рік у Карпатах 31 грудня", "items": []},
+    {"text": "новий рік у Карпатах 31 грудня", "items": [{"type": "task", "day": 10, "time": null, "title": "карпат"}]},
     {"text": "1 січня о 15:00 обід у батьків", "items": [{"type": "scheduled_event", "day": 11, "time": "15:00", "title": "обід"}]},
     {"text": "до обіду зробити звіт", "items": [{"type": "task", "day": 0, "title": "звіт"}]},
     {"text": "з завтрашнього дня щодня бігати", "items": [{"type": "habit", "perWeek": 7, "title": "біга"}]},

@@ -1070,10 +1070,7 @@ ${VoiceRules.promptRules(now: now)}''';
       }
 
       return VoiceRules.normalize(item, transcript: originalTranscript);
-    })
-        // A plain task more than 7 days ahead is not added (as offline).
-        .where((i) => !VoiceRules.beyondWindow(i))
-        .toList();
+    }).toList();
 
     VoiceRules.morningChain(normalized, originalTranscript);
 
@@ -1273,12 +1270,7 @@ ${VoiceRules.promptRules(now: now)}''';
       transcript,
       targetLanguage: uiLang,
     );
-    // "через 10 днів купити хліб": the date is past the 7-day window, so
-    // nothing is added (not a task for today).
     if (_onlyTalk(transcript)) return const [];
-    if (parsed.isEmpty && FastUkrainianVoiceParser.skippedBeyondWindow > 0) {
-      return const [];
-    }
     if (parsed.isEmpty) {
       // Nothing recognised: add a task only when the words clearly ask
       // for one. Random speech, noise or a question adds nothing.

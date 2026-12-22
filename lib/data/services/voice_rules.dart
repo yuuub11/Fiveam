@@ -193,14 +193,6 @@ class VoiceRules {
       _weekends.hasMatch(t) ||
       _timesPerWeek.hasMatch(t);
 
-  /// The last day a plain task may have: 7 days from today (the offline
-  /// parser's rule; the AI path did not apply it).
-  static bool beyondWindow(GeminiParsedItem item, {DateTime? now}) {
-    if (item.type != 'task' || item.deadline != null) return false;
-    final today = LogicalDateHelper.getLogicalDate(now ?? LogicalDateHelper.clock());
-    final last = LogicalDateHelper.formatKey(LogicalDateHelper.addDays(today, 7));
-    return item.logicalDate.compareTo(last) > 0;
-  }
   static final _severalActions = RegExp(
       // "и", "потом": Russian speech (it lost the second item).
       r"(,|;|потім|потом|then|(?<![а-яіїєґыэъa-z'ʼ])(і|та|и|and)(?![а-яіїєґыэъa-z'ʼ]))",

@@ -1433,11 +1433,13 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
           '${formatShortDate(day)}',
     };
     return _metaChip(StudyOsSvgIcons.calendarSvg, label, () async {
+      // The picker throws when the start date is out of its range.
+      final yearOn = LogicalDateHelper.addDays(today, 365);
       final picked = await showDatePicker(
         context: context,
         initialDate: day.isBefore(today) ? today : day,
         firstDate: today,
-        lastDate: LogicalDateHelper.addDays(today, 365),
+        lastDate: day.isAfter(yearOn) ? day : yearOn,
       );
       if (picked != null && mounted) _setItemDay(index, picked);
     }, on: diff != 0);

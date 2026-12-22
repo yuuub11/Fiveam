@@ -15,7 +15,7 @@
     {"text": "через три дні забрати костюм з хімчистки", "items": [{"type": "task", "day": 3, "time": null, "title": "костюм"}]},
     {"text": "через тиждень замінити фільтр", "items": [{"type": "task", "day": 7, "time": null, "title": "фільтр"}]},
     {"text": "28 грудня о 12 манікюр", "items": [{"type": "scheduled_event", "day": 7, "time": "12:00", "title": "манікюр"}]},
-    {"text": "2 січня поїхати до бабусі", "items": []},
+    {"text": "2 січня поїхати до бабусі", "items": [{"type": "task", "day": 12, "time": null, "title": "бабус"}]},
     {"text": "наступного понеділка здати ключі від офісу", "items": [{"type": "task", "day": 7, "time": null, "title": "ключ"}]},
     {"text": "у наступний вівторок о 16 співбесіда", "items": [{"type": "scheduled_event", "day": 8, "time": "16:00", "title": "співбесід"}]},
     {"text": "до п'ятниці дописати статтю і до неділі здати переклад", "items": [{"type": "task", "deadline": 4, "title": "статт"}, {"type": "task", "deadline": 6, "title": "переклад"}]},

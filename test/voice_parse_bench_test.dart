@@ -162,7 +162,6 @@ void main() {
       for (final p in [...corpus, ...generated]) {
         buf.writeln('## $p');
         final items = FastUkrainianVoiceParser.parse(p);
-        buf.writeln('skipped=${FastUkrainianVoiceParser.skippedBeyondWindow}');
         for (final GeminiParsedItem it in items) {
           buf.writeln([
             it.type,
