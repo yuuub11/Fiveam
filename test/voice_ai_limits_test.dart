@@ -122,6 +122,22 @@ void main() {
     expect(out.first.scheduledTime, isNull);
   });
 
+  test('"на 10" from the AI is 10:00 unless the evening was said', () {
+    LogicalDateHelper.clock = () => DateTime(2026, 12, 22, 12);
+    addTearDown(() => LogicalDateHelper.clock = DateTime.now);
+    DateTime? at(String text) => GeminiVoiceService.enforceRoutingGuard([
+      GeminiParsedItem(
+        type: 'scheduled_event',
+        title: 'Зустріч',
+        logicalDate: '2026-12-22',
+        scheduledTime: DateTime(2026, 12, 22, 22),
+      ),
+    ], text).single.scheduledTime;
+    expect(at('на 10 у мене зустріч'), DateTime(2026, 12, 23, 10));
+    expect(at('на 10 вечора у мене зустріч'), DateTime(2026, 12, 22, 22));
+    expect(at('о 22 зустріч'), DateTime(2026, 12, 22, 22));
+  });
+
   test('waking hours are in the morning, a said evening stays', () {
     List<int?> hours(String s) => [
       for (final i in GeminiVoiceService.parseOfflineUkrainian(s))

@@ -1028,6 +1028,15 @@ ${VoiceRules.promptRules(now: now)}''';
         item = item.copyWith(scheduledTime: localTime);
       }
 
+      // "потім на 10 зустріч" is 10:00, not 22:00, when no evening was said.
+      if (localTime != null &&
+          !_saysDayPart(originalTranscript) &&
+          localTime.hour >= 9 &&
+          localTime.hour <= 11 &&
+          item.scheduledTime?.hour == localTime.hour + 12) {
+        item = item.copyWith(scheduledTime: localTime);
+      }
+
       // "ввечері" is no clock time: the AI must not make 19:00 of it.
       if (item.scheduledTime != null &&
           localMatch != null &&
