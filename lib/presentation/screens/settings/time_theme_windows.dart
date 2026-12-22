@@ -76,33 +76,21 @@ class _TimeWindowState extends State<TimeWindow> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(2, 0, 2, 12),
-          child: Text(
-            tr('О цій годині скидаються звички та план дня. Нічні справи до неї лишаються в попередньому дні.',
-                'Habits and the daily plan reset at this time. Late-night items before it stay in the previous day.'),
-            style:
-                TextStyle(fontSize: 13.5, height: 1.4, color: AppTheme.text2),
-          ),
+        Text(
+          hhmm(_settings.dayStartHour, _settings.dayStartMinute),
+          style: dfNum(size: 64, height: 1.1, letterSpacing: -2.5),
         ),
-        DfGroup(
-          children: [
-            DfRow(
-              onTap: _showDayStartTimePicker,
-              leading: const DfIconTile(StudyOsSvgIcons.clockHourSvg),
-              body: DfRowText(
-                title: tr('Початок доби', 'Day starts at'),
-                subtitle: tr('Натисніть, щоб вибрати точний час',
-                    'Tap to pick the exact time'),
-              ),
-              trailing: Text(
-                hhmm(_settings.dayStartHour, _settings.dayStartMinute),
-                style: dfNum(size: 17),
-              ),
-            ),
-          ],
+        const SizedBox(height: 4),
+        Text(
+          tr('О цій годині скидаються звички та план дня. Нічні справи до неї лишаються в попередньому дні.',
+              'Habits and the daily plan reset at this time. Late-night items before it stay in the previous day.'),
+          style: TextStyle(fontSize: 14, height: 1.45, color: AppTheme.text2),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 14),
+        _DayBar(
+            start: (_settings.dayStartHour * 60 + _settings.dayStartMinute) /
+                1440),
+        const SizedBox(height: 22),
         DfLabel(tr('Швидкий вибір', 'Presets')),
         const SizedBox(height: 8),
         Wrap(
@@ -115,6 +103,71 @@ class _TimeWindowState extends State<TimeWindow> {
                 selected: _settings.dayStartHour == p.$1 &&
                     _settings.dayStartMinute == p.$2,
                 onTap: () => _updateDayStartTime(p.$1, p.$2),
+              ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        DfGroup(
+          children: [
+            DfRow(
+              padding: const EdgeInsets.fromLTRB(16, 10, 14, 10),
+              onTap: _showDayStartTimePicker,
+              body: DfRowText(
+                title: tr('Свій час', 'Exact time'),
+                titleWeight: FontWeight.w500,
+              ),
+              trailing: StudyOsSvgIcons.icon(StudyOsSvgIcons.chevronRightSvg,
+                  size: 19, color: AppTheme.text3),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// 24 hours with the part that still belongs to yesterday shaded.
+class _DayBar extends StatelessWidget {
+  final double start;
+  const _DayBar({required this.start});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            height: 34,
+            color: AppTheme.surface2,
+            alignment: Alignment.centerLeft,
+            child: FractionallySizedBox(
+              widthFactor: start == 0 ? 0.008 : start,
+              heightFactor: 1,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: AppTheme.surface3,
+                  border: Border(
+                    right: BorderSide(width: 3, color: AppTheme.primaryAccent),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            for (final h in const ['00', '06', '12', '18'])
+              Expanded(
+                child: Text(
+                  h,
+                  style: dfNum(
+                    size: 13,
+                    weight: FontWeight.w400,
+                    color: AppTheme.text2,
+                  ),
+                ),
               ),
           ],
         ),

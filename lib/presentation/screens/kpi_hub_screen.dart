@@ -110,18 +110,17 @@ class _KpiHubScreenState extends State<KpiHubScreen>
     final groupCode = SettingsService().cachedSettings.groupCode;
     final desk = dfIsDesktop(context);
     final tasks = SubjectTasksService().allTasks;
-    final subtitle = [
-      if (groupCode.isNotEmpty)
-        groupCode
-      else
-        tr('Групу не обрано', 'No group selected'),
-      if (groupCode.isNotEmpty && _scheduleKey.currentState != null)
-        _scheduleKey.currentState!.selectedWeek == 3
-            ? tr('сесія', 'exam session')
-            : tr(
-                '${_scheduleKey.currentState!.currentKpiWeek}-й навчальний тиждень',
-                'study week ${_scheduleKey.currentState!.currentKpiWeek}'),
-    ].join(' · ');
+    final sched = _scheduleKey.currentState;
+    final week = sched?.selectedWeek ?? 1;
+    Widget weekChip(int w) => DfDayChip(
+          top: tr('тиж', 'week'),
+          main: '$w',
+          selected: week == w,
+          // The dot marks the study week that goes on now.
+          dot: sched?.currentKpiWeek == w,
+          semantic: tr('Тиждень $w', 'Week $w'),
+          onTap: () => _scheduleKey.currentState?.switchWeek(w),
+        );
 
     // Ring: KPI tasks due this week that are done (like the Plan ring).
     // The calendar day, as the class schedule and its week number: classes
@@ -159,18 +158,22 @@ class _KpiHubScreenState extends State<KpiHubScreen>
                     children: [
                       DfEnter(
                         child: DfHeader(
-                          title: AppStrings.navKpi,
-                          subtitle: subtitle,
+                          title: groupCode.isNotEmpty
+                              ? groupCode
+                              : AppStrings.navKpi,
                           actions: [
                             if (weekTotal > 0) ...[
                               DfRing(
                                 value: weekDone / weekTotal,
+                                size: 42,
                                 label: '$weekDone/$weekTotal',
                               ),
                               const SizedBox(width: 6),
                             ],
                             if (groupCode.isNotEmpty) ...[
-                              DfIconButton(
+                              // On a phone: pull the list down.
+                              if (desk)
+                                DfIconButton(
                                 svg: StudyOsSvgIcons.refreshSvg,
                                 tooltip:
                                     tr('Оновити розклад', 'Refresh schedule'),
@@ -206,17 +209,29 @@ class _KpiHubScreenState extends State<KpiHubScreen>
                           ],
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 4),
                       DfEnter(
                         index: 1,
-                        child: DfSegmented<int>(
+                        child: DfTabs<int>(
                           value: _activeSubTab,
                           onChanged: _switchSubTab,
                           items: [
                             DfSeg(0, tr('Пари', 'Classes')),
-                            DfSeg(1, AppStrings.subjectTasksTab,
+                            DfSeg(1, tr('Задачі', 'Tasks'),
                                 count: activeCount > 0 ? activeCount : null),
                           ],
+                          chips: _activeSubTab == 0
+                              ? [
+                                  weekChip(1),
+                                  weekChip(2),
+                                  DfDayChip(
+                                    top: tr('сесія', 'exams'),
+                                    selected: week == 3,
+                                    onTap: () => _scheduleKey.currentState
+                                        ?.switchWeek(3),
+                                  ),
+                                ]
+                              : const [],
                         ),
                       ),
                     ],

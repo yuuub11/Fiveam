@@ -86,7 +86,7 @@ void main() {
     expect(p.getString(ErrorLog.storageKey), isNull);
   });
 
-  testWidgets('a bug report shows the diagnostics buttons; clear hides them',
+  testWidgets('a bug report copies the diagnostics; clear empties the log',
       (tester) async {
     ErrorLog.record(
         StateError('x'),
@@ -104,14 +104,15 @@ void main() {
         .setMockMethodCallHandler(SystemChannels.platform, null));
     await tester.pumpWidget(const MaterialApp(
         home: Scaffold(body: SingleChildScrollView(child: FeedbackPanel()))));
-    expect(find.text('Скопіювати діагностику'), findsOneWidget);
-    await tester.tap(find.text('Скопіювати діагностику'));
+    await tester.tap(find.text('Помилка'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Скопіювати'));
     await tester.pump(const Duration(seconds: 1));
     expect(copied, contains('StateError at lib/main.dart:7'));
-    await tester.tap(find.text('Очистити журнал'));
+    await tester.tap(find.text('Очистити'));
     await tester.pump(const Duration(seconds: 1));
     expect(ErrorLog.entries, isEmpty);
-    expect(find.text('Скопіювати діагностику'), findsNothing);
+    expect(find.text('Очистити'), findsNothing);
     await tester.pump(const Duration(seconds: 5));
   });
 

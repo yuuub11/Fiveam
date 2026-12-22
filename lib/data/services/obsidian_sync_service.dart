@@ -56,7 +56,7 @@ class ObsidianSyncService {
 
     if (dailyTasks.isNotEmpty) {
       buffer.writeln(
-          '## ✅ ${tr('Щоденні та тижневі завдання', 'Daily & Weekly Tasks')}');
+          '## ✅ ${tr('Щоденні та тижневі задачі', 'Daily & Weekly Tasks')}');
       for (final t in dailyTasks) {
         final checked = t.isCompleted ? 'x' : ' ';
         buffer.writeln('- [$checked] **${t.title}** (${t.category})');

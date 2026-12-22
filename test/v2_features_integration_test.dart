@@ -775,8 +775,8 @@ void main() {
 
       AppTheme.applySettings(
           palette: 'nordic_obsidian', accent: 'auto', amoledOverride: false);
-      expect(AppTheme.bg, equals(const Color(0xFF111315)));
-      expect(AppTheme.surface, equals(const Color(0xFF181B1E)));
+      expect(AppTheme.bg, equals(const Color(0xFF0E1014)));
+      expect(AppTheme.surface, equals(const Color(0xFF15181E)));
     });
 
     test('SettingsService sanitizes legacy KPI chemistry goals automatically',
@@ -923,7 +923,7 @@ void main() {
       );
       expect(mdUk, contains('## 🗓 Розклад дня'));
       expect(mdUk, contains('Ранковий біг'));
-      expect(mdUk, contains('## ✅ Щоденні та тижневі завдання'));
+      expect(mdUk, contains('## ✅ Щоденні та тижневі задачі'));
       expect(mdUk, contains('## ⚡ Щоденні Звички'));
       expect(mdUk, contains('## ⏱ Deep Work Фокус-сесії'));
       expect(mdUk, contains('## 📝 Щоденний журнал'));

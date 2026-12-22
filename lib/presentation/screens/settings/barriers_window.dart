@@ -99,7 +99,7 @@ class _BarriersWindowState extends State<BarriersWindow> {
             tr('Щоб нагадування приходили, навіть коли телефон спить.',
                 'So reminders arrive, even when the phone sleeps.'),
             style:
-                TextStyle(fontSize: 13.5, height: 1.4, color: AppTheme.text2),
+                TextStyle(fontSize: 14, height: 1.45, color: AppTheme.text2),
           ),
         ),
         DfGroup(
@@ -134,7 +134,7 @@ class _BarriersWindowState extends State<BarriersWindow> {
             tr('Потрібні, щоб Deep Work показував екран блокування поверх інших додатків.',
                 'Needed so Deep Work can show its lock screen over other apps.'),
             style:
-                TextStyle(fontSize: 13.5, height: 1.4, color: AppTheme.text2),
+                TextStyle(fontSize: 14, height: 1.45, color: AppTheme.text2),
           ),
         ),
         DfGroup(

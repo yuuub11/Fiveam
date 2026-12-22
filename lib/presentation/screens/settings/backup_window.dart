@@ -91,110 +91,192 @@ class _BackupWindowState extends State<BackupWindow> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                tr(
-                  'Створюйте повні резервні копії або відновлюйте їх на будь-якому пристрої:',
-                  'Create full JSON backups or restore them on any device:',
-                ),
-                style: TextStyle(color: AppTheme.text2, fontSize: 12),
-              ),
-              const SizedBox(height: 14),
-              DfButton(
-                expand: true,
-                svg: StudyOsSvgIcons.downloadTraySvg,
-                label: tr('Зберегти файл копії', 'Save backup file'),
-                onTap: _saveBackupFile,
-              ),
-              const SizedBox(height: 10),
-              DfButton(
-                expand: true,
-                kind: DfButtonKind.secondary,
-                svg: StudyOsSvgIcons.copySvg,
-                label: tr('Скопіювати JSON-копію', 'Copy JSON backup'),
-                onTap: () async {
-                  // Other apps can read the clipboard: say so first.
-                  final sure = await AppConfirmDialog.show(
-                    context,
-                    title: tr('Скопіювати копію в буфер?',
-                        'Copy the backup to the clipboard?'),
-                    message: tr(
-                      'У копії всі ваші задачі, звички й нотатки. Інші застосунки можуть прочитати буфер обміну. Файл копії безпечніший.',
-                      'The backup holds all your tasks, habits and notes. Other apps can read the clipboard. A backup file is safer.',
-                    ),
-                    confirmLabel: tr('Скопіювати', 'Copy'),
-                  );
-                  if (!sure) return;
-                  final jsonStr = await AppDataService().exportFullBackupJson();
-                  await Clipboard.setData(ClipboardData(text: jsonStr));
-                  if (context.mounted) {
-                    AppToast.showSuccess(
-                      context,
-                      tr('Повну резервну копію скопійовано в буфер!',
-                          'Full JSON backup copied to clipboard!'),
-                    );
-                  }
-                },
-              ),
-              const SizedBox(height: 10),
-              DfButton(
-                expand: true,
-                kind: DfButtonKind.secondary,
-                svg: StudyOsSvgIcons.syncArrowsSvg,
-                label: tr('Відновити з JSON-копії', 'Restore from JSON'),
-                onTap: _showRestoreBackupDialog,
-              ),
-              if (AutoBackupService.supported) ...[
-                const SizedBox(height: 10),
-                DfButton(
-                  expand: true,
-                  kind: DfButtonKind.secondary,
-                  svg: StudyOsSvgIcons.syncArrowsSvg,
-                  label: tr('Автоматичні копії', 'Automatic backups'),
-                  onTap: _showAutoBackups,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _tile(StudyOsSvgIcons.downloadTraySvg, tr('Зберегти', 'Save'),
+                      tr('Файл на пристрій', 'A file on the device'),
+                      _saveBackupFile,
+                      accent: true),
+                  const SizedBox(width: 8),
+                  _tile(StudyOsSvgIcons.uploadTraySvg,
+                      tr('Відновити', 'Restore'),
+                      tr('З файлу або буфера', 'From a file or clipboard'),
+                      _showRestoreBackupDialog),
+                ],
+              ).equalHeight,
+              const SizedBox(height: 8),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _tile(StudyOsSvgIcons.copySvg, tr('Скопіювати', 'Copy'),
+                      tr('Копія в буфер обміну', 'To the clipboard'),
+                      _copyBackup),
+                  const SizedBox(width: 8),
+                  _tile(StudyOsSvgIcons.layersSvg, tr('Шаблони', 'Templates'),
+                      tr('Готові набори звичок', 'Ready habit sets'),
+                      _showImportPresetsModal),
+                ],
+              ).equalHeight,
+              if (AutoBackupService.supported || _hasAccountCopy) ...[
+                const SizedBox(height: 22),
+                DfLabel(tr('Копії на пристрої', 'Copies on this device')),
+                const SizedBox(height: 8),
+                DfGroup(
+                  children: [
+                    if (AutoBackupService.supported)
+                      _action(
+                        StudyOsSvgIcons.clockHourSvg,
+                        tr('Автоматичні копії', 'Automatic backups'),
+                        tr('Раз на тиждень', 'Once a week'),
+                        _showAutoBackups,
+                      ),
+                    if (_hasAccountCopy)
+                      _action(
+                        StudyOsSvgIcons.syncArrowsSvg,
+                        tr('Дані до зміни акаунта',
+                            'Data from before the account change'),
+                        null,
+                        _restoreAccountCopy,
+                      ),
+                  ],
                 ),
               ],
-              if (_hasAccountCopy) ...[
-                const SizedBox(height: 10),
-                DfButton(
-                  expand: true,
-                  kind: DfButtonKind.secondary,
-                  svg: StudyOsSvgIcons.syncArrowsSvg,
-                  label: tr('Дані до зміни акаунта',
-                      'Data from before the account change'),
-                  onTap: _restoreAccountCopy,
-                ),
-              ],
-              const SizedBox(height: 10),
-              DfButton(
-                expand: true,
-                kind: DfButtonKind.secondary,
-                svg: StudyOsSvgIcons.downloadTraySvg,
-                label:
-                    tr('Імпортувати шаблони звичок', 'Import habit templates'),
-                onTap: _showImportPresetsModal,
-              ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 22),
               DfLabel(tr('Небезпечна зона', 'Danger zone')),
               const SizedBox(height: 8),
-              DfButton(
-                expand: true,
-                kind: DfButtonKind.danger,
-                svg: StudyOsSvgIcons.trashSvg,
-                label: tr('Очистити всі звички', 'Clear all habits'),
-                onTap: () => confirmClearAllHabits(context),
-              ),
-              const SizedBox(height: 10),
-              DfButton(
-                expand: true,
-                kind: DfButtonKind.danger,
-                svg: StudyOsSvgIcons.trashSvg,
-                label: tr('Повне скидання додатку', 'Factory reset'),
-                onTap: _confirmFactoryResetAllData,
+              StreamBuilder(
+                stream: CloudAuthService().changes,
+                builder: (context, _) => DfGroup(
+                  children: [
+                    if (CloudAuthService().isSignedIn)
+                      _action(
+                        StudyOsSvgIcons.trashSvg,
+                        tr('Видалити дані з хмари', 'Delete cloud data'),
+                        tr('На пристроях усе лишиться',
+                            'Everything stays on your devices'),
+                        _wiping ? null : _deleteCloudData,
+                        danger: true,
+                      ),
+                    _action(
+                      StudyOsSvgIcons.closeSvg,
+                      tr('Очистити всі звички', 'Clear all habits'),
+                      null,
+                      () => confirmClearAllHabits(this.context),
+                      danger: true,
+                    ),
+                    _action(
+                      StudyOsSvgIcons.alertTriangleSvg,
+                      tr('Повне скидання додатку', 'Factory reset'),
+                      null,
+                      _confirmFactoryResetAllData,
+                      danger: true,
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
         ),
       ],
+    );
+  }
+
+  bool _wiping = false;
+
+  Future<void> _deleteCloudData() async {
+    final sure = await AppConfirmDialog.show(
+      context,
+      title: tr('Видалити дані з хмари?', 'Delete cloud data?'),
+      message: tr(
+        'План, звички й задачі зникнуть із сервера назавжди. На ваших пристроях усе лишиться. Синхронізація вимкнеться, доки ви не ввійдете знову.',
+        'Your plan, habits and tasks will be removed from the server for good. Everything stays on your devices. Sync turns off until you sign in again.',
+      ),
+      confirmLabel: tr('Видалити', 'Delete'),
+    );
+    if (!sure || !mounted) return;
+    setState(() => _wiping = true);
+    final err = await CloudAuthService().deleteCloudData();
+    if (!mounted) return;
+    setState(() => _wiping = false);
+    if (err != null) {
+      AppToast.showError(context, err);
+    } else {
+      AppToast.showSuccess(
+          context, tr('Дані з хмари видалено', 'Cloud data deleted'));
+    }
+  }
+
+  Future<void> _copyBackup() async {
+    // Other apps can read the clipboard: say so first.
+    final sure = await AppConfirmDialog.show(
+      context,
+      title: tr('Скопіювати копію в буфер?',
+          'Copy the backup to the clipboard?'),
+      message: tr(
+        'У копії всі ваші задачі, звички й нотатки. Інші застосунки можуть прочитати буфер обміну. Файл копії безпечніший.',
+        'The backup holds all your tasks, habits and notes. Other apps can read the clipboard. A backup file is safer.',
+      ),
+      confirmLabel: tr('Скопіювати', 'Copy'),
+    );
+    if (!sure) return;
+    final jsonStr = await AppDataService().exportFullBackupJson();
+    await Clipboard.setData(ClipboardData(text: jsonStr));
+    if (mounted) {
+      AppToast.showSuccess(
+        context,
+        tr('Повну резервну копію скопійовано в буфер!',
+            'Full JSON backup copied to clipboard!'),
+      );
+    }
+  }
+
+  Widget _tile(String svg, String title, String sub, VoidCallback onTap,
+          {bool accent = false}) =>
+      Expanded(
+        child: DfPressable(
+          onTap: onTap,
+          child: DfCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                StudyOsSvgIcons.icon(svg,
+                    size: 24,
+                    color: accent ? AppTheme.primaryAccent : AppTheme.text),
+                const SizedBox(height: 14),
+                Text(title,
+                    style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.text)),
+                const SizedBox(height: 3),
+                Text(sub,
+                    style: TextStyle(
+                        fontSize: 14, height: 1.35, color: AppTheme.text2)),
+              ],
+            ),
+          ),
+        ),
+      );
+
+  Widget _action(String svg, String title, String? sub, VoidCallback? onTap,
+      {bool danger = false}) {
+    final c = danger ? AppTheme.danger : AppTheme.text;
+    return DfRow(
+      onTap: onTap,
+      leading: StudyOsSvgIcons.icon(svg,
+          size: 21, color: danger ? AppTheme.danger : AppTheme.text2),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title,
+              style: TextStyle(
+                  fontSize: 16, fontWeight: FontWeight.w500, color: c)),
+          if (sub != null)
+            Text(sub, style: TextStyle(fontSize: 14, color: AppTheme.text2)),
+        ],
+      ),
     );
   }
 
@@ -256,7 +338,7 @@ class _BackupWindowState extends State<BackupWindow> {
       context,
       title: tr('Замінити всі дані копією?', 'Replace all data with the backup?'),
       message: tr(
-          'Поточні звички, план, завдання й налаштування на цьому пристрої буде замінено копією від ${_backupLabel(pick.madeAt)}.',
+          'Поточні звички, план, задачі й налаштування на цьому пристрої буде замінено копією від ${_backupLabel(pick.madeAt)}.',
           'Current habits, plan, tasks and settings on this device will be replaced with the backup of ${_backupLabel(pick.madeAt)}.'),
       confirmLabel: tr('Відновити', 'Restore'),
     );
@@ -325,7 +407,7 @@ class _BackupWindowState extends State<BackupWindow> {
           children: [
             Text(
               tr(
-                'Вставте JSON рядок повної резервної копії для відновлення всіх звичок, завдань та розкладу:',
+                'Вставте JSON рядок повної резервної копії для відновлення всіх звичок, задач та розкладу:',
                 'Paste the full backup JSON string to restore all habits, tasks, and schedule:',
               ),
               style: TextStyle(color: AppTheme.text2, fontSize: 12),
@@ -411,7 +493,7 @@ class _BackupWindowState extends State<BackupWindow> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primaryAccent),
+                backgroundColor: AppTheme.accentFill),
             onPressed: () async {
               final text = controller.text.trim();
               if (text.isEmpty || restoring) return;
@@ -424,7 +506,7 @@ class _BackupWindowState extends State<BackupWindow> {
                 title: tr('Замінити всі дані копією?',
                     'Replace all data with the backup?'),
                 message: tr(
-                    'Поточні звички, план, завдання й налаштування на цьому пристрої буде замінено даними з копії.',
+                    'Поточні звички, план, задачі й налаштування на цьому пристрої буде замінено даними з копії.',
                     'Current habits, plan, tasks and settings on this device will be replaced with the backup.'),
                 confirmLabel: tr('Відновити', 'Restore'),
               );
@@ -516,7 +598,7 @@ class _BackupWindowState extends State<BackupWindow> {
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.danger,
-              foregroundColor: AppTheme.accentFg,
+              foregroundColor: AppTheme.dangerFg,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10)),
             ),
@@ -719,4 +801,9 @@ class _BackupWindowState extends State<BackupWindow> {
       ),
     );
   }
+}
+
+extension on Widget {
+  /// Tiles of one row are equally tall.
+  Widget get equalHeight => IntrinsicHeight(child: this);
 }

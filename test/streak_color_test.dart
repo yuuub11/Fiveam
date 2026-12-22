@@ -1,3 +1,4 @@
+import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:daily_tracker_app/core/theme/app_theme.dart';
 
@@ -23,10 +24,10 @@ void main() {
   group('AppTheme.streakColor', () {
     test('maps each level to its color', () {
       expect(AppTheme.streakColor(0), AppTheme.text3);
-      expect(AppTheme.streakColor(3), AppTheme.warning);
-      expect(AppTheme.streakColor(10), AppTheme.streakOrange);
-      expect(AppTheme.streakColor(45), AppTheme.violet);
-      expect(AppTheme.streakColor(120), AppTheme.cyan);
+      expect(AppTheme.streakColor(3), const Color(0xFFFFD166));
+      expect(AppTheme.streakColor(10), const Color(0xFFFF9F43));
+      expect(AppTheme.streakColor(45), const Color(0xFFFF6B6B));
+      expect(AppTheme.streakColor(120), const Color(0xFFC084FC));
     });
 
     test('gives each level a different color', () {

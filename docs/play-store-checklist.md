@@ -13,7 +13,7 @@ Network Abuse, AI-Generated Content, Target API, тестування нових
 | Видалення акаунта в додатку | Налаштування → Синхронізація → «Видалити акаунт і хмарні дані» (`delete_my_account` видаляє всі записи) |
 | Вебсторінка видалення акаунта | `docs/delete-account.md` → `/delete-account` |
 | Політика: строки зберігання, видалення, список програм Deep Work | `docs/privacy.md` (сторінка `/privacy`) |
-| Згода перед надсиланням голосу/тексту до Groq або Gemini | Вікно «Надсилати голос і текст до …?» перед першим записом або розбором через ШІ (`ai_consent_dialog.dart`) |
+| Згода перед надсиланням голосу/тексту до Groq, Gemini або OpenAI | Вікно «Надсилати голос і текст до …?» перед першим записом або розбором через ШІ (`ai_consent_dialog.dart`) |
 | targetSdk 36 (вимога з 31.08.2026) | `android/app/build.gradle.kts` |
 | Без обмежених дозволів | Немає Accessibility, `QUERY_ALL_PACKAGES` (лише `<queries>`), точних будильників, foreground service, full-screen intent |
 
@@ -54,8 +54,8 @@ production-запуску з `web: true`.
 | Personal info → User IDs | Так | Ні | Account management, App functionality | Вхід через Google |
 | App activity → Other user-generated content (план, задачі, звички, історія фокусу) | Так | Ні | App functionality | Синхронізація увімкнена |
 | Calendar → Calendar events | Так | Ні* | App functionality | Підключено Google Календар |
-| Audio → Voice or sound recordings | Так | Так (Groq або Google Gemini) | App functionality | Голосове додавання з ключем ШІ, після згоди |
-| Messages → Other in-app messages (текст швидкого додавання) | Так | Так (Groq або Google Gemini) | App functionality | Розбір через ШІ з ключем, після згоди |
+| Audio → Voice or sound recordings | Так | Так (Groq, Google Gemini або OpenAI) | App functionality | Голосове додавання з ключем ШІ, після згоди |
+| Messages → Other in-app messages (текст швидкого додавання) | Так | Так (Groq, Google Gemini або OpenAI) | App functionality | Розбір через ШІ з ключем, після згоди |
 
 \* Події йдуть у власний Google-акаунт користувача з його дії; Google
 вважає таку передачу не «sharing». Перед поданням ще раз звірити з довідкою

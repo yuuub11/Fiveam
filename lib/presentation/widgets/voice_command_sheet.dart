@@ -686,7 +686,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primaryAccent,
+              backgroundColor: AppTheme.accentFill,
               foregroundColor: AppTheme.accentFg,
             ),
             onPressed: () {
@@ -1065,7 +1065,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                                   ? AppTheme.danger
                                   : _apiKey.isEmpty
                                       ? AppTheme.surface2
-                                      : AppTheme.primaryAccent,
+                                      : AppTheme.accentFill,
                             ),
                             alignment: Alignment.center,
                             child: _isRecording
@@ -1237,7 +1237,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                                       fontWeight: FontWeight.w600),
                                 ),
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppTheme.primaryAccent,
+                                  backgroundColor: AppTheme.accentFill,
                                   foregroundColor: AppTheme.accentFg,
                                   elevation: 0,
                                   shape: RoundedRectangleBorder(
@@ -1291,7 +1291,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                   onChanged: (t) => _changeItemType(index, t),
                   items: [
                     DfSeg('scheduled_event', tr('План', 'Plan')),
-                    DfSeg('task', tr('Завдання', 'Task')),
+                    DfSeg('task', tr('Задача', 'Task')),
                     DfSeg('kpi_task', AppStrings.navKpi),
                     DfSeg('habit', tr('Звичка', 'Habit')),
                   ],

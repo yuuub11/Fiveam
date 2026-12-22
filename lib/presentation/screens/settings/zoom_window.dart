@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import '../../widgets/df_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../core/localization/app_strings.dart';
@@ -6,7 +7,6 @@ import '../../../data/services/kpi_schedule_service.dart';
 import '../../../core/utils/zoom_scope_helper.dart';
 import '../../widgets/study_os_svg_icons.dart';
 import '../../../core/localization/date_names.dart';
-import 'settings_window_card.dart';
 
 /// Settings → Zoom links: one link per subject or per class.
 class ZoomWindow extends StatefulWidget {
@@ -54,286 +54,183 @@ class _ZoomWindowState extends State<ZoomWindow> {
   }
 
   void _showAddZoomLinkDialog() {
-    // No group: the subject field starts empty with a grey hint.
-    String selectedSubject =
-        widget.groupSubjects.isNotEmpty ? widget.groupSubjects.first : '';
+    // Nothing chosen at first: the field shows a grey hint.
+    String selectedSubject = '';
     final customSubjectCtrl = TextEditingController(text: selectedSubject);
     final urlCtrl = TextEditingController();
     String selectedScope = 'ALL'; // 'ALL', 'Лек', 'Прак', 'Лаб'
     int selectedWeek = 0; // 0 = Both weeks, 1 = Week 1, 2 = Week 2
     int selectedDay = 0; // 0 = any day, 1..6 = Mon..Sat
 
-    showAppDialog(
-      barrierColor: AppTheme.scrim,
-      context: context,
-      animationStyle: AppTheme.dialogAnimation,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: AppTheme.elev,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: Text(
-            tr('Додати Zoom / Meet лінк', 'Add Zoom / Meet Link'),
-            style: TextStyle(
-                color: AppTheme.text,
-                fontSize: 16,
-                fontWeight: FontWeight.w600),
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+    showDfSheet<void>(
+      context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setSheet) {
+        final ready = customSubjectCtrl.text.trim().isNotEmpty &&
+            urlCtrl.text.trim().isNotEmpty;
+        final custom =
+            widget.groupSubjects.isEmpty || selectedSubject == '__custom__';
+
+        Future<void> save() async {
+        final subj = customSubjectCtrl.text.trim();
+        final link = urlCtrl.text.trim();
+        if (subj.isEmpty || link.isEmpty) return;
+
+        // One day of the week: a key per week, any class type.
+        if (selectedDay != 0) {
+          final weeks = selectedWeek == 0 ? [1, 2] : [selectedWeek];
+          // One read and one write for all keys.
+          final updates = <String, String>{};
+          for (final w in weeks) {
+            updates[KpiScheduleService.buildLessonKey(
+                  week: w,
+                  day: DateNames.kpiDayKey(selectedDay),
+                  type: selectedScope,
+                  name: subj,
+                )] = link;
+          }
+          await _kpiService.saveZoomLinkBatch(updates);
+          final updated = await _kpiService.getZoomLinks();
+          if (mounted) _setLinks(updated);
+          if (ctx.mounted) Navigator.pop(ctx);
+          return;
+        }
+
+        String key;
+        final updates = <String, String>{};
+        if (selectedWeek == 0) {
+          key = selectedScope == 'ALL'
+              ? subj
+              : KpiScheduleService.buildTypeKey(
+                  type: selectedScope, name: subj);
+        } else {
+          // A link for one week only. The links for both weeks stay:
+          // this key wins in its week (resolveZoomLink), and the
+          // other week keeps its link (removing it erased it).
+          key = selectedScope == 'ALL'
+              ? 'w${selectedWeek}_$subj'
+              : KpiScheduleService.buildWeekTypeKey(
+                  week: selectedWeek, type: selectedScope, name: subj);
+        }
+
+        updates[key] = link;
+        await _kpiService.saveZoomLinkBatch(updates);
+        final updatedLinks = await _kpiService.getZoomLinks();
+        if (mounted) {
+          _setLinks(updatedLinks);
+        }
+        if (ctx.mounted) Navigator.pop(ctx);
+        }
+
+        InputDecoration deco(String hint, {Widget? suffix}) => InputDecoration(
+              hintText: hint,
+              filled: true,
+              fillColor: AppTheme.surface,
+              suffixIcon: suffix,
+            );
+        Widget chips(List<(Object, String)> items, Object value,
+                ValueChanged<Object> onPick) =>
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: [
-                if (widget.groupSubjects.isNotEmpty) ...[
-                  Text(
-                    tr('Оберіть дисципліну:', 'Select subject:'),
-                    style:
-                        TextStyle(color: AppTheme.text2, fontSize: 12),
+                for (final c in items)
+                  DfChip(
+                    label: c.$2,
+                    selected: c.$1 == value,
+                    onTap: () => setSheet(() => onPick(c.$1)),
                   ),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    initialValue: widget.groupSubjects.contains(selectedSubject)
-                        ? selectedSubject
-                        : widget.groupSubjects.firstOrNull,
-                    isExpanded: true,
-                    dropdownColor: AppTheme.surface3,
-                    style: TextStyle(color: AppTheme.text, fontSize: 12),
-                    decoration: InputDecoration(
-                      filled: true,
-                      fillColor: AppTheme.field,
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppTheme.rCtl)),
+              ],
+            );
+
+        return DfSheetBody(
+          title: tr('Нове посилання', 'New link'),
+          showClose: true,
+          gap: 10,
+          children: [
+            DfLabel(tr('Дисципліна', 'Subject')),
+            if (widget.groupSubjects.isNotEmpty)
+              LayoutBuilder(
+                builder: (_, box) => DropdownMenu<String>(
+                  width: box.maxWidth,
+                  menuHeight: 320,
+                  requestFocusOnTap: false,
+                  trailingIcon: _chevron,
+                  selectedTrailingIcon: _chevron,
+                  hintText: tr('Оберіть дисципліну', 'Choose a subject'),
+                  textStyle: TextStyle(fontSize: 16, color: AppTheme.text),
+                  onSelected: (v) => setSheet(() {
+                    selectedSubject = v ?? '';
+                    customSubjectCtrl.text = v == '__custom__' ? '' : v ?? '';
+                  }),
+                  dropdownMenuEntries: [
+                    for (final s in widget.groupSubjects)
+                      DropdownMenuEntry(value: s, label: s),
+                    DropdownMenuEntry(
+                      value: '__custom__',
+                      label: tr('Інша дисципліна', 'Another subject'),
                     ),
-                    items: [
-                      ...widget.groupSubjects.map((s) => DropdownMenuItem(
-                            value: s,
-                            child: Text(s, overflow: TextOverflow.ellipsis),
-                          )),
-                      DropdownMenuItem(
-                        value: '__custom__',
-                        child: Text(
-                          tr('+ Інша дисципліна...', '+ Other subject...'),
-                          style: TextStyle(color: AppTheme.primaryAccent),
-                        ),
-                      ),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) {
-                        setDialogState(() {
-                          selectedSubject = v;
-                          if (v != '__custom__') {
-                            customSubjectCtrl.text = v;
-                          } else {
-                            customSubjectCtrl.clear();
-                          }
-                        });
-                      }
-                    },
-                  ),
-                ],
-                if (widget.groupSubjects.isEmpty ||
-                    selectedSubject == '__custom__') ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    tr('Дисципліна:', 'Subject:'),
-                    style:
-                        TextStyle(color: AppTheme.text2, fontSize: 12),
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: customSubjectCtrl,
-                    autofocus: selectedSubject == '__custom__',
-                    style: TextStyle(color: AppTheme.text, fontSize: 13),
-                    decoration: InputDecoration(
-                      hintText: tr('Вища математика', 'Higher Mathematics'),
-                      hintStyle:
-                          TextStyle(color: AppTheme.text3, fontSize: 13),
-                      filled: true,
-                      fillColor: AppTheme.field,
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppTheme.rCtl)),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 10),
-                Text(
-                  tr('Тиждень:', 'Week:'),
-                  style: TextStyle(color: AppTheme.text2, fontSize: 12),
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  children: [
-                    (0, tr('Обидва тижні', 'Both weeks')),
-                    (1, tr('1-й тиждень', 'Week 1')),
-                    (2, tr('2-й тиждень', 'Week 2')),
-                  ].map((w) {
-                    final isSel = selectedWeek == w.$1;
-                    return ChoiceChip(
-                      label: Text(w.$2),
-                      selected: isSel,
-                      selectedColor: AppTheme.primaryAccent,
-                      backgroundColor: AppTheme.field,
-                      labelStyle: TextStyle(
-                        color:
-                            isSel ? AppTheme.accentFg : AppTheme.text2,
-                        fontSize: 12,
-                        fontWeight: isSel ? FontWeight.w600 : FontWeight.normal,
-                      ),
-                      onSelected: (_) =>
-                          setDialogState(() => selectedWeek = w.$1),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  tr('День:', 'Day:'),
-                  style: TextStyle(color: AppTheme.text2, fontSize: 12),
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (var i = 0; i < 7; i++)
-                      ChoiceChip(
-                        label: Text(i == 0
-                            ? tr('Будь-який', 'Any')
-                            : AppStrings.weekdaysShort[i - 1]),
-                        selected: selectedDay == i,
-                        selectedColor: AppTheme.primaryAccent,
-                        backgroundColor: AppTheme.field,
-                        labelStyle: TextStyle(
-                          color: selectedDay == i
-                              ? AppTheme.accentFg
-                              : AppTheme.text2,
-                          fontSize: 12,
-                          fontWeight: selectedDay == i
-                              ? FontWeight.w600
-                              : FontWeight.normal,
-                        ),
-                        onSelected: (_) =>
-                            setDialogState(() => selectedDay = i),
-                      ),
                   ],
                 ),
-                const SizedBox(height: 10),
-                Text(
-                  tr('Тип заняття:', 'Class type:'),
-                  style: TextStyle(color: AppTheme.text2, fontSize: 12),
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  children: [
-                    ('ALL', tr('Усі типи', 'All types')),
-                    ('Лек', tr('Лекції', 'Lectures')),
-                    ('Прак', tr('Практики', 'Practicals')),
-                    ('Лаб', tr('Лабораторні', 'Labs')),
-                  ].map((opt) {
-                    final isSel = selectedScope == opt.$1;
-                    return ChoiceChip(
-                      label: Text(opt.$2),
-                      selected: isSel,
-                      selectedColor: AppTheme.primaryAccent,
-                      backgroundColor: AppTheme.field,
-                      labelStyle: TextStyle(
-                        color: isSel ? AppTheme.accentFg : AppTheme.text2,
-                        fontSize: 12,
-                        fontWeight: isSel ? FontWeight.w600 : FontWeight.normal,
-                      ),
-                      onSelected: (_) =>
-                          setDialogState(() => selectedScope = opt.$1),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: urlCtrl,
-                  style: TextStyle(color: AppTheme.text, fontSize: 13),
-                  decoration: InputDecoration(
-                    labelText: tr('Посилання (Zoom / Google Meet)',
-                        'Conference URL (Zoom / Meet)'),
-                    labelStyle:
-                        TextStyle(color: AppTheme.text3, fontSize: 12),
-                    hintText: 'https://zoom.us/j/...',
-                    hintStyle:
-                        TextStyle(color: AppTheme.text3, fontSize: 12),
-                    filled: true,
-                    fillColor: AppTheme.field,
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(AppTheme.rCtl)),
-                  ),
-                ),
+              ),
+            if (custom)
+              TextField(
+                controller: customSubjectCtrl,
+                onChanged: (_) => setSheet(() {}),
+                style: TextStyle(color: AppTheme.text, fontSize: 16),
+                decoration: deco(tr('Назва дисципліни', 'Subject name')),
+              ),
+            DfLabel(tr('Тип заняття', 'Class type')),
+            chips([
+              ('ALL', tr('Усі типи', 'All types')),
+              ('Лек', tr('Лекції', 'Lectures')),
+              ('Прак', tr('Практики', 'Practicals')),
+              ('Лаб', tr('Лабораторні', 'Labs')),
+            ], selectedScope, (v) => selectedScope = v as String),
+            DfLabel(tr('Тиждень', 'Week')),
+            DfSegmented<int>(
+              value: selectedWeek,
+              onChanged: (w) => setSheet(() => selectedWeek = w),
+              items: [
+                DfSeg(0, tr('Обидва', 'Both')),
+                DfSeg(1, tr('1-й', '1')),
+                DfSeg(2, tr('2-й', '2')),
               ],
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(AppStrings.cancel,
-                  style: TextStyle(color: AppTheme.text2)),
+            DfLabel(tr('День', 'Day')),
+            chips([
+              (0, tr('Будь-який', 'Any')),
+              for (var i = 1; i < 7; i++) (i, AppStrings.weekdaysShort[i - 1]),
+            ], selectedDay, (v) => selectedDay = v as int),
+            DfLabel(tr('Посилання', 'Link')),
+            TextField(
+              controller: urlCtrl,
+              keyboardType: TextInputType.url,
+              onChanged: (_) => setSheet(() {}),
+              style: TextStyle(color: AppTheme.text, fontSize: 16),
+              decoration: deco(
+                'https://zoom.us/j/…',
+                suffix: DfIconButton(
+                  svg: StudyOsSvgIcons.pasteSvg,
+                  small: true,
+                  tooltip: tr('Вставити', 'Paste'),
+                  onTap: () async {
+                    final clip = await Clipboard.getData(Clipboard.kTextPlain);
+                    final t = clip?.text?.trim() ?? '';
+                    if (t.isEmpty || !ctx.mounted) return;
+                    setSheet(() => urlCtrl.text = t);
+                  },
+                ),
+              ),
             ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primaryAccent),
-              onPressed: () async {
-                final subj = customSubjectCtrl.text.trim();
-                final link = urlCtrl.text.trim();
-                if (subj.isEmpty || link.isEmpty) return;
-
-                // One day of the week: a key per week, any class type.
-                if (selectedDay != 0) {
-                  final weeks = selectedWeek == 0 ? [1, 2] : [selectedWeek];
-                  // One read and one write for all keys.
-                  final updates = <String, String>{};
-                  for (final w in weeks) {
-                    updates[KpiScheduleService.buildLessonKey(
-                          week: w,
-                          day: DateNames.kpiDayKey(selectedDay),
-                          type: selectedScope,
-                          name: subj,
-                        )] = link;
-                  }
-                  await _kpiService.saveZoomLinkBatch(updates);
-                  final updated = await _kpiService.getZoomLinks();
-                  if (mounted) _setLinks(updated);
-                  if (ctx.mounted) Navigator.pop(ctx);
-                  return;
-                }
-
-                String key;
-                final updates = <String, String>{};
-                if (selectedWeek == 0) {
-                  key = selectedScope == 'ALL'
-                      ? subj
-                      : KpiScheduleService.buildTypeKey(
-                          type: selectedScope, name: subj);
-                } else {
-                  // A link for one week only. The links for both weeks stay:
-                  // this key wins in its week (resolveZoomLink), and the
-                  // other week keeps its link (removing it erased it).
-                  key = selectedScope == 'ALL'
-                      ? 'w${selectedWeek}_$subj'
-                      : KpiScheduleService.buildWeekTypeKey(
-                          week: selectedWeek, type: selectedScope, name: subj);
-                }
-
-                updates[key] = link;
-                await _kpiService.saveZoomLinkBatch(updates);
-                final updatedLinks = await _kpiService.getZoomLinks();
-                if (mounted) {
-                  _setLinks(updatedLinks);
-                }
-                if (ctx.mounted) Navigator.pop(ctx);
-              },
-              child: Text(AppStrings.save,
-                  style: TextStyle(
-                      color: AppTheme.accentFg, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            DfButton(
+              expand: true,
+              label: AppStrings.save,
+              onTap: ready ? save : null,
             ),
           ],
-        ),
-      ),
+        );
+      }),
     ).whenComplete(() => disposeAfterClose([customSubjectCtrl, urlCtrl]));
   }
 
@@ -386,7 +283,7 @@ class _ZoomWindowState extends State<ZoomWindow> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primaryAccent),
+                backgroundColor: AppTheme.accentFill),
             onPressed: () async {
               final newLink = controller.text.trim();
               await _kpiService.saveZoomLinkKey(key, newLink);
@@ -410,6 +307,9 @@ class _ZoomWindowState extends State<ZoomWindow> {
   }
 
   // 1. Zoom Links Sub-window (Supports both Adding AND Editing/Deleting!)
+  Widget get _chevron => StudyOsSvgIcons.icon(StudyOsSvgIcons.chevronDownSvg,
+      size: 20, color: AppTheme.text2);
+
   @override
   Widget build(BuildContext context) {
     // Filter and deduplicate redundant internal keys (e.g. id_..., raw uuid) when a descriptive exact_ key exists
@@ -445,157 +345,84 @@ class _ZoomWindowState extends State<ZoomWindow> {
       }
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SettingsWindowCard(
-          title: tr('Zoom / Meet лінки на пари', 'Zoom / Meet Class Links'),
-          svg: StudyOsSvgIcons.videoCameraSvg,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                tr(
-                  'Додавайте або редагуйте посилання Zoom / Google Meet для ваших дисциплін. Також лінки можна додавати прямо на картці пари у вкладці КПІ:',
-                  'Add or edit Zoom / Google Meet links for your subjects. You can also add links directly on any class card in the KPI tab:',
-                ),
-                style:
-                    TextStyle(color: AppTheme.text2, fontSize: 14, height: 1.4),
-              ),
-              const SizedBox(height: 14),
-              DfButton(
-                expand: true,
-                kind: DfButtonKind.primary,
-                svg: StudyOsSvgIcons.linkSvg,
-                label: tr('Додати посилання', 'Add New Zoom / Meet Link'),
-                onTap: _showAddZoomLinkDialog,
-              ),
-              const SizedBox(height: 14),
-              if (entriesWithLinks.isEmpty)
-                Container(
-                  width: double.infinity,
-                  padding:
-                      const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
-                  decoration: BoxDecoration(
-                    color: AppTheme.surface2,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppTheme.line),
-                  ),
-                  child: Column(
-                    children: [
-                      StudyOsSvgIcons.icon(StudyOsSvgIcons.linkOffSvg,
-                          color: AppTheme.text3, size: 32),
-                      const SizedBox(height: 12),
-                      Text(
-                        tr('Немає збережених лінків на пари',
-                            'No saved class links yet'),
-                        style: TextStyle(
-                            color: AppTheme.text,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        tr(
-                          'Натисніть кнопку «Додати нове посилання» вище або кнопку Zoom на потрібній парі у розкладі.',
-                          'Tap "Add New Zoom / Meet Link" above or the Zoom button on any class in the schedule.',
-                        ),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: AppTheme.text3, fontSize: 13),
-                      ),
-                    ],
-                  ),
-                )
-              else
-                ListView.separated(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: entriesWithLinks.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 8),
-                  itemBuilder: (ctx, idx) {
-                    final item = entriesWithLinks[idx];
-                    final rawKey = item.key;
-                    final link = item.value;
-                    final displayTitle =
-                        ZoomScopeHelper.formatKeyToLabel(rawKey);
-
-                    return Container(
-                      decoration: BoxDecoration(
-                        color: AppTheme.surface2,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppTheme.line),
-                      ),
-                      child: Material(
-                        color: Colors.transparent,
-                        child: ListTile(
-                          dense: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 4),
-                          title: Text(
-                            displayTitle,
-                            style: TextStyle(
-                                color: AppTheme.text,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600),
-                          ),
-                          subtitle: Text(
-                            link,
-                            style: TextStyle(
-                              color: AppTheme.primaryAccent,
-                              fontSize: 12,
-                              fontFamily: AppTheme.monoFontFamily,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                icon: StudyOsSvgIcons.icon(
-                                    StudyOsSvgIcons.editPencilSvg,
-                                    color: AppTheme.text2,
-                                    size: 16),
-                                tooltip: tr('Редагувати лінк', 'Edit link'),
-                                onPressed: () => _editExistingZoomLink(
-                                    rawKey, displayTitle, link),
-                              ),
-                              IconButton(
-                                icon: StudyOsSvgIcons.icon(
-                                    StudyOsSvgIcons.trashSvg,
-                                    color: AppTheme.danger,
-                                    size: 16),
-                                tooltip: tr('Видалити лінк', 'Delete link'),
-                                onPressed: () async {
-                                  // The key and its lesson-id copies: one
-                                  // write for all of them.
-                                  final removed = <String, String>{rawKey: ''};
-                                  for (final entry in _zoomLinks.entries) {
-                                    if (entry.value.trim() == link.trim() &&
-                                        entry.key.startsWith('id_')) {
-                                      removed[entry.key] = '';
-                                    }
-                                  }
-                                  await _kpiService.saveZoomLinkBatch(removed);
-                                  final updated =
-                                      Map<String, String>.from(_zoomLinks)
-                                        ..removeWhere(
-                                            (k, _) => removed.containsKey(k));
-                                  if (!mounted) return;
-                                  _setLinks(updated);
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-            ],
+    final add = DfButton(
+      expand: true,
+      svg: StudyOsSvgIcons.plusSvg,
+      label: tr('Додати посилання', 'Add a link'),
+      onTap: _showAddZoomLinkDialog,
+    );
+    if (entriesWithLinks.isEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DfEmpty(
+            svg: StudyOsSvgIcons.linkSvg,
+            title: tr('Посилань ще немає', 'No links yet'),
+            text: tr(
+              'Додайте Zoom або Meet до пари, і кнопка зʼявиться прямо в розкладі.',
+              'Add Zoom or Meet to a class, and the button shows in the schedule.',
+            ),
           ),
+          const SizedBox(height: 14),
+          add,
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DfGroup(
+          children: [
+            for (final e in entriesWithLinks) _linkRow(e.key, e.value),
+          ],
         ),
+        const SizedBox(height: 14),
+        add,
       ],
+    );
+  }
+
+  Widget _linkRow(String rawKey, String link) {
+    // "Subject (type, week)": the part in brackets goes to the second line.
+    final label = ZoomScopeHelper.formatKeyToLabel(rawKey);
+    final cut = label.endsWith(')') ? label.lastIndexOf(' (') : -1;
+    final name = cut < 0 ? label : label.substring(0, cut);
+    final scope = cut < 0 ? '' : label.substring(cut + 2, label.length - 1);
+    return DfRow(
+      padding: const EdgeInsets.fromLTRB(16, 9, 4, 9),
+      onTap: () => _editExistingZoomLink(rawKey, label, link),
+      body: DfRowText(
+        title: name,
+        titleLines: 2,
+        subtitle: [
+          if (scope.isNotEmpty) scope,
+          link.replaceFirst(RegExp(r'^https?://'), ''),
+        ].join('\n'),
+      ),
+      trailing: DfIconButton(
+        svg: StudyOsSvgIcons.trashSvg,
+        small: true,
+        color: AppTheme.text2,
+        tooltip: tr('Видалити посилання', 'Delete the link'),
+        onTap: () async {
+    // The key and its lesson-id copies: one
+    // write for all of them.
+    final removed = <String, String>{rawKey: ''};
+    for (final entry in _zoomLinks.entries) {
+      if (entry.value.trim() == link.trim() &&
+          entry.key.startsWith('id_')) {
+        removed[entry.key] = '';
+      }
+    }
+    await _kpiService.saveZoomLinkBatch(removed);
+    final updated =
+        Map<String, String>.from(_zoomLinks)
+          ..removeWhere(
+              (k, _) => removed.containsKey(k));
+    if (!mounted) return;
+    _setLinks(updated);
+        },
+      ),
     );
   }
 }

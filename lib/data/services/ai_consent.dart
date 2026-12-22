@@ -1,5 +1,8 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// AI services whose keys the app can use.
+enum AiKind { groq, gemini, openAi }
+
 /// The user's yes to sending voice and text to the AI service of their key
 /// (Google Play requires it). Without it nothing is sent: text is parsed on
 /// the device.
@@ -22,14 +25,23 @@ class AiConsent {
   static bool isGeminiKey(String key) =>
       key.startsWith('AIza') || key.startsWith('AQ.');
 
-  static bool isKnownKey(String key) =>
-      key.startsWith('gsk_') || isGeminiKey(key);
+  /// The service of a key by its form; null = not a key we can use. An
+  /// Anthropic key (`sk-ant-`) is not here: its API has no speech to text.
+  static AiKind? kindOf(String key) {
+    final k = key.trim();
+    if (k.startsWith('gsk_')) return AiKind.groq;
+    if (k.startsWith('sk-') && !k.startsWith('sk-ant-')) return AiKind.openAi;
+    if (isGeminiKey(k)) return AiKind.gemini;
+    return null;
+  }
+
+  static bool isKnownKey(String key) => kindOf(key) != null;
 
   /// The service a key belongs to, for the consent text.
-  static String providerOf(String apiKey) {
-    final k = apiKey.trim();
-    if (k.startsWith('gsk_')) return 'Groq';
-    if (isGeminiKey(k)) return 'Google Gemini';
-    return 'Groq / Google Gemini';
-  }
+  static String providerOf(String apiKey) => switch (kindOf(apiKey)) {
+    AiKind.groq => 'Groq',
+    AiKind.openAi => 'OpenAI',
+    AiKind.gemini => 'Google Gemini',
+    null => 'Groq / Google Gemini / OpenAI',
+  };
 }

@@ -325,14 +325,6 @@ class _SyncWindowState extends State<SyncWindow> {
       if (mounted) setState(() {});
     }
 
-    Widget targetRow(String id, String title, String sub,
-            {bool enabled = true}) =>
-        DfRow(
-          onTap: enabled ? () => pickTarget(id) : null,
-          leading: DfRadio(selected: target == id),
-          body: DfRowText(title: title, subtitle: sub),
-        );
-
     Widget field(TextEditingController c, String hint,
             {ValueChanged<String>? onChanged}) =>
         TextField(
@@ -350,210 +342,12 @@ class _SyncWindowState extends State<SyncWindow> {
           padding: const EdgeInsets.fromLTRB(2, 8, 2, 0),
           child: Text(text,
               style: TextStyle(
-                  fontSize: 12.5, height: 1.4, color: AppTheme.text3)),
+                  fontSize: 14, height: 1.45, color: AppTheme.text2)),
         );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DfLabel(tr('Календар', 'Calendar')),
-        const SizedBox(height: 8),
-        DfGroup(
-          children: [
-            targetRow(
-              'google',
-              tr('Google Календар', 'Google Calendar'),
-              googleOk
-                  ? st.googleCalendarEmail!
-                  : tr('Потрібен вхід у Google', 'Google sign-in needed'),
-            ),
-            targetRow(
-              'device',
-              tr('Календар телефону', 'Phone calendar'),
-              phone
-                  ? tr('Без входу в акаунт', 'No sign-in needed')
-                  : tr('У додатку для Android та iOS',
-                      'In the Android and iOS app'),
-            ),
-            targetRow('none', tr('Не синхронізувати', 'Don\'t sync'),
-                tr('Події лише в Fiveam', 'Events stay in Fiveam')),
-          ],
-        ),
-        if (googleOk && target == 'google') ...[
-          const SizedBox(height: 10),
-          DfGroup(
-            children: [
-              DfRow(
-                body: DfRowText(
-                  title: st.googleCalendarEmail!,
-                  subtitle: tr('Акаунт Google', 'Google account'),
-                  titleLines: 1,
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    DfLink(tr('Змінити', 'Change'),
-                        onTap: () => widget.onConnectGoogle(
-                            chooseAccount: true)),
-                    const SizedBox(width: 14),
-                    DfLink(tr('Вийти', 'Sign out'),
-                        color: AppTheme.danger,
-                        onTap: widget.onDisconnectGoogle),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ],
-        if (target == 'google' || (target == 'device' && phone)) ...[
-          const SizedBox(height: 22),
-          DfGroup(
-            children: [
-              DfRow(
-                onTap: () => setState(() => _calendarsOpen = !_calendarsOpen),
-                leading: const DfIconTile(StudyOsSvgIcons.calendarSvg),
-                body: DfRowText(
-                  title: tr('Календарі в додатку', 'Calendars in the app'),
-                  subtitle: tr('Які показувати: свята, дні народження…',
-                      'Which to show: holidays, birthdays…'),
-                ),
-                trailing: AnimatedRotation(
-                  turns: _calendarsOpen ? 0.5 : 0,
-                  duration: AppMotion.of(context, AppMotion.base),
-                  child: StudyOsSvgIcons.icon(StudyOsSvgIcons.chevronDownSvg,
-                      size: 18, color: AppTheme.text3),
-                ),
-              ),
-            ],
-          ),
-          DfFold(
-            title: '',
-            showHeader: false,
-            open: _calendarsOpen,
-            onToggle: () {},
-            child: Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: FutureBuilder<List<CalendarInfo>>(
-                // Only once the list is opened: a closed fold still builds
-                // its child, and the request must not run on every visit.
-                future: _calendarsOpen
-                    ? (_calendarsFuture ??=
-                        ExternalCalendarService().loadCalendars())
-                    : null,
-                builder: (context, snap) {
-                  final list = snap.data ?? const <CalendarInfo>[];
-                  if (snap.connectionState != ConnectionState.done &&
-                      list.isEmpty) {
-                    return DfCard(
-                      padding: const EdgeInsets.all(14),
-                      child: Text(
-                          tr('Завантаження календарів…', 'Loading calendars…'),
-                          style:
-                              TextStyle(fontSize: 13.5, color: AppTheme.text3)),
-                    );
-                  }
-                  if (list.isEmpty) {
-                    final needsSignIn = ExternalCalendarService().issue ==
-                        CalendarIssue.needsSignIn;
-                    return DfCard(
-                      padding: const EdgeInsets.all(14),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                                needsSignIn
-                                    ? tr('Спершу увійдіть у Google Календар вище.',
-                                        'Sign in to Google Calendar above first.')
-                                    : tr('Календарів не знайдено',
-                                        'No calendars found'),
-                                style: TextStyle(
-                                    fontSize: 13.5, color: AppTheme.text3)),
-                          ),
-                          // An empty list can be a network error: load
-                          // it again on request (the result is cached).
-                          if (!needsSignIn)
-                            DfLink(
-                              tr('Повторити', 'Retry'),
-                              onTap: () =>
-                                  setState(() => _calendarsFuture = null),
-                            ),
-                        ],
-                      ),
-                    );
-                  }
-                  final svc = ExternalCalendarService();
-                  // The service notifies as soon as a calendar is switched,
-                  // so the switches move at once (the events reload after).
-                  return ListenableBuilder(
-                    listenable: svc,
-                    builder: (context, _) => DfGroup(
-                    children: [
-                      for (final c in list)
-                        DfRow(
-                          key: ValueKey('cal_${c.id}'),
-                          onTap: () => svc.setCalendarVisible(
-                              c.id, svc.isHidden(c.id)),
-                          leading: Container(
-                            width: 14,
-                            height: 14,
-                            decoration: BoxDecoration(
-                              color: c.color != null
-                                  ? Color(c.color!)
-                                  : AppTheme.accent,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          body: DfRowText(title: c.name, titleLines: 1),
-                          trailing: DfSwitch(
-                            value: !svc.isHidden(c.id),
-                            onChanged: (v) => svc.setCalendarVisible(c.id, v),
-                          ),
-                        ),
-                    ],
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-        ],
-        if (target != 'none') ...[
-          const SizedBox(height: 10),
-          DfGroup(
-            children: [
-              DfRow(
-                onTap: () async {
-                  final upd = _settings.copyWith(
-                      googleCalendarSync: !_settings.googleCalendarSync);
-                  await _settingsService.saveSettings(upd);
-                  if (mounted) setState(() {});
-                },
-                body: DfRowText(
-                  title: tr('Додавати план у календар', 'Add plan to calendar'),
-                  subtitle: tr('Нові пункти розкладу зʼявляються в календарі',
-                      'New schedule items appear in the calendar'),
-                ),
-                trailing: DfSwitch(
-                  value: st.googleCalendarSync,
-                  onChanged: (v) async {
-                    final upd = _settings.copyWith(googleCalendarSync: v);
-                    await _settingsService.saveSettings(upd);
-                    if (mounted) setState(() {});
-                  },
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          DfButton(
-            expand: true,
-            kind: DfButtonKind.secondary,
-            svg: StudyOsSvgIcons.syncArrowsSvg,
-            label: tr('Синхронізувати план зараз', 'Sync plan now'),
-            onTap: widget.onSyncGoogle,
-          ),
-        ],
-        const SizedBox(height: 26),
         DfLabel(tr('Між пристроями', 'Between devices')),
         const SizedBox(height: 8),
         StreamBuilder(
@@ -589,7 +383,7 @@ class _SyncWindowState extends State<SyncWindow> {
                   const SizedBox(height: 12),
                   const PrivacyConsentNote(),
                   note(tr(
-                      'Увійдіть тим самим акаунтом на ПК і телефоні: звички, план і завдання синхронізуються самі.',
+                      'Увійдіть тим самим акаунтом на ПК і телефоні: звички, план і задачі синхронізуються самі.',
                       'Sign in with the same account on PC and phone: habits, plan and tasks sync by themselves.')),
                   if (kIsWeb)
                     ValueListenableBuilder<bool?>(
@@ -621,19 +415,13 @@ class _SyncWindowState extends State<SyncWindow> {
                 DfGroup(
                   children: [
                     DfRow(
-                      body: ValueListenableBuilder<String?>(
-                        valueListenable: SyncService.lastError,
-                        builder: (_, err, _) => DfRowText(
-                          title: auth.email ??
-                              tr('Google-акаунт', 'Google account'),
-                          subtitle: err ??
-                              tr('Синхронізація увімкнена', 'Sync is on'),
-                          titleLines: 1,
-                        ),
+                      body: DfRowText(
+                        title: tr('Google-акаунт', 'Google account'),
+                        subtitle: auth.email,
+                        subtitleLines: 1,
                       ),
                       trailing: DfLink(
                         tr('Вийти', 'Sign out'),
-                        color: AppTheme.danger,
                         onTap: () async {
                           // A second tap while signing out does nothing.
                           if (_signingOut) return;
@@ -711,13 +499,40 @@ class _SyncWindowState extends State<SyncWindow> {
                     const SettingsSyncRow(),
                   ],
                 ),
-                const SizedBox(height: 12),
-                DfButton(
-                  expand: true,
-                  busy: _isSyncingCloud,
-                  svg: StudyOsSvgIcons.syncArrowsSvg,
-                  label: tr('Синхронізувати зараз', 'Sync now'),
-                  onTap: _isSyncingCloud ? null : _syncCloudNow,
+                const SizedBox(height: 10),
+                ValueListenableBuilder<String?>(
+                  valueListenable: SyncService.lastError,
+                  builder: (_, err, _) => DfCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // A failed sync is not a disaster: the data is here.
+                        DfRowText(
+                          title: err == null
+                              ? tr('Синхронізацію увімкнено', 'Sync is on')
+                              : tr('Не синхронізовано', 'Not synced'),
+                          subtitle: err == null
+                              ? tr('Зміни відправляються самі',
+                                  'Changes are sent by themselves')
+                              : '$err\n${tr('Зміни збережено на пристрої.', 'Changes are kept on the device.')}',
+                          subtitleLines: 5,
+                        ),
+                        const SizedBox(height: 12),
+                        DfButton(
+                          busy: _isSyncingCloud,
+                          kind: err == null
+                              ? DfButtonKind.secondary
+                              : DfButtonKind.primary,
+                          svg: StudyOsSvgIcons.syncArrowsSvg,
+                          label: err == null
+                              ? tr('Синхронізувати зараз', 'Sync now')
+                              : tr('Повторити', 'Try again'),
+                          onTap: _isSyncingCloud ? null : _syncCloudNow,
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 14),
                 Center(
@@ -732,6 +547,183 @@ class _SyncWindowState extends State<SyncWindow> {
             );
           },
         ),
+        const SizedBox(height: 24),
+        DfLabel(tr('Календар', 'Calendar')),
+        const SizedBox(height: 8),
+        DfSegmented<String>(
+          value: target,
+          onChanged: pickTarget,
+          items: [
+            const DfSeg('google', 'Google'),
+            DfSeg('device', tr('Телефон', 'Phone')),
+            DfSeg('none', tr('Вимк.', 'Off')),
+          ],
+        ),
+        note(switch (target) {
+          'google' => googleOk
+              ? tr('Події з Google Календаря видно в плані.',
+                  'Google Calendar events show in the plan.')
+              : tr('Потрібен вхід у Google.', 'Google sign-in needed.'),
+          'device' => tr('Календар телефону, без входу в акаунт.',
+              'The phone calendar, no sign-in needed.'),
+          _ => tr('Події лише в Fiveam.', 'Events stay in Fiveam.'),
+        }),
+        if (googleOk && target == 'google') ...[
+          const SizedBox(height: 10),
+          DfGroup(
+            children: [
+              DfRow(
+                body: DfRowText(
+                  title: st.googleCalendarEmail!,
+                  subtitle: tr('Акаунт Google', 'Google account'),
+                  titleLines: 1,
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    DfLink(tr('Змінити', 'Change'),
+                        onTap: () => widget.onConnectGoogle(
+                            chooseAccount: true)),
+                    const SizedBox(width: 14),
+                    DfLink(tr('Вийти', 'Sign out'),
+                        color: AppTheme.danger,
+                        onTap: widget.onDisconnectGoogle),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+        if (target == 'google' || (target == 'device' && phone)) ...[
+          const SizedBox(height: 10),
+          DfFoldCard(
+            title: tr('Календарі', 'Calendars'),
+            subtitle: tr('Які показувати в плані', 'Which to show in the plan'),
+            open: _calendarsOpen,
+            onToggle: () => setState(() => _calendarsOpen = !_calendarsOpen),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: FutureBuilder<List<CalendarInfo>>(
+                // Only once the list is opened: a closed fold still builds
+                // its child, and the request must not run on every visit.
+                future: _calendarsOpen
+                    ? (_calendarsFuture ??=
+                        ExternalCalendarService().loadCalendars())
+                    : null,
+                builder: (context, snap) {
+                  final list = snap.data ?? const <CalendarInfo>[];
+                  if (snap.connectionState != ConnectionState.done &&
+                      list.isEmpty) {
+                    return Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Text(
+                          tr('Завантаження календарів…', 'Loading calendars…'),
+                          style:
+                              TextStyle(fontSize: 14, color: AppTheme.text2)),
+                    );
+                  }
+                  if (list.isEmpty) {
+                    final needsSignIn = ExternalCalendarService().issue ==
+                        CalendarIssue.needsSignIn;
+                    return Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                                needsSignIn
+                                    ? tr('Спершу увійдіть у Google Календар вище.',
+                                        'Sign in to Google Calendar above first.')
+                                    : tr('Календарів не знайдено',
+                                        'No calendars found'),
+                                style: TextStyle(
+                                    fontSize: 14, color: AppTheme.text2)),
+                          ),
+                          // An empty list can be a network error: load
+                          // it again on request (the result is cached).
+                          if (!needsSignIn)
+                            DfLink(
+                              tr('Повторити', 'Retry'),
+                              onTap: () =>
+                                  setState(() => _calendarsFuture = null),
+                            ),
+                        ],
+                      ),
+                    );
+                  }
+                  final svc = ExternalCalendarService();
+                  // The service notifies as soon as a calendar is switched,
+                  // so the switches move at once (the events reload after).
+                  return ListenableBuilder(
+                    listenable: svc,
+                    builder: (context, _) => Column(
+                    children: [
+                      for (final c in list)
+                        DfRow(
+                          key: ValueKey('cal_${c.id}'),
+                          padding: const EdgeInsets.fromLTRB(4, 0, 14, 0),
+                          onTap: () => svc.setCalendarVisible(
+                              c.id, svc.isHidden(c.id)),
+                          leading: DfCheckbox(
+                            value: !svc.isHidden(c.id),
+                            size: 22,
+                            color: c.color != null
+                                ? Color(c.color!)
+                                : AppTheme.accentFill,
+                            colorBorder: true,
+                            onTap: () => svc.setCalendarVisible(
+                                c.id, svc.isHidden(c.id)),
+                          ),
+                          body: DfRowText(
+                            title: c.name,
+                            titleLines: 1,
+                            titleWeight: FontWeight.w500,
+                          ),
+                        ),
+                    ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+        if (target != 'none') ...[
+          const SizedBox(height: 10),
+          DfGroup(
+            children: [
+              DfRow(
+                onTap: () async {
+                  final upd = _settings.copyWith(
+                      googleCalendarSync: !_settings.googleCalendarSync);
+                  await _settingsService.saveSettings(upd);
+                  if (mounted) setState(() {});
+                },
+                body: DfRowText(
+                  title: tr('Додавати план у календар', 'Add plan to calendar'),
+                  subtitle: tr('Нові пункти розкладу зʼявляються в календарі',
+                      'New schedule items appear in the calendar'),
+                ),
+                trailing: DfSwitch(
+                  value: st.googleCalendarSync,
+                  onChanged: (v) async {
+                    final upd = _settings.copyWith(googleCalendarSync: v);
+                    await _settingsService.saveSettings(upd);
+                    if (mounted) setState(() {});
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          DfButton(
+            expand: true,
+            kind: DfButtonKind.secondary,
+            svg: StudyOsSvgIcons.syncArrowsSvg,
+            label: tr('Синхронізувати план зараз', 'Sync plan now'),
+            onTap: widget.onSyncGoogle,
+          ),
+        ],
         const SizedBox(height: 26),
         const DfLabel('Obsidian'),
         const SizedBox(height: 8),

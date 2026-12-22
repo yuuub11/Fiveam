@@ -47,15 +47,22 @@ class PlanCalendarButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final now = LogicalDateHelper.currentLogicalDate();
+    // A narrow phone or a large font keeps the icon only.
+    final m = MediaQuery.of(context);
+    final word =
+        m.size.width >= 380 && m.textScaler.scale(10) <= 11.5 ||
+        dfIsDesktop(context);
     return DfPressable(
       onTap: () => openCalendarPopup(context),
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(12),
       tooltip: tr('Календар', 'Calendar'),
+      minTouch: 48,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(9, 6, 11, 6),
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 11),
         decoration: BoxDecoration(
           color: AppTheme.surface2,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -65,14 +72,14 @@ class PlanCalendarButton extends StatelessWidget {
               size: 16,
               color: AppTheme.text2,
             ),
-            const SizedBox(width: 6),
-            Text(
+            if (word) const SizedBox(width: 7),
+            if (word) Text(
               _monthName(now.month),
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
                 letterSpacing: -0.2,
-                color: AppTheme.text2,
+                color: AppTheme.text,
               ),
             ),
           ],
@@ -409,7 +416,7 @@ class _CalendarPopupState extends State<_CalendarPopup> {
                 padding: const EdgeInsets.symmetric(horizontal: 5),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: today ? AppTheme.accent : Colors.transparent,
+                  color: today ? AppTheme.accentFill : Colors.transparent,
                   borderRadius: BorderRadius.circular(11),
                 ),
                 child: Text(

@@ -11,7 +11,7 @@ void main() {
     expect(AiConsent.providerOf('gsk_abc'), 'Groq');
     expect(AiConsent.providerOf(' AIzaXYZ'), 'Google Gemini');
     expect(AiConsent.providerOf('AQ.Ab8xyz'), 'Google Gemini');
-    expect(AiConsent.providerOf('other'), 'Groq / Google Gemini');
+    expect(AiConsent.providerOf('other'), 'Groq / Google Gemini / OpenAI');
   });
 
   Future<bool?> ask(WidgetTester tester, {required String tap}) async {

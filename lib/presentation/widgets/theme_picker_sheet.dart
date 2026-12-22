@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/services/settings_service.dart';
+import '../../data/services/ui_prefs_service.dart';
 import '../../domain/models/planner_entities.dart';
 import 'df_ui.dart';
 import 'study_os_svg_icons.dart';
@@ -93,27 +94,29 @@ class _ThemePickerPanelState extends State<ThemePickerPanel> {
         DfLabel(tr('Тема', 'Theme')),
         const SizedBox(height: 8),
         SizedBox(
-          height: 112,
+          // The names grow with the text size.
+          height: 74 + MediaQuery.textScalerOf(context).scale(22),
           child: DfWheelScroll(
             builder: (_, wheel) => ListView.separated(
               controller: wheel,
               scrollDirection: Axis.horizontal,
               itemCount: ids.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 10),
-              itemBuilder: (_, i) => SizedBox(
-                width: 118,
-                child: _ThemeTile(
-                  id: ids[i],
-                  name: _themeName(ids[i]),
-                  selected: current == ids[i],
-                  onTap: () => _selectPalette(ids[i]),
-                ),
+              separatorBuilder: (_, _) => const SizedBox(width: 12),
+              itemBuilder: (_, i) => _ThemeTile(
+                id: ids[i],
+                name: _themeName(ids[i]),
+                selected: current == ids[i],
+                onTap: () => _selectPalette(ids[i]),
               ),
             ),
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 18),
+        DfLabel(tr('Акцент', 'Accent')),
+        const SizedBox(height: 10),
         _accentRow(),
+        const SizedBox(height: 22),
+        const _TextSizeSlider(),
       ],
     );
   }
@@ -132,95 +135,150 @@ class _ThemeTile extends StatelessWidget {
     required this.onTap,
   });
 
-  static const double radius = 14;
-  static const double inset = 9;
-
-  Widget _preview(AppPalettePreset p) {
-    Widget bar(double w, Color c) => FractionallySizedBox(
-      widthFactor: w,
-      child: Container(
-        height: 7,
-        decoration: BoxDecoration(
-          color: c,
-          borderRadius: BorderRadius.circular(4),
-        ),
-      ),
-    );
-    return Expanded(
-      child: Semantics(
-        selected: selected,
-        child: Container(
-          height: 56,
-          padding: const EdgeInsets.all(9),
-          decoration: BoxDecoration(
-            color: p.canvas,
-            // Nested in the tile: tile radius minus its padding.
-            borderRadius: BorderRadius.circular(
-                AppTheme.rInner(_ThemeTile.radius, _ThemeTile.inset)),
-            border: Border.all(
-                color: p.textPrimary.withValues(
-                    alpha: p.isDark
-                        ? AppTheme.lineAlphaDark
-                        : AppTheme.lineAlphaLight)),
-          ),
+  @override
+  Widget build(BuildContext context) {
+    final system = id == 'auto';
+    final pal = AppTheme.paletteById(system ? 'graphite' : id);
+    final light = AppTheme.paletteById('light');
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: DfPressable(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 64),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              bar(0.58, p.textPrimary.withValues(alpha: 0.85)),
-              bar(1, p.cardSurfaceActive),
-              bar(0.32, p.defaultAccent),
+              AnimatedContainer(
+                duration: AppMotion.of(context, AppMotion.fast),
+                width: 64,
+                height: 64,
+                padding: const EdgeInsets.all(8),
+                alignment: Alignment.bottomRight,
+                decoration: BoxDecoration(
+                  color: system ? null : pal.cardSurface,
+                  // System: half dark, half light, with a sharp edge.
+                  gradient: system
+                      ? LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          stops: const [0.5, 0.5],
+                          colors: [pal.cardSurface, light.canvas],
+                        )
+                      : null,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    width: selected ? 2 : 1,
+                    color: selected ? AppTheme.text : AppTheme.lineStrong,
+                  ),
+                ),
+                child: Container(
+                  width: 14,
+                  height: 14,
+                  decoration: BoxDecoration(
+                    color: system ? light.defaultAccent : pal.defaultAccent,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 7),
+              Text(
+                name,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.2,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: selected ? AppTheme.text : AppTheme.text2,
+                ),
+              ),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+/// Text size as a slider. The sample line changes while the thumb moves; the
+/// app follows when it is released.
+class _TextSizeSlider extends StatefulWidget {
+  const _TextSizeSlider();
+
+  @override
+  State<_TextSizeSlider> createState() => _TextSizeSliderState();
+}
+
+class _TextSizeSliderState extends State<_TextSizeSlider> {
+  static const _sizes = UiPrefsService.textSizes;
+  int? _drag;
 
   @override
   Widget build(BuildContext context) {
-    final previews = id == 'auto'
-        ? [AppTheme.paletteById('light'), AppTheme.paletteById('graphite')]
-        : [AppTheme.paletteById(id)];
-    return DfPressable(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: AppMotion.of(context, AppMotion.fast),
-        padding: const EdgeInsets.all(inset),
-        // The outline is the tile's own edge: no ring outside it.
-        decoration: BoxDecoration(
-          color: AppTheme.surface,
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(
-            color: selected ? AppTheme.primaryAccent : AppTheme.line,
-            width: 1.5,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return ListenableBuilder(
+      listenable: UiPrefsService(),
+      builder: (context, _) {
+        final ui = UiPrefsService();
+        final now = _sizes.indexOf(ui.textScale).clamp(0, _sizes.length - 1);
+        final i = _drag ?? now;
+        final pct = '${(_sizes[i] * 100).round()}%';
+        TextStyle a(double size) => TextStyle(
+          fontSize: size,
+          fontWeight: FontWeight.w600,
+          color: AppTheme.text2,
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            DfLabel(
+              tr('Розмір тексту', 'Text size'),
+              trailing: Text(
+                pct,
+                style: dfNum(
+                  size: 14,
+                  weight: FontWeight.w500,
+                  color: AppTheme.text2,
+                ),
+              ),
+            ),
             Row(
               children: [
-                for (var i = 0; i < previews.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 4),
-                  _preview(previews[i]),
-                ],
+                Text('A', style: a(13)),
+                Expanded(
+                  child: Slider(
+                    value: i.toDouble(),
+                    max: _sizes.length - 1,
+                    divisions: _sizes.length - 1,
+                    semanticFormatterCallback: (v) =>
+                        '${(_sizes[v.round()] * 100).round()}%',
+                    onChanged: (v) => setState(() => _drag = v.round()),
+                    onChangeEnd: (v) async {
+                      await ui.setTextScale(_sizes[v.round()]);
+                      if (mounted) setState(() => _drag = null);
+                    },
+                  ),
+                ),
+                Text('A', style: a(20)),
               ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w500,
-                color: AppTheme.text,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: Text(
+                tr(
+                  'Так виглядатиме текст у плані',
+                  'Text in the plan will look like this',
+                ),
+                style: TextStyle(
+                  fontSize: 16 * _sizes[i] / _sizes[now],
+                  color: AppTheme.text,
+                ),
               ),
             ),
           ],
-        ),
-      ),
+        );
+      },
     );
   }
 }

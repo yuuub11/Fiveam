@@ -1,5 +1,6 @@
 import '../../data/services/ui_prefs_service.dart';
 import '../widgets/df_ui.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/localization/app_strings.dart';
@@ -12,11 +13,9 @@ import '../../data/services/tasks_storage_service.dart';
 import '../widgets/study_os_svg_icons.dart';
 import '../../core/localization/date_names.dart';
 
-final _ukShort = [
-  for (final m in DateNames.ukMonthsShort) m[0].toUpperCase() + m.substring(1),
-];
+final _ukShort = [for (final m in DateNames.ukMonthsShort) m.toLowerCase()];
 const _enShort = DateNames.enMonthsShort;
-const _ukWd = DateNames.ukWeekdays;
+final _ukWd = [for (final d in DateNames.ukWeekdays) d.toLowerCase()];
 const _enWd = DateNames.enWeekdaysMin;
 
 String _monthName(DateTime m) => DateNames.month(m.month);
@@ -196,7 +195,7 @@ class _StatisticsScreenState extends State<StatisticsScreen>
       habitId: _habitId,
     );
 
-    const gap = SizedBox(height: 14);
+    const gap = SizedBox(height: 32);
     // Card order and hidden cards: Settings → Personalization → Analytics.
     Widget? card(String id) => switch (id) {
       'hero' => _hero(stats, prev),
@@ -205,7 +204,9 @@ class _StatisticsScreenState extends State<StatisticsScreen>
       'weekdays' => RepaintBoundary(child: _weekdays(stats)),
       'heatmap' => RepaintBoundary(child: _heatmap(stats)),
       'months' => RepaintBoundary(child: _monthsCompare(stats, prev)),
-      'habits' => _habitId == null && habits.isNotEmpty ? _habitsList() : null,
+      'habits' => habits.isNotEmpty
+          ? RepaintBoundary(child: _habitThreads(habits))
+          : null,
       _ => null,
     };
     final cards = [
@@ -228,7 +229,7 @@ class _StatisticsScreenState extends State<StatisticsScreen>
                   children: left,
                 ),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 40),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -250,6 +251,7 @@ class _StatisticsScreenState extends State<StatisticsScreen>
         children: [
           DfHeader(
             title: tr('Аналітика', 'Analytics'),
+            titleWidget: _monthTitle(),
             actions: [
               if (!desk && widget.onOpenSettings != null)
                 DfIconButton(
@@ -259,8 +261,7 @@ class _StatisticsScreenState extends State<StatisticsScreen>
                 ),
             ],
           ),
-          _monthSwitcher(),
-          if (habits.isNotEmpty) _filterChips(habits),
+          if (habits.isNotEmpty) _filterTabs(habits),
           GestureDetector(
             behavior: HitTestBehavior.translucent,
             onHorizontalDragEnd: (d) {
@@ -303,95 +304,146 @@ class _StatisticsScreenState extends State<StatisticsScreen>
 
   // ------------------------------------------------------------ top
 
-  Widget _monthSwitcher() {
-    final now = _thisMonth();
-    final label = _month.year == now.year
+  /// The month is the title; a tap opens the year grid.
+  Widget _monthTitle() {
+    final label = _month.year == _thisMonth().year
         ? _monthName(_month)
         : '${_monthName(_month)} ${_month.year}';
-    return Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        DfIconButton(
-          svg: StudyOsSvgIcons.backSvg,
-          tooltip: tr('Попередній місяць', 'Previous month'),
-          onTap: () => _shift(-1),
+        Text(
+          tr('Аналітика', 'Analytics'),
+          style: TextStyle(fontSize: 13, color: AppTheme.text2),
         ),
-        Expanded(
-          child: Center(
-            child: DfSwitcher(
-              child: Text(
-                label,
-                key: ValueKey(label),
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: -0.3,
-                  color: AppTheme.text,
+        DfPressable(
+          minTouch: 44,
+          tooltip: tr('Обрати місяць', 'Choose a month'),
+          onTap: _pickMonth,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: DfSwitcher(
+                  child: Text(
+                    label,
+                    key: ValueKey(label),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 34,
+                      height: 1.15,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -1.1,
+                      color: AppTheme.text,
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-        ),
-        AnimatedOpacity(
-          duration: AppMotion.of(context, AppMotion.fast),
-          opacity: _isCurrent ? 0.3 : 1,
-          child: DfIconButton(
-            svg: StudyOsSvgIcons.chevronRightSvg,
-            tooltip: tr('Наступний місяць', 'Next month'),
-            onTap: _isCurrent ? null : () => _shift(1),
+              const SizedBox(width: 8),
+              StudyOsSvgIcons.icon(
+                StudyOsSvgIcons.chevronDownSvg,
+                size: 21,
+                color: AppTheme.text2,
+              ),
+            ],
           ),
         ),
       ],
     );
   }
 
-  Widget _filterChips(List<StoredHabit> habits) {
-    final desk = dfIsDesktop(context);
-    final pad = desk ? 0.0 : 16.0;
-    final Widget chips = DfWheelScroll(
-      builder: (_, wheel) => SingleChildScrollView(
-        controller: wheel,
-        scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.symmetric(horizontal: pad),
-        child: Row(
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: DfChip(
-                label: tr('Усі', 'All'),
-                selected: _filter == 'all',
-                onTap: () => setState(() => _filter = 'all'),
-              ),
-            ),
-            for (final h in habits)
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: DfChip(
-                  label: h.title,
-                  selected: _filter == h.id,
-                  dot: _parseColor(h.colorHex),
-                  onTap: () => setState(() => _filter = h.id),
-                ),
-              ),
-          ],
-        ),
+  Future<void> _pickMonth() async {
+    final picked = await showAppDialog<DateTime>(
+      context: context,
+      builder: (_) => _MonthGrid(
+        selected: _month,
+        last: _thisMonth(),
+        rateOf: (m) {
+          final s = _monthStats(m, habitId: _habitId, withPlan: false);
+          return s.habitPossible == 0 ? null : s.habitRate;
+        },
       ),
     );
-    // Desktop: inside the content column (the full window width would run
-    // under the side bar and past the column, hiding the last chips).
-    if (desk) return SizedBox(height: 34, child: chips);
-    // Phone: edge to edge, past the page padding.
-    return SizedBox(
-      height: 34,
-      child: OverflowBox(
-        maxWidth: double.infinity,
-        alignment: Alignment.centerLeft,
-        child: SizedBox(
-          width: MediaQuery.sizeOf(context).width,
-          child: Transform.translate(offset: Offset(-pad, 0), child: chips),
+    if (picked == null || !mounted || picked == _month) return;
+    setState(() {
+      _dir = picked.isBefore(_month) ? -1 : 1;
+      _month = picked;
+    });
+  }
+
+  /// Underlined tabs that scroll sideways: all habits, then each one.
+  Widget _filterTabs(List<StoredHabit> habits) {
+    Widget tab(String id, String label) {
+      final on = _filter == id;
+      return Semantics(
+        button: true,
+        selected: on,
+        child: DfPressable(
+          onTap: () => setState(() => _filter = id),
+          child: AnimatedContainer(
+            duration: AppMotion.of(context, AppMotion.fast),
+            height: 48,
+            constraints: const BoxConstraints(minWidth: 48, maxWidth: 220),
+            margin: const EdgeInsets.only(right: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  width: 2,
+                  color: on ? AppTheme.primaryAccent : Colors.transparent,
+                ),
+              ),
+            ),
+            child: Center(
+              widthFactor: 1,
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: on ? AppTheme.text : AppTheme.text2,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: AppTheme.line)),
+      ),
+      child: DfWheelScroll(
+        builder: (_, wheel) => SingleChildScrollView(
+          controller: wheel,
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              tab('all', tr('Усі', 'All')),
+              for (final h in habits) tab(h.id, h.title),
+            ],
+          ),
         ),
       ),
     );
   }
+
+  /// A section whose title says the result.
+  Widget _headline(String text) => Text(
+    text,
+    style: TextStyle(
+      fontSize: 22,
+      height: 1.25,
+      fontWeight: FontWeight.w600,
+      letterSpacing: -0.45,
+      color: AppTheme.text,
+    ),
+  );
 
   Widget _title(String title, [String? trailing]) => Row(
     children: [
@@ -399,8 +451,9 @@ class _StatisticsScreenState extends State<StatisticsScreen>
         child: Text(
           title,
           style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w500,
+            fontSize: 17,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.2,
             color: AppTheme.text,
           ),
         ),
@@ -420,171 +473,328 @@ class _StatisticsScreenState extends State<StatisticsScreen>
   // ------------------------------------------------------------ cards
 
   Widget _hero(MonthStats s, MonthStats prev) {
-    final pct = (s.habitRate * 100).round();
-    final prevPct = (prev.habitRate * 100).round();
-    final diff = pct - prevPct;
-    final hasPrev = prev.habitPossible > 0;
-    return DfCard(
-      padding: const EdgeInsets.all(16),
+    final id = '${_month.year}_${_month.month}_$_filter';
+    // The number and the bar run up each time the tab opens.
+    return DfReplayRebuild(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               DfCountUp(
-                key: ValueKey('hero_${_month.year}_${_month.month}_$_filter'),
-                value: pct,
+                key: ValueKey('hero_$id'),
+                value: (s.habitRate * 100).round(),
                 suffix: '%',
-                style: dfNum(size: 52, height: 1, letterSpacing: -2),
+                style: dfNum(size: 72, height: 0.95, letterSpacing: -3.2),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  tr('Дисципліна за місяць', 'Discipline this month'),
-                  style: TextStyle(fontSize: 13, color: AppTheme.text2),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          DfBar(value: s.habitRate, color: _accent),
-          const SizedBox(height: 10),
-          Text(
-            !hasPrev
-                ? tr(
-                    'Звичок виконано: ${s.habitDone} з ${s.habitPossible}',
-                    'Habits done: ${s.habitDone} of ${s.habitPossible}',
-                  )
-                : diff == 0
-                ? tr(
-                    'Так само, як у ${_ukMonthsLoc[prev.month.month - 1]}',
-                    'Same as ${_monthName(prev.month)}',
-                  )
-                : tr(
-                    '${diff > 0 ? '+' : ''}$diff% до ${DateNames.ukMonthsGen[prev.month.month - 1]}',
-                    '${diff > 0 ? '+' : ''}$diff% vs ${_monthName(prev.month)}',
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 5),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr(
+                          'Звичок виконано: ${s.habitDone} з ${s.habitPossible}',
+                          'Habits done: ${s.habitDone} of ${s.habitPossible}',
+                        ),
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1.4,
+                          fontWeight: FontWeight.w500,
+                          color: AppTheme.text,
+                          fontFeatures: AppTheme.tabular,
+                        ),
+                      ),
+                      Text(
+                        tr('дисципліна за місяць', 'discipline this month'),
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1.4,
+                          color: AppTheme.text2,
+                        ),
+                      ),
+                    ],
                   ),
-            style: TextStyle(
-              fontSize: 13,
-              color: !hasPrev || diff == 0
-                  ? AppTheme.text2
-                  : diff > 0
-                  ? AppTheme.success
-                  : AppTheme.danger,
-              fontFeatures: AppTheme.tabular,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _metrics(MonthStats s) {
-    Widget cell(String label, String value) => Expanded(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12.5,
-                height: 1.25,
-                color: AppTheme.text2,
-              ),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: dfNum(size: 19),
-            ),
-          ],
-        ),
-      ),
-    );
-    Widget divider() => Container(width: 1, height: 38, color: AppTheme.line);
-    return DfCard(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 16),
-      child: Row(
-        children: [
-          cell(tr('Активних днів', 'Active days'), '${s.activeDays}'),
-          divider(),
-          cell(
-            tr('Найдовша серія', 'Best run'),
-            '${s.bestRun} ${tr('дн', 'd')}',
-          ),
-          divider(),
-          cell(tr('Виконань', 'Check-ins'), '${s.habitDone}'),
-        ],
-      ),
-    );
-  }
-
-  Widget _planCard(MonthStats s) {
-    final pct = (s.planRate * 100).round();
-    return DfCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _title(
-            tr('План на день', 'Daily plan'),
-            s.planTotal == 0 ? null : '$pct%',
-          ),
-          const SizedBox(height: 12),
-          DfBar(value: s.planRate),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _tile(
-                  tr('Пунктів у плані', 'Plan items'),
-                  '${s.planTotal}',
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(child: _tile(tr('Виконано', 'Done'), '${s.planDone}')),
-              const SizedBox(width: 10),
-              Expanded(child: _tile(tr('Завдань', 'Tasks'), '${s.tasksDone}')),
             ],
+          ),
+          const SizedBox(height: 18),
+          DfBar(
+            key: ValueKey('hero_bar_$id'),
+            value: s.habitRate,
+            color: _accent,
+            fromZero: true,
           ),
         ],
       ),
     );
   }
 
-  Widget _tile(String label, String value) => Container(
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(
-      color: AppTheme.surface2,
-      borderRadius: BorderRadius.circular(12),
-    ),
+  /// "77% done, 10 more than in November".
+  String _compareText(MonthStats s, MonthStats prev) {
+    final pct = (s.habitRate * 100).round();
+    if (prev.habitPossible == 0) return tr('Виконано $pct%', '$pct% done');
+    final d = pct - (prev.habitRate * 100).round();
+    final m = prev.month.month;
+    final loc = _ukMonthsLoc[m - 1], en = DateNames.enMonths[m - 1];
+    if (d == 0) {
+      return tr('Виконано $pct%, як у $loc', '$pct% done, same as in $en');
+    }
+    return tr(
+      'Виконано $pct%, на ${d.abs()} ${d > 0 ? 'більше' : 'менше'}, ніж у $loc',
+      '$pct% done, ${d.abs()} ${d > 0 ? 'more' : 'less'} than in $en',
+    );
+  }
+
+  /// What the weekday chart shows, in one sentence.
+  String _weekText(MonthStats s) {
+    int sum(List<int> l, int a, int b) =>
+        l.sublist(a, b).fold(0, (x, y) => x + y);
+    final wkAll = sum(s.weekdayPossible, 0, 5);
+    final weAll = sum(s.weekdayPossible, 5, 7);
+    if (wkAll == 0 || weAll == 0) return tr('Дні тижня', 'Weekdays');
+    final wk = (sum(s.weekdayDone, 0, 5) / wkAll * 100).round();
+    final we = (sum(s.weekdayDone, 5, 7) / weAll * 100).round();
+    if (wk - we > 9) {
+      return tr(
+        'У вихідні звички випадають: $we% проти $wk% у будні',
+        'Habits drop on weekends: $we% against $wk% on weekdays',
+      );
+    }
+    if (we - wk > 9) {
+      return tr(
+        'У вихідні краще: $we% проти $wk% у будні',
+        'Weekends go better: $we% against $wk% on weekdays',
+      );
+    }
+    return tr(
+      'Будні й вихідні однаково рівні: $wk% і $we%',
+      'Weekdays and weekends are even: $wk% and $we%',
+    );
+  }
+
+  Widget _number(String value, String label) => Expanded(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Text(value, style: dfNum(size: 24, letterSpacing: -0.5)),
+        const SizedBox(height: 2),
         Text(
           label,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 12, height: 1.25, color: AppTheme.text2),
+          style: TextStyle(fontSize: 13, height: 1.3, color: AppTheme.text2),
         ),
-        const SizedBox(height: 3),
-        Text(value, style: dfNum(size: 18)),
       ],
     ),
   );
 
+  Widget _metrics(MonthStats s) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      _number(
+        '${s.activeDays}',
+        tr(
+          ukPlural(s.activeDays, 'активний день', 'активні дні',
+              'активних днів'),
+          s.activeDays == 1 ? 'active day' : 'active days',
+        ),
+      ),
+      const SizedBox(width: 14),
+      _number('${s.bestRun}', tr('найдовша серія, днів', 'best run, days')),
+      const SizedBox(width: 14),
+      _number(
+        '${s.habitDone}',
+        tr(
+          ukPlural(s.habitDone, 'відмітка', 'відмітки', 'відміток'),
+          s.habitDone == 1 ? 'check-in' : 'check-ins',
+        ),
+      ),
+    ],
+  );
+
+  Widget _planCard(MonthStats s) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _title(
+        tr('План дня', 'Daily plan'),
+        s.planTotal == 0 ? null : '${(s.planRate * 100).round()}%',
+      ),
+      const SizedBox(height: 14),
+      DfBar(value: s.planRate),
+      const SizedBox(height: 14),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _number(
+            '${s.planTotal}',
+            tr(ukPlural(s.planTotal, 'пункт', 'пункти', 'пунктів'), 'items'),
+          ),
+          const SizedBox(width: 14),
+          _number('${s.planDone}', tr('виконано', 'done')),
+          const SizedBox(width: 14),
+          _number(
+            '${s.tasksDone}',
+            tr(ukPlural(s.tasksDone, 'задача', 'задачі', 'задач'), 'tasks'),
+          ),
+        ],
+      ),
+    ],
+  );
+
+  /// Each habit as a line over the month: a run of done days is one thick
+  /// piece, weekends are shaded.
+  Widget _habitThreads(List<StoredHabit> habits) {
+    final shown = _habitId == null
+        ? habits
+        : habits.where((h) => h.id == _habitId).toList();
+    final stats = _monthStats(_month);
+    final days = DateTime(_month.year, _month.month + 1, 0).day;
+    final svc = HabitsStorageService();
+    String key(int d) =>
+        LogicalDateHelper.formatKey(DateTime(_month.year, _month.month, d));
+    Widget row(StoredHabit h) {
+      final sum = stats.byHabit[h.id];
+      final streak = _currentStreak(h.id);
+      final done = svc.completedDateKeysView(h.id);
+      final covered = svc.coveredDateKeysView(h.id);
+      final rate = ((sum?.score.rate ?? 0) * 100).round();
+      return Semantics(
+        button: _habitId == null,
+        label: tr(
+          '${h.title}, $rate%, серія $streak дн',
+          '${h.title}, $rate%, streak $streak days',
+        ),
+        excludeSemantics: true,
+        child: DfPressable(
+          scale: 0.99,
+          onTap: _habitId == null
+              ? () => setState(() => _filter = h.id)
+              : null,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(0, 6, 0, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        h.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.text,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      tr('серія $streak дн', 'streak $streak d'),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppTheme.text2,
+                        fontFeatures: AppTheme.tabular,
+                      ),
+                    ),
+                    SizedBox(
+                      width: 52,
+                      child: Text(
+                        '$rate%',
+                        textAlign: TextAlign.right,
+                        style: dfNum(size: 14),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 12,
+                  child: CustomPaint(
+                    painter: _ThreadPainter(
+                      marks: [
+                        for (var d = 1; d <= days; d++)
+                          done.contains(key(d))
+                              ? 2
+                              : covered.contains(key(d))
+                              ? 1
+                              : 0,
+                      ],
+                      color: AppTheme.habitTone(_parseColor(h.colorHex)),
+                      line: AppTheme.lineStrong,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _title(
+          tr('Звички за місяць', 'Habits this month'),
+          tr('вихідні підсвічено', 'weekends shaded'),
+        ),
+        const SizedBox(height: 14),
+        CustomPaint(
+          painter: _WeekendPainter(
+            first: DateTime(_month.year, _month.month),
+            days: days,
+            color: AppTheme.surface2,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final h in shown) row(h),
+              SizedBox(
+                height: 18,
+                child: LayoutBuilder(
+                  builder: (_, box) => Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      for (final d in const [1, 7, 14, 21, 28])
+                        Positioned(
+                          left: (d - 0.5) / days * box.maxWidth - 15,
+                          width: 30,
+                          child: Text(
+                            '$d',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.text2,
+                              fontFeatures: AppTheme.tabular,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Quiet bars: seen on the page, without calling for attention.
+  Color get _barColor =>
+      AppTheme.text.withValues(alpha: AppTheme.isDark ? 0.22 : 0.2);
+
   Color _heat(double r) {
     if (r <= 0) return AppTheme.surface2;
     return Color.alphaBlend(
-      _accent.withValues(alpha: 0.22 + 0.78 * r),
+      _accent.withValues(alpha: 0.2 + 0.64 * r),
       AppTheme.surface2,
     );
   }
@@ -596,12 +806,11 @@ class _StatisticsScreenState extends State<StatisticsScreen>
     final days = DateTime(_month.year, _month.month + 1, 0).day;
     final rows = ((lead + days) / 7).ceil();
     final today = LogicalDateHelper.currentLogicalDate();
-    return DfCard(
-      padding: const EdgeInsets.all(16),
+    return SizedBox(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _title(tr('Теплова карта', 'Heat map'), _monthName(_month)),
+          _title(tr('Теплова карта', 'Heat map')),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -614,7 +823,7 @@ class _StatisticsScreenState extends State<StatisticsScreen>
                         _ukWd[UiPrefsService().weekOrder[i]],
                         _enWd[UiPrefsService().weekOrder[i]],
                       ),
-                      style: TextStyle(fontSize: 11, color: AppTheme.text3),
+                      style: TextStyle(fontSize: 13, color: AppTheme.text2),
                     ),
                   ),
                 ),
@@ -633,7 +842,7 @@ class _StatisticsScreenState extends State<StatisticsScreen>
                       builder: (_) {
                         final n = r * 7 + c - lead + 1;
                         if (n < 1 || n > days) {
-                          return const AspectRatio(aspectRatio: 1.25);
+                          return const AspectRatio(aspectRatio: 1.32);
                         }
                         final day = DateTime(_month.year, _month.month, n);
                         final future = day.isAfter(today);
@@ -649,12 +858,12 @@ class _StatisticsScreenState extends State<StatisticsScreen>
                               ? '$n'
                               : '$n · ${(rate * 100).round()}%',
                           child: AspectRatio(
-                            aspectRatio: 1.25,
+                            aspectRatio: 1.32,
                             child: Container(
                               alignment: Alignment.center,
                               decoration: BoxDecoration(
                                 color: cellColor,
-                                borderRadius: BorderRadius.circular(6),
+                                borderRadius: BorderRadius.circular(8),
                                 border: future || noData
                                     ? Border.all(color: AppTheme.line)
                                     : isToday
@@ -667,15 +876,14 @@ class _StatisticsScreenState extends State<StatisticsScreen>
                               child: Text(
                                 '$n',
                                 style: dfNum(
-                                  size: 10.5,
-                                  weight: FontWeight.w500,
+                                  size: 13,
                                   // From the real cell colour: a light accent
                                   // needs dark digits.
-                                  color: future || noData || rate <= 0.55
+                                  color: future || noData
                                       ? AppTheme.text3
-                                      : (cellColor.computeLuminance() > 0.5
-                                            ? const Color(0xFF15181C)
-                                            : Colors.white),
+                                      : cellColor.computeLuminance() > 0.2
+                                      ? const Color(0xFF15181C)
+                                      : Colors.white,
                                 ),
                               ),
                             ),
@@ -694,7 +902,7 @@ class _StatisticsScreenState extends State<StatisticsScreen>
             children: [
               Text(
                 tr('менше', 'less'),
-                style: TextStyle(fontSize: 11.5, color: AppTheme.text3),
+                style: TextStyle(fontSize: 13, color: AppTheme.text2),
               ),
               const SizedBox(width: 6),
               for (final l in const [0.0, 0.25, 0.5, 0.75, 1.0])
@@ -710,7 +918,7 @@ class _StatisticsScreenState extends State<StatisticsScreen>
               const SizedBox(width: 6),
               Text(
                 tr('більше', 'more'),
-                style: TextStyle(fontSize: 11.5, color: AppTheme.text3),
+                style: TextStyle(fontSize: 13, color: AppTheme.text2),
               ),
             ],
           ),
@@ -727,16 +935,14 @@ class _StatisticsScreenState extends State<StatisticsScreen>
             ? 0.0
             : s.weekdayDone[i] / s.weekdayPossible[i],
     ];
-    final best = rates.reduce((a, b) => a > b ? a : b);
-    return DfCard(
-      padding: const EdgeInsets.all(16),
+    return SizedBox(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _title(tr('Дні тижня', 'Weekdays'), tr('% виконання', '% done')),
-          const SizedBox(height: 12),
+          _headline(_weekText(s)),
+          const SizedBox(height: 18),
           SizedBox(
-            height: 124,
+            height: 134,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -758,9 +964,8 @@ class _StatisticsScreenState extends State<StatisticsScreen>
                                   ? ''
                                   : '${(rates[i] * 100).round()}',
                               style: dfNum(
-                                size: 11,
-                                weight: FontWeight.w400,
-                                color: AppTheme.text2,
+                                size: 13,
+                                color: AppTheme.text,
                               ),
                             ),
                             const SizedBox(height: 4),
@@ -770,15 +975,12 @@ class _StatisticsScreenState extends State<StatisticsScreen>
                               curve: AppMotion.easeOut,
                               builder: (_, v, _) => Container(
                                 height: 4 + 76 * v,
-                                constraints: const BoxConstraints(maxWidth: 34),
+                                constraints: const BoxConstraints(maxWidth: 56),
                                 decoration: BoxDecoration(
-                                  color: rates[i] == best && best > 0
-                                      ? _accent
-                                      : AppTheme.surface3,
-                                  borderRadius: const BorderRadius.vertical(
-                                    top: Radius.circular(7),
-                                    bottom: Radius.circular(3),
-                                  ),
+                                  color: i > 4
+                                      ? AppTheme.warning
+                                      : _barColor,
+                                  borderRadius: BorderRadius.circular(6),
                                 ),
                               ),
                             ),
@@ -786,8 +988,8 @@ class _StatisticsScreenState extends State<StatisticsScreen>
                             Text(
                               tr(_ukWd[i], _enWd[i]),
                               style: TextStyle(
-                                fontSize: 11.5,
-                                color: AppTheme.text3,
+                                fontSize: 13,
+                                color: AppTheme.text2,
                               ),
                             ),
                           ],
@@ -819,19 +1021,14 @@ class _StatisticsScreenState extends State<StatisticsScreen>
             : _monthStats(months[i], habitId: _habitId, withPlan: false),
     ];
     final rates = [for (final s in stats) s.habitRate];
-    final best = rates.reduce((a, b) => a > b ? a : b);
-    return DfCard(
-      padding: const EdgeInsets.all(16),
+    return SizedBox(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _title(
-            tr('Порівняння місяців', 'Months compared'),
-            tr('дисципліна', 'discipline'),
-          ),
-          const SizedBox(height: 12),
+          _headline(_compareText(current, previous)),
+          const SizedBox(height: 18),
           SizedBox(
-            height: 124,
+            height: 134,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -857,9 +1054,8 @@ class _StatisticsScreenState extends State<StatisticsScreen>
                                   ? '–'
                                   : '${(rates[i] * 100).round()}',
                               style: dfNum(
-                                size: 11,
-                                weight: FontWeight.w400,
-                                color: AppTheme.text2,
+                                size: 13,
+                                color: AppTheme.text,
                               ),
                             ),
                             const SizedBox(height: 4),
@@ -869,17 +1065,12 @@ class _StatisticsScreenState extends State<StatisticsScreen>
                               curve: AppMotion.easeOut,
                               builder: (_, v, _) => Container(
                                 height: 4 + 76 * v,
-                                constraints: const BoxConstraints(maxWidth: 38),
+                                constraints: const BoxConstraints(maxWidth: 64),
                                 decoration: BoxDecoration(
                                   color: i == months.length - 1
                                       ? _accent
-                                      : rates[i] == best && best > 0
-                                      ? _accent.withValues(alpha: 0.45)
-                                      : AppTheme.surface3,
-                                  borderRadius: const BorderRadius.vertical(
-                                    top: Radius.circular(7),
-                                    bottom: Radius.circular(3),
-                                  ),
+                                      : _barColor,
+                                  borderRadius: BorderRadius.circular(6),
                                 ),
                               ),
                             ),
@@ -887,10 +1078,10 @@ class _StatisticsScreenState extends State<StatisticsScreen>
                             Text(
                               _monthShort(months[i]),
                               style: TextStyle(
-                                fontSize: 11.5,
+                                fontSize: 13,
                                 color: i == months.length - 1
                                     ? AppTheme.text
-                                    : AppTheme.text3,
+                                    : AppTheme.text2,
                               ),
                             ),
                           ],
@@ -905,91 +1096,198 @@ class _StatisticsScreenState extends State<StatisticsScreen>
       ),
     );
   }
+}
 
-  Widget _habitsList() {
-    final habits = HabitsStorageService().startedHabits;
-    final monthStats = _monthStats(_month);
-    return DfCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _title(tr('Звички за місяць', 'Habits this month')),
-          for (final h in habits) ...[
-            const SizedBox(height: 12),
-            Builder(
-              builder: (_) {
-                final color = _parseColor(h.colorHex);
-                final summary = monthStats.byHabit[h.id];
-                final done = summary?.score.done ?? 0;
-                final possible = summary?.score.possible ?? 0;
-                final rate = summary?.score.rate ?? 0.0;
-                final bestRun = summary?.bestRun ?? 0;
-                final activeDays = summary?.activeDays ?? 0;
-                final streak = _currentStreak(h.id);
-                return DfPressable(
-                  scale: 0.99,
-                  onTap: () => setState(() => _filter = h.id),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 9,
-                            height: 9,
-                            margin: const EdgeInsets.only(right: 10),
-                            decoration: BoxDecoration(
-                              color: color,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          Expanded(
-                            child: Text(
-                              h.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                color: AppTheme.text,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            '$done/$possible',
-                            style: dfNum(
-                              size: 12,
-                              weight: FontWeight.w400,
-                              color: AppTheme.text3,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Text(
-                            '${(rate * 100).round()}%',
-                            style: dfNum(size: 13),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      DfBar(value: rate, color: color),
-                      const SizedBox(height: 6),
-                      // What the old "Overall" tab showed, now for this month.
-                      Text(
-                        tr(
-                          'Серія $streak дн · рекорд за місяць $bestRun дн · активних днів $activeDays',
-                          'Streak $streak d · best this month $bestRun d · active days $activeDays',
-                        ),
-                        style: TextStyle(fontSize: 12, color: AppTheme.text3),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ],
-        ],
+/// Year grid: twelve months with the share of habits done in each.
+class _MonthGrid extends StatefulWidget {
+  final DateTime selected;
+  final DateTime last;
+  final double? Function(DateTime month) rateOf;
+  const _MonthGrid({
+    required this.selected,
+    required this.last,
+    required this.rateOf,
+  });
+
+  @override
+  State<_MonthGrid> createState() => _MonthGridState();
+}
+
+class _MonthGridState extends State<_MonthGrid> {
+  late int _year = widget.selected.year;
+
+  Widget _cell(int m) {
+    final month = DateTime(_year, m);
+    final future = month.isAfter(widget.last);
+    final on = month == widget.selected;
+    final rate = future ? null : widget.rateOf(month);
+    final fg = on
+        ? AppTheme.accentFg
+        : future
+        ? AppTheme.text3
+        : AppTheme.text;
+    return Semantics(
+      button: !future,
+      selected: on,
+      child: DfPressable(
+        onTap: future ? null : () => Navigator.of(context).pop(month),
+        hover: !on,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          height: 56,
+          decoration: BoxDecoration(
+            color: on ? AppTheme.accentFill : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                _monthShort(month),
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: fg,
+                ),
+              ),
+              Text(
+                rate == null ? '–' : '${(rate * 100).round()}%',
+                style: dfNum(
+                  size: 13,
+                  weight: FontWeight.w400,
+                  color: on ? AppTheme.accentFg : AppTheme.text2,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: AppTheme.elev,
+      insetPadding: const EdgeInsets.all(20),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTheme.rSheet),
+        side: BorderSide(color: AppTheme.line),
+      ),
+      child: Container(
+        width: 330,
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  DfIconButton(
+                    svg: StudyOsSvgIcons.backSvg,
+                    tooltip: tr('Попередній рік', 'Previous year'),
+                    onTap: () => setState(() => _year--),
+                  ),
+                  Expanded(
+                    child: Text(
+                      '$_year',
+                      textAlign: TextAlign.center,
+                      style: dfNum(size: 17),
+                    ),
+                  ),
+                  Opacity(
+                    opacity: _year < widget.last.year ? 1 : 0.3,
+                    child: DfIconButton(
+                      svg: StudyOsSvgIcons.chevronRightSvg,
+                      tooltip: tr('Наступний рік', 'Next year'),
+                      onTap: _year < widget.last.year
+                          ? () => setState(() => _year++)
+                          : null,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              for (var r = 0; r < 3; r++)
+                Row(
+                  children: [
+                    for (var c = 0; c < 4; c++)
+                      Expanded(child: _cell(r * 4 + c + 1)),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Days of one habit: 2 = done, 1 = covered by a met plan, 0 = not done.
+class _ThreadPainter extends CustomPainter {
+  final List<int> marks;
+  final Color color;
+  final Color line;
+  _ThreadPainter({
+    required this.marks,
+    required this.color,
+    required this.line,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width / marks.length;
+    canvas.drawRect(
+      Rect.fromLTWH(0, size.height / 2 - 1, size.width, 2),
+      Paint()..color = line,
+    );
+    for (var i = 0; i < marks.length;) {
+      final m = marks[i];
+      var j = i + 1;
+      while (j < marks.length && marks[j] == m) {
+        j++;
+      }
+      if (m > 0) {
+        canvas.drawRRect(
+          RRect.fromLTRBR(
+            i * w,
+            0,
+            j * w,
+            size.height,
+            Radius.circular(size.height / 2),
+          ),
+          Paint()..color = m == 2 ? color : color.withValues(alpha: 0.4),
+        );
+      }
+      i = j;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ThreadPainter o) =>
+      o.color != color || o.line != line || !listEquals(o.marks, marks);
+}
+
+class _WeekendPainter extends CustomPainter {
+  final DateTime first;
+  final int days;
+  final Color color;
+  _WeekendPainter({
+    required this.first,
+    required this.days,
+    required this.color,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width / days, p = Paint()..color = color;
+    for (var d = 0; d < days; d++) {
+      if ((first.weekday - 1 + d) % 7 < 5) continue;
+      canvas.drawRect(Rect.fromLTWH(d * w, 0, w + 0.5, size.height - 18), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_WeekendPainter o) =>
+      o.first != first || o.days != days || o.color != color;
 }

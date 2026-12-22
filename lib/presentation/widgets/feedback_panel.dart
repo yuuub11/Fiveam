@@ -21,7 +21,7 @@ class FeedbackPanel extends StatefulWidget {
 
 class _FeedbackPanelState extends State<FeedbackPanel> {
   final _text = TextEditingController();
-  String _kind = 'bug';
+  String _kind = 'rating';
   int _rating = 0;
 
   @override
@@ -114,20 +114,30 @@ class _FeedbackPanelState extends State<FeedbackPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DfLabel(tr('Повідомити', 'Report')),
-        const SizedBox(height: 8),
         DfSegmented<String>(
           value: _kind,
           onChanged: (v) => setState(() => _kind = v),
           items: [
-            DfSeg('bug', tr('Помилка', 'Bug')),
-            DfSeg('idea', tr('Пропозиція', 'Suggestion')),
             DfSeg('rating', tr('Оцінка', 'Rating')),
+            DfSeg('idea', tr('Ідея', 'Idea')),
+            DfSeg('bug', tr('Помилка', 'Bug')),
           ],
         ),
         const SizedBox(height: 10),
         if (_kind == 'rating') ...[
-          RatingStars(
+          Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 14),
+            child: Text(
+              tr('Як вам Fiveam?', 'How do you like Fiveam?'),
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.45,
+                color: AppTheme.text,
+              ),
+            ),
+          ),
+          RatingScale(
             value: _rating,
             onChanged: (v) => setState(() => _rating = v),
           ),
@@ -162,33 +172,51 @@ class _FeedbackPanelState extends State<FeedbackPanel> {
                 : tr('Відкриється пошта з вашим текстом. До листа додаються лише версія застосунку та система.',
                     'Your mail app opens with the text. Only the app version and the system are added.'),
             style:
-                TextStyle(fontSize: 12.5, height: 1.4, color: AppTheme.text3),
+                TextStyle(fontSize: 14, height: 1.45, color: AppTheme.text2),
           ),
         ),
-        if (withErrors)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
+        if (_kind == 'bug') ...[
+          DfCard(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                DfButton(
-                  small: true,
-                  kind: DfButtonKind.secondary,
-                  icon: Icons.copy_rounded,
-                  label: tr('Скопіювати діагностику', 'Copy diagnostics'),
-                  onTap: _copyDiagnostics,
+                DfRowText(
+                  title: tr('Діагностика', 'Diagnostics'),
+                  subtitle: tr(
+                    'Версія, система, помилок у журналі: ${ErrorLog.entries.length}',
+                    'Version, system, errors in the log: ${ErrorLog.entries.length}',
+                  ),
                 ),
-                DfButton(
-                  small: true,
-                  kind: DfButtonKind.ghost,
-                  icon: Icons.delete_outline_rounded,
-                  label: tr('Очистити журнал', 'Clear the log'),
-                  onTap: _clearLog,
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: DfButton(
+                        kind: DfButtonKind.secondary,
+                        svg: StudyOsSvgIcons.copySvg,
+                        label: tr('Скопіювати', 'Copy'),
+                        onTap: _copyDiagnostics,
+                      ),
+                    ),
+                    if (withErrors) ...[
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: DfButton(
+                          kind: DfButtonKind.secondary,
+                          svg: StudyOsSvgIcons.trashSvg,
+                          label: tr('Очистити', 'Clear'),
+                          onTap: _clearLog,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ],
             ),
           ),
+          const SizedBox(height: 12),
+        ],
         DfButton(
           expand: true,
           label: tr('Надіслати', 'Send'),
@@ -233,48 +261,60 @@ class _FeedbackPanelState extends State<FeedbackPanel> {
   }
 }
 
-/// 1..10 stars. Tapping a star sets the rating.
-class RatingStars extends StatelessWidget {
+/// Numbers 1..10. A tap sets the rating.
+class RatingScale extends StatelessWidget {
   final int value;
   final ValueChanged<int> onChanged;
-  const RatingStars({super.key, required this.value, required this.onChanged});
+  const RatingScale({super.key, required this.value, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LayoutBuilder(builder: (context, c) {
-          final size =
-              (c.maxWidth / FeedbackService.maxRating).clamp(20.0, 36.0);
-          return Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+        // Two rows of five: every number is a full-size tap target.
+        for (var row = 0; row * 5 < FeedbackService.maxRating; row++) ...[
+          if (row > 0) const SizedBox(height: 6),
+          Row(
             children: [
-              for (var i = 1; i <= FeedbackService.maxRating; i++)
-                Semantics(
-                  button: true,
-                  selected: i == value,
-                  label: '$i / ${FeedbackService.maxRating}',
-                  child: InkResponse(
-                    onTap: () => onChanged(i),
-                    radius: 24,
-                    child: SizedBox(
-                      width: size,
-                      height: 48,
-                      child: Icon(
-                        i <= value
-                            ? Icons.star_rounded
-                            : Icons.star_outline_rounded,
-                        size: size * 0.86,
-                        color: i <= value ? AppTheme.warning : AppTheme.text3,
+              for (var i = row * 5 + 1; i <= row * 5 + 5; i++) ...[
+                if (i > row * 5 + 1) const SizedBox(width: 6),
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    selected: i == value,
+                    label: '$i / ${FeedbackService.maxRating}',
+                    excludeSemantics: true,
+                    child: DfPressable(
+                      onTap: () => onChanged(i),
+                      child: AnimatedContainer(
+                        duration: AppMotion.of(context, AppMotion.fast),
+                        height: 48,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: i == value
+                              ? AppTheme.accentFill
+                              : AppTheme.surface2,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          '$i',
+                          style: dfNum(
+                            size: 16,
+                            color: i == value
+                                ? AppTheme.accentFg
+                                : AppTheme.text2,
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
+              ],
             ],
-          );
-        }),
-        const SizedBox(height: 4),
+          ),
+        ],
+        const SizedBox(height: 6),
         Text(
           value == 0
               ? tr('Оберіть від 1 до 10', 'Pick 1 to 10')
@@ -315,7 +355,7 @@ Future<void> showRatingPrompt(BuildContext context) async {
                     TextStyle(fontSize: 13, height: 1.4, color: AppTheme.text2),
               ),
               const SizedBox(height: 14),
-              RatingStars(
+              RatingScale(
                   value: rating, onChanged: (v) => setState(() => rating = v)),
               const SizedBox(height: 12),
               TextField(
@@ -342,7 +382,7 @@ Future<void> showRatingPrompt(BuildContext context) async {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primaryAccent),
+                backgroundColor: AppTheme.accentFill),
             onPressed: rating == 0 ? null : () => Navigator.pop(ctx, true),
             child: Text(tr('Надіслати', 'Send'),
                 style: TextStyle(

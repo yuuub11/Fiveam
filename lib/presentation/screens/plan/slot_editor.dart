@@ -395,7 +395,7 @@ class _SlotEditorState extends State<_SlotEditor> {
                                 },
                                 items: [
                                   DfSeg(0, tr('Розклад', 'Schedule')),
-                                  DfSeg(1, tr('Завдання', 'Task')),
+                                  DfSeg(1, tr('Задача', 'Task')),
                                   DfSeg(2, tr('Звичка', 'Habit')),
                                 ],
                               ),

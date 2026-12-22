@@ -120,14 +120,15 @@ void main() {
       }
 
       await tab('План');
-      await tapText(t, 'Завдання');
-      await tapText(t, 'Завтра');
-      await tapText(t, 'Загалом');
+      final next = LogicalDateHelper.nextLogicalDate();
+      await tapText(t, 'Задачі');
+      await tapText(t, '${next.day}');
+      await tapText(t, 'далі');
       // The desktop layout shows the schedule and the tasks side by side:
       // no switch between them.
       if (size.width < 1000) await tapText(t, 'Розклад');
       await tab('КПІ');
-      await tapText(t, 'Завдання');
+      await tapText(t, 'Задачі');
       await tapText(t, 'Пари');
       await tab('Звички');
       await tapText(t, 'Тиждень');
@@ -170,7 +171,7 @@ void main() {
           'Вкладки',
           'Вигляд',
           'Дата і тиждень',
-          'План і завдання',
+          'План і задачі',
           'Категорії',
           'Звички',
           'Звук і вібрація',

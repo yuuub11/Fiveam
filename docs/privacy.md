@@ -30,8 +30,8 @@ Fiveam («застосунок») — планувальник дня, звич�
 Services User Data Policy, зокрема вимогам Limited Use.
 
 ### 4. Швидке додавання через ШІ (за бажанням)
-Швидке додавання працює з вашим власним ключем Groq або Google Gemini. Ключ
-зберігається лише на вашому пристрої. Перед першим надсиланням застосунок
+Швидке додавання працює з вашим власним ключем Groq, Google Gemini
+або OpenAI. Ключ зберігається лише на вашому пристрої. Перед першим надсиланням застосунок
 питає вашої згоди. Після згоди запис голосу або текст іде напряму до
 обраного сервісу; ми його не отримуємо і не зберігаємо. Сервіс обробляє дані
 за власними правилами. Без згоди текст розбирається на пристрої.
@@ -119,8 +119,8 @@ information received from Google APIs will adhere to the Google API Services
 User Data Policy, including the Limited Use requirements.
 
 ### 4. AI quick add (optional)
-Quick add works with your own Groq or Google Gemini key. The key is stored
-only on your device. Before the first request the app asks for your consent.
+Quick add works with your own Groq, Google Gemini or OpenAI key. The key
+is stored only on your device. Before the first request the app asks for your consent.
 After that, the voice recording or text goes straight to the chosen service;
 we do not receive or store it. The service processes it under its own terms.
 Without consent, the text is parsed on the device.

@@ -102,7 +102,9 @@ void main() {
 
     expect(find.byKey(const ValueKey('hero_2026_12_all')), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Попередній місяць'));
+    await tester.tap(find.byTooltip('Обрати місяць'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('лис').last);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('hero_2026_11_all')), findsOneWidget);
   });
