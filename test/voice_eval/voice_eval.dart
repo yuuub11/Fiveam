@@ -55,8 +55,8 @@ String _hhmm(DateTime t) =>
 
 int _offset(DateTime now, DateTime d) {
   final today = LogicalDateHelper.getLogicalDate(now);
-  final day = DateTime(d.year, d.month, d.day);
-  return day.difference(DateTime(today.year, today.month, today.day)).inDays;
+  // Calendar days: a clock change night has 23 hours.
+  return LogicalDateHelper.daysBetween(today, DateTime(d.year, d.month, d.day));
 }
 
 bool _fits(Want w, GeminiParsedItem g, DateTime now) {

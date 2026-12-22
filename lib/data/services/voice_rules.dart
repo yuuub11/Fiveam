@@ -27,18 +27,23 @@ class VoiceRules {
   static const _dayList =
       r'(?:кож(?:ен|н[а-яіїєґʼ’]*)\s+|по\s+(?=[а-яіїєґʼ’\x27]+х(?![а-яіїєґ]))|(?<![а-яіїєґ])що)'
       '$_ukDay'
-      r'(?:(?:\s*,\s*|\s+(?:і|й|та|и)\s+)(?:кож[а-яіїєґ]*\s+|(?:у|в)\s+|що)?'
+      r'(?:(?:\s*,\s*|\s+)(?:(?:і|й|та|и)\s+)?(?:кож[а-яіїєґ]*\s+|(?:у|в)\s+|що)?'
       '$_ukDay)*'
-      r'|\bevery\s+'
+      r'|\b(?:every\s+|on\s+(?=[a-z]+s\b))'
       '$_enDay'
       r'\b(?:(?:\s*,\s*|\s+and\s+)'
       '$_enDay'
       r'\b)*';
   static final _dayListRe =
       RegExp('(?:$_dayList|$_bareDays)', caseSensitive: false, unicode: true);
+  static const _gap = r'[а-яіїєґʼ’\x27]*(?:\s*,\s*|\s+)';
+  static const _nextDays =
+      'понеділ$_gapвівтор|вівтор$_gapсеред|серед$_gapчетвер|четвер$_gapп.?ятн|п.?ятн$_gapсубот|субот$_gapнеділ';
+
   /// "тренування понеділок середа п'ятниця": a schedule, so a habit.
-  static const _bareDays =
-      r'(?<!(?:^|[^а-яіїєґ])(?:у|в|на|до|з|від)\s+)(?<![а-яіїєґ])'
+  static const _bareDays = // three days in a row are single events
+      r'(?:(?<!(?:^|[^а-яіїєґ])(?:у|в|на|до|з|від)\s+)(?<![а-яіїєґ])|'
+      '(?<![а-яіїєґ])(?:у|в)\\s+(?!$_nextDays))'
       '$_ukDay'
       r'(?:\s*,\s*|\s+)'
       '$_ukDay'
@@ -49,16 +54,16 @@ class VoiceRules {
 
   static final RegExp _repeat = RegExp(
     r'(звичк|\bhabits?\b|'
-    r'кож(ен|н[а-яіїєґʼ’]*)\s+(день|дня|ранку|ранок|вечора|вечір|тижня|будн[а-яіїєґʼ’]*)|'
+    r'кож(ен|н[а-яіїєґʼ’]*)\s+(день|дня|ранку|ранок|вечора|вечір|тижня|будн[а-яіїєґʼ’]*(?:\s+(?:день|дня|дні))?)|'
     '$_dayList|$_bareDays|'
     r'кож[а-яіїєґ]*\s+вихідн[а-яіїєґʼ’]*|\bevery\s+weekend\b|'
     r'кож[а-яіїєґ]*\s+(?:два|2)\s+дні|через\s+день|every\s+(?:other|second)\s+day|'
     r'(?:двічі|тричі|раз|\d+\s+рази?)\s+(?:на|в)\s+день|(?:once|twice)\s+a\s+day|'
     r'щодня|щоденно|щоранку|щовечора|щотижня|'
-    r'по\s+будн[а-яіїєґʼ’]*|по\s+вихідн[а-яіїєґʼ’]*|'
+    r'(?:по|в|у)\s+будн[а-яіїєґʼ’]*|по\s+вихідн[а-яіїєґʼ’]*|'
     r'(\d+|один|одну|два|дві|три|чотири|п[\x27’ʼ]?ять|шість|сім)\s*(рази?|разів)\s+на\s+тиждень|'
     r'(двічі|тричі|раз)\s+на\s+тиждень|'
-    r'\bevery\s+(day|morning|evening|week|weekday)\b|\bdaily\b|\bon\s+weekdays\b|'
+    r'\bevery\s+(day|morning|evening|night|week|weekday)\b|\bdaily\b|\bon\s+weekdays\b|'
     r'(\d+|two|three|four|five|six)\s*times?\s+a\s+week|\b(once|twice)\s+a\s+week)',
     caseSensitive: false,
     unicode: true,
@@ -84,7 +89,7 @@ class VoiceRules {
   /// A part of every phrase in [_repeat]: a cheap first check.
   static final _repeatHint = RegExp(
       r'звичк|habit|кож|кажд|що(?:дн|ден|ран|веч|тиж|пон|вів|сер|чет|п|суб|нед)|по\s|тиж|недел|'
-      r'день|ежедн|every|daily|weekday|week|a\s+day|понед|понеділ|вівтор|втор|серед|сред|четвер|'
+      r'день|будн|ежедн|every|daily|weekday|week|days\b|a\s+day|понед|понеділ|вівтор|втор|серед|сред|четвер|'
       r'ятниц|субот|суббот|неділ|воскр',
       caseSensitive: false);
 
@@ -125,7 +130,7 @@ class VoiceRules {
           ? {6, 7}
           : {
               for (final d in _oneDay.allMatches(except[0]!))
-                ?FastUkrainianVoiceParser.weekdayIn(d[0]!),
+                ?FastUkrainianVoiceParser.weekdayIn(d[0]!.replaceFirst(_plural, '')),
             };
       final days = [for (var d = 1; d <= 7; d++) if (!off.contains(d)) d];
       if (days.isNotEmpty) return (days: days, timesPerWeek: days.length);
@@ -134,13 +139,20 @@ class VoiceRules {
     if (list != null) {
       final days = {
         for (final d in _oneDay.allMatches(list[0]!))
-          ?FastUkrainianVoiceParser.weekdayIn(d[0]!),
+          ?FastUkrainianVoiceParser.weekdayIn(d[0]!.replaceFirst(_plural, '')),
       }.toList()
         ..sort();
       if (days.isNotEmpty) return (days: days, timesPerWeek: days.length);
     }
     // "щотижня", "раз на тиждень": once a week (it became a daily habit).
     if (_onceWeekly.hasMatch(t) && !_timesPerWeek.hasMatch(t)) {
+      // "щотижня в неділю": that day.
+      final day = _oneDay.firstMatch(t);
+      final n = day == null
+          ? null
+          : FastUkrainianVoiceParser.weekdayIn(
+              day[0]!.replaceFirst(_plural, ''));
+      if (n != null) return (days: [n], timesPerWeek: 1);
       return (days: const [1, 2, 3, 4, 5, 6, 7], timesPerWeek: 1);
     }
     if (_everyOtherDay.hasMatch(t)) {
@@ -164,13 +176,16 @@ class VoiceRules {
     return (days: const [1, 2, 3, 4, 5, 6, 7], timesPerWeek: 7);
   }
 
+  /// "Mondays" -> "Monday".
+  static final _plural = RegExp(r'(?<=day)s$');
+
   static final _everyOtherDay = RegExp(
       r'(кож[а-яіїєґ]*\s+(?:два|2)\s+дні|через\s+день|every\s+(?:other|second)\s+day)',
       unicode: true);
 
   // Built once (they were made on every call).
   static final _weekdays = RegExp(
-      r'(по\s+будн|on\s+weekdays|every\s+weekday|кож(ен|н[а-яіїєґʼ’]*)\s+будн)',
+      r'((?:по|в|у)\s+будн|on\s+weekdays|every\s+weekday|кож(ен|н[а-яіїєґʼ’]*)\s+будн)',
       unicode: true);
   static final _weekends =
       RegExp(r'(по\s+вихідн|кож[а-яіїєґ]*\s+вихідн|on\s+weekends|every\s+weekend)', unicode: true);
@@ -231,7 +246,7 @@ class VoiceRules {
   }
 
   static final _class = RegExp(
-      r'(?<![а-яіїєґ])(?:пара|пару|лекці|практик|семінар|урок|школ)',
+      r'(?<![а-яіїєґ])(?:пара|пари|пару|лекці|практик|семінар|урок|школ)',
       caseSensitive: false,
       unicode: true);
   static final _morning = RegExp(
@@ -264,6 +279,8 @@ class VoiceRules {
         said.hour <= 20 &&
         _morning.hasMatch(item.title) &&
         !_evening.hasMatch(transcript) &&
+        !FastUkrainianVoiceParser.inHoursRe
+            .hasMatch(FastUkrainianVoiceParser.canonical(transcript)) &&
         !RegExp('(?<!\\d)${said.hour}(?!\\d)').hasMatch(transcript)) {
       item = _moveTo(
           item,
@@ -381,16 +398,16 @@ class VoiceRules {
     final mm = at.minute.toString().padLeft(2, '0');
     return '''
 Зараз $hh:$mm. Доба починається о 05:00. Дні: $week.
-ПРАВИЛА (виконуй точно):
-1. Пункти. Дія зі своїм часом або своїм дієсловом — окремий пункт. Перелік речей при одній дії — один пункт ("купити хліб, молоко і яйця" = 1). Немає дії (привітання, питання, шум) -> "items": []. Нічого не додавай від себе.
+ПРАВИЛА:
+1. Пункти. Дія зі своїм часом або своїм дієсловом — окремий пункт. Перелік речей при одній дії — один пункт ("купити хліб, молоко і яйця" = 1). Немає дії (привітання, питання, шум) -> "items": []. Нічого не додавай від себе. Виправлення ("о 10, ні, о 11") -> останнє.
 2. type — перше, що підходить:
 а) "до пʼятниці", "до 25-го", "до кінця тижня/місяця" -> deadline; type "kpi_task" для навчання з пункту в), інакше "task";
-б) повторення ("щодня", "кожен понеділок", "по буднях", "3 рази на тиждень", "every day") або слово "звичка" -> "habit";
+б) повторення ("щодня", "кожен понеділок", "по буднях", "3 рази на тиждень", перелік 3+ днів тижня) або слово "звичка" -> "habit";
 в) лаба, ДЗ, МКР, курсова -> "kpi_task", subject_name = предмет або null;
 г) названа година -> "scheduled_event"; "зранку", "ввечері" без години — не час;
 д) інакше -> "task".
-3. Час — 24 години. Година 1–8 без "ранку"/"am" = 13–20 ("о 8" = 20:00, "о 7 ранку" = 07:00). Кожен пункт бере лише свій час, сусідній не копіюй.
-4. Дата. Не сказано -> сьогодні. Дата на початку фрази діє на всі пункти, біля пункту — тільки на нього. День тижня -> найближчий; сьогоднішній — сьогодні, якщо час ще не минув, інакше через 7 днів. Час без дати, що вже минув, -> завтра.
+3. Час — 24 години. Година 1–8 без "ранку"/"am" = 13–20 ("о 8" = 20:00, "о 7 ранку" = 07:00). "з 8 до 17" = 08:00. Кожен пункт бере лише свій час, сусідній не копіюй.
+4. Дата. Не сказано -> сьогодні. Дата на початку фрази діє на всі пункти, біля пункту — тільки на нього ("потім" — той самий день). День тижня -> найближчий; сьогоднішній — сьогодні, якщо час ще не минув, інакше через 7 днів. Час без дати, що вже минув, -> завтра.
 5. scheduled_time = logical_date + час ("YYYY-MM-DDTHH:mm:00") або null. deadline = "YYYY-MM-DDT23:59:00" або null; з deadline scheduled_time = null. duration_minutes — лише сказана тривалість.
 6. habit: repeat_days (1=Пн..7=Нд), times_per_week; "з завтра" -> logical_date завтра, інакше сьогодні.
 7. title: дія з великої літери, до 5 слів, без часу, дати, "додай", "треба", "нагадай". Перелік речей пиши повністю. Інші деталі -> description, інакше null.
@@ -398,9 +415,7 @@ class VoiceRules {
 ПРИКЛАДИ:
 "завтра о 15 зал і о 18 книга" -> 2 scheduled_event на завтра: 15:00, 18:00.
 "купити хліб, молоко і яйця" -> 1 task.
-"щодня пити воду" -> habit "Пити воду".
 "здати ДЗ з математики до пʼятниці" -> kpi_task, deadline у пʼятницю.
-"о 8 зустріч" -> scheduled_event 20:00.
 "завтра о 9 пара, ввечері кіно" -> scheduled_event 09:00 і task на завтра.
 "як справи?" -> [].
 ''';

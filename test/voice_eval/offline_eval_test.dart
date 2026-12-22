@@ -62,7 +62,8 @@ void main() {
   const files = [
     'holdout', 'hard', 'fresh', 'tough1', 'tough2', 'tough3', 'tough4', //
     'tough5', 'tough6', 'tough7', 'tough8', 'tough9',
-    'tough10',
+    'tough10', 'real1', 'real2', 'real3', 'real4', 'real5', 'real6', //
+    'real7', 'real8', 'real9', 'real10', 'mini',
   ];
   for (final file in files) {
     final held = loadCases('test/voice_eval/$file.json');
