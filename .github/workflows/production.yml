@@ -77,7 +77,11 @@ jobs:
           (cd assets && sha256sum -c SHA256SUMS.txt)
           commit=$(jq -r .commit assets/staging-info.json)
           git merge-base --is-ancestor "$commit" origin/main || { echo "::error::$commit is not on main."; exit 1; }
-          echo "version=$(jq -r .version assets/staging-info.json)" >> "$GITHUB_OUTPUT"
+          version=$(jq -r .version assets/staging-info.json)
+          if ! [ -s "docs/release-notes/$version.md" ]; then
+            echo "::error::Write docs/release-notes/$version.md: what is new, in plain words."; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "build_number=$(jq -r .build_number assets/staging-info.json)" >> "$GITHUB_OUTPUT"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
           echo "play_internal=$(jq -r .play_internal assets/staging-info.json)" >> "$GITHUB_OUTPUT"
@@ -140,6 +144,13 @@ jobs:
         with:
           name: shipped-files
           path: assets
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            docs/release-notes
+            tool/release
+          path: repo
       # Users get the APKs and the Windows files; the AAB, the symbols and
       # the staging info stay on the staging pre-release.
       - name: Publish GitHub Release v<version>
@@ -159,7 +170,8 @@ jobs:
           find assets -maxdepth 1 -type f \( -name '*.apk' -o -name '*-portable.zip' -o -name '*-setup.exe' \) -exec cp {} out/ \;
           if [ -z "$(ls -A out)" ]; then echo "::error::No user files in $STAGING_TAG."; exit 1; fi
           (cd out && sha256sum -- * > SHA256SUMS.txt)
-          gh release create "$tag" out/* --target "$COMMIT" --title "Fiveam $tag" --generate-notes
+          bash repo/tool/release/notes.sh "$VERSION" "$tag" > notes.md
+          gh release create "$tag" out/* --target "$COMMIT" --title "Fiveam $tag" --notes-file notes.md
           echo "Published $tag from $STAGING_TAG" >> "$GITHUB_STEP_SUMMARY"
 
   deploy-web:

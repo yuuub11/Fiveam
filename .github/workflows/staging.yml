@@ -68,6 +68,10 @@ jobs:
           if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::pubspec.yaml version must be X.Y.Z+N, got: $line"; exit 1
           fi
+          # The release text, before the long builds.
+          if ! [ -s "docs/release-notes/$version.md" ]; then
+            echo "::error::Write docs/release-notes/$version.md: what is new, in plain words."; exit 1
+          fi
           # Tags staging-v<version>-b<build> already made (a private repo
           # needs the token, so the API, not git ls-remote).
           max_b=$(gh api "repos/$GH_REPO/git/matching-refs/tags/staging-v" --paginate --jq '.[].ref' \
@@ -440,6 +444,13 @@ jobs:
           pattern: staging-*
           merge-multiple: true
           path: assets
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            docs/release-notes
+            tool/release
+          path: repo
       # staging-info.json tells production.yml what this build is.
       - name: Publish the staging pre-release
         env:
@@ -456,7 +467,8 @@ jobs:
             > assets/staging-info.json
           (cd assets && sha256sum -- * > SHA256SUMS.txt)
           ls -l assets
-          notes="Staging build of ${SHA:0:7}. For testers only. Promote with the Production workflow."
+          text=$(bash repo/tool/release/notes.sh "$VERSION" "$TAG")
+          notes="Staging build of ${SHA:0:7}. For testers only. Promote with the Production workflow."$'\n\n'"$text"
           # A re-run of the same run has the same tag: replace its files.
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" assets/* --clobber
