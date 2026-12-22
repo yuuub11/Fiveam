@@ -90,7 +90,7 @@ void main() {
     });
   });
 
-  testWidgets('theme tile: outline is the tile edge, preview corners nested',
+  testWidgets('theme tiles: outline is the tile edge, System comes first',
       (tester) async {
     await tester.pumpWidget(const MaterialApp(
       home: Scaffold(body: ThemePickerPanel()),
@@ -107,14 +107,10 @@ void main() {
       // No glow ring outside the edge.
       expect(d.boxShadow, isNull);
     }
-    final previews = tester
-        .widgetList<Container>(find.byType(Container))
-        .map((c) => c.decoration)
-        .whereType<BoxDecoration>()
-        .where((d) =>
-            d.borderRadius == BorderRadius.circular(AppTheme.rInner(14, 9)))
-        .toList();
-    expect(previews, isNotEmpty);
+    expect(tester.getTopLeft(find.text('Системна')).dx,
+        lessThan(tester.getTopLeft(find.text('Графіт')).dx));
+    // The text size is a slider with the stored steps.
+    expect(find.byType(Slider), findsOneWidget);
   });
 
   group('habit colour', () {

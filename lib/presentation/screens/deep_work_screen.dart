@@ -326,7 +326,7 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
               ),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.primaryAccent),
+                    backgroundColor: AppTheme.accentFill),
                 onPressed: () => Navigator.pop(ctx, true),
                 child: Text(
                   tr('Надати дозвіл', 'Grant permission'),
@@ -736,43 +736,30 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
                 svg: StudyOsSvgIcons.shieldLockSvg,
                 text: AppStrings.screenLockedNotice,
               ),
-            _buildLevelCard(),
-            DfCard(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  ValueListenableBuilder<int>(
-                    valueListenable: _seconds,
-                    builder: (_, secs, _) => _buildTimerCard(
-                      _formatTime(secs),
-                      (_selectedMinutes > 0 && _isActive)
-                          ? (1.0 - (secs / (_selectedMinutes * 60)))
-                              .clamp(0.0, 1.0)
-                          : 0.0,
-                    ),
+            _buildLevelLine(),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Center(
+                child: ValueListenableBuilder<int>(
+                  valueListenable: _seconds,
+                  builder: (_, secs, _) => _buildTimerCard(
+                    _formatTime(secs),
+                    (_selectedMinutes > 0 && _isActive)
+                        ? (1.0 - (secs / (_selectedMinutes * 60)))
+                            .clamp(0.0, 1.0)
+                        : 0.0,
                   ),
-                  DfFold(
-                    title: '',
-                    showHeader: false,
-                    open: !_isActive,
-                    onToggle: () {},
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: _buildDurationSelector(),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
+            DfFold(
+              title: '',
+              showHeader: false,
+              open: !_isActive,
+              onToggle: () {},
+              child: _buildDurationSelector(),
+            ),
             _buildActionControls(),
-            if (!kIsWeb && Platform.isAndroid && !_isActive)
-              DfButton(
-                label: tr('Дозволені додатки', 'Allowed apps'),
-                svg: StudyOsSvgIcons.layersSvg,
-                kind: DfButtonKind.secondary,
-                expand: true,
-                onTap: _pickAllowedApps,
-              ),
             if (!desk) const SizedBox(height: 4),
           ],
         ),
@@ -826,7 +813,28 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
   Widget _buildHeader() {
     return DfHeader(
       title: AppStrings.navDeepWork,
+      titleTrailing: Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Text(
+          '${tr('рівень', 'level')} $_currentLevel',
+          style: TextStyle(fontSize: 15, color: AppTheme.text2),
+        ),
+      ),
       actions: [
+        if (!_isActive)
+          MenuAnchor(
+            menuChildren: [
+              MenuItemButton(
+                onPressed: _resetLevelAndXp,
+                child: Text(tr('Скинути рівень', 'Reset level')),
+              ),
+            ],
+            builder: (_, menu, _) => DfIconButton(
+              svg: StudyOsSvgIcons.moreHorizontalSvg,
+              tooltip: tr('Ще', 'More'),
+              onTap: () => menu.isOpen ? menu.close() : menu.open(),
+            ),
+          ),
         if (!dfIsDesktop(context) &&
             widget.onOpenSettings != null &&
             !_isActive)
@@ -839,44 +847,32 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
     );
   }
 
-  Widget _buildLevelCard() {
-    return DfCard(
-      padding: const EdgeInsets.fromLTRB(16, 10, 8, 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '${tr('Рівень', 'Level')} $_currentLevel · $_levelRankTitle',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
-                    color: AppTheme.text,
-                  ),
-                ),
+  Widget _buildLevelLine() {
+    final style = TextStyle(
+      fontSize: 14,
+      color: AppTheme.text2,
+      fontFeatures: AppTheme.tabular,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                _levelRankTitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: style,
               ),
-              const SizedBox(width: 8),
-              Text('$_xpInCurrentLevel / $_xpPerLevel XP',
-                  style: dfNum(size: 13.5)),
-              DfIconButton(
-                svg: StudyOsSvgIcons.refreshSvg,
-                small: true,
-                tooltip: tr('Скинути рівень', 'Reset level'),
-                onTap: _resetLevelAndXp,
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: DfBar(value: _levelProgress),
-          ),
-        ],
-      ),
+            ),
+            const SizedBox(width: 8),
+            Text('$_xpInCurrentLevel / $_xpPerLevel XP', style: style),
+          ],
+        ),
+        const SizedBox(height: 8),
+        DfBar(value: _levelProgress, height: 4),
+      ],
     );
   }
 
@@ -884,14 +880,14 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
     // The ring animates the change itself (one animation, not two nested):
     // one short step a minute while the session runs.
     return SizedBox(
-      width: 216,
-      height: 216,
+      width: 240,
+      height: 240,
       child: RepaintBoundary(
         child: DfRing(
           key: const ValueKey('deep_work_ring'),
           value: 1 - progress,
-          size: 216,
-          stroke: 7,
+          size: 240,
+          stroke: 8,
           duration: AppMotion.of(context, const Duration(milliseconds: 500)),
           curve: AppMotion.easeOut,
           center: Column(
@@ -899,14 +895,14 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
             children: [
               Text(
                 _isActive ? timeStr : _formatTime(_selectedMinutes * 60),
-                style: dfNum(size: 50, height: 1, letterSpacing: -2),
+                style: dfNum(size: 72, height: 1, letterSpacing: -3),
               ),
               const SizedBox(height: 6),
               Text(
                 _isActive
                     ? tr('хв залишилось', 'min left')
                     : '${tr('хв', 'min')} · +${_selectedMinutes * 10} XP',
-                style: TextStyle(fontSize: 13, color: AppTheme.text2),
+                style: TextStyle(fontSize: 15, color: AppTheme.text2),
               ),
             ],
           ),
@@ -919,22 +915,40 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DfSegmented<int>.small(
-          value: _selectedMinutes,
-          onChanged: (m) => setState(() => _selectedMinutes = m),
-          items: [
-            for (final m in const [15, 25, 45, 50, 90]) DfSeg(m, '$m'),
-          ],
+        DfCard(
+          padding: const EdgeInsets.all(5),
+          child: Row(
+            children: [
+              for (final m in const [15, 25, 45, 50, 90])
+                Expanded(
+                  child: DfDayChip(
+                    top: '$m',
+                    big: true,
+                    height: 50,
+                    selected: _selectedMinutes == m,
+                    semantic: '$m ${AppStrings.minutesShort}',
+                    onTap: () => setState(() => _selectedMinutes = m),
+                  ),
+                ),
+            ],
+          ),
         ),
         const SizedBox(height: 12),
-        Row(
+        DfGroup(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+          child: Row(
           children: [
             Expanded(
               child: Text(
                 AppStrings.fineTune,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 13, color: AppTheme.text2),
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                  color: AppTheme.text,
+                ),
               ),
             ),
             _buildStepperBtn(
@@ -965,6 +979,22 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
             ),
           ],
         ),
+        ),
+          if (!kIsWeb && Platform.isAndroid)
+            DfRow(
+              padding: const EdgeInsets.fromLTRB(16, 8, 14, 8),
+              onTap: _pickAllowedApps,
+              body: DfRowText(
+                title: tr('Дозволені додатки', 'Allowed apps'),
+                titleWeight: FontWeight.w500,
+              ),
+              trailing: StudyOsSvgIcons.icon(
+                StudyOsSvgIcons.chevronRightSvg,
+                size: 19,
+                color: AppTheme.text3,
+              ),
+            ),
+        ]),
       ],
     );
   }

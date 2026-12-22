@@ -562,7 +562,7 @@ class MainActivity : FlutterActivity() {
             )
             params.gravity = Gravity.CENTER
 
-            val bg = col("bg", "#111315")
+            val bg = col("bg", "#0E1014")
             val text = col("text", "#ECEEF0")
             val text2 = col("text2", "#9AA2AB")
             val surface = col("surface", "#1F2327")

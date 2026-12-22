@@ -61,13 +61,28 @@ class _AlarmsWindowState extends State<AlarmsWindow> {
       children: [
         DfLabel(tr('Коли нагадувати', 'When to remind')),
         const SizedBox(height: 8),
-        DfSegmented<int>(
-          value: custom ? -1 : lead,
-          onChanged: (v) => v == -1 ? _pickCustomLead() : _setAlarmLead(v),
-          items: [
-            DfSeg(0, tr('В час події', 'At start')),
-            DfSeg(5, tr('За 5 хв', '5 min')),
-            DfSeg(-1, custom ? leadTimeLabel(lead) : tr('Свій час', 'Custom')),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            DfChip(
+              label: tr('В час події', 'At start'),
+              selected: lead == 0,
+              onTap: () => _setAlarmLead(0),
+            ),
+            DfChip(
+              label: tr('За 5 хв', '5 min before'),
+              selected: lead == 5,
+              onTap: () => _setAlarmLead(5),
+            ),
+            DfChip(
+              label: custom
+                  ? tr('За ${leadTimeLabel(lead)}',
+                      '${leadTimeLabel(lead)} before')
+                  : tr('Свій час', 'Custom'),
+              selected: custom,
+              onTap: _pickCustomLead,
+            ),
           ],
         ),
         Padding(
@@ -80,7 +95,7 @@ class _AlarmsWindowState extends State<AlarmsWindow> {
                     'Сповіщення приходить за ${leadTimeLabel(lead)} до початку і в момент початку.',
                     'Notifications arrive ${leadTimeLabel(lead)} before and at the start.'),
             style:
-                TextStyle(fontSize: 12.5, height: 1.4, color: AppTheme.text3),
+                TextStyle(fontSize: 14, height: 1.45, color: AppTheme.text2),
           ),
         ),
         const SizedBox(height: 22),
@@ -116,7 +131,7 @@ class _AlarmsWindowState extends State<AlarmsWindow> {
             );
           },
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 22),
         const NotifyExtrasPanel(),
         const SizedBox(height: 14),
         DfGroup(
@@ -124,9 +139,9 @@ class _AlarmsWindowState extends State<AlarmsWindow> {
             DfRow(
               onTap: () => _setAlarmVibration(!_settings.alarmVibration),
               body: DfRowText(
-                title: tr('Вібрація', 'Vibration'),
-                subtitle:
-                    tr('Для звичок та нагадувань', 'For habits and reminders'),
+                title: tr('Вібрація телефона', 'Phone vibration'),
+                subtitle: tr('Для звичок та нагадувань',
+                    'For habits and reminders'),
               ),
               trailing: DfSwitch(
                 value: _settings.alarmVibration,

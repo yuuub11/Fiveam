@@ -279,7 +279,7 @@ class DeepWorkService {
             'text2': colorToHex(AppTheme.text2),
             'surface': colorToHex(AppTheme.surface2),
             'line': colorToHex(AppTheme.line),
-            'accent': colorToHex(AppTheme.primaryAccent),
+            'accent': colorToHex(AppTheme.accentFill),
             'accentFg': colorToHex(AppTheme.accentFg),
           },
           'texts': {

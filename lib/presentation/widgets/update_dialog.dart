@@ -69,7 +69,7 @@ Future<void> showUpdateDialog(
         if (canOpen)
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primaryAccent),
+                backgroundColor: AppTheme.accentFill),
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(tr('Оновити', 'Update'),
                 style: TextStyle(

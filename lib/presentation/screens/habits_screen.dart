@@ -878,14 +878,31 @@ class _HabitsScreenState extends State<HabitsScreen>
     final desk = dfIsDesktop(context);
     return DfHeader(
       title: AppStrings.habitsTitle,
-      subtitle: tr('$completedCount з $totalCount сьогодні',
-          '$completedCount of $totalCount today'),
+      titleTrailing: totalCount == 0
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text(
+                tr('$completedCount з $totalCount',
+                    '$completedCount of $totalCount'),
+                style: TextStyle(
+                  fontSize: 14,
+                  color: AppTheme.text2,
+                  fontFeatures: AppTheme.tabular,
+                ),
+              ),
+            ),
       actions: [
         if (totalCount > 0) ...[
-          DfRing(value: completedCount / totalCount, label: '$percentInt%'),
+          DfRing(
+              size: 42,
+              value: completedCount / totalCount,
+              label: '$percentInt%'),
           const SizedBox(width: 4),
         ],
-        DfIconButton(
+        // On a phone the ready sets are in Settings → Backup.
+        if (desk)
+          DfIconButton(
           svg: StudyOsSvgIcons.downloadTraySvg,
           tooltip: tr('Імпорт шаблонів', 'Import templates'),
           onTap: _showImportHabitsDialog,
@@ -920,7 +937,8 @@ class _HabitsScreenState extends State<HabitsScreen>
   }
 
   Widget _buildSegmentedSwitcher() {
-    return DfSegmented<int>(
+    return DfTabs<int>(
+      fill: true,
       value: _activeTabIndex,
       onChanged: (idx) {
         if (_activeTabIndex == idx) return;
@@ -952,7 +970,7 @@ class _HabitsScreenState extends State<HabitsScreen>
             )
           : canReorder
               ? DfLink(
-                  tr('Змінити порядок', 'Reorder'),
+                  tr('Порядок', 'Reorder'),
                   onTap: () {
                     setState(() => _isReorderMode = true);
                     _triggerSwitchAnimation();
@@ -983,10 +1001,9 @@ class _HabitsScreenState extends State<HabitsScreen>
             items: list,
             idOf: (h) => h.id,
             separate: true,
-            itemBuilder: (_, h) => completed
-                ? _buildHabitCard(h,
-                    isReorderMode: false)
-                : _swipeToDone(h),
+            wrapInCard: false,
+            itemBuilder: (_, h) =>
+                completed ? _buildHabitCard(h) : _swipeToDone(h),
           ),
         );
 
@@ -1019,11 +1036,8 @@ class _HabitsScreenState extends State<HabitsScreen>
               return Padding(
                 key: ValueKey('reorder_card_${h.id}'),
                 padding: EdgeInsets.only(top: idx > 0 ? 8 : 0),
-                child: DfCard(
-                  child: _buildHabitCard(h,
-                      isReorderMode: true,
-                      reorderIndex: idx),
-                ),
+                child: _buildHabitCard(h,
+                    isReorderMode: true, reorderIndex: idx),
               );
             },
           )
@@ -1086,8 +1100,9 @@ class _HabitsScreenState extends State<HabitsScreen>
     return grid;
   }
 
-  Color _hc(StoredHabit h) =>
-      UiPrefsService().itemColors ? h.accentColor : AppTheme.primaryAccent;
+  Color _hc(StoredHabit h) => UiPrefsService().itemColors
+      ? AppTheme.habitTone(h.accentColor)
+      : AppTheme.primaryAccent;
 
   Widget _swipeToDone(StoredHabit h) {
     if (!UiPrefsService().swipes(CompleteSection.habits)) {
@@ -1100,17 +1115,7 @@ class _HabitsScreenState extends State<HabitsScreen>
       enabled: !h.isCompletedToday,
       color: _hc(h),
       onDone: () => _completeBySwipe(h),
-      // Swipe mode: the whole card takes a light tint of the habit colour
-      // (Personalization → Habits can turn it off). The title stays in the
-      // main text colour for contrast.
-      child: UiPrefsService().habitTint && UiPrefsService().itemColors
-          ? ColoredBox(
-              color: Color.alphaBlend(
-                  _hc(h).withValues(alpha: 0.14), AppTheme.surface),
-              child: _buildHabitCard(h,
-                  isReorderMode: false),
-            )
-          : _buildHabitCard(h, isReorderMode: false),
+      child: _buildHabitCard(h),
     );
   }
 
@@ -1128,8 +1133,13 @@ class _HabitsScreenState extends State<HabitsScreen>
         DfButton(
           label: tr('Додати звичку', 'Add habit'),
           svg: StudyOsSvgIcons.plusSvg,
-          kind: DfButtonKind.secondary,
           onTap: _createNewHabit,
+        ),
+        const SizedBox(height: 8),
+        DfButton(
+          label: tr('Готові набори', 'Ready sets'),
+          kind: DfButtonKind.secondary,
+          onTap: _showImportHabitsDialog,
         ),
       ],
     );
@@ -1139,8 +1149,14 @@ class _HabitsScreenState extends State<HabitsScreen>
       {bool isReorderMode = false,
       int? reorderIndex}) {
     final done = h.isCompletedToday || _completingHabitIds.contains(h.id);
-    return DfRow(
-      key: ValueKey(h.id),
+    final ui = UiPrefsService();
+    // Personalization → Habits: the card in the habit's colour, or a plain
+    // card with a coloured mark.
+    final toned = ui.habitTint && ui.itemColors;
+    final look = AppTheme.habitCard(h.accentColor);
+    final fg = toned ? look.fg : AppTheme.text;
+    final fg2 = toned ? look.fg2 : AppTheme.text2;
+    final row = DfRow(
       padding: EdgeInsets.fromLTRB(
           isReorderMode ||
                   (UiPrefsService().swipes(CompleteSection.habits) &&
@@ -1172,25 +1188,49 @@ class _HabitsScreenState extends State<HabitsScreen>
               ? null
               : DfCheckbox(
                   value: done,
-                  color: _hc(h),
+                  round: true,
+                  color: toned ? fg : _hc(h),
                   colorBorder: true,
                   onTap: () => _toggleHabitWithAnimation(h.id),
                 ),
-      body: DfRowText(title: h.title, done: done, titleLines: 2),
+      body: AnimatedDefaultTextStyle(
+        duration: AppMotion.of(context, AppMotion.base),
+        style: TextStyle(
+          fontFamily: AppTheme.uiFontFamily,
+          fontSize: 16,
+          height: 1.3,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.15,
+          color: done ? fg2 : fg,
+          decoration: done ? TextDecoration.lineThrough : TextDecoration.none,
+          decorationColor: fg2,
+        ),
+        child: Text(h.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+      ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          DfStreak(days: h.streakDays, unit: tr('дн', 'd')),
+          DfStreak(days: h.streakDays, onCard: fg2),
           if (!isReorderMode)
             DfIconButton(
               svg: StudyOsSvgIcons.moreHorizontalSvg,
               small: true,
+              color: fg2,
               tooltip: tr('Опції звички', 'Habit options'),
               onTap: () => _showHabitOptionsSheet(h),
             )
           else
             const SizedBox(width: 8),
         ],
+      ),
+    );
+    return Opacity(
+      key: ValueKey(h.id),
+      opacity: done && h.isCompletedToday ? 0.6 : 1,
+      child: DfCard(
+        color: toned ? look.fill : null,
+        borderColor: toned ? look.border : null,
+        child: row,
       ),
     );
   }
@@ -1242,24 +1282,20 @@ class _HabitsScreenState extends State<HabitsScreen>
                     }
                     _toggleWeekDay(habitIdx, dIdx);
                   },
-                  child: AnimatedContainer(
-                    duration: AppMotion.of(context, AppMotion.fast),
-                    height: 30,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(9),
-                      color: isDone
-                          ? _hc(h)
-                          : isCovered
-                              ? _hc(h).withValues(alpha: 0.35)
-                              : isFuture
-                                  ? Colors.transparent
-                                  : AppTheme.surface2,
-                      border: isDone || isCovered
-                          ? null
-                          : isFuture
-                              ? Border.all(color: AppTheme.line)
-                              : null,
-                    ),
+                  child: _WeekCell(
+                    color: isDone
+                        ? _hc(h)
+                        : isCovered
+                            ? _hc(h).withValues(alpha: 0.35)
+                            : isFuture
+                                ? null
+                                : AppTheme.surface2,
+                    border: isDone || isCovered
+                        ? null
+                        : dIdx == todayIdx
+                            ? AppTheme.text2
+                            : AppTheme.control,
+                    dashed: isFuture,
                   ),
                 ),
               ),
@@ -1295,8 +1331,8 @@ class _HabitsScreenState extends State<HabitsScreen>
             ),
           )
         else
-          DfCard(
-            padding: const EdgeInsets.all(14),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1306,20 +1342,20 @@ class _HabitsScreenState extends State<HabitsScreen>
                     final isToday = dIdx == todayIdx;
                     return Expanded(
                       child: Text(
-                        dayLabels[dIdx],
+                        dayLabels[dIdx].toLowerCase(),
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color:
-                              isToday ? AppTheme.primaryAccent : AppTheme.text3,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
+                          color: isToday ? AppTheme.text : AppTheme.text2,
+                          fontSize: 13,
+                          fontWeight:
+                              isToday ? FontWeight.w700 : FontWeight.w500,
                         ),
                       ),
                     );
                   }),
                 ),
                 for (final entry in _habitsData.asMap().entries) ...[
-                  const SizedBox(height: 13),
+                  const SizedBox(height: 18),
                   Row(
                     key: ValueKey('weekly_${entry.value.id}'),
                     children: [
@@ -1335,15 +1371,15 @@ class _HabitsScreenState extends State<HabitsScreen>
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: AppTheme.text,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w500,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 7),
+                  const SizedBox(height: 8),
                   cells(entry.key, entry.value),
                 ],
               ],
@@ -1351,13 +1387,37 @@ class _HabitsScreenState extends State<HabitsScreen>
           ),
         if (!_isReorderMode) ...[
           const SizedBox(height: 12),
-          DfText(tr(
-              'Натисніть клітинку, щоб відмітити минулий день. Майбутні дні заблоковано.',
-              'Tap a cell to mark a day. Future days are locked.')),
+          Wrap(
+            spacing: 18,
+            runSpacing: 8,
+            children: [
+              _legend(tr('пропущено', 'missed'), AppTheme.control,
+                  fill: AppTheme.surface2),
+              _legend(tr('сьогодні', 'today'), AppTheme.text2,
+                  fill: AppTheme.surface2),
+              _legend(tr('ще попереду', 'ahead'), AppTheme.control,
+                  dashed: true),
+            ],
+          ),
         ],
       ],
     );
   }
+
+  Widget _legend(String text, Color border,
+          {Color? fill, bool dashed = false}) =>
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 14,
+            child: _WeekCell(
+                color: fill, border: border, dashed: dashed, small: true),
+          ),
+          const SizedBox(width: 7),
+          Text(text, style: TextStyle(fontSize: 13, color: AppTheme.text2)),
+        ],
+      );
 
   Widget _buildReorderHabitCard(StoredHabit h, int idx) {
     return DfRow(
@@ -1384,7 +1444,7 @@ class _HabitsScreenState extends State<HabitsScreen>
           Expanded(child: DfRowText(title: h.title, titleLines: 1)),
         ],
       ),
-      trailing: DfStreak(days: h.streakDays, unit: tr('дн', 'd')),
+      trailing: DfStreak(days: h.streakDays),
     );
   }
 
@@ -2314,4 +2374,61 @@ class _UpdateHabitScreenState extends State<UpdateHabitScreen> {
       ),
     );
   }
+}
+
+/// One day of the week grid: filled, bordered, or dashed (a day ahead).
+class _WeekCell extends StatelessWidget {
+  final Color? color;
+  final Color? border;
+  final bool dashed;
+  final bool small;
+  const _WeekCell({
+    this.color,
+    this.border,
+    this.dashed = false,
+    this.small = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final r = small ? 4.0 : 10.0;
+    return CustomPaint(
+      foregroundPainter:
+          dashed && border != null ? _DashedBorder(border!, r) : null,
+      child: AnimatedContainer(
+        duration: AppMotion.of(context, AppMotion.fast),
+        height: small ? 14 : 38,
+        decoration: BoxDecoration(
+          color: color ?? Colors.transparent,
+          borderRadius: BorderRadius.circular(r),
+          border: dashed || border == null ? null : Border.all(color: border!),
+        ),
+      ),
+    );
+  }
+}
+
+/// Flutter has no dashed border.
+class _DashedBorder extends CustomPainter {
+  final Color color;
+  final double radius;
+  _DashedBorder(this.color, this.radius);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..addRRect(RRect.fromRectAndRadius(
+          (Offset.zero & size).deflate(0.5), Radius.circular(radius)));
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..color = color;
+    for (final m in path.computeMetrics()) {
+      for (var d = 0.0; d < m.length; d += 6) {
+        canvas.drawPath(m.extractPath(d, d + 3), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedBorder o) => o.color != color || o.radius != radius;
 }

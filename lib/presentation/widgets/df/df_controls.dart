@@ -35,7 +35,7 @@ class DfSegmented<T> extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.height = 44,
-    this.fontSize = 14,
+    this.fontSize = 15,
   });
 
   const DfSegmented.small({
@@ -43,8 +43,8 @@ class DfSegmented<T> extends StatelessWidget {
     required this.items,
     required this.value,
     required this.onChanged,
-  })  : height = 38,
-        fontSize = 13.5;
+  })  : height = 44,
+        fontSize = 15;
 
   @override
   Widget build(BuildContext context) {
@@ -110,7 +110,7 @@ class DfSegmented<T> extends StatelessWidget {
                                   style: TextStyle(
                                     fontFamily: AppTheme.uiFontFamily,
                                     fontSize: fontSize,
-                                    fontWeight: FontWeight.w500,
+                                    fontWeight: FontWeight.w600,
                                     color: it.value == value
                                         ? AppTheme.text
                                         : AppTheme.text2,
@@ -151,6 +151,9 @@ class DfCheckbox extends StatelessWidget {
   final bool colorBorder;
   final double size;
 
+  /// A circle: plan items and tasks.
+  final bool round;
+
   const DfCheckbox({
     super.key,
     required this.value,
@@ -158,11 +161,12 @@ class DfCheckbox extends StatelessWidget {
     this.color,
     this.colorBorder = false,
     this.size = 24,
+    this.round = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final c = color ?? AppTheme.primaryAccent;
+    final c = color ?? AppTheme.accentFill;
     // On a habit's own colour the mark follows that colour's brightness
     // (a dark blue habit in the dark theme needs a white mark).
     final onColor = color == null
@@ -183,7 +187,9 @@ class DfCheckbox extends StatelessWidget {
       checkColor: onColor,
       side: BorderSide(
           color: colorBorder ? c : AppTheme.control, width: 1.75),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+      shape: round
+          ? const CircleBorder()
+          : RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
       materialTapTargetSize: MaterialTapTargetSize.padded,
     );
     // The Material box is 18 px: [size] scales the look; the layout and
@@ -225,7 +231,7 @@ class DfButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (Color bg, Color fg, Color? bd) = switch (kind) {
-      DfButtonKind.primary => (AppTheme.primaryAccent, AppTheme.accentFg, null),
+      DfButtonKind.primary => (AppTheme.accentFill, AppTheme.accentFg, null),
       DfButtonKind.secondary => (
           AppTheme.surface2,
           AppTheme.text,
@@ -254,7 +260,7 @@ class DfButton extends StatelessWidget {
         opacity: enabled ? 1 : 0.6,
         child: AnimatedContainer(
           duration: AppMotion.of(context, AppMotion.fast),
-          height: small ? 34 : 48,
+          height: small ? 36 : 52,
           width: expand ? double.infinity : null,
           padding: EdgeInsets.symmetric(horizontal: small ? 12 : 18),
           decoration: BoxDecoration(
@@ -369,7 +375,7 @@ class DfIconButton extends StatelessWidget {
   }
 }
 
-/// Filter chip. The selected chip is inverted (text color fill, bg color text).
+/// Filter chip. The selected chip is filled with the accent.
 class DfChip extends StatelessWidget {
   final String label;
   final bool selected;
@@ -393,12 +399,12 @@ class DfChip extends StatelessWidget {
       minTouch: 48,
       child: AnimatedContainer(
         duration: AppMotion.of(context, AppMotion.fast),
-        height: 34,
-        padding: const EdgeInsets.symmetric(horizontal: 13),
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
-          color: selected ? AppTheme.text : AppTheme.surface,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: selected ? AppTheme.text : AppTheme.line),
+          // A tint, not a surface: it shows on the page and in a sheet.
+          color: selected ? AppTheme.accentFill : AppTheme.chip,
+          borderRadius: BorderRadius.circular(11),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -419,9 +425,9 @@ class DfChip extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w500,
-                  color: selected ? AppTheme.bg : AppTheme.text2,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: selected ? AppTheme.accentFg : AppTheme.text2,
                 ),
               ),
             ),
@@ -515,12 +521,13 @@ class DfPill extends StatelessWidget {
 /// Streak counter. The number bumps when it changes.
 class DfStreak extends StatelessWidget {
   final int days;
-  final String unit;
 
   /// Show even when the user hides streaks (settings preview).
   final bool force;
+  /// Color of the zero on a colored card.
+  final Color? onCard;
   const DfStreak(
-      {super.key, required this.days, required this.unit, this.force = false});
+      {super.key, required this.days, this.force = false, this.onCard});
 
   @override
   Widget build(BuildContext context) {
@@ -529,38 +536,44 @@ class DfStreak extends StatelessWidget {
     if (!force && (!ui.showStreaks || days < ui.streakMin)) {
       return const SizedBox.shrink();
     }
-    final level = AppTheme.streakLevel(days);
-    final c = AppTheme.streakColor(days);
+    // No streak: a quiet zero, not an empty flame.
+    if (AppTheme.streakLevel(days) == 0) {
+      return SizedBox(
+        width: 24,
+        child: Text(
+          '0',
+          textAlign: TextAlign.center,
+          style: dfNum(size: 13, color: onCard ?? AppTheme.text2),
+        ),
+      );
+    }
+    final fg = AppTheme.streakFg;
     return AnimatedContainer(
       duration: AppMotion.of(context, AppMotion.base),
-      height: 26,
-      padding: const EdgeInsets.symmetric(horizontal: 9),
+      constraints: const BoxConstraints(minHeight: 24),
+      padding: const EdgeInsets.fromLTRB(7, 0, 9, 0),
       decoration: BoxDecoration(
-        // Long streaks (30+ days) get a stronger tint and a hairline border.
-        color: level == 0
-            ? AppTheme.surface2
-            : AppTheme.soft(c, level >= 3 ? 0.18 : 0.13),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: level >= 3 ? c.withValues(alpha: 0.45) : Colors.transparent,
-        ),
+        color: AppTheme.streakColor(days),
+        borderRadius: BorderRadius.circular(12),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          StudyOsSvgIcons.icon(StudyOsSvgIcons.flameSvg, color: c, size: 13),
-          const SizedBox(width: 4),
-          TweenAnimationBuilder<double>(
-            key: ValueKey(days),
-            tween: Tween(begin: 1.14, end: 1),
-            duration: AppMotion.of(context, const Duration(milliseconds: 320)),
-            curve: AppMotion.easeOut,
-            builder: (_, s, child) => Transform.scale(scale: s, child: child),
-            child: Text('$days', style: dfNum(size: 12.5, color: c)),
-          ),
-          const SizedBox(width: 3),
-          Text(unit, style: TextStyle(fontSize: 12.5, color: c)),
-        ],
+      child: Semantics(
+        label: tr('Серія $days дн', '$days-day streak'),
+        excludeSemantics: true,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            StudyOsSvgIcons.icon(StudyOsSvgIcons.flameSvg, color: fg, size: 13),
+            const SizedBox(width: 3),
+            TweenAnimationBuilder<double>(
+              key: ValueKey(days),
+              tween: Tween(begin: 1.14, end: 1),
+              duration: AppMotion.of(context, const Duration(milliseconds: 320)),
+              curve: AppMotion.easeOut,
+              builder: (_, s, child) => Transform.scale(scale: s, child: child),
+              child: Text('$days', style: dfNum(size: 13, weight: FontWeight.w700, color: fg)),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -644,9 +657,9 @@ class DfLabel extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        color: AppTheme.text2),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.text3),
                   ),
                 ),
                 if (count != null && trailing != null) ...[
@@ -665,7 +678,7 @@ class DfLabel extends StatelessWidget {
           else if (count != null)
             Text('$count',
                 style: dfNum(
-                    size: 12, weight: FontWeight.w500, color: AppTheme.text3)),
+                    size: 14, weight: FontWeight.w500, color: AppTheme.text2)),
         ],
       ),
     );
@@ -730,7 +743,7 @@ class DfFab extends StatelessWidget {
         height: 54,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: primary ? AppTheme.primaryAccent : AppTheme.elev,
+          color: primary ? AppTheme.accentFill : AppTheme.elev,
           borderRadius: BorderRadius.circular(18),
           border: primary ? null : Border.all(color: AppTheme.line),
           boxShadow: AppTheme.fabShadow,

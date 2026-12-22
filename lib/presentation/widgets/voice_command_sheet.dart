@@ -253,8 +253,8 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     if (apiKey.isEmpty) {
       _isStarting = false;
       setState(() => _errorMessage = tr(
-            'Вкажіть API ключ (Groq або Gemini) у налаштуваннях ШІ для голосового запису, або пишіть текстом у полі вище',
-            'Add an API key (Groq or Gemini) in AI settings for voice recording, or type text directly above',
+            'Вкажіть API ключ (Groq, Gemini або OpenAI) у налаштуваннях ШІ для голосового запису, або пишіть текстом у полі вище',
+            'Add an API key (Groq, Gemini or OpenAI) in AI settings for voice recording, or type text directly above',
           ));
       return;
     }
@@ -710,7 +710,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primaryAccent,
+              backgroundColor: AppTheme.accentFill,
               foregroundColor: AppTheme.accentFg,
             ),
             onPressed: () {
@@ -1065,7 +1065,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                               // clearly not the mic button.
                               color: _isRecording
                                   ? AppTheme.danger
-                                  : AppTheme.primaryAccent,
+                                  : AppTheme.accentFill,
                             ),
                             alignment: Alignment.center,
                             child: _isRecording
@@ -1235,7 +1235,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                                       fontWeight: FontWeight.w600),
                                 ),
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppTheme.primaryAccent,
+                                  backgroundColor: AppTheme.accentFill,
                                   foregroundColor: AppTheme.accentFg,
                                   elevation: 0,
                                   shape: RoundedRectangleBorder(
@@ -1289,7 +1289,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                   onChanged: (t) => _changeItemType(index, t),
                   items: [
                     DfSeg('scheduled_event', tr('План', 'Plan')),
-                    DfSeg('task', tr('Завдання', 'Task')),
+                    DfSeg('task', tr('Задача', 'Task')),
                     DfSeg('kpi_task', AppStrings.navKpi),
                     DfSeg('habit', tr('Звичка', 'Habit')),
                   ],

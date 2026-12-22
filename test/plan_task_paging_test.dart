@@ -43,7 +43,7 @@ void main() {
     await frames(8);
     await t.tap(find.text('План').last, warnIfMissed: false);
     await frames();
-    await t.tap(find.text('Завдання').last, warnIfMissed: false);
+    await t.tap(find.text('Задачі').last, warnIfMissed: false);
     await frames();
 
     int built() => find.textContaining('Paged task ').evaluate().length;

@@ -45,14 +45,7 @@ class PrefFold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
-        color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.line),
-      ),
-      child: Column(
+    return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Semantics(
@@ -60,9 +53,10 @@ class PrefFold extends StatelessWidget {
             child: DfPressable(
               onTap: onToggle,
               scale: 0.99,
-              borderRadius: BorderRadius.circular(14),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 52),
+                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
                 child: Row(
                   children: [
                     // Expanded, not Flexible: a long title gets an ellipsis,
@@ -74,8 +68,9 @@ class PrefFold extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 14.5,
+                          fontSize: 17,
                           fontWeight: FontWeight.w500,
+                          letterSpacing: -0.2,
                           color: AppTheme.text,
                         ),
                       ),
@@ -92,8 +87,8 @@ class PrefFold extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.right,
                             style: TextStyle(
-                              fontSize: 12.5,
-                              color: AppTheme.text3,
+                              fontSize: 16,
+                              color: AppTheme.text2,
                             ),
                           ),
                         ),
@@ -105,7 +100,7 @@ class PrefFold extends StatelessWidget {
                       child: StudyOsSvgIcons.icon(
                         StudyOsSvgIcons.chevronDownSvg,
                         color: AppTheme.text3,
-                        size: 16,
+                        size: 19,
                       ),
                     ),
                   ],
@@ -119,15 +114,20 @@ class PrefFold extends StatelessWidget {
               curve: AppMotion.easeOut,
               alignment: Alignment.topCenter,
               child: open
-                  ? Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                  ? Container(
+                      margin: const EdgeInsets.only(top: 2, bottom: 12),
+                      padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
+                      decoration: BoxDecoration(
+                        color: AppTheme.surface,
+                        borderRadius: BorderRadius.circular(AppTheme.rCard),
+                        border: Border.all(color: AppTheme.line),
+                      ),
                       child: builder != null ? builder!(context) : child!,
                     )
                   : const SizedBox(width: double.infinity),
             ),
           ),
         ],
-      ),
     );
   }
 }
@@ -138,9 +138,9 @@ Widget _cap(String text) => Padding(
   child: Text(
     text,
     style: TextStyle(
-      fontSize: 12,
+      fontSize: 14,
       fontWeight: FontWeight.w500,
-      color: AppTheme.text3,
+      color: AppTheme.text2,
     ),
   ),
 );
@@ -253,7 +253,9 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
           ),
           PrefFold(
             title: tr('Вигляд', 'Look'),
-            summary: '${(ui.textScale * 100).round()}%',
+            summary: ui.planView == 'hours'
+                ? tr('Сітка годин', 'Hour grid')
+                : tr('Список', 'List'),
             open: _open == 'look',
             onToggle: () => _toggle('look'),
             builder: (_) => _lookSection(),
@@ -375,7 +377,7 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
             ),
           ),
           PrefFold(
-            title: tr('План і завдання', 'Plan and tasks'),
+            title: tr('План і задачі', 'Plan and tasks'),
             summary: tr(
               '${ui.defaultDuration} хв · ціль ${ui.dayGoalPercent}%',
               '${ui.defaultDuration} min · goal ${ui.dayGoalPercent}%',
@@ -650,7 +652,7 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
   }
 
   Widget _section(String text) => Padding(
-    padding: const EdgeInsets.fromLTRB(2, 16, 2, 8),
+    padding: const EdgeInsets.fromLTRB(0, 20, 0, 4),
     child: DfLabel(text),
   );
 
@@ -694,16 +696,6 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
   Widget _lookSection() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _cap(tr('Розмір тексту', 'Text size')),
-      DfSegmented<double>(
-        value: ui.textScale,
-        onChanged: ui.setTextScale,
-        items: [
-          DfSeg(0.9, tr('Менший', 'Smaller')),
-          DfSeg(1.0, tr('Звичайний', 'Normal')),
-          DfSeg(1.15, tr('Більший', 'Larger')),
-        ],
-      ),
       _cap(tr('Розклад дня', 'Day plan')),
       DfSegmented<String>(
         value: ui.planView,
@@ -849,7 +841,7 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
               Expanded(
                 child: Text(
                   title,
-                  style: TextStyle(fontSize: 14, color: AppTheme.text),
+                  style: TextStyle(fontSize: 16, color: AppTheme.text),
                 ),
               ),
               DfSwitch(value: value, onChanged: onChanged),
@@ -862,8 +854,8 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
     const sections = [
       (CompleteSection.habits, 'Звички', 'Habits'),
       (CompleteSection.plan, 'План на день', 'Daily plan'),
-      (CompleteSection.tasks, 'Завдання', 'Tasks'),
-      (CompleteSection.kpiTasks, 'Завдання КПІ', 'KPI tasks'),
+      (CompleteSection.tasks, 'Задачі', 'Tasks'),
+      (CompleteSection.kpiTasks, 'Задачі КПІ', 'KPI tasks'),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1299,7 +1291,7 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
             padding: const EdgeInsets.fromLTRB(2, 4, 2, 6),
             child: Text(
               tr(
-                'Немає категорій. Вони діють у плані, завданнях і звичках.',
+                'Немає категорій. Вони діють у плані, задачах і звичках.',
                 'No categories. They work in plan, tasks and habits.',
               ),
               style: TextStyle(fontSize: 12.5, color: AppTheme.text3),
@@ -1327,7 +1319,7 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
                       c,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 14, color: AppTheme.text),
+                      style: TextStyle(fontSize: 16, color: AppTheme.text),
                     ),
                   ),
                   DfIconButton(
@@ -1555,7 +1547,6 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
                             children: [
                               DfStreak(
                                 days: l.$1,
-                                unit: tr('дн', 'd'),
                                 force: true,
                               ),
                               const SizedBox(width: 6),
@@ -1753,8 +1744,6 @@ class NotifyExtrasPanel extends StatefulWidget {
 }
 
 class _NotifyExtrasPanelState extends State<NotifyExtrasPanel> {
-  String? _open;
-
   UiPrefsService get ui => UiPrefsService();
 
   Future<void> _pick(bool from) async {
@@ -1780,110 +1769,149 @@ class _NotifyExtrasPanelState extends State<NotifyExtrasPanel> {
   @override
   Widget build(BuildContext context) {
     const kinds = [
-      (NotifyKind.plan, 'План', 'Plan'),
+      (NotifyKind.plan, 'План на день', 'Daily plan'),
       (NotifyKind.habits, 'Звички', 'Habits'),
-      (NotifyKind.kpiDeadlines, 'Дедлайни', 'Deadlines'),
-      (NotifyKind.weeklyGoal, 'Тиждень', 'Week'),
-      (NotifyKind.monthlyGoal, 'Місяць', 'Month'),
+      (NotifyKind.kpiDeadlines, 'Дедлайни КПІ', 'KPI deadlines'),
+      (NotifyKind.weeklyGoal, 'Ціль на тиждень', 'Weekly goal'),
+      (NotifyKind.monthlyGoal, 'Ціль на місяць', 'Monthly goal'),
     ];
+    Widget head(String t) => SizedBox(
+      width: 76,
+      child: Text(
+        t,
+        textAlign: TextAlign.center,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: AppTheme.text2,
+        ),
+      ),
+    );
+    Widget cell(String label, bool value, VoidCallback onTap) => SizedBox(
+      width: 76,
+      child: Center(
+        child: Semantics(
+          label: label,
+          child: DfCheckbox(value: value, size: 22, onTap: onTap),
+        ),
+      ),
+    );
+    Widget time(String label, int minutes, bool from) => Expanded(
+      child: DfPressable(
+        onTap: () => _pick(from),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+          decoration: BoxDecoration(
+            color: AppTheme.surface2,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: TextStyle(fontSize: 13, color: AppTheme.text2),
+              ),
+              const SizedBox(height: 2),
+              Text(hhmmFromMinutes(minutes), style: dfNum(size: 24)),
+            ],
+          ),
+        ),
+      ),
+    );
     return ListenableBuilder(
       listenable: ui,
       builder: (context, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          PrefFold(
-            title: tr('Тихі години', 'Quiet hours'),
-            summary: ui.quietOn
-                ? '${hhmmFromMinutes(ui.quietFrom)}–${hhmmFromMinutes(ui.quietTo)}'
-                : tr('Вимкнено', 'Off'),
-            open: _open == 'quiet',
-            onToggle: () =>
-                setState(() => _open = _open == 'quiet' ? null : 'quiet'),
-            builder: (_) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+          DfLabel(tr('Звук і вібрація', 'Sound and vibration')),
+          const SizedBox(height: 8),
+          DfCard(
+            padding: const EdgeInsets.fromLTRB(16, 8, 4, 4),
+            child: Column(
               children: [
                 Row(
                   children: [
-                    Expanded(
-                      child: Text(
-                        tr('Увімкнено', 'On'),
-                        style: TextStyle(fontSize: 14, color: AppTheme.text),
-                      ),
-                    ),
-                    DfSwitch(
-                      value: ui.quietOn,
-                      onChanged: (v) async {
-                        await ui.setQuiet(on: v);
-                        _resyncReminders();
-                      },
-                    ),
+                    const Spacer(),
+                    head(tr('Звук', 'Sound')),
+                    head(tr('Вібрація', 'Vibration')),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: DfButton(
-                        small: true,
-                        kind: DfButtonKind.secondary,
-                        label:
-                            '${tr('З', 'From')} ${hhmmFromMinutes(ui.quietFrom)}',
-                        onTap: () => _pick(true),
+                for (final k in kinds)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          tr(k.$2, k.$3),
+                          style: TextStyle(
+                            fontSize: 16,
+                            color: ui.notifies(k.$1)
+                                ? AppTheme.text
+                                : AppTheme.text3,
+                          ),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: DfButton(
-                        small: true,
-                        kind: DfButtonKind.secondary,
-                        label:
-                            '${tr('До', 'Until')} ${hhmmFromMinutes(ui.quietTo)}',
-                        onTap: () => _pick(false),
+                      cell(
+                        '${tr(k.$2, k.$3)}, ${tr('звук', 'sound')}',
+                        ui.sound(k.$1),
+                        () => ui.setSound(k.$1, !ui.sound(k.$1)),
                       ),
-                    ),
-                  ],
-                ),
+                      cell(
+                        '${tr(k.$2, k.$3)}, ${tr('вібрація', 'vibration')}',
+                        ui.vibrate(k.$1),
+                        () => ui.setVibrate(k.$1, !ui.vibrate(k.$1)),
+                      ),
+                    ],
+                  ),
               ],
             ),
           ),
-          PrefFold(
-            title: tr('Звук і вібрація', 'Sound and vibration'),
-            summary: tr('Для кожного типу', 'Per type'),
-            open: _open == 'sound',
-            onToggle: () =>
-                setState(() => _open = _open == 'sound' ? null : 'sound'),
-            builder: (_) => Column(
+          const SizedBox(height: 22),
+          DfLabel(tr('Тихі години', 'Quiet hours')),
+          const SizedBox(height: 8),
+          DfCard(
+            child: Column(
               children: [
-                for (final k in kinds)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 3),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            tr(k.$2, k.$3),
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: ui.notifies(k.$1)
-                                  ? AppTheme.text
-                                  : AppTheme.text3,
-                            ),
-                          ),
-                        ),
-                        DfChip(
-                          label: tr('Звук', 'Sound'),
-                          selected: ui.sound(k.$1),
-                          onTap: () => ui.setSound(k.$1, !ui.sound(k.$1)),
-                        ),
-                        const SizedBox(width: 6),
-                        DfChip(
-                          label: tr('Вібрація', 'Vibration'),
-                          selected: ui.vibrate(k.$1),
-                          onTap: () => ui.setVibrate(k.$1, !ui.vibrate(k.$1)),
-                        ),
-                      ],
+                DfRow(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+                  onTap: () async {
+                    await ui.setQuiet(on: !ui.quietOn);
+                    _resyncReminders();
+                  },
+                  body: DfRowText(
+                    title: tr('Тиша', 'Quiet'),
+                    subtitle: tr(
+                      'Сповіщення не показуються',
+                      'No notifications are shown',
                     ),
                   ),
+                  trailing: DfSwitch(
+                    value: ui.quietOn,
+                    onChanged: (v) async {
+                      await ui.setQuiet(on: v);
+                      _resyncReminders();
+                    },
+                  ),
+                ),
+                AnimatedSize(
+                  duration: AppMotion.of(context, AppMotion.base),
+                  curve: AppMotion.easeOut,
+                  alignment: Alignment.topCenter,
+                  child: !ui.quietOn
+                      ? const SizedBox(width: double.infinity)
+                      : Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                          child: Row(
+                            children: [
+                              time(tr('З', 'From'), ui.quietFrom, true),
+                              const SizedBox(width: 8),
+                              time(tr('До', 'Until'), ui.quietTo, false),
+                            ],
+                          ),
+                        ),
+                ),
               ],
             ),
           ),

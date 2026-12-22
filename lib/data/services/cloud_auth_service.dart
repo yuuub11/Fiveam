@@ -249,6 +249,35 @@ class CloudAuthService {
   /// (`delete_my_account`), then signs out. Returns null on success or an
   /// error text.
   Future<String?> deleteAccount() async {
+    final err = await _wipe(
+      'delete_my_account',
+      tr('Не вдалося видалити акаунт. Перевірте зʼєднання.',
+          'Could not delete the account. Check the connection.'),
+    );
+    if (err != null) return err;
+    // The account is gone on the server: a server sign-out would fail and
+    // could leave the old session on this device. Local only.
+    await signOut();
+    await SyncService().forgetDeletedAccount();
+    return null;
+  }
+
+  /// Deletes every cloud record of the account; the account and the data on
+  /// the devices stay. All devices are signed out, or the next sync would
+  /// upload it again. Returns null on success or an error text.
+  Future<String?> deleteCloudData() async {
+    final err = await _wipe(
+      'delete_my_cloud_data',
+      tr('Не вдалося видалити дані з хмари. Перевірте зʼєднання.',
+          'Could not delete the cloud data. Check the connection.'),
+    );
+    if (err != null) return err;
+    await signOut(allDevices: true);
+    await SyncService().forgetDeletedAccount();
+    return null;
+  }
+
+  Future<String?> _wipe(String rpc, String failed) async {
     final client = _client;
     if (client == null || user == null) {
       return tr('Ви не увійшли в акаунт', 'You are not signed in');
@@ -261,15 +290,11 @@ class CloudAuthService {
       final wiped = await R2ArchiveService().deleteAll(
           accessToken: client.auth.currentSession?.accessToken ?? '');
       if (!wiped) throw StateError('archive not deleted');
-      await client.rpc('delete_my_account').timeout(_netTimeout);
+      await client.rpc(rpc).timeout(_netTimeout);
     } catch (e) {
       debugPrint('[CLOUD AUTH DELETE] $e');
-      return tr('Не вдалося видалити акаунт. Перевірте зʼєднання.', 'Could not delete the account. Check the connection.');
+      return failed;
     }
-    // The account is gone on the server: a server sign-out would fail and
-    // could leave the old session on this device. Local only.
-    await signOut();
-    await SyncService().forgetDeletedAccount();
     return null;
   }
 

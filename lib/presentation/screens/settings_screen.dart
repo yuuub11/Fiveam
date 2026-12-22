@@ -33,7 +33,6 @@ import 'settings/ai_window.dart';
 import 'settings/zoom_window.dart';
 import 'settings/sync_window.dart';
 import 'settings/archived_habits_window.dart';
-import 'settings/settings_window_card.dart';
 
 class SettingsScreen extends StatefulWidget {
   final VoidCallback? onBack;
@@ -150,10 +149,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _fieldSaveTimer = null;
     // From the fields themselves: another settings change in the wait may
     // have replaced _settings with the stored copy.
-    // The AI key only in a known form (Groq gsk_…, Gemini AIza… / AQ.…) or empty.
+    // The AI key only in a known form. An empty field deletes nothing: the
+    // AI window has its own button for that.
     final aiKey = _aiKeyController.text.trim();
-    final aiKeyOk =
-        aiKey.isEmpty || AiConsent.isKnownKey(aiKey);
+    final aiKeyOk = AiConsent.isKnownKey(aiKey);
     // On top of the stored settings, not this screen's copy: another
     // change in the wait must not be undone.
     final latest = _settingsService.cachedSettings;
@@ -691,9 +690,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       case 'theme':
         return const ThemeWindow();
       case 'language':
-        return LanguageWindow(
-            showTitle: AppStrings.windowLanguage !=
-                _getWindowTitle(_activeWindow ?? 'theme'));
+        return const LanguageWindow();
       case 'ai':
         return AiWindow(
             keyController: _aiKeyController,
@@ -708,9 +705,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             afterReplace: _afterDataReplaced,
           );
       case 'archived_habits':
-        return ArchivedHabitsWindow(
-            showTitle: AppStrings.windowArchivedHabits !=
-                _getWindowTitle(_activeWindow ?? 'theme'));
+        return const ArchivedHabitsWindow();
       case 'feedback':
         return const FeedbackPanel();
     }
@@ -786,7 +781,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       case 'archived_habits':
         return AppStrings.windowArchivedHabits;
       case 'feedback':
-        return tr('Звʼязок і відгуки', 'Contact and feedback');
+        return tr('Звʼязок', 'Contact');
       default:
         return AppStrings.settings;
     }
@@ -886,8 +881,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           items: [
             (
               key: 'feedback',
-              title: tr(
-                  'Повідомити про помилку чи ідею', 'Report a bug or an idea'),
+              title: tr('Звʼязок', 'Contact'),
               svg: StudyOsSvgIcons.sendSvg
             ),
             (
@@ -916,24 +910,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
     String? current,
   }) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.only(bottom: 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           DfLabel(title),
-          const SizedBox(height: 8),
-          DfGroup(
-            children: [
-              for (final it in items)
-                _buildHubRow(
-                  title: it.title,
-                  svg: it.svg,
-                  value: _hubValue(it.key),
-                  active: current == it.key,
-                  onTap: () => _openWindow(it.key),
-                ),
-            ],
-          ),
+          const SizedBox(height: 4),
+          for (final it in items)
+            _buildHubRow(
+              title: it.title,
+              svg: it.svg,
+              value: _hubValue(it.key),
+              active: current == it.key,
+              onTap: () => _openWindow(it.key),
+            ),
         ],
       ),
     );
@@ -946,32 +936,65 @@ class _SettingsScreenState extends State<SettingsScreen> {
     String value = '',
     bool active = false,
   }) {
-    return DfRow(
-      onTap: onTap,
-      color: active ? AppTheme.accentSoft : null,
-      leading: DfIconTile(svg, active: active),
-      body: DfRowText(title: title, titleLines: 2),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (value.isNotEmpty)
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 120),
-              child: Text(
-                value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  color: AppTheme.text3,
-                  fontFeatures: AppTheme.tabular,
+    return Semantics(
+      button: true,
+      selected: active,
+      child: DfPressable(
+        onTap: onTap,
+        scale: 0.99,
+        hover: !active,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 56),
+          // The desktop list marks the open window.
+          padding: EdgeInsets.symmetric(
+              horizontal: dfIsDesktop(context) ? 10 : 2, vertical: 8),
+          decoration: BoxDecoration(
+            color: active ? AppTheme.surface2 : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: [
+              StudyOsSvgIcons.icon(svg,
+                  size: 23, color: active ? AppTheme.text : AppTheme.text2),
+              const SizedBox(width: 17),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 17,
+                    height: 1.25,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: -0.2,
+                    color: AppTheme.text,
+                  ),
                 ),
               ),
-            ),
-          const SizedBox(width: 6),
-          StudyOsSvgIcons.icon(StudyOsSvgIcons.chevronRightSvg,
-              color: AppTheme.text3, size: 16),
-        ],
+              if (value.isNotEmpty)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 130),
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 10),
+                    child: Text(
+                      value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16,
+                        color: AppTheme.text2,
+                        fontFeatures: AppTheme.tabular,
+                      ),
+                    ),
+                  ),
+                ),
+              const SizedBox(width: 6),
+              StudyOsSvgIcons.icon(StudyOsSvgIcons.chevronRightSvg,
+                  color: AppTheme.text3, size: 19),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1263,7 +1286,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   width: double.infinity,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.primaryAccent,
+                      backgroundColor: AppTheme.accentFill,
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12)),
@@ -1395,21 +1418,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
     }
 
-    // Header that opens and closes the subjects list.
-    Widget foldHeader(String title, int count, bool open, VoidCallback onTap) =>
-        DfCard(
-          child: DfRow(
-            onTap: onTap,
-            body: DfRowText(title: '$title · $count', titleLines: 1),
-            trailing: AnimatedRotation(
-              turns: open ? 0.5 : 0,
-              duration: AppMotion.of(context, AppMotion.base),
-              child: StudyOsSvgIcons.icon(StudyOsSvgIcons.chevronDownSvg,
-                  size: 18, color: AppTheme.text3),
-            ),
-          ),
-        );
-
     final empty = _groupInputController.text.trim().isEmpty;
     _groupInputWasEmpty = empty;
     return Column(
@@ -1487,124 +1495,70 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ? null
               : () => _applyKpiGroupInput(_groupInputController.text),
         ),
-        if (_groupSubjects.isNotEmpty) ...[
-          const SizedBox(height: 22),
-          if (electiveGroups.isNotEmpty) ...[
-            DfLabel(tr('Вибіркові дисципліни', 'Electives')),
-            const SizedBox(height: 4),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2),
-              child: Text(
-                tr('Залиште увімкненими лише свої предмети.',
-                    'Keep only your own subjects on.'),
-                style: TextStyle(fontSize: 12.5, color: AppTheme.text3),
-              ),
-            ),
-            const SizedBox(height: 8),
-            for (final g in electiveGroups.values) ...[
-              DfGroup(children: [for (final subj in g) subjectRow(subj)]),
-              const SizedBox(height: 10),
-            ],
-          ],
-          if (mandatorySubjects.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            foldHeader(tr('Дисципліни групи', 'Group subjects'),
-                mandatorySubjects.length, _subjectsOpen,
-                () => setState(() => _subjectsOpen = !_subjectsOpen)),
-            DfFold(
-              title: '',
-              showHeader: false,
-              open: _subjectsOpen,
-              onToggle: () {},
-              child: Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: DfGroup(children: [
-                  for (final subj in mandatorySubjects) subjectRow(subj)
-                ]),
-              ),
-            ),
-          ],
-        ],
         const SizedBox(height: 22),
-        _buildWindowCard(
-          title: tr('Додаткові заняття та щотижневі практики',
-              'Extra Classes & Weekly Practices'),
-          svg: StudyOsSvgIcons.repeatSvg,
+        DfLabel(tr('Розклад', 'Schedule')),
+        const SizedBox(height: 8),
+        if (_groupSubjects.isNotEmpty) ...[
+          DfFoldCard(
+            title: tr('Дисципліни', 'Subjects'),
+            subtitle: tr(
+              '${_groupSubjects.where((s) => !hiddenSet.contains(s.trim().toLowerCase())).length} з ${_groupSubjects.length} у розкладі',
+              '${_groupSubjects.where((s) => !hiddenSet.contains(s.trim().toLowerCase())).length} of ${_groupSubjects.length} in the schedule',
+            ),
+            open: _subjectsOpen,
+            onToggle: () => setState(() => _subjectsOpen = !_subjectsOpen),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (electiveGroups.isNotEmpty) ...[
+                  _foldNote(tr(
+                    'Вибіркові. Залиште увімкненими лише свої.',
+                    'Electives. Keep only your own on.',
+                  )),
+                  for (final g in electiveGroups.values)
+                    for (final subj in g) subjectRow(subj),
+                  if (mandatorySubjects.isNotEmpty)
+                    _foldNote(tr('Обовʼязкові', 'Required')),
+                ],
+                for (final subj in mandatorySubjects) subjectRow(subj),
+                const SizedBox(height: 6),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+        DfFoldCard(
+          title: tr('Додаткові заняття', 'Extra classes'),
+          subtitle: _customLessons.isEmpty
+              ? tr('Практика чи консультація поза розкладом',
+                  'A class that is not in the KPI schedule')
+              : tr(
+                  '${_customLessons.length} ${ukPlural(_customLessons.length, 'заняття', 'заняття', 'занять')}',
+                  '${_customLessons.length} ${_customLessons.length == 1 ? 'class' : 'classes'}'),
+          open: _extraOpen,
+          onToggle: () => setState(() => _extraOpen = !_extraOpen),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                tr(
-                  'Основний розклад КПІ фіксований, але тут ви можете вручну додати додаткову щотижневу практику, консультацію або факультатив на будь-який день тижня:',
-                  'Your main KPI schedule is fixed, but here you can manually add an extra weekly practice, consultation, or elective on any day of the week:',
-                ),
-                style: TextStyle(
-                    color: AppTheme.text2, fontSize: 12, height: 1.4),
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.primaryAccent,
-                    foregroundColor: AppTheme.accentFg,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
+              for (final cl in _customLessons)
+                DfRow(
+                  key: ValueKey('extra_${cl.id}'),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 6, 8),
+                  body: DfRowText(
+                    title: cl.name,
+                    titleLines: 2,
+                    subtitle: [
+                      cl.day,
+                      '${_hm5(cl.time)}–${_hm5(cl.endTime)}',
+                      cl.type,
+                      tr('${cl.week}-й тиждень', 'week ${cl.week}'),
+                    ].join(' · '),
                   ),
-                  onPressed: _showAddExtraKpiClassDialog,
-                  icon: StudyOsSvgIcons.icon(StudyOsSvgIcons.plusSvg,
-                      color: AppTheme.accentFg, size: 16),
-                  label: Text(
-                    tr('Додати додаткове заняття / практику',
-                        'Add Extra Class / Practice'),
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w600, fontSize: 13),
-                  ),
-                ),
-              ),
-              if (_customLessons.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                ListView.separated(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: _customLessons.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 8),
-                  itemBuilder: (ctx, idx) {
-                    final cl = _customLessons[idx];
-                    final shortStart =
-                        cl.time.length >= 5 ? cl.time.substring(0, 5) : cl.time;
-                    final shortEnd = cl.endTime.length >= 5
-                        ? cl.endTime.substring(0, 5)
-                        : cl.endTime;
-                    return Container(
-                      decoration: BoxDecoration(
-                        color: AppTheme.field,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppTheme.line),
-                      ),
-                      child: Material(
-                        color: Colors.transparent,
-                        child: ListTile(
-                          dense: true,
-                          title: Text(
-                            cl.name,
-                            style: TextStyle(
-                              color: AppTheme.text,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          subtitle: Text(
-                            '${cl.day} • $shortStart–$shortEnd • ${cl.type} • ${cl.week}${tr('-й тиждень', ' week')}',
-                            style: TextStyle(
-                                color: AppTheme.primaryAccent, fontSize: 12),
-                          ),
-                          trailing: IconButton(
-                            icon: StudyOsSvgIcons.icon(StudyOsSvgIcons.trashSvg,
-                                color: AppTheme.danger, size: 16),
+                  trailing: DfIconButton(
+                            svg: StudyOsSvgIcons.trashSvg,
+                            small: true,
                             tooltip: AppStrings.delete,
-                            onPressed: () async {
+                            onTap: () async {
                               final confirmed = await AppConfirmDialog.show(
                                 context,
                                 title: tr('Ви точно хочете видалити?',
@@ -1627,13 +1581,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 });
                               }
                             },
-                          ),
-                        ),
-                      ),
-                    );
-                  },
+                  ),
                 ),
-              ],
+              DfRow(
+                onTap: _showAddExtraKpiClassDialog,
+                leading: StudyOsSvgIcons.icon(StudyOsSvgIcons.plusSvg,
+                    color: AppTheme.primaryAccent, size: 21),
+                body: Text(
+                  tr('Додати заняття', 'Add a class'),
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.primaryAccent,
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -1641,19 +1603,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  bool _extraOpen = false;
 
+  static String _hm5(String t) => t.length >= 5 ? t.substring(0, 5) : t;
 
-
-
-
-
-
-  Widget _buildWindowCard(
-          {required String title, required String svg, required Widget child}) =>
-      SettingsWindowCard(
-        title: title,
-        svg: svg,
-        showTitle: title != _getWindowTitle(_activeWindow ?? 'theme'),
-        child: child,
+  Widget _foldNote(String text) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 2),
+        child:
+            Text(text, style: TextStyle(fontSize: 14, color: AppTheme.text2)),
       );
 }

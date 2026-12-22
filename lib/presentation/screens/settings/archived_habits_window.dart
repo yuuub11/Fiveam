@@ -3,196 +3,127 @@ import '../../widgets/df_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../widgets/habit_look.dart';
 import '../../../core/localization/app_strings.dart';
+import '../../../core/localization/date_names.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/services/habits_storage_service.dart';
 import '../../widgets/app_toast.dart';
 import '../../widgets/app_confirm_dialog.dart';
 import '../../widgets/study_os_svg_icons.dart';
-import 'settings_window_card.dart';
 
 /// Settings → Archived habits: restore or delete them, or clear all habits.
 class ArchivedHabitsWindow extends StatelessWidget {
-  /// False when the page header already shows the section title.
-  final bool showTitle;
-  const ArchivedHabitsWindow({super.key, this.showTitle = true});
+  const ArchivedHabitsWindow({super.key});
 
   @override
   Widget build(BuildContext context) {
-    // The list is in memory (no Future, no spinner) and updates itself when
-    // a habit is restored or deleted.
     return ListenableBuilder(
       listenable: HabitsStorageService(),
       builder: (context, _) {
         final archived = HabitsStorageService().archivedHabits;
-
+        if (archived.isEmpty) {
+          return DfEmpty(
+            svg: StudyOsSvgIcons.archiveBoxSvg,
+            title: tr('Архів порожній', 'The archive is empty'),
+            text: tr(
+              'Звичку можна сховати сюди з її меню, історія збережеться.',
+              'Hide a habit here from its menu, its history stays.',
+            ),
+          );
+        }
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SettingsWindowCard(
-              showTitle: showTitle,
-              title: AppStrings.windowArchivedHabits,
-              svg: StudyOsSvgIcons.archiveBoxSvg,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    tr(
-                      'Звички, перенесені в архів, приховані з головного екрана, але їхній прогрес збережено. Ви можете повернути їх або видалити назавжди.',
-                      'Archived habits are hidden from the main screen, but their progress is preserved. You can restore or permanently delete them.',
-                    ),
-                    style:
-                        TextStyle(color: AppTheme.text2, fontSize: 12),
-                  ),
-                  const SizedBox(height: 16),
-                  if (archived.isEmpty) ...[
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                          vertical: 28, horizontal: 16),
-                      decoration: BoxDecoration(
-                        color: AppTheme.surface2,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppTheme.line),
-                      ),
-                      child: Column(
-                        children: [
-                          StudyOsSvgIcons.icon(StudyOsSvgIcons.archiveBoxSvg,
-                              size: 32, color: AppTheme.text3),
-                          const SizedBox(height: 12),
-                          Text(
-                            tr('Немає архівованих звичок',
-                                'No archived habits'),
-                            style: TextStyle(
-                                color: AppTheme.text,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 15),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            tr('Усі звички зараз активні',
-                                'All habits are currently active'),
-                            style:
-                                TextStyle(color: AppTheme.text3, fontSize: 13),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ] else ...[
-                    ListView.separated(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: archived.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 10),
-                      itemBuilder: (ctx, idx) {
-                        final h = archived[idx];
-                        final color = h.accentColor;
-
-                        return Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: AppTheme.surface2,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: AppTheme.line),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(8),
-                                decoration: BoxDecoration(
-                                  color: color.withValues(alpha: 0.18),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: StudyOsSvgIcons.icon(
-                                    StudyOsSvgIcons.targetSvg,
-                                    color: color,
-                                    size: 16),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      h.title,
-                                      style: TextStyle(
-                                          color: AppTheme.text,
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 15),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      '${h.category} • ${AppStrings.streakLabel}: ${h.streakDays}',
-                                      style: TextStyle(
-                                          color: AppTheme.text2, fontSize: 13),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              IconButton(
-                                icon: StudyOsSvgIcons.icon(
-                                    StudyOsSvgIcons.unarchiveSvg,
-                                    color: AppTheme.success,
-                                    size: 18),
-                                tooltip: tr('Розархівувати', 'Restore'),
-                                onPressed: () async {
-                                  await HabitsStorageService()
-                                      .archiveHabit(h.id, false);
-                                  if (context.mounted) {
-                                    AppToast.showSuccess(
-                                      context,
-                                      tr('Звичку «${h.title}» повернуто до активних!',
-                                          'Habit "${h.title}" restored!'),
-                                    );
-                                  }
-                                },
-                              ),
-                              IconButton(
-                                icon: StudyOsSvgIcons.icon(
-                                    StudyOsSvgIcons.trashSvg,
-                                    color: AppTheme.danger,
-                                    size: 18),
-                                tooltip: tr(
-                                    'Видалити назавжди', 'Delete permanently'),
-                                onPressed: () async {
-                                  final confirmed = await AppConfirmDialog.show(
-                                    context,
-                                    title: tr('Ви точно хочете видалити?',
-                                        'Are you sure you want to delete?'),
-                                    message: h.title,
-                                  );
-                                  if (confirmed != true) return;
-                                  await HabitsStorageService()
-                                      .deleteHabitPermanently(h.id);
-                                  if (context.mounted) {
-                                    AppToast.showInfo(
-                                      context,
-                                      tr('Звичку «${h.title}» видалено назавжди',
-                                          'Habit "${h.title}" deleted permanently'),
-                                    );
-                                  }
-                                },
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ],
+            Text(
+              tr(
+                'Статистика архівних звичок лишається в аналітиці за минулі дні.',
+                'Archived habits stay in the analytics of past days.',
               ),
+              style:
+                  TextStyle(fontSize: 14, height: 1.45, color: AppTheme.text2),
             ),
             const SizedBox(height: 12),
+            for (final h in archived) ...[
+              _card(context, h),
+              const SizedBox(height: 8),
+            ],
+            const SizedBox(height: 10),
             DfButton(
               expand: true,
               kind: DfButtonKind.danger,
               svg: StudyOsSvgIcons.trashSvg,
-              label:
-                  tr('Очистити всі звички', 'Reset all habits (fresh start)'),
+              label: tr('Очистити всі звички', 'Clear all habits'),
               onTap: () => confirmClearAllHabits(context),
             ),
           ],
         );
       },
+    );
+  }
+
+  Widget _card(BuildContext context, StoredHabit h) {
+    final tone = AppTheme.habitTone(h.accentColor);
+    final since = DateTime.tryParse(h.archivedOn ?? '');
+    return DfCard(
+      color: Color.alphaBlend(tone.withValues(alpha: 0.18), AppTheme.surface),
+      borderColor:
+          Color.alphaBlend(tone.withValues(alpha: 0.35), AppTheme.surface),
+      padding: const EdgeInsets.fromLTRB(16, 8, 6, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: DfRowText(
+              title: h.title,
+              titleLines: 2,
+              subtitle: since == null
+                  ? null
+                  : tr(
+                      'В архіві з ${since.day} ${DateNames.ukMonthsGen[since.month - 1]}',
+                      'Archived ${DateNames.enMonths[since.month - 1]} ${since.day}',
+                    ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          DfButton(
+            small: true,
+            kind: DfButtonKind.secondary,
+            svg: StudyOsSvgIcons.unarchiveSvg,
+            label: tr('Повернути', 'Restore'),
+            onTap: () async {
+              await HabitsStorageService().archiveHabit(h.id, false);
+              if (context.mounted) {
+                AppToast.showSuccess(
+                  context,
+                  tr('Звичку «${h.title}» повернуто до активних!',
+                      'Habit "${h.title}" restored!'),
+                );
+              }
+            },
+          ),
+          DfIconButton(
+            svg: StudyOsSvgIcons.trashSvg,
+            small: true,
+            color: AppTheme.text2,
+            tooltip: tr('Видалити назавжди', 'Delete permanently'),
+            onTap: () async {
+              final confirmed = await AppConfirmDialog.show(
+                context,
+                title: tr('Ви точно хочете видалити?',
+                    'Are you sure you want to delete?'),
+                message: h.title,
+              );
+              if (!confirmed) return;
+              await HabitsStorageService().deleteHabitPermanently(h.id);
+              if (context.mounted) {
+                AppToast.showInfo(
+                  context,
+                  tr('Звичку «${h.title}» видалено назавжди',
+                      'Habit "${h.title}" deleted permanently'),
+                );
+              }
+            },
+          ),
+        ],
+      ),
     );
   }
 }
@@ -239,7 +170,7 @@ Future<void> confirmClearAllHabits(BuildContext context) async {
         ElevatedButton(
           style: ElevatedButton.styleFrom(
             backgroundColor: AppTheme.danger,
-            foregroundColor: AppTheme.accentFg,
+            foregroundColor: AppTheme.dangerFg,
             shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10)),
           ),

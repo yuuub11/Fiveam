@@ -22,7 +22,7 @@ enum NotifyKind { plan, habits, kpiDeadlines, weeklyGoal, monthlyGoal }
 
 /// Analytics cards the user can reorder or hide.
 const analyticsCardIds = [
-  'hero', 'metrics', 'plan', 'weekdays', 'heatmap', 'months', 'habits', //
+  'hero', 'months', 'habits', 'metrics', 'heatmap', 'weekdays', 'plan', //
 ];
 
 /// Personal UI choices kept on this device (not synced).
@@ -218,7 +218,9 @@ class UiPrefsService extends ChangeNotifier {
     'lecture_app',
     'off',
   ];
-  double textScale = 1.0; // 0.9 | 1.0 | 1.15
+  /// Text sizes of the slider, small to large.
+  static const textSizes = [0.9, 0.95, 1.0, 1.05, 1.1, 1.15, 1.2];
+  double textScale = 1.0; // one of [textSizes]
   String doneSound = 'off'; // off | click | bell
   String swipeHaptic = 'off'; // off | light | strong
   String gridColor = 'habit'; // habit | accent
@@ -322,7 +324,7 @@ class UiPrefsService extends ChangeNotifier {
     // and getDouble would throw on it at every start.
     final rawTs = p.get(_textScaleKey);
     final ts = rawTs is num ? rawTs.toDouble() : 1.0;
-    textScale = const [0.9, 1.0, 1.15].contains(ts) ? ts : 1.0;
+    textScale = textSizes.contains(ts) ? ts : 1.0;
     doneSound = sp.getString(_doneSoundKey) ?? 'off';
     swipeHaptic = sp.getString(_swipeHapticKey) ?? 'off';
     gridColor = sp.getString(_gridColorKey) ?? 'habit';
@@ -484,7 +486,7 @@ class UiPrefsService extends ChangeNotifier {
   }
   Future<void> setTextScale(double v) {
     // Only the sizes the screen offers (as init() reads them).
-    if (!const [0.9, 1.0, 1.15].contains(v)) return Future.value();
+    if (!textSizes.contains(v)) return Future.value();
     return _set(() => textScale = v, (p) => p.setDouble(_textScaleKey, v));
   }
   Future<void> setDoneSound(String v) =>

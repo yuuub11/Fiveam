@@ -177,7 +177,8 @@ class ScheduleScreenState extends State<ScheduleScreen>
     widget.onWeekChanged?.call();
   }
 
-  void _switchWeek(int week) {
+  /// The week chips stand in the KPI header.
+  void switchWeek(int week) {
     if (_selectedWeek == week) return;
     setState(() => _selectedWeek = week);
     _switchController.forward(from: 0.0);
@@ -522,7 +523,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
                                           child: CheckboxListTile(
                                             dense: true,
                                             value: isVisible,
-                                            activeColor: AppTheme.primaryAccent,
+                                            activeColor: AppTheme.accentFill,
                                             checkColor: AppTheme.accentFg,
                                             title: Text(
                                               subj,
@@ -591,7 +592,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
                                         child: CheckboxListTile(
                                           dense: true,
                                           value: isVisible,
-                                          activeColor: AppTheme.primaryAccent,
+                                          activeColor: AppTheme.accentFill,
                                           checkColor: AppTheme.accentFg,
                                           title: Text(
                                             subj,
@@ -864,7 +865,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
               ),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primaryAccent,
+                  backgroundColor: AppTheme.accentFill,
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10)),
                 ),
@@ -964,80 +965,16 @@ class ScheduleScreenState extends State<ScheduleScreen>
           child: SlideTransition(position: _slideAnimation, child: child),
         );
 
-    DfSeg<int> weekSeg(int week, String label) => DfSeg(
-          week,
-          label,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w500,
-                    color:
-                        _selectedWeek == week ? AppTheme.text : AppTheme.text2,
-                  ),
-                ),
-              ),
-            ],
+    Widget dayChip(int index) => Expanded(
+          child: DfDayChip(
+            top: dayLabels[index].toLowerCase(),
+            main: '${weekDates[index]}',
+            height: 56,
+            selected: index == _selectedDayIndex,
+            dot: weekLessons[index].isNotEmpty,
+            onTap: () => _switchDay(index),
           ),
         );
-
-    final todayIdx = _shownDay.weekday - 1;
-    DfSeg<int> daySeg(int index) {
-      final isToday = _selectedWeek == _currentKpiWeek && index == todayIdx;
-      final selected = index == _selectedDayIndex || isToday;
-      final count = weekLessons[index].length.clamp(0, 3).toInt();
-      return DfSeg(
-        index,
-        dayLabels[index],
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              dayLabels[index].toUpperCase(),
-              style: TextStyle(
-                fontSize: 12,
-                letterSpacing: 0.4,
-                fontWeight: FontWeight.w500,
-                color: selected ? AppTheme.primaryAccent : AppTheme.text3,
-              ),
-            ),
-            const SizedBox(height: 1),
-            Text(
-              '${weekDates[index]}',
-              style: dfNum(
-                size: 16,
-                color: selected ? AppTheme.primaryAccent : AppTheme.text,
-              ),
-            ),
-            const SizedBox(height: 3),
-            SizedBox(
-              height: 4,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: List.generate(
-                  count,
-                  (_) => Container(
-                    width: 4,
-                    height: 4,
-                    margin: const EdgeInsets.symmetric(horizontal: 1),
-                    decoration: BoxDecoration(
-                      color: selected ? AppTheme.primaryAccent : AppTheme.text3,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
 
     Widget lessons() {
       if (_isLoading) {
@@ -1084,9 +1021,11 @@ class ScheduleScreenState extends State<ScheduleScreen>
         );
       }
       return RepaintBoundary(
-        child: DfGroup(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final lesson in dayLessons)
+            for (final (i, lesson) in dayLessons.indexed) ...[
+              if (i > 0) const SizedBox(height: 10),
               _buildLessonCard(
                 lesson,
                 // "Now" is the real current week, not the week being viewed:
@@ -1095,6 +1034,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
                 KpiScheduleService.getPairNumber(lesson.time),
                 isOverlapping: overlappingTimes.contains(_hhmm5(lesson.time)),
               ),
+            ],
           ],
         ),
       );
@@ -1115,18 +1055,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  DfEnter(
-                      index: 2,
-                      child: DfSegmented<int>.small(
-                        value: _selectedWeek,
-                        onChanged: _switchWeek,
-                        items: [
-                          weekSeg(1, tr('1 тиждень', 'Week 1')),
-                          weekSeg(2, tr('2 тиждень', 'Week 2')),
-                          weekSeg(3, AppStrings.sessionTab),
-                        ],
-                      )),
-                  const SizedBox(height: 14),
                   if (_selectedWeek == 3) ...[
                     DfEnter(
                         index: 3,
@@ -1142,13 +1070,16 @@ class ScheduleScreenState extends State<ScheduleScreen>
                   ] else ...[
                     DfEnter(
                         index: 3,
-                        child: DfSegmented<int>(
-                          height: 68,
-                          value: _selectedDayIndex,
-                          onChanged: _switchDay,
-                          items: List.generate(dayLabels.length, daySeg),
+                        child: DfCard(
+                          padding: const EdgeInsets.all(5),
+                          child: Row(
+                            children: [
+                              for (var i = 0; i < dayLabels.length; i++)
+                                dayChip(i),
+                            ],
+                          ),
                         )),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
                     AnimatedSize(
                       duration: AppMotion.of(context, AppMotion.base),
                       curve: AppMotion.easeOut,
@@ -1244,7 +1175,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primaryAccent,
+              backgroundColor: AppTheme.accentFill,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10)),
             ),
@@ -1501,7 +1432,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
                 width: double.infinity,
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.primaryAccent,
+                    backgroundColor: AppTheme.accentFill,
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12)),
                     padding: const EdgeInsets.symmetric(vertical: 12),
@@ -1777,87 +1708,137 @@ class ScheduleScreenState extends State<ScheduleScreen>
     final lt = lesson.type.toLowerCase();
     final isLecture = lt.contains('лек') || lt.contains('lect');
     final isLab = lt.contains('лаб') || lt.contains('lab');
-    // Same colours as the KPI schedule and the home-screen widget.
-    final tagFg = isLecture
-        ? AppTheme.tagLectureText
-        : (isLab ? AppTheme.tagLabText : AppTheme.tagPracText);
-    final tagBg = isLecture
-        ? AppTheme.tagLectureBg
-        : (isLab ? AppTheme.tagLabBg : AppTheme.tagPracBg);
-    final tagLabel = isLecture
+    final typeColor = isLecture
+        ? AppTheme.info
+        : (isLab ? AppTheme.warning : AppTheme.violet);
+    final typeLabel = isLecture
         ? tr('Лекція', 'Lecture')
         : (isLab ? tr('Лабораторна', 'Lab') : tr('Практика', 'Practice'));
+    final from = parseHhmm(startTime), to = parseHhmm(endTime);
+    final now = DateTime.now();
+    final nowMin = now.hour * 60 + now.minute;
+    // Over today: the card goes quiet, its link stays.
+    final past = !isActive &&
+        to != null &&
+        _selectedWeek == _currentKpiWeek &&
+        _selectedDayIndex == _shownDay.weekday - 1 &&
+        to <= nowMin;
     final pair = '$slotNumber ${tr('пара', 'class')}';
     // Personalization → KPI classes: teacher and room can be hidden.
     final ui = UiPrefsService();
     final meta = [
       // The room goes first: a long teacher name must not push it out.
       if (ui.showRoom && lesson.location?.isNotEmpty == true)
-        '${tr('к.', 'r.')} ${lesson.location}',
+        // "онлайн" is a place too, but not a room.
+        RegExp(r'\d').hasMatch(lesson.location!)
+            ? '${tr('ауд.', 'room')} ${lesson.location}'
+            : lesson.location!,
       if (ui.teacherText(lesson.lecturer).isNotEmpty)
         ui.teacherText(lesson.lecturer),
-      if (!isActive) pair,
+      pair,
     ].join(' · ');
 
-    return DfRow(
-      key: ValueKey('lesson_${lesson.id}_${lesson.time}_${lesson.name}'),
-      top: true,
-      live: isActive,
-      leading: Padding(
-        padding: const EdgeInsets.only(top: 1),
-        child: DfTimeCol(start: startTime, end: endTime),
-      ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Pair type above the name, as in the KPI schedule.
-          DfTag(tagLabel, color: tagFg, background: tagBg),
-          const SizedBox(height: 6),
-          DfRowText(
-            title: lesson.name,
-            titleLines: 2,
-            subtitle: isActive ? null : meta,
-            subtitleWidget:
-                isActive ? DfNow('${tr('Зараз', 'Now')} · $pair') : null,
-          ),
-          if (isActive && meta.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                meta,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 13, color: AppTheme.text2),
+    // Every class has its link; the one that goes on now is filled.
+    final zoomBg = isActive ? AppTheme.accentFill : AppTheme.surface2;
+    final zoomFg = isActive ? AppTheme.accentFg : AppTheme.primaryAccent;
+    final zoom = DfPressable(
+      onTap: () => _handleZoomClick(lesson),
+      onLongPress: () => _showSetZoomDialog(lesson),
+      minTouch: 48,
+      borderRadius: BorderRadius.circular(12),
+      tooltip: hasZoom
+          ? tr('Відкрити Zoom', 'Open Zoom')
+          : tr('Додати Zoom', 'Add Zoom'),
+      child: Container(
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 13),
+        decoration: BoxDecoration(
+          color: hasZoom ? zoomBg : Colors.transparent,
+          border: hasZoom ? null : Border.all(color: AppTheme.lineStrong),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            StudyOsSvgIcons.icon(
+              hasZoom ? StudyOsSvgIcons.linkSvg : StudyOsSvgIcons.plusSvg,
+              size: 16,
+              color: hasZoom ? zoomFg : AppTheme.text2,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              'Zoom',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: hasZoom ? zoomFg : AppTheme.text2,
               ),
             ),
-          // The row shows for a link or for "Hide": with links turned off,
-          // an overlapping class must still offer "Hide".
-          if (showLink || isOverlapping) const SizedBox(height: 5),
-          if (showLink || isOverlapping)
-          Wrap(
-            spacing: 10,
-            runSpacing: 2,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              // Personalization → Class links decides which classes show it.
-              if (showLink)
-                DfLink(
-                  hasZoom
-                      ? tr('Відкрити Zoom', 'Open Zoom')
-                      : tr('Додати Zoom', 'Add Zoom'),
-                  svg: hasZoom
-                      ? StudyOsSvgIcons.videoCameraSvg
-                      : StudyOsSvgIcons.linkSvg,
-                  onTap: () => _handleZoomClick(lesson),
+          ],
+        ),
+      ),
+    );
+    final textColor = past ? AppTheme.text2 : AppTheme.text;
+
+    return DfPressable(
+      key: ValueKey('lesson_${lesson.id}_${lesson.time}_${lesson.name}'),
+      // The card opens the link editor (also in Settings → Zoom links).
+      onTap: showLink ? () => _showSetZoomDialog(lesson) : null,
+      scale: 0.99,
+      child: DfCard(
+        color: isActive ? AppTheme.surface2 : null,
+        borderColor: isActive ? AppTheme.lineStrong : null,
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 46,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(startTime,
+                          style: dfNum(
+                              size: 15, height: 1.35, color: textColor)),
+                      Text(endTime,
+                          style: dfNum(
+                              size: 13,
+                              height: 1.35,
+                              weight: FontWeight.w400,
+                              color: AppTheme.text2)),
+                    ],
+                  ),
                 ),
-              if (showLink && hasZoom)
-                DfLink(
-                  tr('Змінити', 'Edit'),
-                  svg: StudyOsSvgIcons.editPencilSvg,
-                  color: AppTheme.text3,
-                  onTap: () => _showSetZoomDialog(lesson),
-                ),
-              if (isOverlapping)
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        typeLabel,
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.4,
+                          fontWeight: FontWeight.w600,
+                          color: past ? AppTheme.text2 : typeColor,
+                        ),
+                      ),
+                      Text(
+                        lesson.name,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 17,
+                          height: 1.3,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -0.25,
+                          color: textColor,
+                        ),
+                      ),
+                      if (isOverlapping)
                 DfLink(
                   tr('Приховати', 'Hide'),
                   svg: StudyOsSvgIcons.eyeOffSvg,
@@ -1891,12 +1872,12 @@ class ScheduleScreenState extends State<ScheduleScreen>
                     }
                   },
                 ),
-            ],
-          ),
-        ],
-      ),
-      trailing: lesson.id.startsWith('custom_')
-          ? DfIconButton(
+                    ],
+                  ),
+                ),
+                if (showLink) ...[const SizedBox(width: 10), zoom],
+                if (lesson.id.startsWith('custom_'))
+                  DfIconButton(
               svg: StudyOsSvgIcons.trashSvg,
               small: true,
               tooltip: tr('Видалити', 'Delete'),
@@ -1921,8 +1902,36 @@ class ScheduleScreenState extends State<ScheduleScreen>
                   }
                 }
               },
-            )
-          : null,
+            ),
+              ],
+            ),
+            // Under the link too, so a long teacher name fits.
+            if (meta.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(left: 56, top: 3),
+                child: Text(
+                  meta,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1.35,
+                    color: AppTheme.text2,
+                  ),
+                ),
+              ),
+            if (isActive && from != null && to != null && to > from)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: DfLiveLine(
+                  value: (nowMin - from) / (to - from),
+                  left: AppStrings.formatDuration(
+                      (to - nowMin) ~/ 60, (to - nowMin) % 60),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

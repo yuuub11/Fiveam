@@ -31,7 +31,7 @@ Day plan, habits, class schedule, and a focus timer in one app. It works without
 - Tracks habits: streaks and levels, a weekly grid, a heat map, monthly stats.
 - Shows your group's class schedule, exams, and deadlines. The Zoom or Meet link sits next to each class.
 - Keeps you focused: a Deep Work timer. On Android it can also lock other apps until the session ends.
-- Turns voice or text into entries: "gym at 3 pm" becomes an event, "2 L of water every day" a habit. Needs your Groq or Gemini key.
+- Turns voice or text into entries: "gym at 3 pm" becomes an event, "2 L of water every day" a habit. Needs your Groq, Gemini or OpenAI key.
 - Syncs with Google Calendar both ways.
 
 ## What it looks like

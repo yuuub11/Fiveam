@@ -50,7 +50,7 @@ class DfRing extends StatelessWidget {
           ),
           child: Center(
             child: center ??
-                Text(label, style: dfNum(size: 10.5, color: AppTheme.text)),
+                Text(label, style: dfNum(size: size >= 42 ? 12 : 10.5, color: AppTheme.text)),
           ),
         ),
       ),
@@ -90,7 +90,16 @@ class DfBar extends StatelessWidget {
   final double value;
   final Color? color;
   final double height;
-  const DfBar({super.key, required this.value, this.color, this.height = 6});
+
+  /// Fills from empty when it is first shown.
+  final bool fromZero;
+  const DfBar({
+    super.key,
+    required this.value,
+    this.color,
+    this.height = 6,
+    this.fromZero = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -101,8 +110,10 @@ class DfBar extends StatelessWidget {
           height: height,
           color: AppTheme.surface3,
           child: TweenAnimationBuilder<double>(
-            tween: Tween(end: value.clamp(0.0, 1.0)),
-            duration: AppMotion.of(context, const Duration(milliseconds: 600)),
+            tween: Tween(
+                begin: fromZero ? 0.0 : null, end: value.clamp(0.0, 1.0)),
+            duration: AppMotion.of(
+                context, Duration(milliseconds: fromZero ? 900 : 600)),
             curve: AppMotion.easeOut,
             builder: (_, v, _) => FractionallySizedBox(
               alignment: Alignment.centerLeft,
@@ -145,7 +156,7 @@ class _DfCountUpState extends State<DfCountUp> with DfReplayListener {
     return TweenAnimationBuilder<double>(
       key: ValueKey(_run),
       tween: Tween(begin: 0, end: widget.value.toDouble()),
-      duration: AppMotion.of(context, const Duration(milliseconds: 800)),
+      duration: AppMotion.of(context, const Duration(milliseconds: 900)),
       curve: AppMotion.easeOut,
       builder: (_, v, _) =>
           Text('${v.round()}${widget.suffix}', style: widget.style),

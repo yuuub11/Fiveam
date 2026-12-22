@@ -50,10 +50,10 @@ void main() {
     await t.tap(find.text('Original Title'));
     await t.pumpAndSettle();
 
-    // Edit description field (index 0 is search pill, 1 is title, 2 is desc).
+    // Edit description field (0 is title, 1 is desc; search needs a long list).
     final fields = find.byType(TextField);
-    expect(fields, findsNWidgets(3));
-    await t.enterText(fields.at(2), 'Updated description for slot');
+    expect(fields, findsNWidgets(2));
+    await t.enterText(fields.at(1), 'Updated description for slot');
     await t.pump();
 
     // Toggle "Move to day schedule with time" switch.

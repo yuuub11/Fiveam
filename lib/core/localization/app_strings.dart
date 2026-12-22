@@ -71,7 +71,7 @@ class AppStrings {
   static String get navAnalytics => tr('Аналітика', 'Analytics');
 
   static String get dayScheduleTab => tr('Розклад дня', 'Day Schedule');
-  static String get tasksTab => tr('Завдання', 'Tasks');
+  static String get tasksTab => tr('Задачі', 'Tasks');
   static String get weeklyGoalDialogTitle => tr('Ціль тижня', 'Weekly Goal');
   static String get weeklyGoalDialogDesc => tr(
         'Вкажіть головну стратегічну ціль на поточний навчальний тиждень:',
@@ -88,15 +88,15 @@ class AppStrings {
         'Додайте пари, лекції або заплановані справи за часом',
         'Add classes, lectures, or time-blocked events',
       );
-  static String get emptyTasksTitle => tr('Завдань ще немає', 'No tasks yet');
+  static String get emptyTasksTitle => tr('Задач ще немає', 'No tasks yet');
   static String get emptyTasksSubtitle => tr(
         'Створіть справи на сьогодні або на тиждень з високим, середнім чи звичайним пріоритетом',
         'Create daily or weekly tasks with high, medium, or normal priority',
       );
   static String get searchTasksHint =>
-      tr('Пошук завдань...', 'Search tasks...');
+      tr('Пошук задач...', 'Search tasks...');
 
-  static String get subjectTasksTab => tr('Завдання', 'Tasks');
+  static String get subjectTasksTab => tr('Задачі', 'Tasks');
   static String get sessionTab => tr('Сесія', 'Session');
   static String get noClassesToday =>
       tr('У цей день пар немає', 'No classes on this day');
@@ -137,7 +137,7 @@ class AppStrings {
   static String get refineWithAi => tr('Точніше через ШІ', 'Refine with AI');
   static String get addToDailyPlan =>
       tr('Додати в план на день', 'Add to Daily Plan');
-  static String get addToTasks => tr('Додати в завдання', 'Add to Tasks');
+  static String get addToTasks => tr('Додати в задачі', 'Add to Tasks');
   static String get saveAll => tr('Зберегти все', 'Save all');
 
   // ── Additional Screen Getters ────────────────────────────────────────────
@@ -148,7 +148,7 @@ class AppStrings {
         'Екран заблоковано до кінця таймера. Повертайтеся до роботи.',
         'Screen locked until timer ends. Stay focused on your work.',
       );
-  static String get fineTune => tr('Точне налаштування', 'Fine-tune');
+  static String get fineTune => tr('Точно', 'Exact');
 
   static String get activeTab => tr('Активні', 'Active');
   static String get completedTab => tr('Виконані', 'Completed');

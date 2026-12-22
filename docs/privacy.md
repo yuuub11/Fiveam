@@ -32,7 +32,7 @@ Services User Data Policy, зокрема вимогам Limited Use.
 
 ### 4. Голосове й текстове швидке додавання (за бажанням)
 Коли ви використовуєте швидке додавання, запис голосу або текст надсилається
-до сервісу розпізнавання (Groq або Google Gemini) через ваш власний ключ API,
+до сервісу розпізнавання (Groq, Google Gemini або OpenAI) через ваш власний ключ API,
 який ви вводите в налаштуваннях. Ми не отримуємо і не зберігаємо ці записи;
 їх обробляє обраний вами сервіс за його власними правилами.
 
@@ -106,7 +106,7 @@ the author of the Fiveam project; contacts are in item 11.
    Google APIs will adhere to the Google API Services User Data Policy,
    including the Limited Use requirements.
 4. **Voice and text quick add (optional).** Voice recordings or text you use
-   for quick add are sent to a recognition service (Groq or Google Gemini) with
+   for quick add are sent to a recognition service (Groq, Google Gemini or OpenAI) with
    your own API key entered in Settings. We do not receive or store them; the
    chosen service processes them under its own terms.
 5. **KPI schedule.** The app downloads public schedule data from

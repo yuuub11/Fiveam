@@ -1291,10 +1291,10 @@ class _MainNavigationShellState extends State<MainNavigationShell>
                 tr('$planSlotsAdded у план дня',
                     '$planSlotsAdded to daily plan'),
               if (regularTasksAdded > 0)
-                tr('$regularTasksAdded у завдання',
+                tr('$regularTasksAdded у задачі',
                     '$regularTasksAdded to tasks'),
               if (kpiTasksAdded > 0)
-                tr('$kpiTasksAdded у завдання КПІ',
+                tr('$kpiTasksAdded у задачі КПІ',
                     '$kpiTasksAdded to KPI tasks'),
               if (habitsAdded > 0)
                 tr('$habitsAdded у звички', '$habitsAdded to habits'),
@@ -1570,7 +1570,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
                         width: 54,
                         height: 30,
                         decoration: BoxDecoration(
-                          color: AppTheme.accentSoft,
+                          color: AppTheme.surface2,
                           borderRadius: BorderRadius.circular(999),
                         ),
                       ),
@@ -1601,8 +1601,8 @@ class _MainNavigationShellState extends State<MainNavigationShell>
                               StudyOsSvgIcons.icon(
                                 items[i].$1,
                                 color: pos == i
-                                    ? AppTheme.primaryAccent
-                                    : AppTheme.text3,
+                                    ? AppTheme.text
+                                    : AppTheme.text2,
                                 size: 20,
                               ),
                               if (UiPrefsService().navLabels != 'icons') ...[
@@ -1611,11 +1611,13 @@ class _MainNavigationShellState extends State<MainNavigationShell>
                                 duration: AppMotion.of(context, AppMotion.fast),
                                 style: TextStyle(
                                   fontFamily: AppTheme.uiFontFamily,
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w500,
+                                  fontSize: 12,
+                                  fontWeight: pos == i
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
                                   color: pos == i
                                       ? AppTheme.text
-                                      : AppTheme.text3,
+                                      : AppTheme.text2,
                                 ),
                                 child: Text(
                                   items[i].$2,

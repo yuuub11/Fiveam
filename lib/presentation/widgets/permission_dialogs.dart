@@ -38,10 +38,10 @@ Future<bool> confirmMicrophone(BuildContext context) => _confirm(
       context,
       tr('Доступ до мікрофона', 'Microphone access'),
       [
-        tr('Fiveam записує голос, лише коли ви тримаєте кнопку запису, щоб зробити з фрази подію, завдання чи звичку.',
+        tr('Fiveam записує голос, лише коли ви тримаєте кнопку запису, щоб зробити з фрази подію, задачу чи звичку.',
             'Fiveam records your voice only while you use the record button, to turn the phrase into an event, task or habit.'),
-        tr('Запис надсилається в Groq або Google Gemini з вашим API-ключем. Ми його не отримуємо й не зберігаємо.',
-            'The recording is sent to Groq or Google Gemini with your API key. We do not receive or store it.'),
+        tr('Запис надсилається в Groq, Google Gemini або OpenAI з вашим API-ключем. Ми його не отримуємо й не зберігаємо.',
+            'The recording is sent to Groq, Google Gemini or OpenAI with your API key. We do not receive or store it.'),
       ],
       tr('Дозволити', 'Allow'),
     );

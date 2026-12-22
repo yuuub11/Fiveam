@@ -89,13 +89,13 @@ void main() {
     expect(find.text('42'), findsOneWidget);
   });
 
-  testWidgets('RatingStars provides 48dp hit target height and updates value',
+  testWidgets('RatingScale provides 48dp hit target height and updates value',
       (tester) async {
     var picked = 0;
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: Center(
-          child: RatingStars(
+          child: RatingScale(
             value: picked,
             onChanged: (v) => picked = v,
           ),
@@ -103,11 +103,12 @@ void main() {
       ),
     ));
 
-    final star = find.byIcon(Icons.star_outline_rounded).first;
-    expect(tester.getSize(find.ancestor(of: star, matching: find.byType(SizedBox)).first).height, 48);
+    final box = find.ancestor(
+        of: find.text('7'), matching: find.byType(AnimatedContainer));
+    expect(tester.getSize(box.first).height, 48);
 
-    await tester.tap(star);
-    expect(picked, 1);
+    await tester.tap(find.text('7'));
+    expect(picked, 7);
   });
 
   testWidgets('StudyOsSvgIcons.icon caches SvgStringLoader per SVG string',

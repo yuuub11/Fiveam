@@ -133,29 +133,29 @@ class AppTheme {
       name: 'Графіт',
       subtitle: 'Графіт',
       subtitleEn: 'Graphite',
-      canvas: Color(0xFF111315),
-      surfaceLowest: Color(0xFF111315),
-      surfaceLow: Color(0xFF181B1E),
-      cardSurface: Color(0xFF181B1E),
-      surfaceContainer: Color(0xFF1F2327),
-      cardSurfaceActive: Color(0xFF282D32),
-      surfaceHighest: Color(0xFF282D32),
-      borderSubtle: Color(0xFF262B30),
-      borderMuted: Color(0xFF262B30),
-      borderHover: Color(0xFF3B424A),
-      defaultAccent: Color(0xFF6E9EFF),
-      defaultLight: Color(0xFF6E9EFF),
-      defaultTint: Color(0xFF6E9EFF),
+      canvas: Color(0xFF0E1014),
+      surfaceLowest: Color(0xFF0E1014),
+      surfaceLow: Color(0xFF15181E),
+      cardSurface: Color(0xFF15181E),
+      surfaceContainer: Color(0xFF1E222A),
+      cardSurfaceActive: Color(0xFF252A34),
+      surfaceHighest: Color(0xFF252A34),
+      borderSubtle: Color(0xFF262B34),
+      borderMuted: Color(0xFF262B34),
+      borderHover: Color(0xFF3B424E),
+      defaultAccent: Color(0xFF4C7EFF),
+      defaultLight: Color(0xFF4C7EFF),
+      defaultTint: Color(0xFF4C7EFF),
       secondaryLive: Color(0xFF3FB950),
       secondaryGlow: Color(0xFF3FB950),
       dangerRose: Color(0xFFEE6C7A),
       streak: Color(0xFFE3B04F),
-      streakSubtle: Color(0xFF1F2327),
-      badgeLek: Color(0xFF6FA0F7),
-      badgeLekBg: Color(0xFF1F2327),
-      textPrimary: Color(0xFFECEEF0),
-      textSecondary: Color(0xFF9AA2AB),
-      textTertiary: Color(0xFF8C949D),
+      streakSubtle: Color(0xFF1E222A),
+      badgeLek: Color(0xFF6FA8FF),
+      badgeLekBg: Color(0xFF1E222A),
+      textPrimary: Color(0xFFF3F4F6),
+      textSecondary: Color(0xFF9BA3B0),
+      textTertiary: Color(0xFF848C98),
       isDark: true,
     ),
     AppPalettePreset(
@@ -347,16 +347,16 @@ class AppTheme {
         id: 'auto',
         name: 'Від теми',
         nameEn: 'From theme',
-        accent: Color(0xFF6E9EFF),
+        accent: Color(0xFF4C7EFF),
         light: Color(0xFF2B66E6),
-        tint: Color(0xFF6E9EFF)),
+        tint: Color(0xFF4C7EFF)),
     AppAccentPreset(
         id: 'mineral_blue',
         name: 'Синій',
         nameEn: 'Blue',
-        accent: Color(0xFF6E9EFF),
+        accent: Color(0xFF4C7EFF),
         light: Color(0xFF2B66E6),
-        tint: Color(0xFF6E9EFF)),
+        tint: Color(0xFF4C7EFF)),
     AppAccentPreset(
         id: 'muted_violet',
         name: 'Фіолетовий',
@@ -414,10 +414,10 @@ class AppTheme {
     'graphite',
     'light',
     'black',
+    'paper',
     'midnight',
     'forest',
     'dusk',
-    'paper',
   ];
 
   static String normalizePaletteId(String palette) => switch (palette) {
@@ -561,6 +561,9 @@ class AppTheme {
     return _cacheHover;
   }
 
+  /// Fill of a chip that is not chosen.
+  static Color get chip => text.withValues(alpha: isDark ? 0.08 : 0.07);
+
   // ---- Accent ----
   static Color get primaryAccent {
     _ensureCache();
@@ -569,9 +572,18 @@ class AppTheme {
 
   static Color get accent => primaryAccent;
 
-  /// Text and icons placed on the accent color.
-  static Color get accentFg =>
-      isDark ? const Color(0xFF0B0D10) : const Color(0xFFFFFFFF);
+  /// The blue accent on dark themes: too light under white text.
+  static const Color _blueAccent = Color(0xFF4C7EFF);
+  static bool get _blueOnDark => isDark && primaryAccent == _blueAccent;
+
+  /// Fill of buttons and chosen chips: [accentFg] on it reads at 4.5:1.
+  static Color get accentFill =>
+      _blueOnDark ? const Color(0xFF3A69E6) : primaryAccent;
+
+  /// Text and icons placed on [accentFill].
+  static Color get accentFg => isDark && !_blueOnDark
+      ? const Color(0xFF0B0D10)
+      : const Color(0xFFFFFFFF);
   static Color get accentSoft {
     _ensureCache();
     return _cacheAccentSoft;
@@ -581,6 +593,9 @@ class AppTheme {
   static Color get success => currentPalette.secondaryLive;
   static Color get warning => currentPalette.streak;
   static Color get danger => currentPalette.dangerRose;
+  /// Text on a [danger] fill.
+  static Color get dangerFg =>
+      isDark ? const Color(0xFF0B0D10) : const Color(0xFFFFFFFF);
   static Color get info => currentPalette.badgeLek;
   static Color get violet =>
       isDark ? const Color(0xFFA893F5) : const Color(0xFF6E4FD8);
@@ -599,9 +614,6 @@ class AppTheme {
   static const int streakMonthDays = 30;
   static const int streakHundredDays = 100;
 
-  static Color get streakOrange =>
-      isDark ? const Color(0xFFF0884A) : const Color(0xFFC4601A);
-
   /// Level 0..4 of a streak of [days] days. Negative values count as 0.
   static int streakLevel(int days) {
     if (days >= streakHundredDays) return 4;
@@ -611,21 +623,28 @@ class AppTheme {
     return 0;
   }
 
-  /// Color of a streak of [days] days.
+  static const _fireDark = [
+    Color(0xFFFFD166),
+    Color(0xFFFF9F43),
+    Color(0xFFFF6B6B),
+    Color(0xFFC084FC),
+  ];
+  static const _fireLight = [
+    Color(0xFF975F0E),
+    Color(0xFFC2560C),
+    Color(0xFFC53030),
+    Color(0xFF7E3BCB),
+  ];
+
+  /// Fire color of a streak of [days] days.
   static Color streakColor(int days) {
-    switch (streakLevel(days)) {
-      case 4:
-        return cyan;
-      case 3:
-        return violet;
-      case 2:
-        return streakOrange;
-      case 1:
-        return warning;
-      default:
-        return text3;
-    }
+    final l = streakLevel(days);
+    return l == 0 ? text3 : (isDark ? _fireDark : _fireLight)[l - 1];
   }
+
+  /// Text on a [streakColor] pill.
+  static Color get streakFg =>
+      isDark ? const Color(0xFF1A1206) : const Color(0xFFFFFFFF);
 
   static const List<BoxShadow> _floatShadowDark = [
     BoxShadow(color: Color(0x80000000), offset: Offset(0, 16), blurRadius: 48),
@@ -647,7 +666,7 @@ class AppTheme {
       isDark ? _fabShadowDark : _fabShadowLight;
 
   // ---- Shape ----
-  static const double rCard = 16;
+  static const double rCard = 18;
   static const double rCtl = 12;
 
   /// Width of the faded edge of a horizontal list.
@@ -663,7 +682,7 @@ class AppTheme {
   /// Inner radius for any nested shape: [outer] minus the [gap] between.
   static double rInner(double outer, double gap) =>
       outer - gap < 2 ? 2 : outer - gap;
-  static const double rBtn = 13;
+  static const double rBtn = 14;
   static const double rSheet = 24;
 
   // ---- Typography ----
@@ -694,6 +713,54 @@ class AppTheme {
     Color(0xFFD9805C), // terracotta
     Color(0xFF7C8794), // slate
   ];
+
+  // Palette colors as shown: lighter in dark themes, deeper in light ones.
+  static const Map<int, (int, int)> _habitTones = {
+    0xFF8F7CF0: (0xFFA594FF, 0xFF6D57E0),
+    0xFF3FB67F: (0xFF4FD394, 0xFF1F9A63),
+    0xFF35AFC6: (0xFF4CC6DC, 0xFF1A8FA6),
+    0xFF5B8DEF: (0xFF7AA6FF, 0xFF2F66D8),
+    0xFFD9A441: (0xFFEDB955, 0xFFB07D18),
+    0xFFE5677A: (0xFFF58A9A, 0xFFC8405A),
+    0xFFD9805C: (0xFFEE9B78, 0xFFB55A34),
+    0xFF7C8794: (0xFF9AA6B4, 0xFF5C6875),
+  };
+
+  /// [c] of a habit for the current theme.
+  static Color habitTone(Color c) {
+    final t = _habitTones[c.toARGB32()];
+    return t == null ? c : Color(isDark ? t.$1 : t.$2);
+  }
+
+  static double _contrast(Color a, Color b) {
+    final x = a.computeLuminance(), y = b.computeLuminance();
+    return x > y ? (x + 0.05) / (y + 0.05) : (y + 0.05) / (x + 0.05);
+  }
+
+  /// Fill, border and text of a habit card. The fill gets darker until white
+  /// text reads on it (a bright custom color).
+  static ({Color fill, Color border, Color fg, Color fg2}) habitCard(Color c) {
+    final t = habitTone(c);
+    if (!isDark) {
+      return (
+        fill: Color.lerp(const Color(0xFFFFFFFF), t, 0.40)!,
+        border: Color.lerp(const Color(0xFFFFFFFF), t, 0.58)!,
+        fg: text,
+        fg2: text.withValues(alpha: 0.78),
+      );
+    }
+    const white = Color(0xFFFFFFFF), black = Color(0xFF000000);
+    var k = 0.60;
+    while (k > 0.2 && _contrast(white, Color.lerp(black, t, k)!) < 4.6) {
+      k -= 0.02;
+    }
+    return (
+      fill: Color.lerp(black, t, k)!,
+      border: Color.lerp(black, t, k + 0.22)!,
+      fg: white,
+      fg2: white.withValues(alpha: 0.85),
+    );
+  }
 
   static const AnimationStyle sheetAnimation = AnimationStyle(
     duration: AppMotion.sheet,
@@ -810,7 +877,7 @@ class AppTheme {
       switchTheme: SwitchThemeData(
         thumbColor: const WidgetStatePropertyAll(Colors.white),
         trackColor: WidgetStateProperty.resolveWith((s) =>
-            s.contains(WidgetState.selected) ? primaryAccent : control),
+            s.contains(WidgetState.selected) ? accentFill : control),
         trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
       ),
       checkboxTheme: CheckboxThemeData(
@@ -818,7 +885,7 @@ class AppTheme {
         side: BorderSide(color: control, width: 1.75),
         fillColor: WidgetStateProperty.resolveWith((s) =>
             s.contains(WidgetState.selected)
-                ? primaryAccent
+                ? accentFill
                 : Colors.transparent),
         checkColor: WidgetStatePropertyAll(accentFg),
       ),
@@ -849,7 +916,7 @@ class AppTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: primaryAccent,
+          backgroundColor: accentFill,
           foregroundColor: accentFg,
           disabledBackgroundColor: surface3,
           elevation: 0,
@@ -864,7 +931,7 @@ class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: primaryAccent,
+          backgroundColor: accentFill,
           foregroundColor: accentFg,
           minimumSize: const Size(0, 44),
           textStyle:
@@ -902,7 +969,7 @@ class AppTheme {
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: primaryAccent,
+        backgroundColor: accentFill,
         foregroundColor: accentFg,
         elevation: 0,
         highlightElevation: 0,
@@ -945,7 +1012,7 @@ class AppTheme {
       sliderTheme: SliderThemeData(
         activeTrackColor: primaryAccent,
         inactiveTrackColor: surface3,
-        thumbColor: primaryAccent,
+        thumbColor: Colors.white,
         overlayColor: accentSoft,
       ),
       listTileTheme: ListTileThemeData(
@@ -983,8 +1050,14 @@ class AppTheme {
       ),
       dropdownMenuTheme: DropdownMenuThemeData(
         menuStyle: MenuStyle(
-          backgroundColor: WidgetStatePropertyAll(elev),
+          backgroundColor: WidgetStatePropertyAll(isDark ? surface3 : surface),
           surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(color: lineStrong),
+            ),
+          ),
         ),
       ),
       expansionTileTheme: ExpansionTileThemeData(

@@ -20,6 +20,9 @@ class DfAnimatedColumn<T> extends StatefulWidget {
   /// no dividers).
   final bool separate;
 
+  /// Rows sit in one card, split by hairlines.
+  final bool joined;
+
   /// With [separate]: false when [itemBuilder] makes the card itself (no
   /// card inside a card).
   final bool wrapInCard;
@@ -31,6 +34,7 @@ class DfAnimatedColumn<T> extends StatefulWidget {
     required this.itemBuilder,
     this.dividers = true,
     this.separate = false,
+    this.joined = false,
     this.wrapInCard = true,
   });
 
@@ -89,7 +93,7 @@ class _DfAnimatedColumnState<T> extends State<DfAnimatedColumn<T>> {
   @override
   Widget build(BuildContext context) {
     var visibleIndex = 0;
-    return Column(
+    final column = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         for (final r in _rows)
@@ -119,7 +123,7 @@ class _DfAnimatedColumnState<T> extends State<DfAnimatedColumn<T>> {
                     children: [
                       if (widget.dividers && visibleIndex++ > 0)
                         Padding(
-                          padding: const EdgeInsets.only(left: 14),
+                          padding: EdgeInsets.zero,
                           child: Container(height: 1, color: AppTheme.line),
                         ),
                       widget.itemBuilder(context, r.item),
@@ -128,6 +132,8 @@ class _DfAnimatedColumnState<T> extends State<DfAnimatedColumn<T>> {
           ),
       ],
     );
+    // No rows: no empty card.
+    return widget.joined && _rows.isNotEmpty ? DfCard(child: column) : column;
   }
 }
 

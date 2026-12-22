@@ -5,6 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/localization/app_strings.dart';
 import '../study_os_svg_icons.dart';
 import 'df_core.dart';
+import 'df_data.dart';
 import 'df_controls.dart';
 import 'df_motion.dart';
 
@@ -50,7 +51,7 @@ class DfGroup extends StatelessWidget {
   const DfGroup({
     super.key,
     required this.children,
-    this.dividerIndent = 14,
+    this.dividerIndent = 0,
     this.color,
   });
 
@@ -163,6 +164,7 @@ class DfRowText extends StatelessWidget {
   final int titleLines;
   final int subtitleLines;
   final double titleSize;
+  final FontWeight titleWeight;
 
   const DfRowText({
     super.key,
@@ -172,7 +174,8 @@ class DfRowText extends StatelessWidget {
     this.done = false,
     this.titleLines = 3,
     this.subtitleLines = 2,
-    this.titleSize = 15,
+    this.titleSize = 16,
+    this.titleWeight = FontWeight.w600,
   });
 
   @override
@@ -187,8 +190,8 @@ class DfRowText extends StatelessWidget {
             fontFamily: AppTheme.uiFontFamily,
             fontSize: titleSize,
             height: 1.3,
-            fontWeight: FontWeight.w500,
-            letterSpacing: -0.1,
+            fontWeight: titleWeight,
+            letterSpacing: -0.15,
             color: done ? AppTheme.text3 : AppTheme.text,
             decoration: done ? TextDecoration.lineThrough : TextDecoration.none,
             decorationColor: AppTheme.text3,
@@ -206,7 +209,7 @@ class DfRowText extends StatelessWidget {
               maxLines: subtitleLines,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 13,
+                fontSize: 14,
                 height: 1.35,
                 color: done ? AppTheme.text3 : AppTheme.text2,
               ),
@@ -235,15 +238,15 @@ class DfTimeCol extends StatelessWidget {
         children: [
           Text(start,
               style: dfNum(
-                  size: 14.5,
-                  height: 1.3,
+                  size: 15,
+                  height: 1.35,
                   color: done ? AppTheme.text3 : AppTheme.text)),
           Text(end,
               style: dfNum(
-                  size: 12.5,
-                  height: 1.3,
+                  size: 13,
+                  height: 1.35,
                   weight: FontWeight.w400,
-                  color: AppTheme.text3)),
+                  color: AppTheme.text2)),
         ],
       ),
     );
@@ -322,6 +325,90 @@ class _DfNowState extends State<DfNow> with SingleTickerProviderStateMixin {
   }
 }
 
+/// Card with a title, a short summary and a body that opens on tap.
+class DfFoldCard extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+  final bool open;
+  final VoidCallback onToggle;
+  final Widget child;
+  const DfFoldCard({
+    super.key,
+    required this.title,
+    this.subtitle,
+    required this.open,
+    required this.onToggle,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return DfCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            expanded: open,
+            child: DfRow(
+              onTap: onToggle,
+              padding: const EdgeInsets.fromLTRB(16, 11, 16, 11),
+              body: DfRowText(title: title, subtitle: subtitle, titleLines: 1),
+              trailing: AnimatedRotation(
+                turns: open ? 0.5 : 0,
+                duration: AppMotion.of(context, AppMotion.base),
+                curve: AppMotion.easeOut,
+                child: StudyOsSvgIcons.icon(StudyOsSvgIcons.chevronDownSvg,
+                    color: AppTheme.text2, size: 20),
+              ),
+            ),
+          ),
+          DfFold(
+            title: '',
+            showHeader: false,
+            open: open,
+            onToggle: onToggle,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [Container(height: 1, color: AppTheme.line), child],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Progress of the item that goes on now: a thin bar and the time left.
+class DfLiveLine extends StatelessWidget {
+  final double value;
+  final String left;
+  const DfLiveLine({super.key, required this.value, required this.left});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: DfBar(value: value, height: 4, color: AppTheme.success),
+        ),
+        const SizedBox(width: 12),
+        Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(
+                text: left,
+                style: dfNum(size: 16, color: AppTheme.success),
+              ),
+              TextSpan(text: ' ${tr('до кінця', 'left')}'),
+            ],
+          ),
+          style: TextStyle(fontSize: 14, height: 1.4, color: AppTheme.text2),
+        ),
+      ],
+    );
+  }
+}
+
 /// Collapsible "Done" block: header with count + chevron, animated body.
 class DfFold extends StatelessWidget {
   final String title;
@@ -352,24 +439,21 @@ class DfFold extends StatelessWidget {
             onTap: onToggle,
             scale: 0.99,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 15),
               child: Row(
                 children: [
-                  StudyOsSvgIcons.icon(StudyOsSvgIcons.checkSvg,
-                      color: AppTheme.text2, size: 16),
-                  const SizedBox(width: 8),
                   Text(title,
                       style: TextStyle(
-                          fontSize: 13.5,
+                          fontSize: 14,
                           fontWeight: FontWeight.w500,
                           color: AppTheme.text2)),
                   if (count != null) ...[
                     const SizedBox(width: 6),
                     Text('$count',
                         style: dfNum(
-                            size: 12,
+                            size: 14,
                             weight: FontWeight.w500,
-                            color: AppTheme.text3)),
+                            color: AppTheme.text2)),
                   ],
                   const Spacer(),
                   AnimatedRotation(
@@ -377,7 +461,7 @@ class DfFold extends StatelessWidget {
                     duration: AppMotion.of(context, AppMotion.base),
                     curve: AppMotion.easeOut,
                     child: StudyOsSvgIcons.icon(StudyOsSvgIcons.chevronDownSvg,
-                        color: AppTheme.text2, size: 16),
+                        color: AppTheme.text2, size: 19),
                   ),
                 ],
               ),
@@ -449,6 +533,9 @@ class DfHeader extends StatelessWidget {
   /// Shown right after the title on the same line (e.g. a month picker).
   final Widget? titleTrailing;
 
+  /// Drawn instead of [title] (the plan's big day number).
+  final Widget? titleWidget;
+
   const DfHeader({
     super.key,
     required this.title,
@@ -456,6 +543,7 @@ class DfHeader extends StatelessWidget {
     this.actions = const [],
     this.onBack,
     this.titleTrailing,
+    this.titleWidget,
   });
 
   @override
@@ -482,15 +570,15 @@ class DfHeader extends StatelessWidget {
                 Row(
                   children: [
                     Flexible(
-                      child: Text(
+                      child: titleWidget ?? Text(
                         title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: sub ? 21 : 28,
-                          height: 1.1,
+                          fontSize: sub ? 27 : 34,
+                          height: 1.15,
                           fontWeight: FontWeight.w600,
-                          letterSpacing: sub ? -0.4 : -0.8,
+                          letterSpacing: sub ? -0.8 : -1.1,
                           color: AppTheme.text,
                         ),
                       ),
@@ -577,7 +665,7 @@ class DfIconTile extends StatelessWidget {
       height: 32,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: active ? AppTheme.primaryAccent : AppTheme.surface2,
+        color: active ? AppTheme.accentFill : AppTheme.surface2,
         borderRadius: BorderRadius.circular(9),
       ),
       child: StudyOsSvgIcons.icon(svg,

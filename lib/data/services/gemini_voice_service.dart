@@ -119,10 +119,40 @@ class GeminiVoiceService {
     'whisper-large-v3-turbo',
   ];
 
+  // OpenAI speaks the same API as Groq; only the address and models differ.
+  // Shutdown dates: https://developers.openai.com/api/docs/deprecations
+  static const String openAiChatEndpoint =
+      'https://api.openai.com/v1/chat/completions';
+  static const String openAiAudioEndpoint =
+      'https://api.openai.com/v1/audio/transcriptions';
+  static const List<String> _openAiCandidateModels = [
+    'gpt-6-luna',
+    'gpt-4.1-mini',
+  ];
+  static const List<String> openAiSpeechModels = [
+    'gpt-transcribe',
+    'gpt-4o-mini-transcribe',
+  ];
+
+  /// Chat models to choose from in Settings, for the service of [key].
+  static List<String> modelsFor(String key) => switch (AiConsent.kindOf(key)) {
+    AiKind.groq => _groqCandidateModels,
+    AiKind.openAi => _openAiCandidateModels,
+    AiKind.gemini => _candidateModels,
+    null => const [],
+  };
+
   GeminiVoiceService({required this.apiKey});
 
   /// True when the configured API key is a Groq key (`gsk_...`).
-  bool get isGroqKey => apiKey.trim().startsWith('gsk_');
+  bool get isGroqKey => AiConsent.kindOf(apiKey) == AiKind.groq;
+
+  bool get _isOpenAiKey => AiConsent.kindOf(apiKey) == AiKind.openAi;
+
+  /// Groq or OpenAI: speech to text first, then a chat model.
+  bool get _twoSteps => isGroqKey || _isOpenAiKey;
+
+  String get _serviceName => _isOpenAiKey ? 'OpenAI' : 'Groq';
 
   static String _resolveOutputLanguage(String? targetUiLanguage) {
     final raw =
@@ -211,7 +241,7 @@ class GeminiVoiceService {
     final effectiveMimeType = detected.mimeType;
 
     // If Groq key is configured, use Groq Whisper + Groq multi-model LLM
-    if (isGroqKey) {
+    if (_twoSteps) {
       final transcript = cleanTranscript(
         await _transcribeAudioWithGroq(
           audioBytes,
@@ -318,7 +348,7 @@ class GeminiVoiceService {
     final models = <String>{
       if (customWhisperModel != null && customWhisperModel.trim().isNotEmpty)
         customWhisperModel.trim(),
-      ...groqWhisperCandidateModels,
+      ...(_isOpenAiKey ? openAiSpeechModels : groqWhisperCandidateModels),
     }.toList();
 
     final detected = detectAudioFormat(audioBytes, fallbackMimeType: mimeType);
@@ -326,7 +356,10 @@ class GeminiVoiceService {
 
     for (final modelName in models) {
       final request =
-          http.MultipartRequest('POST', Uri.parse(groqAudioEndpoint));
+          http.MultipartRequest(
+              'POST',
+              Uri.parse(
+                  _isOpenAiKey ? openAiAudioEndpoint : groqAudioEndpoint));
       request.headers['Authorization'] = 'Bearer ${apiKey.trim()}';
       request.fields['model'] = modelName;
       request.fields['response_format'] = 'json';
@@ -359,7 +392,7 @@ class GeminiVoiceService {
         }
       }
       lastError = Exception(
-        'Groq Whisper HTTP ${response.statusCode} ($modelName): ${response.body}',
+        '$_serviceName speech HTTP ${response.statusCode} ($modelName): ${response.body}',
       );
       if (response.statusCode != 404 &&
           response.statusCode != 429 &&
@@ -367,7 +400,7 @@ class GeminiVoiceService {
         break;
       }
     }
-    throw lastError ?? Exception('Groq Whisper transcription failed');
+    throw lastError ?? Exception('$_serviceName transcription failed');
   }
 
   /// Transcribes raw audio bytes into text using Groq Whisper or Gemini 2.5 Multimodal
@@ -377,7 +410,7 @@ class GeminiVoiceService {
     String speechLanguage = 'auto',
   }) async {
     final detected = detectAudioFormat(audioBytes, fallbackMimeType: mimeType);
-    if (isGroqKey) {
+    if (_twoSteps) {
       return _transcribeAudioWithGroq(
         audioBytes,
         mimeType: detected.mimeType,
@@ -605,7 +638,7 @@ class GeminiVoiceService {
     String userMessage,
   ) async {
     final modelsToTry = resolvedModels(
-      _groqCandidateModels,
+      _isOpenAiKey ? _openAiCandidateModels : _groqCandidateModels,
       cached: _freshGroqModel,
       override: SettingsService().cachedSettings.customAiModel,
     );
@@ -619,16 +652,18 @@ class GeminiVoiceService {
       for (final useJsonObjectFormat in [true, false]) {
         final left = _aiBudget - sw.elapsed;
         if (left < const Duration(seconds: 2)) {
-          lastError ??= TimeoutException('Groq: no time left');
+          lastError ??= TimeoutException('$_serviceName: no time left');
           fatal = true;
           break;
         }
         try {
           final bodyMap = <String, dynamic>{
             'model': modelName,
-            'temperature': 0.1,
-            // A long dictation (10+ items) must not be cut off.
-            'max_tokens': 8192,
+            // A long dictation (10+ items) must not be cut off. The newer
+            // OpenAI models take only this name and no temperature.
+            if (_isOpenAiKey)
+              'max_completion_tokens': 8192
+            else ...{'temperature': 0.1, 'max_tokens': 8192},
             'messages': [
               {'role': 'system', 'content': systemPrompt},
               {'role': 'user', 'content': userMessage},
@@ -640,7 +675,9 @@ class GeminiVoiceService {
 
           final response = await _http
               .post(
-                Uri.parse(groqChatEndpoint),
+                Uri.parse(_isOpenAiKey
+                    ? openAiChatEndpoint
+                    : groqChatEndpoint),
                 headers: {
                   'Authorization': 'Bearer ${apiKey.trim()}',
                   'Content-Type': 'application/json',
@@ -661,7 +698,7 @@ class GeminiVoiceService {
             if (choices != null &&
                 choices.isNotEmpty &&
                 choices.first['finish_reason'] == 'length') {
-              lastError = Exception('Groq answer cut off ($modelName)');
+              lastError = Exception('$_serviceName answer cut off ($modelName)');
               break;
             }
             if (choices != null && choices.isNotEmpty) {
@@ -678,7 +715,7 @@ class GeminiVoiceService {
           if (response.statusCode == 404 ||
               response.body.contains('model_not_found')) {
             lastError = Exception(
-              'Groq API 404 ($modelName): ${response.body}',
+              '$_serviceName API 404 ($modelName): ${response.body}',
             );
             break;
           }
@@ -687,7 +724,7 @@ class GeminiVoiceService {
             continue;
           }
           lastError = Exception(
-            'Groq API error ${response.statusCode} ($modelName): ${response.body}',
+            '$_serviceName API error ${response.statusCode} ($modelName): ${response.body}',
           );
           // A bad key fails for every model; a 429 limit is per model.
           if (response.statusCode == 401 || response.statusCode == 403) {
@@ -708,7 +745,7 @@ class GeminiVoiceService {
         }
       }
     }
-    throw lastError ?? Exception('All Groq candidate models failed');
+    throw lastError ?? Exception('All $_serviceName models failed');
   }
 
   /// [base] plus one second per 50 KB sent (about 400 kbit/s uplink).
@@ -848,7 +885,7 @@ ${VoiceRules.promptRules(now: now)}
 
     try {
       final String jsonText;
-      if (isGroqKey) {
+      if (_twoSteps) {
         jsonText = await _generateWithGroqChat(
           systemPrompt,
           'Вхідне повідомлення користувача:\n"$transcript"',

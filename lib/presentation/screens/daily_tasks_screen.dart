@@ -207,8 +207,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     _loadFromTasksStorage();
   }
 
-  String _getMonthShortName(int month) => DateNames.monthShort(month);
-
   void _onUiPrefs() => whenShown(_rebuild);
 
   void _rebuild() => setState(() {});
@@ -448,7 +446,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
       if (mounted) {
         AppToast.showError(
           context,
-          tr('Не вдалося видалити завдання', 'Could not delete the task'),
+          tr('Не вдалося видалити задачу', 'Could not delete the task'),
         );
       }
       return false;
@@ -557,7 +555,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primaryAccent,
+              backgroundColor: AppTheme.accentFill,
             ),
             onPressed: () {
               // An empty field clears the goal.
@@ -888,7 +886,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    tr('Нове завдання', 'New Task'),
+                    tr('Нова задача', 'New Task'),
                     style: TextStyle(
                       color: AppTheme.text,
                       fontSize: 19,
@@ -908,7 +906,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                       },
                       items: [
                         DfSeg(0, tr('Розклад', 'Schedule')),
-                        DfSeg(1, tr('Завдання', 'Task')),
+                        DfSeg(1, tr('Задача', 'Task')),
                         DfSeg(2, tr('Звичка', 'Habit')),
                       ],
                     ),
@@ -975,7 +973,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                             : null,
                         filled: true,
                         fillColor: AppTheme.field,
-                        labelText: tr('Назва завдання', 'Task title'),
+                        labelText: tr('Назва задачі', 'Task title'),
                         labelStyle: TextStyle(
                           color: AppTheme.text2,
                           fontSize: 12,
@@ -1016,11 +1014,11 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                         ? tr('Додати в Загалом', 'Add to General')
                         : selectedMode == 1
                         ? tr(
-                            'Додати в завдання на завтра',
+                            'Додати в задачі на завтра',
                             'Add to tomorrow\'s tasks',
                           )
                         : tr(
-                            'Додати в завдання на сьогодні',
+                            'Додати в задачі на сьогодні',
                             'Add to today\'s tasks',
                           ),
                     onTap: () async {
@@ -1091,7 +1089,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                           AppToast.showError(
                             context,
                             tr(
-                              'Не вдалося зберегти завдання',
+                              'Не вдалося зберегти задачу',
                               'Could not save the task',
                             ),
                           );
@@ -1103,7 +1101,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                         Navigator.pop(ctx);
                         AppToast.showSuccess(
                           context,
-                          tr('Завдання успішно додано!', 'Task added!'),
+                          tr('Задачу успішно додано!', 'Task added!'),
                         );
                       }
                     },
@@ -1184,7 +1182,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                     children: [
                       Expanded(
                         child: Text(
-                          tr('Редагувати завдання', 'Edit Task'),
+                          tr('Редагувати задачу', 'Edit Task'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -1200,7 +1198,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                           color: AppTheme.danger,
                           size: 20,
                         ),
-                        tooltip: tr('Видалити завдання', 'Delete task'),
+                        tooltip: tr('Видалити задачу', 'Delete task'),
                         onPressed: () async {
                           final confirmed = await AppConfirmDialog.show(
                             ctx,
@@ -1219,7 +1217,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                             Navigator.pop(ctx);
                             AppToast.show(
                               context,
-                              tr('Завдання видалено', 'Task deleted'),
+                              tr('Задачу видалено', 'Task deleted'),
                             );
                           }
                         },
@@ -1272,7 +1270,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                     decoration: InputDecoration(
                       filled: true,
                       fillColor: AppTheme.field,
-                      labelText: tr('Назва завдання', 'Task title'),
+                      labelText: tr('Назва задачі', 'Task title'),
                       labelStyle: TextStyle(
                         color: AppTheme.text2,
                         fontSize: 12,
@@ -1370,7 +1368,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                             ),
                             Switch.adaptive(
                               value: moveToSchedule,
-                              activeTrackColor: AppTheme.primaryAccent,
+                              activeTrackColor: AppTheme.accentFill,
                               onChanged: (val) =>
                                   setModalState(() => moveToSchedule = val),
                             ),
@@ -1608,7 +1606,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                           AppToast.showSuccess(
                             context,
                             tr(
-                              'Завдання перенесено в розклад дня та синхронізовано з календарем!',
+                              'Задачу перенесено в розклад дня та синхронізовано з календарем!',
                               'Task moved to day schedule and synced to calendar!',
                             ),
                           );
@@ -1656,7 +1654,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                             AppToast.showError(
                               context,
                               tr(
-                                'Не вдалося зберегти завдання',
+                                'Не вдалося зберегти задачу',
                                 'Could not save the task',
                               ),
                             );
@@ -1672,7 +1670,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                           Navigator.pop(ctx);
                           AppToast.showSuccess(
                             context,
-                            tr('Завдання успішно оновлено!', 'Task updated!'),
+                            tr('Задачу успішно оновлено!', 'Task updated!'),
                           );
                         }
                       }
@@ -1766,13 +1764,29 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
       opacity: _fadeAnimation,
       child: SlideTransition(position: _slideAnimation, child: child),
     );
-    Widget columnTitle(String text) => Text(
-      text,
-      style: TextStyle(
-        fontSize: 16,
-        fontWeight: FontWeight.w600,
-        letterSpacing: -0.2,
-        color: AppTheme.text,
+    // Desktop: each column has its own day, today's date stays on top.
+    Widget columnHead(String text, List<Widget> chips) => Container(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: AppTheme.line)),
+      ),
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.3,
+                color: AppTheme.text,
+              ),
+            ),
+          ),
+          DfChipRow(chips: chips),
+        ],
       ),
     );
 
@@ -1792,9 +1806,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        columnTitle(AppStrings.dayScheduleTab),
-                        const SizedBox(height: 10),
-                        _buildDayTabSwitcher(),
+                        columnHead(tr('Розклад', 'Schedule'), _dayChips()),
                         const SizedBox(height: 14),
                         animated(_buildScheduleTimelineView()),
                       ],
@@ -1805,8 +1817,8 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        columnTitle(AppStrings.tasksTab),
-                        const SizedBox(height: 10),
+                        columnHead(tr('Задачі', 'Tasks'), _taskChips()),
+                        const SizedBox(height: 14),
                         _buildTasksChecklistView(),
                       ],
                     ),
@@ -1814,8 +1826,15 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                 ],
               )
             else ...[
-              _buildMainViewSwitcher(),
-              if (_mainViewMode == 0) _buildDayTabSwitcher(),
+              DfTabs<int>(
+                value: _mainViewMode,
+                onChanged: _switchMainViewMode,
+                items: [
+                  DfSeg(0, tr('Розклад', 'Schedule')),
+                  DfSeg(1, tr('Задачі', 'Tasks')),
+                ],
+                chips: _mainViewMode == 0 ? _dayChips() : _taskChips(),
+              ),
               animated(
                 _mainViewMode == 0
                     ? _buildScheduleTimelineView()
@@ -1828,7 +1847,54 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     );
   }
 
-  // Header matching redesign Study OS
+  /// The day the open list is about (today for "Later" and on a computer).
+  DateTime _shownDay(bool desk) {
+    final tomorrow = !desk &&
+        (_mainViewMode == 0 ? _selectedDayTab == 1 : _tasksSubMode == 1);
+    return tomorrow
+        ? LogicalDateHelper.nextLogicalDate()
+        : LogicalDateHelper.currentLogicalDate();
+  }
+
+  Widget _dayTitle(bool desk) {
+    final d = _shownDay(desk);
+    final wd = tr(
+      _ukWdLongPlan[d.weekday - 1].toLowerCase(),
+      _enWdLongPlan[d.weekday - 1],
+    );
+    final word = desk
+        ? '${tr(_ukMonthsGenPlan[d.month - 1], DateNames.enMonths[d.month - 1])}, $wd'
+        : wd;
+    // One line that shrinks when the screen is narrow or the font is large.
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Semantics(
+        header: true,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Text(
+              '${d.day}',
+              style: dfNum(size: 44, height: 1.1, letterSpacing: -1.5),
+            ),
+            const SizedBox(width: 9),
+            Text(
+              word,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
+                color: AppTheme.text,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildHeader() {
     final desk = dfIsDesktop(context);
     final total = _scheduleSlots.length;
@@ -1836,12 +1902,15 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
 
     return DfHeader(
       title: tr('План', 'Plan'),
-      titleTrailing: const PlanCalendarButton(),
+      titleWidget: _dayTitle(desk),
+      titleTrailing: desk ? const PlanCalendarButton() : null,
       actions: [
+        if (!desk) ...[const PlanCalendarButton(), const SizedBox(width: 6)],
         if (total > 0) ...[
           DfRing(
             // The ring is full (green) at the user's daily goal.
             value: (done / total) / (UiPrefsService().dayGoalPercent / 100),
+            size: 42,
             label: '$done/$total',
             color: done / total >= UiPrefsService().dayGoalPercent / 100
                 ? AppTheme.success
@@ -1872,36 +1941,64 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     );
   }
 
-  // Day Tab Switcher: [ Сьогодні | Завтра ]
-  Widget _buildDayTabSwitcher() {
-    final today = LogicalDateHelper.currentLogicalDate();
-    final tomorrow = LogicalDateHelper.nextLogicalDate();
-    return DfSegmented<int>.small(
-      value: _selectedDayTab,
-      onChanged: _switchDayTab,
-      items: [
-        DfSeg(
-          0,
-          '${tr('Сьогодні', 'Today')} · ${today.day} ${_getMonthShortName(today.month)}',
-        ),
-        DfSeg(
-          1,
-          '${tr('Завтра', 'Tomorrow')} · ${tomorrow.day} ${_getMonthShortName(tomorrow.month)}',
-        ),
-      ],
+  Widget _dayChip(
+    DateTime d, {
+    required bool selected,
+    required VoidCallback onTap,
+    bool later = false,
+  }) {
+    final wd = tr(
+      DateNames.ukWeekdays[d.weekday - 1],
+      DateNames.enWeekdays[d.weekday - 1],
+    ).toLowerCase();
+    return DfDayChip(
+      top: later ? tr('далі', 'later') : wd,
+      main: later ? '${d.day}+' : '${d.day}',
+      selected: selected,
+      onTap: onTap,
+      semantic: later
+          ? tr('Пізніше', 'Later')
+          : LogicalDateHelper.daysBetween(
+                  LogicalDateHelper.currentLogicalDate(), d) ==
+              0
+          ? tr('Сьогодні', 'Today')
+          : tr('Завтра', 'Tomorrow'),
     );
   }
 
-  // Switcher: [Розклад дня] vs [Завдання] (Day Forge 36px seg-track spec)
-  Widget _buildMainViewSwitcher() {
-    return DfSegmented<int>(
-      value: _mainViewMode,
-      onChanged: _switchMainViewMode,
-      items: [
-        DfSeg(0, tr('Розклад', 'Schedule')),
-        DfSeg(1, AppStrings.tasksTab),
-      ],
-    );
+  List<Widget> _dayChips() => [
+    _dayChip(
+      LogicalDateHelper.currentLogicalDate(),
+      selected: _selectedDayTab == 0,
+      onTap: () => _switchDayTab(0),
+    ),
+    _dayChip(
+      LogicalDateHelper.nextLogicalDate(),
+      selected: _selectedDayTab == 1,
+      onTap: () => _switchDayTab(1),
+    ),
+  ];
+
+  List<Widget> _taskChips() {
+    final next = LogicalDateHelper.nextLogicalDate();
+    return [
+      _dayChip(
+        LogicalDateHelper.currentLogicalDate(),
+        selected: _tasksSubMode == 0,
+        onTap: () => _switchTasksSubMode(0),
+      ),
+      _dayChip(
+        next,
+        selected: _tasksSubMode == 1,
+        onTap: () => _switchTasksSubMode(1),
+      ),
+      _dayChip(
+        DateTime(next.year, next.month, next.day + 1),
+        selected: _tasksSubMode == 2,
+        onTap: () => _switchTasksSubMode(2),
+        later: true,
+      ),
+    ];
   }
 
   // Goals Section (Weekly + Monthly) shown inside the Tasks tab
@@ -1915,73 +2012,48 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
 
   Widget _buildGoalsSection() {
     final now = LogicalDateHelper.currentLogicalDate();
-    final daysLeftWeek = 7 - now.weekday;
-    final weekDaysBadge = daysLeftWeek == 0
-        ? tr('останній день', 'last day')
-        : (daysLeftWeek == 1
-              ? tr('залишився 1 день', '1 day left')
-              : tr('залишилось $daysLeftWeek дн.', '$daysLeftWeek days left'));
-
     final lastDayOfMonth = DateTime(now.year, now.month + 1, 0).day;
-    final daysLeftMonth = lastDayOfMonth - now.day;
-    final monthDaysBadge = daysLeftMonth == 0
+    String left(int d) => d == 0
         ? tr('останній день', 'last day')
-        : (daysLeftMonth == 1
-              ? tr('залишився 1 день', '1 day left')
-              : tr(
-                  'залишилось $daysLeftMonth дн.',
-                  '$daysLeftMonth days left',
-                ));
+        : tr('$d ${ukDaysWord(d)}', '$d ${d == 1 ? 'day' : 'days'}');
 
     Widget goal(
       String label,
       String badge,
       String text,
-      Color color,
       VoidCallback onTap, {
       required bool empty,
     }) {
       return DfRow(
         onTap: onTap,
-        padding: const EdgeInsets.fromLTRB(14, 9, 12, 9),
+        padding: const EdgeInsets.fromLTRB(16, 11, 16, 11),
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                DfTag(label, color: color),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    badge,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.text3,
-                      fontFeatures: AppTheme.tabular,
-                    ),
-                  ),
-                ),
-              ],
+            Text(label, style: TextStyle(fontSize: 13, color: AppTheme.text2)),
+            const SizedBox(height: 2),
+            // No goal yet: the prompt reads as a hint, not as a goal.
+            Text(
+              text,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 16,
+                height: 1.3,
+                fontWeight: empty ? FontWeight.w400 : FontWeight.w600,
+                letterSpacing: -0.15,
+                color: empty ? AppTheme.text3 : AppTheme.text,
+              ),
             ),
-            const SizedBox(height: 4),
-            if (empty)
-              // No goal yet: the prompt reads as a hint, not as a goal.
-              Text(
-                text,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 14, color: AppTheme.text3),
-              )
-            else
-              DfRowText(title: text, titleLines: 1, titleSize: 14),
           ],
         ),
-        trailing: StudyOsSvgIcons.icon(
-          StudyOsSvgIcons.editPencilSvg,
-          size: 15,
-          color: AppTheme.text3,
+        trailing: Text(
+          badge,
+          style: TextStyle(
+            fontSize: 14,
+            color: AppTheme.text2,
+            fontFeatures: AppTheme.tabular,
+          ),
         ),
       );
     }
@@ -1991,19 +2063,17 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
       children: [
         if (ui.showWeeklyGoal)
           goal(
-            tr('Ціль · Тиждень', 'Goal · Week'),
-            weekDaysBadge,
+            tr('Тиждень', 'Week'),
+            left(7 - now.weekday),
             _localizedWeeklyGoal,
-            AppTheme.primaryAccent,
             _editWeeklyGoal,
             empty: _weeklyGoal.trim().isEmpty,
           ),
         if (ui.showMonthlyGoal)
           goal(
-            tr('Ціль · Місяць', 'Goal · Month'),
-            monthDaysBadge,
+            tr('Місяць', 'Month'),
+            left(lastDayOfMonth - now.day),
             _localizedMonthlyGoal,
-            AppTheme.warning,
             _editMonthlyGoal,
             empty: _monthlyGoal.trim().isEmpty,
           ),
@@ -2147,23 +2217,32 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
       );
     }
 
-    final activeSlots = _scheduleSlots.where((s) => !s.isDone).toList();
+    final open = _scheduleSlots.where((s) => !s.isDone).toList();
+    // What goes on now stands above the list.
+    final liveSlots = open.where((s) => _liveOf(s) != null).toList();
+    final activeSlots = open.where((s) => _liveOf(s) == null).toList();
     final completedSlots = _scheduleSlots.where((s) => s.isDone).toList();
 
     // Keyed by day: another day is a new list (no rows collapsing out).
-    // Each slot is its own card (not one joined block).
-    Widget group(List<_ScheduleSlotModel> slots, bool completed) =>
+    Widget group(
+      List<_ScheduleSlotModel> slots,
+      bool completed, {
+      bool live = false,
+    }) =>
         AnimatedSize(
-          key: ValueKey('slots_${_activeDate}_$completed'),
+          key: ValueKey('slots_${_activeDate}_${live ? 'live' : completed}'),
           duration: AppMotion.of(context, AppMotion.slow),
           curve: AppMotion.easeOut,
           alignment: Alignment.topCenter,
           child: DfAnimatedColumn<_ScheduleSlotModel>(
             items: slots,
             idOf: (s) => s.id,
-            separate: true,
+            separate: live,
+            joined: !live,
+            wrapInCard: false,
             itemBuilder: (_, s) => DfSwipeDone(
               itemKey: ValueKey('swipe_slot_${s.id}'),
+              radius: live ? AppTheme.rCard : 0,
               enabled: _swipePlan && !completed && !s.isDone,
               onDone: () => _slotSwiped(s),
               child: _buildScheduleSlotCard(s),
@@ -2174,13 +2253,17 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DfLabel(
-          _selectedDayTab == 0
-              ? tr('Далі сьогодні', 'Up next today')
-              : tr('Заплановано на завтра', 'Planned for tomorrow'),
-          count: activeSlots.length,
-        ),
-        const SizedBox(height: 8),
+        group(liveSlots, false, live: true),
+        if (activeSlots.isNotEmpty) ...[
+          if (liveSlots.isNotEmpty) const SizedBox(height: 14),
+          DfLabel(
+            _selectedDayTab == 0
+                ? tr('Далі сьогодні', 'Up next today')
+                : tr('Заплановано на завтра', 'Planned for tomorrow'),
+            count: activeSlots.length,
+          ),
+          const SizedBox(height: 10),
+        ],
         // Always mounted (see the tasks list): no jump on the last item.
         group(activeSlots, false),
         _doneFoldSlot(
@@ -2392,20 +2475,44 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     );
   }
 
+  /// Start and end minutes of a slot that goes on now, else null.
+  ({int from, int length, int left})? _liveOf(_ScheduleSlotModel slot) {
+    if (slot.isDone || _selectedDayTab != 0) return null;
+    final a = parseHhmm(_formatTimeDisplay(slot.startTime));
+    final b = parseHhmm(_formatTimeDisplay(slot.endTime));
+    if (a == null || b == null) return null;
+    final now = DateTime.now();
+    final nowMin = now.hour * 60 + now.minute;
+    if (!isNowInSlot(nowMin, a, b)) return null;
+    // Wraps past midnight: 23:00-01:00 at 23:30 has 1 h 30 left.
+    return (
+      from: a,
+      length: (b - a + 1440) % 1440,
+      left: (b - nowMin + 1440) % 1440,
+    );
+  }
+
+  void _openSlot(_ScheduleSlotModel slot) {
+
+    final ev = _calEvents[slot.id];
+    if (ev != null) {
+      final day =
+          DateTime.tryParse(_activeDate) ??
+          LogicalDateHelper.currentLogicalDate();
+      openEventEditor(context, day: day, event: ev);
+      return;
+    }
+    final idx = _scheduleSlots.indexOf(slot);
+    if (idx != -1) _showEditScheduleSlotDialog(slot, idx);
+    }
+
   Widget _buildScheduleSlotCard(_ScheduleSlotModel slot) {
     final done = slot.isDone || _completingSlotIds.contains(slot.id);
     final start = _formatTimeDisplay(slot.startTime);
     final end = _formatTimeDisplay(slot.endTime);
 
     final a = parseHhmm(start), b = parseHhmm(end);
-    final now = DateTime.now();
-    final nowMin = now.hour * 60 + now.minute;
-    final live =
-        !done &&
-        _selectedDayTab == 0 &&
-        a != null &&
-        b != null &&
-        isNowInSlot(nowMin, a, b);
+    final live = _liveOf(slot);
     final calendarRow = _isCalendarRow(slot);
     String meta = ItemCategories.label(slot.category);
     if (a != null && b != null && b > a) {
@@ -2420,46 +2527,18 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
         if (slot.description.isNotEmpty) slot.description,
       ].where((s) => s.isNotEmpty).join('\n');
     }
-    final cat = slot.category.toLowerCase();
-    // Lesson types come in Ukrainian from the KPI schedule, in English
-    // from items made with the English UI.
-    final (String?, Color?, Color?) tag =
-        cat.contains('лек') || cat.contains('lect')
-        ? (
-            tr('Лекція', 'Lecture'),
-            AppTheme.tagLectureText,
-            AppTheme.tagLectureBg,
-          )
-        : cat.contains('прак') || cat.contains('pract')
-        ? (tr('Практика', 'Practice'), AppTheme.tagPracText, AppTheme.tagPracBg)
-        : cat.contains('лаб') || cat.contains('lab')
-        ? (tr('Лабораторна', 'Lab'), AppTheme.tagLabText, AppTheme.tagLabBg)
-        : (null, null, null);
-
-    return DfRow(
-      key: ValueKey(slot.id),
-      live: live,
-      padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
-      onTap: () {
-        final ev = _calEvents[slot.id];
-        if (ev != null) {
-          final day =
-              DateTime.tryParse(_activeDate) ??
-              LogicalDateHelper.currentLogicalDate();
-          openEventEditor(context, day: day, event: ev);
-          return;
-        }
-        final idx = _scheduleSlots.indexOf(slot);
-        if (idx != -1) _showEditScheduleSlotDialog(slot, idx);
-      },
+    final row = DfRow(
+      top: live != null,
+      padding: EdgeInsets.fromLTRB(14, live != null ? 12 : 10, 4, live != null ? 0 : 10),
+      onTap: live != null ? null : () => _openSlot(slot),
       leading: UiPrefsService().itemColors && !calendarRow
           ? Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
                   width: 3,
-                  height: 30,
-                  margin: const EdgeInsets.only(right: 8),
+                  height: 38,
+                  margin: const EdgeInsets.only(right: 11),
                   decoration: BoxDecoration(
                     color: slot.color,
                     borderRadius: BorderRadius.circular(2),
@@ -2475,27 +2554,46 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
         titleLines: 2,
         subtitle: meta,
         subtitleLines: calendarRow ? 40 : 1,
-        subtitleWidget: live
-            ? DfNow(
-                '${tr('Зараз', 'Now')} · ${tr('ще', 'left')} '
-                // Wraps past midnight: 23:00-01:00 at 23:30 has 1 h 30 left.
-                '${AppStrings.formatDuration(((b - nowMin + 1440) % 1440) ~/ 60, ((b - nowMin + 1440) % 1440) % 60)}',
-              )
-            : null,
+        titleSize: live != null ? 17 : 16,
       ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (tag.$1 != null) DfTag(tag.$1!, color: tag.$2, background: tag.$3),
           if (calendarRow)
             DfTag(tr('Календар', 'Calendar'), color: AppTheme.text3),
           // Swipe mode: no box on open items; ticked ones can be unticked.
           if (!_swipePlan || slot.isDone)
             DfCheckbox(
               value: done,
+              round: true,
+              color: AppTheme.success,
               onTap: () => _toggleSlotWithAnimation(slot),
             ),
         ],
+      ),
+    );
+    if (live == null) return KeyedSubtree(key: ValueKey(slot.id), child: row);
+    return DfPressable(
+      key: ValueKey(slot.id),
+      onTap: () => _openSlot(slot),
+      scale: 0.99,
+      child: DfCard(
+        color: AppTheme.surface2,
+        borderColor: AppTheme.lineStrong,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            row,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+              child: DfLiveLine(
+                value: live.length == 0 ? 0 : 1 - live.left / live.length,
+                left: AppStrings.formatDuration(
+                    live.left ~/ 60, live.left % 60),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -2533,18 +2631,18 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
       emptyTitle = AppStrings.emptyTasksTitle;
       emptySubtitle = AppStrings.emptyTasksSubtitle;
     } else if (_tasksSubMode == 1) {
-      emptyTitle = tr('Немає завдань на завтра', 'No tasks for tomorrow');
+      emptyTitle = tr('Немає задач на завтра', 'No tasks for tomorrow');
       emptySubtitle = tr(
-        'Додайте завдання, які плануєте виконати завтра',
+        'Додайте задачі, які плануєте виконати завтра',
         'Add tasks you plan to do tomorrow',
       );
     } else {
       emptyTitle = tr(
-        'Немає завдань у загальному списку',
+        'Немає задач у загальному списку',
         'No tasks in general list',
       );
       emptySubtitle = tr(
-        'Додайте стратегічні або майбутні завдання',
+        'Додайте стратегічні або майбутні задачі',
         'Add strategic or upcoming tasks',
       );
     }
@@ -2626,7 +2724,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     _moreTasks =
         activeList.length > _taskLimit ||
         (_showCompletedTasks && completedList.length > _taskLimit);
-    // Each task is its own card (not one joined block).
     Widget group(List<_DailyTaskViewModel> tasks) => AnimatedSize(
       duration: AppMotion.of(context, AppMotion.slow),
       curve: AppMotion.easeOut,
@@ -2634,11 +2731,10 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
       child: DfAnimatedColumn<_DailyTaskViewModel>(
         items: tasks,
         idOf: (t) => t.id,
-        separate: true,
-        // _buildTaskCard is a card already.
-        wrapInCard: false,
+        joined: true,
         itemBuilder: (_, t) => DfSwipeDone(
           itemKey: ValueKey('swipe_task_${t.id}'),
+          radius: 0,
           enabled: _swipeTasks && !t.isCompleted,
           onDone: () => _taskSwiped(t),
           child: _buildTaskCard(t, todayDate),
@@ -2655,25 +2751,32 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
         duration: AppMotion.of(context, AppMotion.slow),
         curve: AppMotion.easeOut,
         alignment: Alignment.topCenter,
-        child: ReorderableListView.builder(
+        child: tasks.isEmpty
+            ? const SizedBox(width: double.infinity)
+            : DfCard(child: ReorderableListView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           buildDefaultDragHandles: false,
           itemCount: tasks.length,
           onReorderItem: (from, to) => _reorderTask(tasks, from, to),
           proxyDecorator: (child, _, _) => Material(
-            color: Colors.transparent,
+            color: AppTheme.surface2,
             elevation: 6,
             shadowColor: Colors.black45,
-            borderRadius: BorderRadius.circular(AppTheme.rCard),
+            borderRadius: BorderRadius.circular(AppTheme.rCtl),
             child: child,
           ),
           itemBuilder: (_, i) {
             final t = tasks[i];
-            final card = Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+            final card = Container(
+              decoration: BoxDecoration(
+                border: i == 0
+                    ? null
+                    : Border(top: BorderSide(color: AppTheme.line)),
+              ),
               child: DfSwipeDone(
                 itemKey: ValueKey('swipe_task_${t.id}'),
+                radius: 0,
                 enabled: swipe && !_reorderTasks && !t.isCompleted,
                 onDone: () => _taskSwiped(t),
                 child: _buildTaskCard(t, todayDate),
@@ -2688,7 +2791,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                     child: MouseRegion(
                       cursor: SystemMouseCursors.grab,
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(0, 0, 8, 8),
+                        padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
                         child: StudyOsSvgIcons.icon(
                           StudyOsSvgIcons.dragHandleSvg,
                           color: AppTheme.text3,
@@ -2707,7 +2810,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
               child: card,
             );
           },
-        ),
+        )),
       );
     }
 
@@ -2719,10 +2822,11 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
           _buildGoalsSection(),
           const SizedBox(height: 14),
         ],
-        _buildTasksSubModeSwitcher(),
-        const SizedBox(height: 14),
-        _buildSearchPill(),
-        const SizedBox(height: 14),
+        // Search only helps in a long list.
+        if (_displayTasks.length >= _searchFrom || _searchQuery.isNotEmpty) ...[
+          _buildSearchPill(),
+          const SizedBox(height: 14),
+        ],
         DfSwitcher(
           child: Column(
             key: ValueKey('tasks_mode_$_tasksSubMode'),
@@ -2788,17 +2892,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     );
   }
 
-  Widget _buildTasksSubModeSwitcher() {
-    return DfSegmented<int>.small(
-      value: _tasksSubMode,
-      onChanged: _switchTasksSubMode,
-      items: [
-        DfSeg(0, tr('Сьогодні', 'Today')),
-        DfSeg(1, tr('Завтра', 'Tomorrow')),
-        DfSeg(2, tr('Загалом', 'General')),
-      ],
-    );
-  }
+  static const _searchFrom = 12;
 
   Widget _buildSearchPill() {
     return Container(
@@ -2887,15 +2981,15 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
       // Calendar days (a DST change makes one day 23 h long).
       final d = LogicalDateHelper.daysBetween(today, targetDate);
       if (d < 0) {
-        dueText = tr('прострочено', 'overdue');
+        dueText = d == -1
+            ? tr('вчора', 'yesterday')
+            : tr('прострочено', 'overdue');
         dueColor = AppTheme.danger;
       } else if (d == 0) {
         // On the "Today" tab every task is for today: no label.
         dueText = _tasksSubMode == 0 ? '' : tr('сьогодні', 'today');
-        dueColor = AppTheme.warning;
       } else if (d == 1) {
         dueText = _tasksSubMode == 1 ? '' : tr('завтра', 'tomorrow');
-        dueColor = AppTheme.warning;
       } else if (d < 7) {
         dueText = tr('через $d дн', 'in $d d');
       } else {
@@ -2905,73 +2999,48 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
         );
       }
     }
-    final hasNotes = (task.description ?? '').trim().isNotEmpty;
     // Long press is kept free: it starts the drag that reorders tasks.
-    return DfCard(
+    return DfRow(
       key: ValueKey(task.id),
-      child: DfRow(
-        // No notes: the title sits in the middle of the card and is a bit
-        // larger. With notes: title on top, notes below in smaller text.
-        top: hasNotes,
-        padding: EdgeInsets.fromLTRB(
-          _swipeTasks && !task.isCompleted ? 14 : 6,
-          4,
-          8,
-          hasNotes ? 10 : 4,
-        ),
-        onTap: () => _showEditTaskModal(task),
-        // Swipe mode: no box on open tasks; done ones can be unticked.
-        leading: _swipeTasks && !task.isCompleted
-            ? null
-            : DfCheckbox(
-                value: done,
-                onTap: () => _toggleTaskWithAnimation(task.id),
+      padding: EdgeInsets.fromLTRB(
+        _swipeTasks && !task.isCompleted ? 16 : 4,
+        6,
+        4,
+        6,
+      ),
+      onTap: () => _showEditTaskModal(task),
+      // Swipe mode: no box on open tasks; done ones can be unticked.
+      leading: _swipeTasks && !task.isCompleted
+          ? null
+          : DfCheckbox(
+              value: done,
+              round: true,
+              color: AppTheme.success,
+              onTap: () => _toggleTaskWithAnimation(task.id),
+            ),
+      body: DfRowText(
+        title: task.title,
+        done: done,
+        titleLines: 2,
+        subtitle: task.description,
+        subtitleLines: 1,
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (dueText.isNotEmpty)
+            Text(
+              dueText,
+              style: TextStyle(
+                fontSize: 14,
+                color: dueColor,
+                fontFeatures: AppTheme.tabular,
               ),
-        body: Padding(
-          padding: EdgeInsets.only(top: hasNotes ? 9 : 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DfRowText(
-                title: task.title,
-                done: done,
-                titleLines: 2,
-                titleSize: hasNotes ? 15 : 16,
-                subtitle: task.description,
-                subtitleLines: 1,
-              ),
-              if (task.tag.isNotEmpty || dueText.isNotEmpty) ...[
-                const SizedBox(height: 7),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if (task.tag.isNotEmpty)
-                      DfTag(ItemCategories.label(task.tag)),
-                    if (dueText.isNotEmpty)
-                      Text(
-                        dueText,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w500,
-                          color: dueColor,
-                          fontFeatures: AppTheme.tabular,
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-            ],
-          ),
-        ),
-        trailing: Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: DfIconButton(
+            ),
+          DfIconButton(
             svg: StudyOsSvgIcons.trashSvg,
             small: true,
-            tooltip: tr('Видалити завдання', 'Delete task'),
+            tooltip: tr('Видалити задачу', 'Delete task'),
             onTap: () async {
               final confirmed = await AppConfirmDialog.show(
                 context,
@@ -2985,11 +3054,11 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
               if (!await _storeDeleteTask(task.id)) return;
               if (mounted) {
                 _loadFromTasksStorage();
-                AppToast.show(context, tr('Завдання видалено', 'Task deleted'));
+                AppToast.show(context, tr('Задачу видалено', 'Task deleted'));
               }
             },
           ),
-        ),
+        ],
       ),
     );
   }

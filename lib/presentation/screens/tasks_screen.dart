@@ -209,7 +209,7 @@ class TasksScreenState extends State<TasksScreen>
       if (mounted) {
         AppToast.showError(
             context,
-            tr('Не вдалося оновити завдання',
+            tr('Не вдалося оновити задачу',
                 'Could not update the task'));
       }
     }
@@ -338,7 +338,7 @@ class TasksScreenState extends State<TasksScreen>
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        tr('Нове академічне завдання', 'New Academic Task'),
+                        tr('Нова навчальна задача', 'New Academic Task'),
                         style: TextStyle(
                             color: AppTheme.text,
                             fontSize: 18,
@@ -410,7 +410,7 @@ class TasksScreenState extends State<TasksScreen>
                     controller: titleController,
                     style: TextStyle(color: AppTheme.text),
                     decoration: InputDecoration(
-                      labelText: tr('Назва завдання (напр. Лабораторна №2)',
+                      labelText: tr('Назва задачі (напр. Лабораторна №2)',
                           'Task title (e.g. Lab #2)'),
                       labelStyle:
                           TextStyle(color: AppTheme.text3, fontSize: 12),
@@ -510,7 +510,7 @@ class TasksScreenState extends State<TasksScreen>
                   DfButton(
                     expand: true,
                     kind: DfButtonKind.primary,
-                    label: tr('Створити завдання', 'Create Task'),
+                    label: tr('Створити задачу', 'Create Task'),
                     onTap: () async {
                       if (titleController.text.trim().isEmpty || saving) {
                         return;
@@ -616,7 +616,7 @@ class TasksScreenState extends State<TasksScreen>
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        tr('Редагувати завдання', 'Edit Academic Task'),
+                        tr('Редагувати задачу', 'Edit Academic Task'),
                         style: TextStyle(
                             color: AppTheme.text,
                             fontSize: 18,
@@ -688,7 +688,7 @@ class TasksScreenState extends State<TasksScreen>
                     controller: titleController,
                     style: TextStyle(color: AppTheme.text),
                     decoration: InputDecoration(
-                      labelText: tr('Назва завдання', 'Task title'),
+                      labelText: tr('Назва задачі', 'Task title'),
                       labelStyle:
                           TextStyle(color: AppTheme.text3, fontSize: 12),
                       filled: true,
@@ -800,7 +800,7 @@ class TasksScreenState extends State<TasksScreen>
                       IconButton(
                         icon: StudyOsSvgIcons.icon(StudyOsSvgIcons.trashSvg,
                             color: AppTheme.danger, size: 22),
-                        tooltip: tr('Видалити завдання', 'Delete task'),
+                        tooltip: tr('Видалити задачу', 'Delete task'),
                         onPressed: () async {
                           if (saving) return;
                           final confirmed = await AppConfirmDialog.show(
@@ -821,7 +821,7 @@ class TasksScreenState extends State<TasksScreen>
                             if (ctx.mounted) {
                               AppToast.showError(
                                   ctx,
-                                  tr('Не вдалося видалити завдання',
+                                  tr('Не вдалося видалити задачу',
                                       'Could not delete the task'));
                             }
                             return;
@@ -835,7 +835,7 @@ class TasksScreenState extends State<TasksScreen>
                           height: 48,
                           child: ElevatedButton(
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: AppTheme.primaryAccent,
+                              backgroundColor: AppTheme.accentFill,
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12)),
                             ),
@@ -952,10 +952,10 @@ class TasksScreenState extends State<TasksScreen>
         return DfEmpty(
           svg: StudyOsSvgIcons.checkSvg,
           title: _activeTab == 0
-              ? tr('Усі завдання виконано', 'All tasks completed')
-              : tr('Немає виконаних завдань', 'No completed tasks yet'),
+              ? tr('Усі задачі виконано', 'All tasks completed')
+              : tr('Немає виконаних задач', 'No completed tasks yet'),
           text: _activeTab == 0
-              ? tr('Нові завдання зʼявляться тут', 'New tasks will appear here')
+              ? tr('Нові задачі зʼявляться тут', 'New tasks will appear here')
               : null,
         );
       }
@@ -1001,7 +1001,7 @@ class TasksScreenState extends State<TasksScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (allAvailableSubjects.isNotEmpty) ...[
+                  if (allAvailableSubjects.length > 1) ...[
                     DfEnter(
                         index: 2,
                         child: DfWheelScroll(
@@ -1094,7 +1094,11 @@ class TasksScreenState extends State<TasksScreen>
       daysRemainingColor =
           AppTheme.danger; // Pleasant soft rose-red for overdue
     } else {
-      daysRemainingText = daysCount(diffDays);
+      daysRemainingText = switch (diffDays) {
+        0 => tr('сьогодні', 'today'),
+        1 => tr('завтра', 'tomorrow'),
+        _ => daysCount(diffDays),
+      };
       // Muted warm amber/yellow for 2 days or less.
       daysRemainingColor = diffDays <= 2 ? AppTheme.warning : AppTheme.text2;
     }
@@ -1104,37 +1108,28 @@ class TasksScreenState extends State<TasksScreen>
 
     return DfRow(
       key: ValueKey(task.id),
-      top: true,
-      padding: EdgeInsets.fromLTRB(_swipeKpi && !isDone ? 14 : 6, 6, 14, 12),
+      padding: EdgeInsets.fromLTRB(_swipeKpi && !isDone ? 16 : 4, 8, 16, 8),
       onTap: () => showEditTaskDialog(task),
       // Swipe mode: no box on open tasks; done ones can be unticked.
       leading: _swipeKpi && !isDone
           ? null
           : DfCheckbox(
               value: isDone,
+              round: true,
+              color: AppTheme.success,
               onTap: () => _toggleTaskCompletion(task),
             ),
-      body: Padding(
-        padding: const EdgeInsets.only(top: 9),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            DfRowText(
-              title: task.title,
-              done: isDone,
-              subtitle: task.description,
-              subtitleLines: 3,
-            ),
-            if (task.subjectName.trim().isNotEmpty) ...[
-              const SizedBox(height: 7),
-              DfTag(task.subjectName, color: AppTheme.info),
-            ],
-          ],
-        ),
+      body: DfRowText(
+        title: task.title,
+        done: isDone,
+        subtitle: [
+          if (task.subjectName.trim().isNotEmpty) task.subjectName.trim(),
+          if (task.description?.trim().isNotEmpty ?? false)
+            task.description!.trim(),
+        ].join('\n'),
+        subtitleLines: 3,
       ),
-      trailing: Padding(
-        padding: const EdgeInsets.only(top: 9),
-        child: Column(
+      trailing: Column(
           crossAxisAlignment: CrossAxisAlignment.end,
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1145,12 +1140,11 @@ class TasksScreenState extends State<TasksScreen>
               dateLabel,
               style: TextStyle(
                 fontSize: 12.5,
-                color: isOverdue ? AppTheme.danger : AppTheme.text3,
+                color: isOverdue ? AppTheme.danger : AppTheme.text2,
                 fontFeatures: AppTheme.tabular,
               ),
             ),
           ],
-        ),
       ),
     );
   }
