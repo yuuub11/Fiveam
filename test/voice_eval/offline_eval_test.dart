@@ -70,8 +70,14 @@ void main() {
    
    
     'fresh39', 'fresh40', 'fresh41', 'fresh42', 'fresh43', 'fresh44', 'fresh45', 'fresh46',
-    'long1', 'long2', 'fresh47', 'long3', 'fresh48', 'long4', 'fresh49', 'long5', 'fresh50', 'long6', 'fresh51', 'fresh52', 'fresh53', //
-    'noise1', 'noise2', 'noise3', 'noise4', 'noise5', 'noise6',
+    'long1', 'long2', 'fresh47', 'long3', 'fresh48', 'long4', 'fresh49', 'long5', 'fresh50', 'long6', 'fresh51', 'fresh52', 'fresh53', 'fresh54', 'fresh55', 'fresh56', 'fresh57', 'fresh58', 'fresh59', 'fresh60', 'fresh61', //
+    'fresh62', 'fresh63', 'fresh64', 'fresh65', //
+    'fresh66', 'fresh67', 'fresh68', 'fresh69', //
+    'fresh70', 'fresh71', 'fresh72', 'fresh73', //
+    'fresh74', 'fresh75', 'fresh76', 'fresh77', //
+    'fresh78', 'fresh79', 'fresh80', 'fresh81', //
+    'fresh82', 'last1', 'last2', 'last3', 'last4', 'last5', 'last6',
+    'noise1', 'noise2', 'noise3', 'noise4', 'noise5', 'noise6', 'noise7',
   ];
   for (final file in files) {
     final held = loadCases('test/voice_eval/$file.json');
