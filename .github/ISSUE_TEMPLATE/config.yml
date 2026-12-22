@@ -1,5 +1,11 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Питання / Question
+    url: https://github.com/yuuub11/Fiveam/discussions/categories/q-a
+    about: Запитайте, якщо щось незрозуміло. Ask if something is unclear.
+  - name: Довідка / Help
+    url: https://github.com/yuuub11/Fiveam/wiki
+    about: Як користуватися Fiveam. How to use Fiveam.
   - name: Як встановити / How to install
     url: https://github.com/yuuub11/Fiveam#завантажити
     about: Покрокові інструкції для Android, Windows і браузера. Step-by-step install guide.
