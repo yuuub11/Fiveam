@@ -1,36 +1,30 @@
 #!/usr/bin/env bash
-# Puts the user files of a release into the web site under download/,
-# with names that never change, so the in-app "Update" button (Supabase
-# table app_release, column url) can point at one address per platform:
-#   https://<pages project>.pages.dev/download/Fiveam-android.apk
-#   https://<pages project>.pages.dev/download/Fiveam-windows-x64-setup.exe
-#   https://<pages project>.pages.dev/download/Fiveam-windows-arm64-setup.exe
-# Cloudflare Pages takes files of at most 25 MiB: a bigger file stops the
-# deploy with a clear error (a silent skip would leave the button on a 404).
+# Fixed addresses for the in-app Update button (Supabase app_release.url):
+# <site>/download/<name> redirects to the file on GitHub Releases.
+# Cloudflare Pages takes files of at most 25 MiB, so the files stay on GitHub.
 #
-# Usage: stage_downloads.sh <folder with release files> <site folder>
+# Usage: stage_downloads.sh <folder with release files> <site folder> <release tag>
+# Needs GITHUB_REPOSITORY (owner/name).
 set -euo pipefail
 src="$1"
 site="$2"
-limit=$((25 * 1024 * 1024))
-mkdir -p "$site/download"
+base="https://github.com/$GITHUB_REPOSITORY/releases/download/$3"
 shopt -s nullglob
 
-# $1: stable name; the other arguments: patterns, the first that matches
-# exactly one file wins (older releases had split APKs).
+# $1: fixed name; the rest: patterns, the first with exactly one file wins.
 pick() {
   local name="$1"; shift
-  local pattern files size
+  local pattern files url
   for pattern in "$@"; do
     files=("$src"/$pattern)
     if [ "${#files[@]}" -eq 1 ]; then
-      size=$(stat -c %s "${files[0]}")
-      if [ "$size" -gt "$limit" ]; then
-        echo "::error::${files[0]##*/} is $size bytes: over the 25 MiB file limit of Cloudflare Pages. Make the file smaller or host it elsewhere."
+      url="$base/${files[0]##*/}"
+      if ! curl -sSfIL --retry 5 --retry-all-errors --max-time 30 -o /dev/null "$url"; then
+        echo "::error::$url does not open: the Update button would get a 404."
         exit 1
       fi
-      cp "${files[0]}" "$site/download/$name"
-      echo "download/$name <- ${files[0]##*/} ($size bytes)"
+      echo "/download/$name $url 302" >> "$site/_redirects"
+      echo "download/$name -> $url"
       return 0
     fi
   done

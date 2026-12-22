@@ -163,8 +163,9 @@ jobs:
           echo "Published $tag from $STAGING_TAG" >> "$GITHUB_STEP_SUMMARY"
 
   deploy-web:
-    needs: verify
-    if: ${{ inputs.web }}
+    # After the GitHub Release: /download/ redirects to its files.
+    needs: [verify, github-release]
+    if: ${{ !cancelled() && inputs.web && needs.verify.result == 'success' && needs.github-release.result != 'failure' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: release
@@ -190,6 +191,8 @@ jobs:
           PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT || 'appfiveam' }}
           COMMIT: ${{ needs.verify.outputs.commit }}
           STAGING_TAG: ${{ inputs.staging_tag }}
+          # Without a GitHub Release in this run: the same files on staging.
+          FILES_TAG: ${{ needs.github-release.result == 'success' && format('v{0}', needs.verify.outputs.version) || inputs.staging_tag }}
         run: |
           set -euo pipefail
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
@@ -200,9 +203,8 @@ jobs:
           if [ "${#zips[@]}" -ne 1 ]; then echo "::error::$STAGING_TAG has no single web zip."; exit 1; fi
           mkdir site && unzip -q "${zips[0]}" -d site
           test -f site/index.html
-          # The files of the in-app Update button: site/download/ with names
-          # that do not change (tool/release/stage_downloads.sh).
-          bash repo/tool/release/stage_downloads.sh assets site
+          # Fixed addresses of the in-app Update button.
+          bash repo/tool/release/stage_downloads.sh assets site "$FILES_TAG"
           # Creates the Pages project if staging has not made it yet.
           if ! out=$("$GITHUB_WORKSPACE/repo/tool/wrangler/node_modules/.bin/wrangler" pages project create "$PROJECT" --production-branch main 2>&1); then
             if ! grep -qi 'already exists' <<<"$out"; then echo "$out"; exit 1; fi
