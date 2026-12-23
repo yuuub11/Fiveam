@@ -474,12 +474,12 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
 
   /// Android 13+: the next start screen takes the palette's dark or light
   /// color (null with "auto": it follows the system, as the app does).
-  /// Windows: the title bar follows the palette (dark needs a dark system).
+  /// Windows: the title bar follows the palette.
   Future<void> _rememberLaunchTheme() async {
     if (!kIsWeb && Platform.isWindows) {
       try {
-        await windowManager.setBrightness(
-            AppTheme.isDark ? Brightness.dark : Brightness.light);
+        await const MethodChannel('com.dailytracker/window')
+            .invokeMethod('setDarkFrame', AppTheme.isDark);
       } catch (e) {
         debugPrint('[TITLE BAR] $e');
       }
@@ -628,8 +628,6 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
   @override
   void didChangePlatformBrightness() {
     if (AppTheme.paletteId == 'auto') _onSettingsUpdate();
-    // The runner sets the title bar by the system: put the palette's back.
-    if (!kIsWeb && Platform.isWindows) unawaited(_rememberLaunchTheme());
   }
 
   /// Colors are read from static getters, so a theme change must rebuild

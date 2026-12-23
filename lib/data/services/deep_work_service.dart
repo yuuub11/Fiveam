@@ -235,6 +235,16 @@ class DeepWorkService {
     }
   }
 
+  static const _batteryAskedKey = 'deep_work_battery_asked_v1';
+
+  /// True only the first time: the start of a session asks once.
+  Future<bool> takeBatteryAsk() async {
+    final p = await SharedPreferences.getInstance();
+    if (p.getBool(_batteryAskedKey) ?? false) return false;
+    await p.setBool(_batteryAskedKey, true);
+    return true;
+  }
+
   /// Opens the battery settings, where the user can set Fiveam to
   /// unrestricted.
   Future<void> openBatterySettings() async {

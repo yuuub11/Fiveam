@@ -130,7 +130,8 @@ void main() {
       final eventId = await service.createOrUpdateSlotEvent(slot: slot);
       expect(eventId, isNull);
 
-      final deleted = await service.deleteSlotEvent(calendarEventId: 'test_id');
+      final deleted = await service.deleteSlotEvent(
+          calendarEventId: 'test_id', slotId: 's', day: '2026-10-21');
       expect(deleted, isFalse);
     });
 

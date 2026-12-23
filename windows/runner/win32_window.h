@@ -5,6 +5,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 
 // A class abstraction for a high DPI-aware Win32 Window. Intended to be
@@ -41,6 +42,9 @@ class Win32Window {
 
   // Release OS resources associated with window.
   void Destroy();
+
+  // Dark or light title bar, whatever the system theme is.
+  void SetDarkFrame(bool dark);
 
   // Inserts |content| into the window tree.
   void SetChildContent(HWND content);
@@ -87,8 +91,10 @@ class Win32Window {
   // Retrieves a class instance pointer for |window|
   static Win32Window* GetThisFromHandle(HWND const window) noexcept;
 
-  // Update the window frame's theme to match the system theme.
-  static void UpdateTheme(HWND const window);
+  // Dark or light window frame: the app's choice, else the system theme.
+  void UpdateTheme(HWND const window);
+
+  std::optional<bool> dark_frame_;
 
   bool quit_on_close_ = false;
 

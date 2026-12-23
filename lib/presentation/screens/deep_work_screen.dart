@@ -53,6 +53,7 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
   bool _completing = false;
 
   bool _hasOverlayPermission = true;
+  bool _batteryUnrestricted = true;
   bool _hasUsagePermission = true;
 
   static const String _xpKey = DeepWorkService.xpKey;
@@ -285,13 +286,54 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
     if (!kIsWeb && Platform.isAndroid) {
       final overlay = await _deepWorkService.checkOverlayPermission();
       final usage = await _deepWorkService.checkUsageStatsPermission();
+      final battery = await _deepWorkService.checkBatteryUnrestricted();
       if (mounted) {
         setState(() {
+          _batteryUnrestricted = battery;
           _hasOverlayPermission = overlay;
           _hasUsagePermission = usage;
         });
       }
     }
+  }
+
+  /// Once: Android closes a restricted app sooner, and the lock goes with it.
+  /// True when the user went to the settings.
+  Future<bool> _askBattery() async {
+    if (_batteryUnrestricted || !await _deepWorkService.takeBatteryAsk()) {
+      return false;
+    }
+    if (!mounted) return true;
+    final ask = await showAppDialog<bool>(
+      barrierColor: AppTheme.scrim,
+      animationStyle: AppTheme.dialogAnimation,
+      context: context,
+      builder: (ctx) => DfDialog(
+        title: tr('Обмеження батареї', 'Battery limits'),
+        actions: [
+          DfButton(
+            label: tr('Почати так', 'Start anyway'),
+            kind: DfButtonKind.secondary,
+            onTap: () => Navigator.pop(ctx, false),
+          ),
+          DfButton(
+            label: tr('Відкрити налаштування', 'Open settings'),
+            onTap: () => Navigator.pop(ctx, true),
+          ),
+        ],
+        children: [
+          DfText(
+            tr(
+              'Android може закрити Fiveam під час сесії, і блокування зникне. Знайдіть Fiveam у списку й вимкніть оптимізацію батареї.',
+              'Android can close Fiveam during a session, and the lock goes away. Find Fiveam in the list and turn battery optimization off.',
+            ),
+          ),
+        ],
+      ),
+    );
+    if (ask != true) return false;
+    await _deepWorkService.openBatterySettings();
+    return true;
   }
 
   Future<void> _startSession() async {
@@ -334,6 +376,7 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
           return;
         }
       }
+      if (await _askBattery()) return;
     }
 
     // The permission check above awaits: the tab may be gone now.
@@ -717,7 +760,9 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
             _buildHeader(),
             if (!kIsWeb &&
                 Platform.isAndroid &&
-                (!_hasOverlayPermission || !_hasUsagePermission))
+                (!_hasOverlayPermission ||
+                    !_hasUsagePermission ||
+                    !_batteryUnrestricted))
               _buildPermissionWarningBanner(),
             if (_isActive)
               DfBanner(
@@ -797,6 +842,15 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
                 if (!await confirmUsageAccess(context)) return;
                 await _deepWorkService.requestUsageStatsPermission();
               },
+            ),
+          ],
+          if (!_batteryUnrestricted) ...[
+            const SizedBox(height: 10),
+            DfButton(
+              label: tr('Зняти обмеження батареї', 'Remove battery limits'),
+              svg: StudyOsSvgIcons.alertTriangleSvg,
+              kind: DfButtonKind.secondary,
+              onTap: _deepWorkService.openBatterySettings,
             ),
           ],
         ],
