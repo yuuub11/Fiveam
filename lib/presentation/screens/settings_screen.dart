@@ -1405,9 +1405,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     title: cl.name,
                     titleLines: 2,
                     subtitle: [
-                      cl.day,
+                      _localizedKpiDay(cl.day),
                       '${_hm5(cl.time)}–${_hm5(cl.endTime)}',
-                      cl.type,
+                      _localizedKpiType(cl.type),
                       tr('${cl.week}-й тиждень', 'week ${cl.week}'),
                     ].join(' · '),
                   ),
@@ -1463,6 +1463,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _extraOpen = false;
 
   static String _hm5(String t) => t.length >= 5 ? t.substring(0, 5) : t;
+
+  static String _localizedKpiDay(String day) {
+    final idx = DateNames.ukWeekdays.indexOf(day);
+    if (idx < 0) return day;
+    return tr(DateNames.ukWeekdays[idx], DateNames.enWeekdays[idx]);
+  }
+
+  static String _localizedKpiType(String type) {
+    switch (type) {
+      case 'Практика':
+        return tr('Практика', 'Practice');
+      case 'Лекція':
+        return tr('Лекція', 'Lecture');
+      case 'Лабораторна':
+        return tr('Лабораторна', 'Lab');
+      case 'Консультація':
+        return tr('Консультація', 'Consultation');
+      case 'Факультатив':
+        return tr('Факультатив', 'Elective');
+      default:
+        return type;
+    }
+  }
 
   Widget _foldNote(String text) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 2),

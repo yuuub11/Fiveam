@@ -186,6 +186,60 @@ begin
 end $$;
 revoke all on function public.study_os_quota() from public, anon, authenticated;
 
+create or replace function public.study_os_try_date(p_text text)
+returns date language plpgsql immutable set search_path = '' as $$
+begin
+  if p_text is null or p_text !~ '^\d{4}-\d{2}-\d{2}$' then
+    return null;
+  end if;
+  return p_text::date;
+exception when others then
+  return null;
+end $$;
+revoke all on function public.study_os_try_date(text) from public, anon;
+grant execute on function public.study_os_try_date(text) to authenticated;
+
+drop function if exists public.study_os_set_habit_day(text, date, boolean);
+create or replace function public.study_os_set_habit_day(p_habit_id text, p_day date, p_done boolean)
+returns boolean language plpgsql set search_path = '' as $$
+declare
+  uid text := (select auth.uid())::text;
+  y int;
+  rid text;
+  b bytea;
+begin
+  if uid is null then raise exception 'not signed in' using errcode = '42501'; end if;
+  if p_habit_id is null or p_habit_id = '' or length(p_habit_id) > 200
+     or p_day is null or p_done is null then
+    raise exception 'bad arguments' using errcode = '22023';
+  end if;
+  y := extract(year from p_day)::int;
+  rid := p_habit_id || '_y' || y;
+  if not p_done then
+    delete from public.study_os_habit_logs
+     where sync_user_id = uid and id = p_habit_id || '_' || to_char(p_day, 'YYYY-MM-DD');
+  end if;
+  if p_done then
+    insert into public.study_os_habit_years (id, sync_user_id, data)
+    values (rid, uid, jsonb_build_object(
+      'habit_id', p_habit_id, 'year', y,
+      'bits', encode(decode(repeat('00', 46), 'hex'), 'base64')))
+    on conflict (id, sync_user_id) do nothing;
+  end if;
+  select decode(data->>'bits', 'base64') into b
+    from public.study_os_habit_years
+   where id = rid and sync_user_id = uid
+     for update;
+  if b is null then return not p_done; end if;
+  b := set_bit(b, p_day - make_date(y, 1, 1), case when p_done then 1 else 0 end);
+  update public.study_os_habit_years
+     set data = jsonb_set(data, '{bits}', to_jsonb(encode(b, 'base64')))
+   where id = rid and sync_user_id = uid;
+  return true;
+end $$;
+revoke all on function public.study_os_set_habit_day(text, date, boolean) from public, anon;
+grant execute on function public.study_os_set_habit_day(text, date, boolean) to authenticated;
+
 create or replace function public.study_os_set_habit_days(p_ops jsonb)
 returns integer language plpgsql set search_path = '' as $$
 declare

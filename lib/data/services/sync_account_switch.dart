@@ -12,6 +12,7 @@ import 'deep_work_service.dart';
 import 'habits_storage_service.dart';
 import 'item_categories.dart';
 import 'kpi_schedule_service.dart';
+import 'secret_store.dart';
 import 'settings_service.dart';
 import 'subject_tasks_service.dart';
 import 'tasks_storage_service.dart';
@@ -162,6 +163,10 @@ class AccountSwitch {
             'group_id',
             'group_explicitly_selected',
             'hidden_subjects',
+            'gemini_api_key',
+            'google_calendar_access_token',
+            'google_calendar_refresh_token',
+            'google_account_email',
           ]) {
             m.remove(field);
           }
@@ -178,6 +183,11 @@ class AccountSwitch {
       KpiScheduleService().clearAllCustomData(),
       RecordStore.writeList(DeepWorkService.sessionsKey, const []),
       RecordStore.writeText('sync_unparsed_since_v1', '{}'),
+      SecretStore.write(const {
+        'gemini_api_key': null,
+        'google_calendar_access_token': null,
+        'google_calendar_refresh_token': null,
+      }),
       ...userKvKeys,
     ]);
     SettingsService().forgetCache();

@@ -134,10 +134,20 @@ bool Win32Window::Create(const std::wstring& title,
   UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
   double scale_factor = dpi / 96.0;
 
+  int initial_width = Scale(size.width, scale_factor);
+  int initial_height = Scale(size.height, scale_factor);
+  MONITORINFO mi = {sizeof(mi)};
+  if (GetMonitorInfo(monitor, &mi)) {
+    const int work_width = mi.rcWork.right - mi.rcWork.left;
+    const int work_height = mi.rcWork.bottom - mi.rcWork.top;
+    if (initial_width > work_width) initial_width = work_width;
+    if (initial_height > work_height) initial_height = work_height;
+  }
+
   HWND window = CreateWindow(
       window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
       Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
-      Scale(size.width, scale_factor), Scale(size.height, scale_factor),
+      initial_width, initial_height,
       nullptr, nullptr, GetModuleHandle(nullptr), this);
 
   if (!window) {
@@ -212,6 +222,23 @@ Win32Window::MessageHandler(HWND hwnd,
         SetFocus(child_content_);
       }
       return 0;
+
+    case WM_GETMINMAXINFO: {
+      auto* mmi = reinterpret_cast<MINMAXINFO*>(lparam);
+      UINT dpi = GetDpiForWindow(hwnd);
+      double scale_factor = dpi > 0 ? dpi / 96.0 : 1.0;
+      mmi->ptMinTrackSize.x = Scale(480, scale_factor);
+      mmi->ptMinTrackSize.y = Scale(600, scale_factor);
+      return 0;
+    }
+
+    case WM_SETTINGCHANGE:
+      if (lparam != 0 &&
+          wcscmp(reinterpret_cast<LPCWSTR>(lparam), L"ImmersiveColorSet") == 0) {
+        UpdateTheme(hwnd);
+        return 0;
+      }
+      break;
 
     case WM_DWMCOLORIZATIONCOLORCHANGED:
       UpdateTheme(hwnd);

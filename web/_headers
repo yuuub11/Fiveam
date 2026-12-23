@@ -1,11 +1,11 @@
 # Cloudflare Pages response headers for the web app.
 # frame-ancestors / X-Frame-Options: no other site may show the app in a
 # frame (a hidden frame could trick a click on "Delete account").
-# Scripts are not limited here: the app loads Google sign-in, Supabase and
-# the AI services; a full script policy needs a test of every one of them.
+# Scripts allow unsafe-inline/unsafe-eval/wasm-unsafe-eval for Flutter Web
+# CanvasKit and Google Sign-In; connect-src restricts outbound APIs to known origins.
 /*
   Strict-Transport-Security: max-age=31536000; includeSubDomains
-  Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://accounts.google.com https://apis.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://tgcqcsxhrkwzwvfodulr.supabase.co wss://tgcqcsxhrkwzwvfodulr.supabase.co https://*.workers.dev https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://generativelanguage.googleapis.com https://api.groq.com https://api.openai.com https://api.campus.kpi.ua https://api.github.com https://www.gstatic.com; frame-src https://accounts.google.com; form-action 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
