@@ -34,36 +34,30 @@ Future<void> _seed() async {
   final store = TasksStorageService();
   await store.init();
   final today = LogicalDateHelper.currentLogicalDate();
-  ScheduleSlotItem slot(String id, String title, DateTime day) =>
+  ScheduleSlotItem slot(String id, String title, DateTime day,
+          {String start = '05:10', String end = '05:40', int alarm = 0}) =>
       ScheduleSlotItem(
         id: id,
         logicalDate: LogicalDateHelper.formatKey(day),
-        startTime: '05:10',
-        endTime: '05:40',
+        startTime: start,
+        endTime: end,
         title: title,
         category: 'Smoke',
         iconCodePoint: 0xe5f9,
         colorHex: '#4F6BFF',
-        alarmEnabled: false,
-        alarmId: 0,
+        alarmEnabled: alarm != 0,
+        alarmId: alarm,
       );
   await store.addScheduleSlots([
     slot('smoke_today', 'Smoke today', today),
     slot('smoke_next', 'Smoke tomorrow', LogicalDateHelper.addDays(today, 1)),
+    // Real plan items: the app drops alarms that belong to nothing.
+    slot('smoke_closed', 'Smoke alarm closed', today,
+        start: '10:00', end: '10:10', alarm: 990001),
+    slot('smoke_reboot', 'Smoke alarm reboot', today,
+        start: '14:30', end: '14:40', alarm: 990002),
   ]);
   await AndroidWidgetService().updateScheduleWidget();
-
-  final now = DateTime.now();
-  await AlarmService().scheduleAlarm(
-      alarmId: 990001,
-      title: 'Smoke alarm closed',
-      body: 'App closed',
-      scheduledTime: now.add(const Duration(minutes: 90)));
-  await AlarmService().scheduleAlarm(
-      alarmId: 990002,
-      title: 'Smoke alarm reboot',
-      body: 'After a reboot',
-      scheduledTime: now.add(const Duration(hours: 6)));
 
   final locked = await DeepWorkService()
       .startLockOverlay(timeStr: '4', durationMinutes: 4);
