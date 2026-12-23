@@ -26,6 +26,7 @@ import 'subject_tasks_service.dart';
 import 'sync_service.dart';
 import 'tasks_storage_service.dart';
 import 'ui_prefs_service.dart';
+import 'voice_recordings.dart';
 
 /// Whole-app data operations: backup export, backup restore and the full
 /// reset. They touch every store, so they live here and not in
@@ -302,8 +303,9 @@ class AppDataService {
       await RecordStore.clearAll();
       // Tokens and keys live in the system key store, not in prefs.
       secretsCleared = await SecretStore.clear();
-      // The weekly backups hold the same data.
+      // The weekly backups and temp voice recordings hold the same data.
       final copiesDeleted = await LocalCopies.deleteAll();
+      await VoiceRecordings.cleanOld(age: Duration.zero);
       _s.forgetCache();
       // The memory copy too: the next error would save the old lines again.
       await ErrorLog.clear();

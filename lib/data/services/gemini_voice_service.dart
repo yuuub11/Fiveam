@@ -349,7 +349,7 @@ class GeminiVoiceService {
       // No network, no time left or a bad key: the two-step fallback would
       // fail the same way and only make the user wait twice as long.
       if (_stopsAllModels(e)) rethrow;
-      debugPrint('[GEMINI SINGLE-SHOT AUDIO FALLBACK] $e');
+      if (kDebugMode) debugPrint('[GEMINI SINGLE-SHOT AUDIO FALLBACK] $e');
     }
 
     // Fallback to transcription + AI/local parser
@@ -931,7 +931,9 @@ ${VoiceRules.promptRules(now: now)}''';
 
       return enforceRoutingGuard(parsed, transcript, targetUiLang: uiLang);
     } catch (e) {
-      debugPrint('[AI PARSE ERROR, FALLING BACK TO OFFLINE PARSER] $e');
+      if (kDebugMode) {
+        debugPrint('[AI PARSE ERROR, FALLING BACK TO OFFLINE PARSER] $e');
+      }
       // The screen tells the user why the answer came without AI.
       lastAiError = e;
       return parseOfflineUkrainian(transcript, targetUiLang: uiLang);

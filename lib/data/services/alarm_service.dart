@@ -51,6 +51,7 @@ Future<NotificationDetails> fiveamNotificationDetails(
       importance: Importance.high,
       priority: Priority.high,
       category: AndroidNotificationCategory.reminder,
+      visibility: NotificationVisibility.private,
       playSound: sound,
       enableVibration: vibrate,
       autoCancel: true,

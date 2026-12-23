@@ -57,7 +57,11 @@ function corsHeaders(request, env) {
 function jsonResponse(body, status, headers = {}) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', ...headers },
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'X-Content-Type-Options': 'nosniff',
+      ...headers,
+    },
   });
 }
 
@@ -117,8 +121,13 @@ async function verifyJwtLocally(token, supabaseUrl) {
   if (header?.alg !== 'ES256' || !header?.kid) return null;
   const nowSec = Math.floor(Date.now() / 1000);
   if (typeof payload?.exp !== 'number' || payload.exp <= nowSec) return null;
+  if (typeof payload?.nbf === 'number' && payload.nbf > nowSec + 30) return null;
   if (typeof payload?.sub !== 'string' || !payload.sub) return null;
-  if (payload?.iss && !String(payload.iss).startsWith(`${supabaseUrl}/auth/v1`)) return null;
+  if (payload?.iss !== `${supabaseUrl}/auth/v1`) return null;
+  if (payload?.aud && payload.aud !== 'authenticated' &&
+      !(Array.isArray(payload.aud) && payload.aud.includes('authenticated'))) {
+    return null;
+  }
 
   const keys = await getJwksKeys(supabaseUrl);
   const key = keys?.get(header.kid);
@@ -132,7 +141,7 @@ async function verifyJwtLocally(token, supabaseUrl) {
     sig,
     data,
   );
-  return ok ? payload.sub : null;
+  return ok ? { uid: payload.sub, expMs: payload.exp * 1000 } : null;
 }
 
 async function authenticate(request, env) {
@@ -150,10 +159,23 @@ async function authenticate(request, env) {
   if (!supabaseUrl) return null;
 
   // Fast path: <1ms local ES256 JWKS verification at the edge.
-  let uid = await verifyJwtLocally(token, supabaseUrl).catch(() => null);
+  const local = await verifyJwtLocally(token, supabaseUrl).catch(() => null);
+  let uid = local?.uid ?? null;
+  let expiresAt = local ? Math.min(now + TOKEN_CACHE_TTL_MS, local.expMs) : now + TOKEN_CACHE_TTL_MS;
 
-  // Fallback: verify with Supabase Auth (handles key rotation / legacy HS256).
+  // Fallback: verify with Supabase Auth (legacy HS256 / key rotation); skip clearly expired JWTs.
   if (!uid) {
+    const parts = token.split('.');
+    if (parts.length === 3) {
+      try {
+        const p = JSON.parse(new TextDecoder().decode(base64UrlDecode(parts[1])));
+        const nowSec = Math.floor(Date.now() / 1000);
+        if (typeof p?.exp === 'number' && p.exp <= nowSec) return null;
+        if (typeof p?.exp === 'number') expiresAt = Math.min(expiresAt, p.exp * 1000);
+      } catch {
+        return null;
+      }
+    }
     const anonKey = env.SUPABASE_ANON_KEY || '';
     if (!anonKey) return null;
     const res = await fetch(`${supabaseUrl}/auth/v1/user`, {
@@ -169,7 +191,7 @@ async function authenticate(request, env) {
   }
 
   if (tokenCache.size > 500) tokenCache.clear();
-  tokenCache.set(key, { uid, expiresAt: now + TOKEN_CACHE_TTL_MS });
+  tokenCache.set(key, { uid, expiresAt });
   return uid;
 }
 

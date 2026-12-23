@@ -529,7 +529,7 @@ class UiPrefsService extends ChangeNotifier {
   /// Applies JSON from [exportJson]. Returns the number of values or -1.
   Future<int> importJson(String raw) async {
     final p = _prefs;
-    if (p == null) return -1;
+    if (p == null || raw.length > 262144) return -1;
     try {
       final data = jsonDecode(raw);
       if (data is! Map ||

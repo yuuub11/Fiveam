@@ -133,7 +133,7 @@ class GoogleSignInFlow {
         accessToken: accessToken,
       );
     } catch (e) {
-      debugPrint('[OFFICIAL GOOGLE SIGN-IN ERROR] $e');
+      _log('[OFFICIAL GOOGLE SIGN-IN ERROR] $e');
       return GoogleAuthResult.error(explainSignInError(e));
     }
   }
@@ -176,7 +176,7 @@ class GoogleSignInFlow {
       return GoogleAuthResult.success(
           email: email, displayName: name, accessToken: token);
     } catch (e) {
-      debugPrint('[WEB GOOGLE SIGN-IN ERROR] $e');
+      _log('[WEB GOOGLE SIGN-IN ERROR] $e');
       return GoogleAuthResult.error(explainSignInError(e));
     }
   }
@@ -488,7 +488,7 @@ stroke="$accent" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="roun
         refreshToken: refreshToken,
       );
     } catch (e) {
-      debugPrint('[DESKTOP GOOGLE SIGN-IN EXCEPTION] $e');
+      _log('[DESKTOP GOOGLE SIGN-IN EXCEPTION] $e');
       // A short, translated reason, not the raw exception text.
       return GoogleAuthResult.error(explainSignInError(e));
     } finally {

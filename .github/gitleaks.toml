@@ -65,10 +65,18 @@ keywords = ["storepassword", "keypassword"]
 # SharedPreferences key names ('ui_hidden_tabs_v1') and fake keys in tests
 # ('gsk_test_key_...'). The specific rules above still catch real keys.
 [[allowlists]]
-description = "Preference key names and fake test keys"
+description = "Preference key names"
 targetRules = ["generic-api-key"]
 regexTarget = "secret"
 regexes = [
   '''^[a-z0-9]+(?:_[a-z0-9]+)*_v[0-9]+$''',
+]
+
+[[allowlists]]
+description = "Fake test keys in test files only"
+targetRules = ["generic-api-key"]
+paths = ['''^test/''']
+regexTarget = "secret"
+regexes = [
   '''(?i)test''',
 ]

@@ -110,10 +110,12 @@ class BackupService {
         return jsonEncode(m);
       }
     } catch (e, st) {
-      // Not silent: kept in the error log (type and place only).
+      // Not silent: kept in the error log (type and place only). Fail closed
+      // so corrupt settings JSON can never leak secrets into an export.
       ErrorLog.record(e, st);
+      return '{}';
     }
-    return settingsJson;
+    return '{}';
   }
 
   /// Replaces the backed-up keys with [data] (from [dump]). Sign-in, sync

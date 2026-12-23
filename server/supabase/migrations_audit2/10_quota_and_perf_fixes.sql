@@ -122,9 +122,12 @@ begin
     u.day := current_date;
     u.day_bytes := 0;
   end if;
-  if me is not null and delta > 0 then
+  -- Reject deleted accounts for all authenticated writes/deletes, not only delta > 0.
+  if me is not null then
     select created_at, email into made, mail from auth.users where id = me;
     if not found then raise exception 'account deleted' using errcode = '42501'; end if;
+  end if;
+  if me is not null and delta > 0 then
     select
       max(case when key = 'account_bytes' then value end),
       max(case when key = 'day_bytes' then value end),
@@ -197,6 +200,9 @@ begin
   if uid is null then raise exception 'not signed in' using errcode = '42501'; end if;
   if p_ops is null or jsonb_typeof(p_ops) <> 'array' then
     raise exception 'bad arguments' using errcode = '22023';
+  end if;
+  if jsonb_array_length(p_ops) > 1000 then
+    raise exception 'too many operations' using errcode = '22023';
   end if;
   for op in select * from jsonb_array_elements(p_ops) loop
     v_habit_id := op->>'habit_id';

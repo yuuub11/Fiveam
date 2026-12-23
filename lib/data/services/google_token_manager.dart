@@ -251,10 +251,13 @@ class GoogleTokenManager {
             refreshRes.body.contains('invalid_grant')) {
           _log('[GOOGLE TOKEN REFRESH] invalid_grant — clearing dead refresh token');
           final cur = SettingsService().cachedSettings;
-          await SettingsService().saveSettings(cur.copyWith(
-            googleCalendarAccessToken: '',
-            googleCalendarRefreshToken: '',
-          ));
+          if (cur.googleCalendarRefreshToken == refreshToken &&
+              (email == null || email == cur.googleCalendarEmail)) {
+            await SettingsService().saveSettings(cur.copyWith(
+              googleCalendarAccessToken: '',
+              googleCalendarRefreshToken: '',
+            ));
+          }
           return null;
         }
       } catch (e) {

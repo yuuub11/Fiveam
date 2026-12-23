@@ -1183,6 +1183,9 @@ begin
   if p_ops is null or jsonb_typeof(p_ops) <> 'array' then
     raise exception 'bad arguments' using errcode = '22023';
   end if;
+  if jsonb_array_length(p_ops) > 1000 then
+    raise exception 'too many operations' using errcode = '22023';
+  end if;
   for op in select * from jsonb_array_elements(p_ops) loop
     v_habit_id := op->>'habit_id';
     v_day := public.study_os_try_date(op->>'day');
