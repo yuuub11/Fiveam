@@ -654,42 +654,17 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
       barrierColor: AppTheme.scrim,
       animationStyle: AppTheme.dialogAnimation,
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppTheme.elev,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(
-          tr('Власна тривалість (хв)', 'Custom Duration (min)'),
-          style: TextStyle(
-              color: AppTheme.text, fontSize: 16, fontWeight: FontWeight.w600),
-        ),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          style: TextStyle(color: AppTheme.text),
-          decoration: InputDecoration(
-            hintText: tr('Введіть хвилини (напр. 25, 75)',
-                'Enter minutes (e.g. 25, 75)'),
-            hintStyle: TextStyle(color: AppTheme.text3),
-            suffixText: tr('хв', 'min'),
-            filled: true,
-            fillColor: AppTheme.field,
-            border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(AppTheme.rCtl)),
-          ),
-        ),
+      builder: (ctx) => DfDialog(
+        title: tr('Власна тривалість (хв)', 'Custom Duration (min)'),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tr('Скасувати', 'Cancel'),
-                style: TextStyle(color: AppTheme.text3)),
+          DfButton(
+            label: tr('Скасувати', 'Cancel'),
+            kind: DfButtonKind.secondary,
+            onTap: () => Navigator.pop(ctx),
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.accentFill,
-              foregroundColor: AppTheme.accentFg,
-            ),
-            onPressed: () {
+          DfButton(
+            label: tr('Зберегти', 'Save'),
+            onTap: () {
               final val = int.tryParse(controller.text.trim());
               if (val != null && val > 0 && val <= 1440) {
                 Navigator.pop(ctx, val);
@@ -699,7 +674,18 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                     tr('Від 1 до 1440 хвилин', 'From 1 to 1440 minutes'));
               }
             },
-            child: Text(tr('Зберегти', 'Save')),
+          ),
+        ],
+        children: [
+          DfField(
+            controller: controller,
+            hint: tr(
+              'Введіть хвилини (напр. 25, 75)',
+              'Enter minutes (e.g. 25, 75)',
+            ),
+            suffixText: tr('хв', 'min'),
+            autofocus: true,
+            keyboardType: TextInputType.number,
           ),
         ],
       ),
@@ -1171,26 +1157,27 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                         Row(
                           children: [
                             Expanded(
-                              child: OutlinedButton(
-                                onPressed: () => Navigator.pop(context),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: AppTheme.text2,
-                                  side: BorderSide(color: AppTheme.line),
-                                  shape: RoundedRectangleBorder(
-                                      borderRadius:
-                                          BorderRadius.circular(AppTheme.rBtn)),
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 13),
-                                ),
-                                child: Text(AppStrings.cancel,
-                                    style: const TextStyle(fontSize: 13)),
+                              child: DfButton(
+                                label: AppStrings.cancel,
+                                kind: DfButtonKind.secondary,
+                                onTap: () => Navigator.pop(context),
                               ),
                             ),
                             const SizedBox(width: 10),
                             Expanded(
                               flex: 2,
-                              child: ElevatedButton.icon(
-                                onPressed: () {
+                              child: DfButton(
+                                svg: StudyOsSvgIcons.checkSvg,
+                                label: _extractedItems.length == 1
+                                      ? (_extractedItems.first.type ==
+                                                  'scheduled_event'
+                                              ? AppStrings.addToDailyPlan
+                                              : _extractedItems.first.type ==
+                                                      'task'
+                                                  ? AppStrings.addToTasks
+                                                  : AppStrings.save)
+                                      : '${AppStrings.saveAll} (${_extractedItems.length})',
+                                onTap: () {
                                   if (_applying) return;
                                   _applying = true;
                                   final finalItems = <GeminiParsedItem>[];
@@ -1218,34 +1205,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                                   widget.onApplyItems(finalItems);
                                   Navigator.pop(context);
                                 },
-                                icon: StudyOsSvgIcons.icon(
-                                    StudyOsSvgIcons.checkSvg,
-                                    size: 18,
-                                    color: AppTheme.accentFg),
-                                label: Text(
-                                  _extractedItems.length == 1
-                                      ? (_extractedItems.first.type ==
-                                                  'scheduled_event'
-                                              ? AppStrings.addToDailyPlan
-                                              : _extractedItems.first.type ==
-                                                      'task'
-                                                  ? AppStrings.addToTasks
-                                                  : AppStrings.save)
-                                      : '${AppStrings.saveAll} (${_extractedItems.length})',
-                                  style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600),
-                                ),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppTheme.accentFill,
-                                  foregroundColor: AppTheme.accentFg,
-                                  elevation: 0,
-                                  shape: RoundedRectangleBorder(
-                                      borderRadius:
-                                          BorderRadius.circular(AppTheme.rBtn)),
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 13),
-                                ),
                               ),
                             ),
                           ],

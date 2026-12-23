@@ -3,6 +3,7 @@ import '../widgets/df_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/localization/app_strings.dart';
+import '../../core/localization/date_names.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/logical_date_helper.dart';
 import '../../domain/models/planner_entities.dart';
@@ -11,6 +12,8 @@ import '../../data/services/kpi_schedule_service.dart';
 import '../../data/services/settings_service.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_confirm_dialog.dart';
+import '../widgets/cupertino_wheel_time_picker.dart';
+import '../widgets/link_sheet.dart';
 import '../widgets/study_os_svg_icons.dart';
 import '../../data/services/google_calendar_service.dart';
 import '../../data/services/android_widget_service.dart';
@@ -347,16 +350,8 @@ class ScheduleScreenState extends State<ScheduleScreen>
     final mandatorySubjects =
         allSubjects.where((s) => !electiveSubjectsFlat.contains(s)).toList();
 
-    showAppSheet(
-      barrierColor: AppTheme.scrim,
-      sheetAnimationStyle: AppTheme.sheetAnimation,
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: AppTheme.elev,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+    showDfSheet<void>(
+      context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           final currentSettings = SettingsService().cachedSettings;
@@ -380,249 +375,75 @@ class ScheduleScreenState extends State<ScheduleScreen>
             setSheetState(() {});
           }
 
-          return DraggableScrollableSheet(
-            expand: false,
-            initialChildSize: 0.72,
-            minChildSize: 0.45,
-            maxChildSize: 0.92,
-            builder: (ctx, scrollCtrl) => Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              tr('Вибір моїх предметів', 'Select My Subjects'),
-                              style: TextStyle(
-                                color: AppTheme.text,
-                                fontSize: 18,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              tr(
-                                'Приховайте чужі вибіркові дисципліни (Ф-каталог), щоб бачити лише свої пари',
-                                'Hide elective courses you do not take so only your classes are shown',
-                              ),
-                              style: TextStyle(
-                                  color: AppTheme.text2, fontSize: 12),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (hiddenSet.isNotEmpty)
-                        TextButton(
-                          onPressed: () async {
-                            await SettingsService().saveSettings(
-                              currentSettings
-                                  .copyWith(hiddenSubjects: const []),
-                            );
-                            if (!ctx.mounted) return;
-                            setSheetState(() {});
-                          },
-                          child: Text(
-                            tr('Показати всі', 'Show all'),
-                            style: TextStyle(
-                                color: AppTheme.primaryAccent, fontSize: 12),
-                          ),
-                        ),
-                      IconButton(
-                        tooltip: tr('Закрити', 'Close'),
-                        onPressed: () => Navigator.pop(ctx),
-                        icon: StudyOsSvgIcons.icon(StudyOsSvgIcons.closeSvg,
-                            color: AppTheme.text3, size: 18),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Expanded(
-                    child: allSubjects.isEmpty
-                        ? Center(
-                            child: Text(
-                              tr('Предметів у розкладі ще немає',
-                                  'No subjects in schedule yet'),
-                              style: TextStyle(color: AppTheme.text3),
-                            ),
-                          )
-                        : ListView(
-                            controller: scrollCtrl,
-                            children: [
-                              if (electiveGroups.isNotEmpty) ...[
-                                Container(
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                    color: AppTheme.primaryAccent
-                                        .withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(
-                                      color: AppTheme.primaryAccent
-                                          .withValues(alpha: 0.35),
-                                    ),
-                                  ),
-                                  child: Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      StudyOsSvgIcons.icon(
-                                          StudyOsSvgIcons.infoSvg,
-                                          color: AppTheme.primaryAccent,
-                                          size: 18),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: Text(
-                                          tr(
-                                            'Чому декілька пар стоять на один час? У КПІ вибіркові предмети (Ф-каталог / ЗВО) ставляться в один часовий слот для всієї групи. Залиште галочку лише навпроти того предмета, який обрали ви:',
-                                            'Why are multiple classes at the same time? KPI schedules all group elective options in the same time slot. Keep checked only the elective(s) you personally take:',
-                                          ),
-                                          style: TextStyle(
-                                            color: AppTheme.text,
-                                            fontSize: 12,
-                                            height: 1.35,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                Text(
-                                  tr('Вибіркові блоки (однаковий час пар)',
-                                      'ELECTIVE BLOCKS (SAME TIME SLOT)'),
-                                  style: TextStyle(
-                                    color: AppTheme.primaryAccent,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: 0,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                ...electiveGroups.values.map((groupSubjects) {
-                                  return Container(
-                                    margin: const EdgeInsets.only(bottom: 12),
-                                    padding:
-                                        const EdgeInsets.symmetric(vertical: 6),
-                                    decoration: BoxDecoration(
-                                      color: AppTheme.surface,
-                                      borderRadius: BorderRadius.circular(14),
-                                      border: Border.all(
-                                          color: AppTheme.line),
-                                    ),
-                                    child: Column(
-                                      children: groupSubjects.map((subj) {
-                                        final isVisible =
-                                            !hiddenSet.contains(subj.trim().toLowerCase());
-                                        return Material(
-                                          color: Colors.transparent,
-                                          child: CheckboxListTile(
-                                            dense: true,
-                                            value: isVisible,
-                                            activeColor: AppTheme.accentFill,
-                                            checkColor: AppTheme.accentFg,
-                                            title: Text(
-                                              subj,
-                                              style: TextStyle(
-                                                color: isVisible
-                                                    ? AppTheme.text
-                                                    : AppTheme.text3,
-                                                fontSize: 13,
-                                                fontWeight: isVisible
-                                                    ? FontWeight.w600
-                                                    : FontWeight.normal,
-                                                decoration: isVisible
-                                                    ? null
-                                                    : TextDecoration
-                                                        .lineThrough,
-                                              ),
-                                            ),
-                                            subtitle: Text(
-                                              isVisible
-                                                  ? tr(
-                                                      'Відображається у розкладі',
-                                                      'Shown in schedule')
-                                                  : tr('Приховано', 'Hidden'),
-                                              style: TextStyle(
-                                                color: isVisible
-                                                    ? AppTheme.success
-                                                    : AppTheme.text3,
-                                                fontSize: 12,
-                                              ),
-                                            ),
-                                            onChanged: (val) => toggleSubject(
-                                                subj, val ?? true),
-                                          ),
-                                        );
-                                      }).toList(),
-                                    ),
-                                  );
-                                }),
-                                const SizedBox(height: 6),
-                              ],
-                              if (mandatorySubjects.isNotEmpty) ...[
-                                Text(
-                                  tr('Основні дисципліни групи',
-                                      'CORE GROUP SUBJECTS'),
-                                  style: TextStyle(
-                                    color: AppTheme.text3,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: 0,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Container(
-                                  decoration: BoxDecoration(
-                                    color: AppTheme.surface,
-                                    borderRadius: BorderRadius.circular(14),
-                                    border:
-                                        Border.all(color: AppTheme.line),
-                                  ),
-                                  child: Column(
-                                    children: mandatorySubjects.map((subj) {
-                                      final isVisible =
-                                          !hiddenSet.contains(subj.trim().toLowerCase());
-                                      return Material(
-                                        color: Colors.transparent,
-                                        child: CheckboxListTile(
-                                          dense: true,
-                                          value: isVisible,
-                                          activeColor: AppTheme.accentFill,
-                                          checkColor: AppTheme.accentFg,
-                                          title: Text(
-                                            subj,
-                                            style: TextStyle(
-                                              color: isVisible
-                                                  ? AppTheme.text
-                                                  : AppTheme.text3,
-                                              fontSize: 13,
-                                              fontWeight: isVisible
-                                                  ? FontWeight.w500
-                                                  : FontWeight.normal,
-                                              decoration: isVisible
-                                                  ? null
-                                                  : TextDecoration.lineThrough,
-                                            ),
-                                          ),
-                                          onChanged: (val) =>
-                                              toggleSubject(subj, val ?? true),
-                                        ),
-                                      );
-                                    }).toList(),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                  ),
-                ],
+          Widget row(String subj) {
+            final visible = !hiddenSet.contains(subj.trim().toLowerCase());
+            return DfRow(
+              onTap: () => toggleSubject(subj, !visible),
+              body: DfRowText(
+                title: subj,
+                titleSize: 15,
+                titleWeight: FontWeight.w500,
+                subtitle: visible ? null : tr('Приховано', 'Hidden'),
               ),
+              trailing: DfSwitch(
+                value: visible,
+                onChanged: (v) => toggleSubject(subj, v),
+              ),
+            );
+          }
+
+          return DfSheetBody(
+            title: tr('Мої предмети', 'My subjects'),
+            subtitle: tr(
+              'Вимкніть ті, на які не ходите',
+              'Turn off the ones you do not take',
             ),
+            showClose: true,
+            children: [
+              if (allSubjects.isEmpty)
+                DfText(
+                  tr(
+                    'Предметів у розкладі ще немає',
+                    'No subjects in schedule yet',
+                  ),
+                ),
+              if (electiveGroups.isNotEmpty) ...[
+                DfLabel(
+                  tr('Вибіркові в один час', 'Electives at the same time'),
+                ),
+                DfText(
+                  tr(
+                    'КПІ ставить вибіркові предмети всієї групи на один час. Залиште той, який обрали ви.',
+                    'KPI puts all electives of the group at the same time. Keep the one you take.',
+                  ),
+                ),
+                for (final g in electiveGroups.values)
+                  DfGroup(
+                    color: AppTheme.surface,
+                    children: [for (final subj in g) row(subj)],
+                  ),
+              ],
+              if (mandatorySubjects.isNotEmpty) ...[
+                DfLabel(tr('Основні предмети', 'Core subjects')),
+                DfGroup(
+                  color: AppTheme.surface,
+                  children: [for (final subj in mandatorySubjects) row(subj)],
+                ),
+              ],
+              if (hiddenSet.isNotEmpty)
+                DfButton(
+                  expand: true,
+                  kind: DfButtonKind.secondary,
+                  label: tr('Показати всі', 'Show all'),
+                  onTap: () async {
+                    await SettingsService().saveSettings(
+                      currentSettings.copyWith(hiddenSubjects: const []),
+                    );
+                    if (!ctx.mounted) return;
+                    setSheetState(() {});
+                  },
+                ),
+            ],
           );
         },
       ),
@@ -637,14 +458,21 @@ class ScheduleScreenState extends State<ScheduleScreen>
         _ => type,
       };
 
-  String _localizeLessonType(String raw) {
+  /// The class type in its color: lecture blue, practice red, lab amber.
+  Widget _typeTag(String raw) {
+    // The full word does not fit next to the room on a 360 px phone.
+    final narrow = MediaQuery.sizeOf(context).width < 380;
     final t = raw.trim().toLowerCase();
-    if (t.startsWith('лек')) return tr('Лекція', 'Lecture');
-    if (t.startsWith('прак')) return tr('Практика', 'Practice');
-    if (t.startsWith('лаб')) return tr('Лабораторна', 'Lab');
-    if (t.startsWith('конс')) return tr('Консультація', 'Consultation');
-    if (t.startsWith('онс')) return tr('ОНС', 'Independent');
-    return raw;
+    final (label, color) = t.startsWith('лек') || t.startsWith('lect')
+        ? (tr('Лекція', 'Lecture'), AppTheme.info)
+        : t.startsWith('лаб') || t.startsWith('lab')
+        ? (narrow ? tr('Лаб.', 'Lab') : tr('Лабораторна', 'Lab'), AppTheme.warning)
+        : t.startsWith('конс')
+        ? (tr('Консультація', 'Consultation'), AppTheme.violet)
+        : t.startsWith('фак')
+        ? (tr('Факультатив', 'Elective'), AppTheme.violet)
+        : (tr('Практика', 'Practice'), AppTheme.danger);
+    return DfTag(label, color: color);
   }
 
   Future<void> _handleZoomClick(KpiLesson lesson) async {
@@ -662,291 +490,132 @@ class ScheduleScreenState extends State<ScheduleScreen>
     _showSetZoomDialog(lesson);
   }
 
+  /// "Lectures" etc. for the choice of classes in the link editor.
+  String _lessonTypePlural(String raw) {
+    final t = raw.trim().toLowerCase();
+    if (t.startsWith('лек')) return tr('Усі лекції', 'All lectures');
+    if (t.startsWith('прак')) return tr('Усі практики', 'All practicals');
+    if (t.startsWith('лаб')) return tr('Усі лабораторні', 'All labs');
+    return tr('Усі пари цього типу', 'All classes of this type');
+  }
+
+  String _lessonDay(KpiLesson lesson) {
+    final i = DateNames.ukWeekdays.indexOf(lesson.day);
+    return i < 0 ? lesson.day : AppStrings.weekdaysShort[i];
+  }
+
   void _showSetZoomDialog(KpiLesson lesson) {
-    final controller = TextEditingController(text: lesson.zoomUrl ?? '');
-    int saveScope = 0; // DEFAULT IS 0: strictly this single lesson!
-    // A second tap on Save while it runs must not pop the screen below.
-    var saving = false;
-    final startTime =
-        lesson.time.length >= 5 ? lesson.time.substring(0, 5) : lesson.time;
-
-    showAppDialog(
-      barrierColor: AppTheme.scrim,
-      context: context,
-      animationStyle: AppTheme.dialogAnimation,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          final exactKey = KpiScheduleService.buildExactLessonKey(
-            week: lesson.week,
-            day: lesson.day,
-            time: lesson.time,
-            name: lesson.name,
-          );
-          final exactShortKey = KpiScheduleService.buildExactLessonKey(
-            week: lesson.week,
-            day: lesson.day,
-            time: startTime,
-            name: lesson.name,
-          );
-          final idKey = KpiScheduleService.buildLessonIdKey(lesson.id);
-          final specificDayTypeKey = KpiScheduleService.buildLessonKey(
-            week: lesson.week,
-            day: lesson.day,
-            type: lesson.type,
-            name: lesson.name,
-          );
-          final weekTypeKey = KpiScheduleService.buildWeekTypeKey(
-            week: lesson.week,
-            type: lesson.type,
-            name: lesson.name,
-          );
-          final typeKey = KpiScheduleService.buildTypeKey(
-            type: lesson.type,
-            name: lesson.name,
-          );
-          final cleanName = lesson.name.trim();
-
-          return AlertDialog(
-            backgroundColor: AppTheme.elev,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            title: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  lesson.name,
-                  style: TextStyle(
-                    color: AppTheme.text,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '$startTime • ${_localizeLessonType(lesson.type)} • ${lesson.day} • ${lesson.week} ${tr('тиждень', 'week')}',
-                  style: TextStyle(color: AppTheme.primaryAccent, fontSize: 12),
-                ),
-              ],
-            ),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    tr('Посилання на конференцію (Zoom / Meet):',
-                        'Conference link (Zoom / Meet):'),
-                    style:
-                        TextStyle(color: AppTheme.text2, fontSize: 12),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: controller,
-                    style: TextStyle(color: AppTheme.text, fontSize: 13),
-                    decoration: InputDecoration(
-                      hintText: 'https://zoom.us/j/... / meet.google.com/...',
-                      hintStyle:
-                          TextStyle(color: AppTheme.text3, fontSize: 12),
-                      filled: true,
-                      fillColor: AppTheme.field,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    tr('Зберегти посилання:', 'Save link scope:'),
-                    style: TextStyle(
-                      color: AppTheme.text3,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  ...[
-                    (
-                      0,
-                      tr('Тільки для цієї пари ($startTime, ${lesson.day}, ${lesson.week}-й тижд)',
-                          'Only this class ($startTime, ${lesson.day}, ${lesson.week}w)'),
-                      tr('Діятиме виключно для цієї пари. Інші пари в цей день посилання НЕ отримають',
-                          'Applies strictly to this single class. Other lessons on this day will NOT get the link'),
-                    ),
-                    (
-                      1,
-                      tr('Для всіх ${lesson.type} на ${lesson.week}-му тижні',
-                          'All ${lesson.type} on week ${lesson.week}'),
-                      tr('Для всіх пар цього типу на цьому тижні',
-                          'For all classes of this type on this week'),
-                    ),
-                    (
-                      2,
-                      tr('Для всіх ${lesson.type} (обидва тижні)',
-                          'All ${lesson.type} (both weeks)'),
-                      tr('Для всіх пар цього типу на 1-му та 2-му тижнях',
-                          'For all classes of this type on both weeks'),
-                    ),
-                    (
-                      3,
-                      tr('Загальне для дисципліни "${lesson.name}" (усі тижні і типи)',
-                          'General for "${lesson.name}" (all weeks & types)'),
-                      tr('Для абсолютно всіх пар цього предмету',
-                          'For all classes of this subject across schedule'),
-                    ),
-                  ].map((item) {
-                    final isSel = saveScope == item.$1;
-                    return InkWell(
-                      onTap: () => setDialogState(() => saveScope = item.$1),
-                      borderRadius: BorderRadius.circular(8),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            vertical: 6, horizontal: 4),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.only(top: 2),
-                              child: StudyOsSvgIcons.icon(
-                                isSel
-                                    ? StudyOsSvgIcons.radioCheckedSvg
-                                    : StudyOsSvgIcons.radioUncheckedSvg,
-                                size: 18,
-                                color: isSel
-                                    ? AppTheme.primaryAccent
-                                    : AppTheme.text3,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    item.$2,
-                                    style: TextStyle(
-                                      color: isSel
-                                          ? AppTheme.text
-                                          : AppTheme.text2,
-                                      fontSize: 12,
-                                      fontWeight: isSel
-                                          ? FontWeight.w600
-                                          : FontWeight.normal,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    item.$3,
-                                    style: TextStyle(
-                                      color: isSel
-                                          ? AppTheme.primaryAccent
-                                              .withValues(alpha: 0.8)
-                                          : AppTheme.text3,
-                                      fontSize: 11.5,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  }),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: Text(AppStrings.cancel,
-                    style: TextStyle(color: AppTheme.text3)),
-              ),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.accentFill,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                ),
-                onPressed: () async {
-                  if (saving) return;
-                  saving = true;
-                  final url = controller.text.trim();
-                  final nav = Navigator.of(ctx);
-
-                  try {
-                    // All changes go in one batch (one write, one reload), in
-                    // the same order as before: a later entry wins.
-                    final existing = await _scheduleService.getZoomLinks();
-                    final updates = <String, String>{};
-                    void put(String k, String v) {
-                      updates.remove(k); // keeps the order of the last write
-                      updates[k] = v;
-                    }
-
-                    if (saveScope == 0) {
-                      // Strict Single-Lesson scope: save ONLY exactKey to avoid duplicate entries in settings!
-                      if (url.isEmpty) {
-                        // Explicit removal for this exact lesson
-                        final hasBroad = existing.containsKey(cleanName) ||
-                            existing.containsKey(typeKey) ||
-                            existing.containsKey(weekTypeKey) ||
-                            existing.containsKey(specificDayTypeKey);
-                        put(exactKey, hasBroad ? '__NONE__' : '');
-                        // Clean up any legacy redundant keys
-                        put(exactShortKey, '');
-                        put(idKey, '');
-                        put(lesson.id, '');
-                      } else {
-                        put(exactKey, url);
-                        // Clean up any legacy redundant keys
-                        put(exactShortKey, '');
-                        put(idKey, '');
-                        put(lesson.id, '');
-                        // Broader links stay: the narrower key wins here, and
-                        // other lessons keep theirs.
-                      }
-                    } else if (saveScope == 1) {
-                      put(weekTypeKey, url);
-                    } else if (saveScope == 2) {
-                      put(typeKey, url);
-                    } else {
-                      put(cleanName, url);
-                    }
-                    await _scheduleService.saveZoomLinkBatch(updates);
-
-                    if (mounted) {
-                      nav.pop();
-                      unawaited(_loadSchedule());
-                      AppToast.showSuccess(
-                        context,
-                        url.isEmpty
-                            ? tr('Посилання видалено', 'Link removed')
-                            : tr('Посилання збережено для розкладу',
-                                'Link saved for schedule'),
-                      );
-                    }
-                  } catch (_) {
-                    // Not saved: Save must work again.
-                    saving = false;
-                    if (ctx.mounted) {
-                      AppToast.showError(
-                        ctx,
-                        tr('Не вдалося зберегти посилання',
-                            'Could not save the link'),
-                      );
-                    }
-                  }
-                },
-                child: Text(AppStrings.save,
-                    style: TextStyle(color: AppTheme.accentFg)),
-              ),
+    final startTime = _hhmm5(lesson.time);
+    final when = '${_lessonDay(lesson)}, $startTime';
+    final week = tr('${lesson.week} тиждень', 'week ${lesson.week}');
+    final all = _lessonTypePlural(lesson.type);
+    showLinkSheet(
+      context,
+      title: lesson.name,
+      info: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              _typeTag(lesson.type),
+              const SizedBox(width: 10),
+              Expanded(child: DfText('$when · $week')),
             ],
-          );
-        },
+          ),
+          if (lesson.lecturer?.trim().isNotEmpty == true) ...[
+            const SizedBox(height: 8),
+            DfText(lesson.lecturer!.trim()),
+          ],
+        ],
       ),
-    ).whenComplete(() => disposeAfterClose([controller]));
+      link: lesson.zoomUrl ?? '',
+      scopes: [
+        (0, tr('Тільки ця пара', 'Only this class'), '$when · $week'),
+        (1, all, tr('Лише $week', 'Only $week')),
+        (2, all, tr('1 і 2 тиждень', 'Weeks 1 and 2')),
+        (
+          3,
+          tr('Увесь предмет', 'The whole subject'),
+          tr('Усі типи пар, обидва тижні', 'All class types, both weeks'),
+        ),
+      ],
+      onSave: (url, scope) => _saveLessonLink(lesson, url, scope),
+      onDelete: lesson.id.startsWith('custom_')
+          ? () => _deleteCustomLesson(lesson)
+          : null,
+    );
+  }
+
+  /// Asks, then deletes a class the user added. True when it is deleted.
+  Future<bool> _deleteCustomLesson(KpiLesson lesson) async {
+    final confirmed = await AppConfirmDialog.show(
+      context,
+      title: tr('Видалити пару?', 'Delete the class?'),
+      message: lesson.name,
+    );
+    if (confirmed != true || !mounted) return false;
+    try {
+      await _scheduleService.deleteCustomLesson(lesson.id);
+      await _loadSchedule();
+      return true;
+    } catch (e) {
+      debugPrint('[LESSON DELETE] $e');
+      if (mounted) {
+        AppToast.showError(context,
+            tr('Не вдалося видалити пару', 'Could not delete the class'));
+      }
+      return false;
+    }
+  }
+
+  /// Saves [url] for [lesson] (0), its type this week (1), its type (2) or
+  /// the whole subject (3). All changes go in one batch.
+  Future<void> _saveLessonLink(KpiLesson lesson, String url, int scope) async {
+    final name = lesson.name.trim();
+    final typeKey = KpiScheduleService.buildTypeKey(
+      type: lesson.type,
+      name: lesson.name,
+    );
+    final weekTypeKey = KpiScheduleService.buildWeekTypeKey(
+      week: lesson.week,
+      type: lesson.type,
+      name: lesson.name,
+    );
+    final updates = <String, String>{};
+    if (scope == 0) {
+      String exact(String time) => KpiScheduleService.buildExactLessonKey(
+        week: lesson.week,
+        day: lesson.day,
+        time: time,
+        name: lesson.name,
+      );
+      // Old duplicate keys go away. A broader link stays: the exact key wins.
+      updates[exact(_hhmm5(lesson.time))] = '';
+      updates[KpiScheduleService.buildLessonIdKey(lesson.id)] = '';
+      updates[lesson.id] = '';
+      var value = url;
+      if (url.isEmpty) {
+        final existing = await _scheduleService.getZoomLinks();
+        final dayKey = KpiScheduleService.buildLessonKey(
+          week: lesson.week,
+          day: lesson.day,
+          type: lesson.type,
+          name: lesson.name,
+        );
+        // A broader link, or the own link of an added class, must not come back.
+        if (lesson.id.startsWith('custom_') ||
+            [name, typeKey, weekTypeKey, dayKey].any(existing.containsKey)) {
+          value = '__NONE__';
+        }
+      }
+      // The last write wins, also when both keys are the same.
+      updates.remove(exact(lesson.time));
+      updates[exact(lesson.time)] = value;
+    } else {
+      updates[scope == 1 ? weekTypeKey : (scope == 2 ? typeKey : name)] = url;
+    }
+    await _scheduleService.saveZoomLinkBatch(updates);
+    if (mounted) unawaited(_loadSchedule());
   }
 
   @override
@@ -1020,22 +689,31 @@ class ScheduleScreenState extends State<ScheduleScreen>
           text: AppStrings.freeDayOrSelfStudy,
         );
       }
+      Widget card(KpiLesson lesson) {
+        // "Now" is the real current week, not the week being viewed:
+        // week 1 viewed during week 2 has no current lesson.
+        final active = _scheduleService.isLessonActive(
+          lesson,
+          now,
+          _currentKpiWeek,
+        );
+        return _buildLessonCard(
+          lesson,
+          active,
+          KpiScheduleService.getPairNumber(lesson.time),
+          isOverlapping: overlappingTimes.contains(_hhmm5(lesson.time)),
+        );
+      }
+
       return RepaintBoundary(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final (i, lesson) in dayLessons.indexed) ...[
-              if (i > 0) const SizedBox(height: 10),
-              _buildLessonCard(
-                lesson,
-                // "Now" is the real current week, not the week being viewed:
-                // week 1 viewed during week 2 has no current lesson.
-                _scheduleService.isLessonActive(lesson, now, _currentKpiWeek),
-                KpiScheduleService.getPairNumber(lesson.time),
-                isOverlapping: overlappingTimes.contains(_hhmm5(lesson.time)),
-              ),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (i, lesson) in dayLessons.indexed) ...[
+                if (i > 0) const SizedBox(height: 10),
+                card(lesson),
+              ],
             ],
-          ],
         ),
       );
     }
@@ -1129,89 +807,15 @@ class ScheduleScreenState extends State<ScheduleScreen>
     _showSetExamZoomDialog(exam);
   }
 
-  void _showSetExamZoomDialog(KpiExam exam) {
-    final controller = TextEditingController(text: exam.zoomUrl ?? '');
-    showAppDialog(
-      barrierColor: AppTheme.scrim,
-      context: context,
-      animationStyle: AppTheme.dialogAnimation,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppTheme.elev,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          exam.subject,
-          style: TextStyle(
-              color: AppTheme.text, fontSize: 16, fontWeight: FontWeight.w600),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              tr('Посилання на конференцію (Zoom / Meet):',
-                  'Conference link (Zoom / Meet):'),
-              style: TextStyle(color: AppTheme.text2, fontSize: 12),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: controller,
-              style: TextStyle(color: AppTheme.text, fontSize: 13),
-              decoration: InputDecoration(
-                hintText: 'https://zoom.us/j/... / meet.google.com/...',
-                hintStyle: TextStyle(color: AppTheme.text3, fontSize: 12),
-                filled: true,
-                fillColor: AppTheme.field,
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(AppTheme.rCtl)),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(AppStrings.cancel,
-                style: TextStyle(color: AppTheme.text3)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.accentFill,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10)),
-            ),
-            onPressed: () async {
-              final url = controller.text.trim();
-              Navigator.pop(ctx);
-              try {
-                await _scheduleService.saveZoomLink(exam.subject, url);
-                await _loadSchedule();
-              } catch (_) {
-                // The dialog is closed already: report on the screen.
-                if (mounted) {
-                  AppToast.showError(
-                    context,
-                    tr('Не вдалося зберегти посилання',
-                        'Could not save the link'),
-                  );
-                }
-                return;
-              }
-              if (mounted) {
-                AppToast.showSuccess(
-                  context,
-                  url.isEmpty
-                      ? tr('Посилання видалено', 'Link removed')
-                      : tr('Посилання збережено', 'Link saved'),
-                );
-              }
-            },
-            child: Text(AppStrings.save,
-                style: TextStyle(color: AppTheme.accentFg)),
-          ),
-        ],
-      ),
-    ).whenComplete(() => disposeAfterClose([controller]));
-  }
+  void _showSetExamZoomDialog(KpiExam exam) => showLinkSheet(
+    context,
+    title: exam.subject,
+    link: exam.zoomUrl ?? '',
+    onSave: (url, _) async {
+      await _scheduleService.saveZoomLink(exam.subject, url);
+      if (mounted) unawaited(_loadSchedule());
+    },
+  );
 
   static String _hhmm5(String t) => t.length >= 5 ? t.substring(0, 5) : t;
 
@@ -1224,274 +828,147 @@ class ScheduleScreenState extends State<ScheduleScreen>
     final subjectCtrl = TextEditingController();
     final lecturerCtrl = TextEditingController();
     final roomCtrl = TextEditingController();
-    final timeCtrl = TextEditingController(text: '10:00');
+    var time = const TimeOfDay(hour: 10, minute: 0);
+    final shake = GlobalKey<DfShakeState>();
     DateTime selectedDate = LogicalDateHelper.addDays(
         LogicalDateHelper.currentLogicalDate(), 7);
     String selectedType = 'Екзамен';
 
-    showAppSheet(
-      barrierColor: AppTheme.scrim,
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      sheetAnimationStyle: AppTheme.sheetAnimation,
-      backgroundColor: AppTheme.elev,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+    showDfSheet<void>(
+      context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => Padding(
-          padding: EdgeInsets.only(
-            left: 20,
-            right: 20,
-            top: 0,
-            bottom: MediaQuery.viewInsetsOf(ctx).bottom + 20,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    tr('Додати іспит / залік сесії', 'Add Exam / Credit'),
-                    style: TextStyle(
-                      color: AppTheme.text,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    icon: StudyOsSvgIcons.icon(
-                      StudyOsSvgIcons.closeSvg,
-                      color: AppTheme.text3,
-                      size: 18,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              TextField(
+        builder: (ctx, setModalState) => DfSheetBody(
+          title: tr('Новий іспит або залік', 'New exam or credit'),
+          showClose: true,
+          children: [
+            DfShake(
+              key: shake,
+              controller: subjectCtrl,
+              hint: tr('Додайте назву', 'Add a name'),
+              child: DfField(
                 controller: subjectCtrl,
-                style: TextStyle(color: AppTheme.text),
-                decoration: InputDecoration(
-                  labelText: tr('Назва дисципліни', 'Subject name'),
-                  labelStyle:
-                      TextStyle(color: AppTheme.text3, fontSize: 12),
-                  filled: true,
-                  fillColor: AppTheme.field,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide.none,
-                  ),
-                ),
+                label: tr('Предмет', 'Subject'),
+                hint: tr('Назва дисципліни', 'Subject name'),
               ),
-              const SizedBox(height: 10),
-              Row(
-                children: ['Екзамен', 'Залік', 'Консультація'].map((type) {
-                  final isSel = selectedType == type;
-                  return Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 3),
-                      child: InkWell(
-                        onTap: () => setModalState(() => selectedType = type),
-                        borderRadius: BorderRadius.circular(8),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: isSel
-                                ? AppTheme.primaryAccent
-                                : AppTheme.field,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            _examTypeLabel(type),
-                            style: TextStyle(
-                              color: isSel
-                                  ? AppTheme.accentFg
-                                  : AppTheme.text2,
-                              fontSize: 12,
-                              fontWeight:
-                                  isSel ? FontWeight.w600 : FontWeight.normal,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: InkWell(
-                      onTap: () async {
-                        final picked = await showDatePicker(
-                          context: ctx,
-                          initialDate: selectedDate,
-                          firstDate: DateTime(
-                              LogicalDateHelper.currentLogicalDate().year - 1),
-                          lastDate: DateTime(
-                              LogicalDateHelper.currentLogicalDate().year + 2),
-                        );
-                        if (picked != null) {
-                          setModalState(() => selectedDate = picked);
-                        }
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 12),
-                        decoration: BoxDecoration(
-                          color: AppTheme.field,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Row(
-                          children: [
-                            StudyOsSvgIcons.icon(
-                              StudyOsSvgIcons.calendarSvg,
-                              size: 16,
-                              color: AppTheme.primaryAccent,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '${pad2(selectedDate.day)}.${pad2(selectedDate.month)}.${selectedDate.year}',
-                              style:
-                                  TextStyle(color: AppTheme.text, fontSize: 13),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      controller: timeCtrl,
-                      style: TextStyle(color: AppTheme.text),
-                      decoration: InputDecoration(
-                        labelText: tr('Час (HH:mm)', 'Time (HH:mm)'),
-                        labelStyle:
-                            TextStyle(color: AppTheme.text3, fontSize: 12),
-                        filled: true,
-                        fillColor: AppTheme.field,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: lecturerCtrl,
-                      style: TextStyle(color: AppTheme.text),
-                      decoration: InputDecoration(
-                        labelText: tr('Викладач', 'Lecturer'),
-                        labelStyle:
-                            TextStyle(color: AppTheme.text3, fontSize: 12),
-                        filled: true,
-                        fillColor: AppTheme.field,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      controller: roomCtrl,
-                      style: TextStyle(color: AppTheme.text),
-                      decoration: InputDecoration(
-                        labelText: tr('Аудиторія', 'Room'),
-                        labelStyle:
-                            TextStyle(color: AppTheme.text3, fontSize: 12),
-                        filled: true,
-                        fillColor: AppTheme.field,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.accentFill,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                  onPressed: () async {
-                    final subj = subjectCtrl.text.trim();
-                    if (subj.isEmpty || saving) return;
-                    // "9:5" -> "09:05"; text that is not a time is refused
-                    // (the calendar event and sorting need a real time).
-                    final rawTime = timeCtrl.text.trim();
-                    final time =
-                        rawTime.isEmpty ? '10:00' : normalizeHhmm(rawTime, empty: '');
-                    if (parseHhmm(time) == null) {
-                      AppToast.showError(ctx,
-                          tr('Час у форматі ГГ:ХХ, наприклад 10:00', 'Time as HH:MM, for example 10:00'));
-                      return;
-                    }
-                    saving = true;
-                    final exam = KpiExam(
-                      id: 'custom_exam_${DateTime.now().millisecondsSinceEpoch}',
-                      subject: subj,
-                      date: selectedDate,
-                      time: time,
-                      lecturerName: lecturerCtrl.text.trim().isEmpty
-                          ? null
-                          : lecturerCtrl.text.trim(),
-                      room: roomCtrl.text.trim().isEmpty
-                          ? null
-                          : roomCtrl.text.trim(),
-                      type: selectedType,
-                    );
-                    try {
-                      await _scheduleService.addCustomExam(exam);
-                    } catch (e) {
-                      // Not saved: the button must work again.
-                      saving = false;
-                      if (ctx.mounted) {
-                        AppToast.showError(
-                            ctx,
-                            tr('Не вдалося зберегти іспит',
-                                'Could not save the exam'));
+            ),
+            DfSegmented<String>.small(
+              value: selectedType,
+              onChanged: (v) => setModalState(() => selectedType = v),
+              items: [
+                for (final t in ['Екзамен', 'Залік', 'Консультація'])
+                  DfSeg(t, _examTypeLabel(t)),
+              ],
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: DfPick(
+                    label: tr('Дата', 'Date'),
+                    svg: StudyOsSvgIcons.calendarSvg,
+                    value:
+                        '${pad2(selectedDate.day)}.${pad2(selectedDate.month)}.${selectedDate.year}',
+                    onTap: () async {
+                      final year = LogicalDateHelper.currentLogicalDate().year;
+                      final picked = await showDatePicker(
+                        context: ctx,
+                        initialDate: selectedDate,
+                        firstDate: DateTime(year - 1),
+                        lastDate: DateTime(year + 2),
+                      );
+                      if (picked != null && ctx.mounted) {
+                        setModalState(() => selectedDate = picked);
                       }
-                      return;
-                    }
-                    if (ctx.mounted) Navigator.pop(ctx);
-                    unawaited(_loadSchedule());
-                  },
-                  child: Text(
-                    tr('Зберегти в розклад сесії', 'Save to Exam Session'),
-                    style: TextStyle(
-                        color: AppTheme.text, fontWeight: FontWeight.w600),
+                    },
                   ),
                 ),
-              ),
-            ],
-          ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: DfPick(
+                    label: tr('Час', 'Time'),
+                    svg: StudyOsSvgIcons.clockHourSvg,
+                    value: hhmm(time.hour, time.minute),
+                    onTap: () async {
+                      final picked = await CupertinoWheelTimePicker.show(
+                        ctx,
+                        initialTime: time,
+                      );
+                      if (picked != null && ctx.mounted) {
+                        setModalState(() => time = picked);
+                      }
+                    },
+                  ),
+                ),
+              ],
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: DfField(
+                    controller: lecturerCtrl,
+                    label: tr('Викладач', 'Lecturer'),
+                    hint: tr('Необовʼязково', 'Optional'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: DfField(
+                    controller: roomCtrl,
+                    label: tr('Аудиторія', 'Room'),
+                    hint: tr('Необовʼязково', 'Optional'),
+                  ),
+                ),
+              ],
+            ),
+            DfButton(
+              expand: true,
+              label: AppStrings.save,
+              onTap: () async {
+                final subj = subjectCtrl.text.trim();
+                if (subj.isEmpty) {
+                  shake.currentState?.shake();
+                  return;
+                }
+                if (saving) return;
+                saving = true;
+                final exam = KpiExam(
+                  id: 'custom_exam_${DateTime.now().millisecondsSinceEpoch}',
+                  subject: subj,
+                  date: selectedDate,
+                  time: hhmm(time.hour, time.minute),
+                  lecturerName: lecturerCtrl.text.trim().isEmpty
+                      ? null
+                      : lecturerCtrl.text.trim(),
+                  room: roomCtrl.text.trim().isEmpty
+                      ? null
+                      : roomCtrl.text.trim(),
+                  type: selectedType,
+                );
+                try {
+                  await _scheduleService.addCustomExam(exam);
+                } catch (e) {
+                  // Not saved: the button must work again.
+                  saving = false;
+                  if (ctx.mounted) {
+                    AppToast.showError(
+                      ctx,
+                      tr(
+                        'Не вдалося зберегти іспит',
+                        'Could not save the exam',
+                      ),
+                    );
+                  }
+                  return;
+                }
+                if (ctx.mounted) Navigator.pop(ctx);
+                unawaited(_loadSchedule());
+              },
+            ),
+          ],
         ),
       ),
-    ).whenComplete(() => disposeAfterClose([subjectCtrl, lecturerCtrl, roomCtrl, timeCtrl]));
+    ).whenComplete(
+      () => disposeAfterClose([subjectCtrl, lecturerCtrl, roomCtrl]),
+    );
   }
 
   Widget _buildSessionView(String groupCode) {
@@ -1705,38 +1182,24 @@ class ScheduleScreenState extends State<ScheduleScreen>
         : lesson.endTime;
     final hasZoom = lesson.zoomUrl != null && lesson.zoomUrl!.isNotEmpty;
     final showLink = UiPrefsService().lessonLinkVisible(lesson.id, lesson.type);
-    final lt = lesson.type.toLowerCase();
-    final isLecture = lt.contains('лек') || lt.contains('lect');
-    final isLab = lt.contains('лаб') || lt.contains('lab');
-    final typeColor = isLecture
-        ? AppTheme.info
-        : (isLab ? AppTheme.warning : AppTheme.violet);
-    final typeLabel = isLecture
-        ? tr('Лекція', 'Lecture')
-        : (isLab ? tr('Лабораторна', 'Lab') : tr('Практика', 'Practice'));
     final from = parseHhmm(startTime), to = parseHhmm(endTime);
     final now = DateTime.now();
     final nowMin = now.hour * 60 + now.minute;
-    // Over today: the card goes quiet, its link stays.
-    final past = !isActive &&
-        to != null &&
-        _selectedWeek == _currentKpiWeek &&
-        _selectedDayIndex == _shownDay.weekday - 1 &&
-        to <= nowMin;
-    final pair = '$slotNumber ${tr('пара', 'class')}';
+    final pair = tr('$slotNumber пара', 'Class $slotNumber');
     // Personalization → KPI classes: teacher and room can be hidden.
     final ui = UiPrefsService();
-    final meta = [
-      // The room goes first: a long teacher name must not push it out.
-      if (ui.showRoom && lesson.location?.isNotEmpty == true)
-        // "онлайн" is a place too, but not a room.
-        RegExp(r'\d').hasMatch(lesson.location!)
-            ? '${tr('ауд.', 'room')} ${lesson.location}'
-            : lesson.location!,
-      if (ui.teacherText(lesson.lecturer).isNotEmpty)
-        ui.teacherText(lesson.lecturer),
-      pair,
-    ].join(' · ');
+    // "онлайн" is a place too, not a room. A phone shows the number only.
+    final place = !ui.showRoom || lesson.location?.isNotEmpty != true
+        ? ''
+        : RegExp(r'\d').hasMatch(lesson.location!)
+        ? (dfIsDesktop(context)
+              ? '${tr('ауд.', 'room')} ${lesson.location}'
+              : lesson.location!.trim())
+        : lesson.location!;
+    // A phone has room for short names only; the link editor shows them all.
+    final teacher = dfIsDesktop(context)
+        ? ui.teacherText(lesson.lecturer)
+        : KpiScheduleService.shortTeachers(ui.teacherText(lesson.lecturer));
 
     // Every class has its link; the one that goes on now is filled.
     final zoomBg = isActive ? AppTheme.accentFill : AppTheme.surface2;
@@ -1778,8 +1241,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
         ),
       ),
     );
-    final textColor = past ? AppTheme.text2 : AppTheme.text;
-
     return DfPressable(
       key: ValueKey('lesson_${lesson.id}_${lesson.time}_${lesson.name}'),
       // The card opens the link editor (also in Settings → Zoom links).
@@ -1788,27 +1249,37 @@ class ScheduleScreenState extends State<ScheduleScreen>
       child: DfCard(
         color: isActive ? AppTheme.surface2 : null,
         borderColor: isActive ? AppTheme.lineStrong : null,
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SizedBox(
-                  width: 46,
+                  width: 50,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(startTime,
-                          style: dfNum(
-                              size: 15, height: 1.35, color: textColor)),
-                      Text(endTime,
-                          style: dfNum(
-                              size: 13,
-                              height: 1.35,
-                              weight: FontWeight.w400,
-                              color: AppTheme.text2)),
+                      Text(startTime, style: dfNum(size: 16, height: 1.35)),
+                      Text(
+                        endTime,
+                        style: dfNum(
+                          size: 14,
+                          height: 1.35,
+                          weight: FontWeight.w400,
+                          color: AppTheme.text2,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        pair,
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.4,
+                          color: AppTheme.text3,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -1817,27 +1288,32 @@ class ScheduleScreenState extends State<ScheduleScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        typeLabel,
-                        style: TextStyle(
-                          fontSize: 13,
-                          height: 1.4,
-                          fontWeight: FontWeight.w600,
-                          color: past ? AppTheme.text2 : typeColor,
-                        ),
+                      Row(
+                        children: [
+                          Flexible(flex: 2, child: _typeTag(lesson.type)),
+                          if (place.isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            Flexible(child: _cardText(place)),
+                          ],
+                        ],
                       ),
+                      const SizedBox(height: 5),
                       Text(
                         lesson.name,
-                        maxLines: 3,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 17,
                           height: 1.3,
                           fontWeight: FontWeight.w600,
                           letterSpacing: -0.25,
-                          color: textColor,
+                          color: AppTheme.text,
                         ),
                       ),
+                      if (teacher.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        _cardText(teacher),
+                      ],
                       if (isOverlapping)
                 DfLink(
                   tr('Приховати', 'Hide'),
@@ -1876,50 +1352,16 @@ class ScheduleScreenState extends State<ScheduleScreen>
                   ),
                 ),
                 if (showLink) ...[const SizedBox(width: 10), zoom],
-                if (lesson.id.startsWith('custom_'))
+                // Without the link button the card opens nothing: delete here.
+                if (!showLink && lesson.id.startsWith('custom_'))
                   DfIconButton(
-              svg: StudyOsSvgIcons.trashSvg,
-              small: true,
-              tooltip: tr('Видалити', 'Delete'),
-              onTap: () async {
-                final confirmed = await AppConfirmDialog.show(
-                  context,
-                  title: tr('Ви точно хочете видалити?',
-                      'Are you sure you want to delete?'),
-                  message: lesson.name,
-                );
-                if (confirmed != true || !mounted) return;
-                try {
-                  await _scheduleService.deleteCustomLesson(lesson.id);
-                  await _loadSchedule();
-                } catch (e) {
-                  debugPrint('[LESSON DELETE] $e');
-                  if (mounted) {
-                    AppToast.showError(
-                        context,
-                        tr('Не вдалося видалити пару',
-                            'Could not delete the class'));
-                  }
-                }
-              },
-            ),
+                    svg: StudyOsSvgIcons.trashSvg,
+                    small: true,
+                    tooltip: tr('Видалити', 'Delete'),
+                    onTap: () => _deleteCustomLesson(lesson),
+                  ),
               ],
             ),
-            // Under the link too, so a long teacher name fits.
-            if (meta.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(left: 56, top: 3),
-                child: Text(
-                  meta,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 14,
-                    height: 1.35,
-                    color: AppTheme.text2,
-                  ),
-                ),
-              ),
             if (isActive && from != null && to != null && to > from)
               Padding(
                 padding: const EdgeInsets.only(top: 10),
@@ -1934,4 +1376,12 @@ class ScheduleScreenState extends State<ScheduleScreen>
       ),
     );
   }
+
+  /// One line of secondary text on a class card.
+  Widget _cardText(String text) => Text(
+    text,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: TextStyle(fontSize: 14, height: 1.35, color: AppTheme.text2),
+  );
 }

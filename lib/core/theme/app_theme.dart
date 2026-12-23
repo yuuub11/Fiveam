@@ -923,10 +923,14 @@ class AppTheme {
           shadowColor: Colors.transparent,
           minimumSize: const Size(0, 44),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          textStyle:
-              const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(rBtn)),
+          textStyle: const TextStyle(
+            fontFamily: uiFontFamily,
+            fontSize: 14.5,
+            fontWeight: FontWeight.w600,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(rBtn),
+          ),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -934,10 +938,14 @@ class AppTheme {
           backgroundColor: accentFill,
           foregroundColor: accentFg,
           minimumSize: const Size(0, 44),
-          textStyle:
-              const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(rBtn)),
+          textStyle: const TextStyle(
+            fontFamily: uiFontFamily,
+            fontSize: 14.5,
+            fontWeight: FontWeight.w600,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(rBtn),
+          ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -946,18 +954,27 @@ class AppTheme {
           backgroundColor: surface2,
           side: BorderSide(color: line),
           minimumSize: const Size(0, 44),
-          textStyle:
-              const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(rBtn)),
+          textStyle: const TextStyle(
+            fontFamily: uiFontFamily,
+            fontSize: 14.5,
+            fontWeight: FontWeight.w500,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(rBtn),
+          ),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: primaryAccent,
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          textStyle: const TextStyle(
+            fontFamily: uiFontFamily,
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
         ),
       ),
       iconButtonTheme: IconButtonThemeData(

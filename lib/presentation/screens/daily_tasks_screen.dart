@@ -501,63 +501,19 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
       barrierColor: AppTheme.scrim,
       context: context,
       animationStyle: AppTheme.dialogAnimation,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppTheme.elev,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          isWeekly
-              ? AppStrings.weeklyGoalDialogTitle
-              : AppStrings.monthlyGoalDialogTitle,
-          style: TextStyle(color: AppTheme.text, fontWeight: FontWeight.w600),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              isWeekly
-                  ? AppStrings.weeklyGoalDialogDesc
-                  : AppStrings.monthlyGoalDialogDesc,
-              style: TextStyle(color: AppTheme.text2, fontSize: 12),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              style: TextStyle(color: AppTheme.text, fontSize: 14),
-              maxLines: 2,
-              autofocus: true,
-              decoration: InputDecoration(
-                hintText: isWeekly
-                    ? tr(
-                        'Вкажіть ціль на цей тиждень...',
-                        'Set your weekly goal...',
-                      )
-                    : tr(
-                        'Вкажіть ціль на цей місяць...',
-                        'Set your monthly goal...',
-                      ),
-                filled: true,
-                fillColor: AppTheme.field,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppTheme.rCtl),
-                ),
-              ),
-            ),
-          ],
-        ),
+      builder: (ctx) => DfDialog(
+        title: isWeekly
+            ? AppStrings.weeklyGoalDialogTitle
+            : AppStrings.monthlyGoalDialogTitle,
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(
-              AppStrings.cancel,
-              style: TextStyle(color: AppTheme.text2),
-            ),
+          DfButton(
+            label: AppStrings.cancel,
+            kind: DfButtonKind.secondary,
+            onTap: () => Navigator.pop(ctx),
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.accentFill,
-            ),
-            onPressed: () {
+          DfButton(
+            label: AppStrings.save,
+            onTap: () {
               // An empty field clears the goal.
               final text = controller.text.trim();
               setState(() {
@@ -570,13 +526,27 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
               _saveUserGoal(weekly: isWeekly);
               Navigator.pop(ctx);
             },
-            child: Text(
-              AppStrings.save,
-              style: TextStyle(
-                color: AppTheme.text,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+          ),
+        ],
+        children: [
+          DfText(
+            isWeekly
+                ? AppStrings.weeklyGoalDialogDesc
+                : AppStrings.monthlyGoalDialogDesc,
+          ),
+          DfField(
+            controller: controller,
+            hint: isWeekly
+                ? tr(
+                    'Вкажіть ціль на цей тиждень...',
+                    'Set your weekly goal...',
+                  )
+                : tr(
+                    'Вкажіть ціль на цей місяць...',
+                    'Set your monthly goal...',
+                  ),
+            maxLines: 2,
+            autofocus: true,
           ),
         ],
       ),
@@ -860,251 +830,184 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     PriorityLevel priority = PriorityLevel.low;
     final titleShakeKey = GlobalKey<DfShakeState>();
 
-    showAppSheet(
-      barrierColor: AppTheme.scrim,
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      sheetAnimationStyle: AppTheme.sheetAnimation,
-      backgroundColor: AppTheme.elev,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+    showDfSheet<void>(
+      context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) {
-          return Padding(
-            padding: EdgeInsets.only(
-              left: 18,
-              right: 18,
-              top: 0,
-              bottom: MediaQuery.viewInsetsOf(ctx).bottom + 20,
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    tr('Нова задача', 'New Task'),
-                    style: TextStyle(
-                      color: AppTheme.text,
-                      fontSize: 19,
-                      letterSpacing: -0.4,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  ...[
-                    DfSegmented<int>.small(
-                      value: 1,
-                      onChanged: (v) {
-                        if (v == 1) return;
-                        Navigator.pop(ctx);
-                        if (v == 0) _showScheduleSlotModal();
-                        if (v == 2) openNewHabitEditor(context);
-                      },
-                      items: [
-                        DfSeg(0, tr('Розклад', 'Schedule')),
-                        DfSeg(1, tr('Задача', 'Task')),
-                        DfSeg(2, tr('Звичка', 'Habit')),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  DfSegmented<int>.small(
-                    value: selectedMode,
-                    onChanged: (v) => setModalState(() => selectedMode = v),
-                    items: [
-                      DfSeg(0, tr('Сьогодні', 'Today')),
-                      DfSeg(1, tr('Завтра', 'Tomorrow')),
-                      DfSeg(2, tr('Загалом', 'General')),
-                    ],
-                  ),
-                  if (selectedMode == 2) ...[
-                    const SizedBox(height: 10),
-                    DfCard(
-                      child: DfRow(
-                        onTap: () async {
-                          final today = LogicalDateHelper.currentLogicalDate();
-                          final picked = await showDatePicker(
-                            context: ctx,
-                            initialDate:
-                                pickedDeadline ??
-                                LogicalDateHelper.addDays(today, 7),
-                            firstDate: today,
-                            lastDate: DateTime(today.year + 10),
-                          );
-                          if (!ctx.mounted) return;
-                          if (picked != null) {
-                            setModalState(() => pickedDeadline = picked);
-                          }
-                        },
-                        leading: StudyOsSvgIcons.icon(
-                          StudyOsSvgIcons.calendarSvg,
-                          size: 18,
-                          color: AppTheme.text2,
-                        ),
-                        body: DfRowText(
-                          title: tr('Дедлайн', 'Deadline'),
-                          titleLines: 1,
-                          subtitle: pickedDeadline == null
-                              ? tr(
-                                  'Через тиждень (за замовчуванням)',
-                                  'In a week (default)',
-                                )
-                              : formatShortDate(pickedDeadline!),
-                        ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 14),
-                  DfShake(
-                    key: titleShakeKey,
-                    controller: titleController,
-                    hint: tr('Додайте назву', 'Add a name'),
-                    child: TextField(
-                      controller: titleController,
-                      style: TextStyle(color: AppTheme.text, fontSize: 14),
-                      decoration: InputDecoration(
-                        filled: true,
-                        fillColor: AppTheme.field,
-                        labelText: tr('Назва задачі', 'Task title'),
-                        labelStyle: TextStyle(
-                          color: AppTheme.text2,
-                          fontSize: 12,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppTheme.rCtl),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: descController,
-                    style: TextStyle(color: AppTheme.text, fontSize: 13),
-                    maxLines: 2,
-                    decoration: InputDecoration(
-                      filled: true,
-                      fillColor: AppTheme.field,
-                      labelText: tr('Опис / нотатки', 'Description / notes'),
-                      labelStyle: TextStyle(
-                        color: AppTheme.text2,
-                        fontSize: 12,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(AppTheme.rCtl),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  CategoryField(
-                    value: category,
-                    onChanged: (v) => setModalState(() => category = v),
-                  ),
-                  const SizedBox(height: 18),
-                  DfButton(
-                    expand: true,
-                    label: selectedMode == 2
-                        ? tr('Додати в Загалом', 'Add to General')
-                        : selectedMode == 1
-                        ? tr(
-                            'Додати в задачі на завтра',
-                            'Add to tomorrow\'s tasks',
-                          )
-                        : tr(
-                            'Додати в задачі на сьогодні',
-                            'Add to today\'s tasks',
-                          ),
-                    onTap: () async {
-                      final title = titleController.text.trim();
-                      if (title.isEmpty) {
-                        titleShakeKey.currentState?.shake();
-                        return;
-                      }
-
-                      final todayKey = LogicalDateHelper.formatKey(
-                        LogicalDateHelper.currentLogicalDate(),
-                      );
-                      final tomorrowKey = LogicalDateHelper.formatKey(
-                        LogicalDateHelper.nextLogicalDate(),
-                      );
-                      final isWeekly = selectedMode == 2;
-                      final targetDate = selectedMode == 1
-                          ? tomorrowKey
-                          : todayKey;
-
-                      final newTask = _DailyTaskViewModel(
-                        id: 'dt_${DateTime.now().millisecondsSinceEpoch}',
-                        title: title,
-                        description: descController.text.trim().isNotEmpty
-                            ? descController.text.trim()
-                            : null,
-                        tag: category,
-                        timeMinutes: 30,
-                        priority: priority,
-                        isCompleted: false,
-                        isWeeklyTask: isWeekly,
-                        deadline: isWeekly
-                            ? (pickedDeadline != null
-                                  ? DateTime(
-                                      pickedDeadline!.year,
-                                      pickedDeadline!.month,
-                                      pickedDeadline!.day,
-                                      23,
-                                      59,
-                                    )
-                                  : _defaultWeeklyDeadline())
-                            : null,
-                        logicalDate: targetDate,
-                      );
-
-                      if (saving) return;
-                      saving = true;
-                      setState(() {
-                        _displayTasks = [..._displayTasks, newTask];
-                      });
-
-                      try {
-                        await TasksStorageService().addTask(
-                          newTask.toTaskItem(targetDate),
-                        );
-                      } catch (e) {
-                        // Not saved: the list must not show it, and the
-                        // button must work again.
-                        saving = false;
-                        if (mounted) {
-                          setState(
-                            () => _displayTasks = [
-                              for (final t in _displayTasks)
-                                if (t.id != newTask.id) t,
-                            ],
-                          );
-                          AppToast.showError(
-                            context,
-                            tr(
-                              'Не вдалося зберегти задачу',
-                              'Could not save the task',
-                            ),
-                          );
-                        }
-                        return;
-                      }
-
-                      if (mounted && ctx.mounted) {
-                        Navigator.pop(ctx);
-                        AppToast.showSuccess(
-                          context,
-                          tr('Задачу успішно додано!', 'Task added!'),
-                        );
-                      }
-                    },
-                  ),
+        builder: (ctx, setModalState) => DfSheetBody(
+          title: tr('Нова задача', 'New task'),
+          showClose: true,
+          children: [
+            ...[
+              DfSegmented<int>.small(
+                value: 1,
+                onChanged: (v) {
+                  if (v == 1) return;
+                  Navigator.pop(ctx);
+                  if (v == 0) _showScheduleSlotModal();
+                  if (v == 2) openNewHabitEditor(context);
+                },
+                items: [
+                  DfSeg(0, tr('Розклад', 'Schedule')),
+                  DfSeg(1, tr('Задача', 'Task')),
+                  DfSeg(2, tr('Звичка', 'Habit')),
                 ],
               ),
+              const SizedBox(height: 12),
+            ],
+            DfSegmented<int>.small(
+              value: selectedMode,
+              onChanged: (v) => setModalState(() => selectedMode = v),
+              items: [
+                DfSeg(0, tr('Сьогодні', 'Today')),
+                DfSeg(1, tr('Завтра', 'Tomorrow')),
+                DfSeg(2, tr('Загалом', 'General')),
+              ],
             ),
-          );
-        },
+            if (selectedMode == 2) ...[
+              DfCard(
+                child: DfRow(
+                  onTap: () async {
+                    final today = LogicalDateHelper.currentLogicalDate();
+                    final picked = await showDatePicker(
+                      context: ctx,
+                      initialDate:
+                          pickedDeadline ?? LogicalDateHelper.addDays(today, 7),
+                      firstDate: today,
+                      lastDate: DateTime(today.year + 10),
+                    );
+                    if (!ctx.mounted) return;
+                    if (picked != null) {
+                      setModalState(() => pickedDeadline = picked);
+                    }
+                  },
+                  leading: StudyOsSvgIcons.icon(
+                    StudyOsSvgIcons.calendarSvg,
+                    size: 18,
+                    color: AppTheme.text2,
+                  ),
+                  body: DfRowText(
+                    title: tr('Дедлайн', 'Deadline'),
+                    titleLines: 1,
+                    subtitle: pickedDeadline == null
+                        ? tr(
+                            'Через тиждень (за замовчуванням)',
+                            'In a week (default)',
+                          )
+                        : formatShortDate(pickedDeadline!),
+                  ),
+                ),
+              ),
+            ],
+            DfShake(
+              key: titleShakeKey,
+              controller: titleController,
+              hint: tr('Додайте назву', 'Add a name'),
+              child: DfField(
+                controller: titleController,
+                label: tr('Назва', 'Title'),
+              ),
+            ),
+            DfField(
+              controller: descController,
+              label: tr('Опис', 'Description'),
+              hint: tr('Необовʼязково', 'Optional'),
+              maxLines: 2,
+            ),
+            CategoryField(
+              value: category,
+              onChanged: (v) => setModalState(() => category = v),
+            ),
+            DfButton(
+              expand: true,
+              label: selectedMode == 2
+                  ? tr('Додати в Загалом', 'Add to General')
+                  : selectedMode == 1
+                  ? tr('Додати в задачі на завтра', 'Add to tomorrow\'s tasks')
+                  : tr('Додати в задачі на сьогодні', 'Add to today\'s tasks'),
+              onTap: () async {
+                final title = titleController.text.trim();
+                if (title.isEmpty) {
+                  titleShakeKey.currentState?.shake();
+                  return;
+                }
+
+                final todayKey = LogicalDateHelper.formatKey(
+                  LogicalDateHelper.currentLogicalDate(),
+                );
+                final tomorrowKey = LogicalDateHelper.formatKey(
+                  LogicalDateHelper.nextLogicalDate(),
+                );
+                final isWeekly = selectedMode == 2;
+                final targetDate = selectedMode == 1 ? tomorrowKey : todayKey;
+
+                final newTask = _DailyTaskViewModel(
+                  id: 'dt_${DateTime.now().millisecondsSinceEpoch}',
+                  title: title,
+                  description: descController.text.trim().isNotEmpty
+                      ? descController.text.trim()
+                      : null,
+                  tag: category,
+                  timeMinutes: 30,
+                  priority: priority,
+                  isCompleted: false,
+                  isWeeklyTask: isWeekly,
+                  deadline: isWeekly
+                      ? (pickedDeadline != null
+                            ? DateTime(
+                                pickedDeadline!.year,
+                                pickedDeadline!.month,
+                                pickedDeadline!.day,
+                                23,
+                                59,
+                              )
+                            : _defaultWeeklyDeadline())
+                      : null,
+                  logicalDate: targetDate,
+                );
+
+                if (saving) return;
+                saving = true;
+                setState(() {
+                  _displayTasks = [..._displayTasks, newTask];
+                });
+
+                try {
+                  await TasksStorageService().addTask(
+                    newTask.toTaskItem(targetDate),
+                  );
+                } catch (e) {
+                  // Not saved: the list must not show it, and the
+                  // button must work again.
+                  saving = false;
+                  if (mounted) {
+                    setState(
+                      () => _displayTasks = [
+                        for (final t in _displayTasks)
+                          if (t.id != newTask.id) t,
+                      ],
+                    );
+                    AppToast.showError(
+                      context,
+                      tr(
+                        'Не вдалося зберегти задачу',
+                        'Could not save the task',
+                      ),
+                    );
+                  }
+                  return;
+                }
+
+                if (mounted && ctx.mounted) {
+                  Navigator.pop(ctx);
+                  AppToast.showSuccess(
+                    context,
+                    tr('Задачу успішно додано!', 'Task added!'),
+                  );
+                }
+              },
+            ),
+          ],
+        ),
       ),
     ).whenComplete(() {
       draft.close();
@@ -1148,543 +1051,347 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     TimeOfDay endTime = const TimeOfDay(hour: 10, minute: 0);
     final editShakeKey = GlobalKey<DfShakeState>();
 
-    showAppSheet(
-      barrierColor: AppTheme.scrim,
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      sheetAnimationStyle: AppTheme.sheetAnimation,
-      backgroundColor: AppTheme.elev,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+    showDfSheet<void>(
+      context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) {
-          return Padding(
-            padding: EdgeInsets.only(
-              left: 18,
-              right: 18,
-              top: 0,
-              bottom: MediaQuery.viewInsetsOf(ctx).bottom + 20,
+        builder: (ctx, setModalState) => DfSheetBody(
+          title: tr('Редагувати задачу', 'Edit task'),
+          trailing: DfIconButton(
+            svg: StudyOsSvgIcons.trashSvg,
+            color: AppTheme.danger,
+            tooltip: tr('Видалити задачу', 'Delete task'),
+            onTap: () async {
+              final confirmed = await AppConfirmDialog.show(
+                ctx,
+                title: tr(
+                  'Ви точно хочете видалити?',
+                  'Are you sure you want to delete?',
+                ),
+                message: task.title,
+              );
+              if (confirmed != true) return;
+              if (!await _storeDeleteTask(task.id)) return;
+              if (mounted) {
+                _loadFromTasksStorage();
+              }
+              if (mounted && ctx.mounted) {
+                Navigator.pop(ctx);
+                AppToast.show(context, tr('Задачу видалено', 'Task deleted'));
+              }
+            },
+          ),
+          showClose: true,
+          children: [
+            // Mode Segment: [Сьогодні] | [Завтра] | [Тиждень] | [Дата]
+            // The shared segmented control (it was a copy of it).
+            DfSegmented<int>.small(
+              items: [
+                DfSeg(0, tr('Сьогодні', 'Today')),
+                DfSeg(1, tr('Завтра', 'Tomorrow')),
+                DfSeg(2, tr('Загалом', 'General')),
+                DfSeg(
+                  3,
+                  selectedMode == 3
+                      ? formatShortDate(customDate)
+                      : tr('Дата', 'Date'),
+                ),
+              ],
+              value: selectedMode,
+              onChanged: (v) async {
+                if (v != 3) {
+                  setModalState(() => selectedMode = v);
+                  return;
+                }
+                final picked = await showDatePicker(
+                  context: ctx,
+                  initialDate: customDate,
+                  firstDate: DateTime(2020),
+                  lastDate: DateTime(DateTime.now().year + 10),
+                );
+                if (!ctx.mounted) return;
+                if (picked != null) {
+                  setModalState(() {
+                    customDate = picked;
+                    selectedMode = 3;
+                  });
+                }
+              },
             ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+            // Title
+            DfShake(
+              key: editShakeKey,
+              controller: titleController,
+              hint: tr('Додайте назву', 'Add a name'),
+              child: DfField(
+                controller: titleController,
+                label: tr('Назва', 'Title'),
+              ),
+            ),
+            // Description / Notes
+            DfField(
+              controller: descController,
+              label: tr('Опис', 'Description'),
+              hint: tr('Необовʼязково', 'Optional'),
+              maxLines: 2,
+            ),
+            // Category
+            CategoryField(
+              value: category,
+              onChanged: (v) => setModalState(() => category = v),
+            ),
+            // Move to Schedule Switch Section ("Поставити в план на день")
+            DfGroup(
+              color: AppTheme.surface,
+              children: [
+                DfRow(
+                  onTap: () =>
+                      setModalState(() => moveToSchedule = !moveToSchedule),
+                  body: DfRowText(
+                    title: tr('Поставити в розклад', 'Move to the schedule'),
+                    titleSize: 15,
+                    subtitle: tr(
+                      'З часом, зʼявиться і в Google Календарі',
+                      'With a time, also in Google Calendar',
+                    ),
+                  ),
+                  trailing: DfSwitch(
+                    value: moveToSchedule,
+                    onChanged: (v) => setModalState(() => moveToSchedule = v),
+                  ),
+                ),
+              ],
+            ),
+            if (moveToSchedule)
+              Row(
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          tr('Редагувати задачу', 'Edit Task'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: AppTheme.text,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        icon: StudyOsSvgIcons.icon(
-                          StudyOsSvgIcons.trashSvg,
-                          color: AppTheme.danger,
-                          size: 20,
-                        ),
-                        tooltip: tr('Видалити задачу', 'Delete task'),
-                        onPressed: () async {
-                          final confirmed = await AppConfirmDialog.show(
+                  Expanded(
+                    child: DfPick(
+                      label: tr('Початок', 'Start'),
+                      svg: StudyOsSvgIcons.clockHourSvg,
+                      value: hhmm(startTime.hour, startTime.minute),
+                      onTap: () async {
+                        final picked = await CupertinoWheelTimePicker.show(
+                          ctx,
+                          initialTime: startTime,
+                          title: tr('Оберіть час початку', 'Select start time'),
+                        );
+                        if (!ctx.mounted) return;
+                        if (picked != null) {
+                          final autoEnd = CupertinoWheelTimePicker.addOneHour(
+                            picked,
+                          );
+                          setModalState(() {
+                            startTime = picked;
+                            endTime = autoEnd;
+                          });
+                          if (!ctx.mounted) return;
+                          await Future.delayed(
+                            const Duration(milliseconds: 120),
+                          );
+                          if (!ctx.mounted) return;
+                          final pickedEnd = await CupertinoWheelTimePicker.show(
                             ctx,
+                            initialTime: autoEnd,
                             title: tr(
-                              'Ви точно хочете видалити?',
-                              'Are you sure you want to delete?',
+                              'Оберіть час завершення',
+                              'Select end time',
                             ),
-                            message: task.title,
                           );
-                          if (confirmed != true) return;
-                          if (!await _storeDeleteTask(task.id)) return;
-                          if (mounted) {
-                            _loadFromTasksStorage();
+                          if (!ctx.mounted) return;
+                          if (pickedEnd != null) {
+                            setModalState(() => endTime = pickedEnd);
                           }
-                          if (mounted && ctx.mounted) {
-                            Navigator.pop(ctx);
-                            AppToast.show(
-                              context,
-                              tr('Задачу видалено', 'Task deleted'),
-                            );
-                          }
-                        },
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Mode Segment: [Сьогодні] | [Завтра] | [Тиждень] | [Дата]
-                  // The shared segmented control (it was a copy of it).
-                  DfSegmented<int>.small(
-                    items: [
-                      DfSeg(0, tr('Сьогодні', 'Today')),
-                      DfSeg(1, tr('Завтра', 'Tomorrow')),
-                      DfSeg(2, tr('Загалом', 'General')),
-                      DfSeg(
-                        3,
-                        selectedMode == 3
-                            ? formatShortDate(customDate)
-                            : tr('Дата', 'Date'),
-                      ),
-                    ],
-                    value: selectedMode,
-                    onChanged: (v) async {
-                      if (v != 3) {
-                        setModalState(() => selectedMode = v);
-                        return;
-                      }
-                      final picked = await showDatePicker(
-                        context: ctx,
-                        initialDate: customDate,
-                        firstDate: DateTime(2020),
-                        lastDate: DateTime(DateTime.now().year + 10),
-                      );
-                      if (!ctx.mounted) return;
-                      if (picked != null) {
-                        setModalState(() {
-                          customDate = picked;
-                          selectedMode = 3;
-                        });
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 14),
-
-                  // Title
-                  DfShake(
-                    key: editShakeKey,
-                    controller: titleController,
-                    hint: tr('Додайте назву', 'Add a name'),
-                    child: TextField(
-                      controller: titleController,
-                      style: TextStyle(color: AppTheme.text, fontSize: 14),
-                      decoration: InputDecoration(
-                        filled: true,
-                        fillColor: AppTheme.field,
-                        labelText: tr('Назва задачі', 'Task title'),
-                        labelStyle: TextStyle(
-                          color: AppTheme.text2,
-                          fontSize: 12,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
+                        }
+                      },
                     ),
                   ),
-                  const SizedBox(height: 10),
-
-                  // Description / Notes
-                  TextField(
-                    controller: descController,
-                    style: TextStyle(color: AppTheme.text, fontSize: 13),
-                    maxLines: 2,
-                    decoration: InputDecoration(
-                      filled: true,
-                      fillColor: AppTheme.field,
-                      labelText: tr('Опис / нотатки', 'Description / notes'),
-                      labelStyle: TextStyle(
-                        color: AppTheme.text2,
-                        fontSize: 12,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-
-                  // Category
-                  CategoryField(
-                    value: category,
-                    onChanged: (v) => setModalState(() => category = v),
-                  ),
-                  const SizedBox(height: 14),
-
-                  // Move to Schedule Switch Section ("Поставити в план на день")
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppTheme.field,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: moveToSchedule
-                            ? AppTheme.primaryAccent.withValues(alpha: 0.5)
-                            : AppTheme.surface2,
-                      ),
-                    ),
-                    child: Column(
-                      children: [
-                        Row(
-                          children: [
-                            StudyOsSvgIcons.icon(
-                              StudyOsSvgIcons.calendarSvg,
-                              size: 18,
-                              color: moveToSchedule
-                                  ? AppTheme.primaryAccent
-                                  : AppTheme.text2,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    tr(
-                                      'Поставити в розклад дня з часом',
-                                      'Move to day schedule with time',
-                                    ),
-                                    style: TextStyle(
-                                      color: AppTheme.text,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  Text(
-                                    tr(
-                                      'Синхронізується з Google Календарем',
-                                      'Auto-syncs with Google Calendar',
-                                    ),
-                                    style: TextStyle(
-                                      color: AppTheme.text2,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Switch.adaptive(
-                              value: moveToSchedule,
-                              activeTrackColor: AppTheme.accentFill,
-                              onChanged: (val) =>
-                                  setModalState(() => moveToSchedule = val),
-                            ),
-                          ],
-                        ),
-                        if (moveToSchedule) ...[
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(8),
-                                  onTap: () async {
-                                    final picked =
-                                        await CupertinoWheelTimePicker.show(
-                                          ctx,
-                                          initialTime: startTime,
-                                          title: tr(
-                                            'Оберіть час початку',
-                                            'Select start time',
-                                          ),
-                                        );
-                                    if (!ctx.mounted) return;
-                                    if (picked != null) {
-                                      final autoEnd =
-                                          CupertinoWheelTimePicker.addOneHour(
-                                            picked,
-                                          );
-                                      setModalState(() {
-                                        startTime = picked;
-                                        endTime = autoEnd;
-                                      });
-                                      if (!ctx.mounted) return;
-                                      await Future.delayed(
-                                        const Duration(milliseconds: 120),
-                                      );
-                                      if (!ctx.mounted) return;
-                                      final pickedEnd =
-                                          await CupertinoWheelTimePicker.show(
-                                            ctx,
-                                            initialTime: autoEnd,
-                                            title: tr(
-                                              'Оберіть час завершення',
-                                              'Select end time',
-                                            ),
-                                          );
-                                      if (!ctx.mounted) return;
-                                      if (pickedEnd != null) {
-                                        setModalState(
-                                          () => endTime = pickedEnd,
-                                        );
-                                      }
-                                    }
-                                  },
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 8,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppTheme.surface,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          tr('Початок', 'Start'),
-                                          style: TextStyle(
-                                            color: AppTheme.text2,
-                                            fontSize: 11.5,
-                                          ),
-                                        ),
-                                        Text(
-                                          hhmm(
-                                            startTime.hour,
-                                            startTime.minute,
-                                          ),
-                                          style: TextStyle(
-                                            color: AppTheme.text,
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(8),
-                                  onTap: () async {
-                                    final picked =
-                                        await CupertinoWheelTimePicker.show(
-                                          ctx,
-                                          initialTime: endTime,
-                                          title: tr(
-                                            'Оберіть час завершення',
-                                            'Select end time',
-                                          ),
-                                        );
-                                    if (!ctx.mounted) return;
-                                    if (picked != null) {
-                                      setModalState(() => endTime = picked);
-                                    }
-                                  },
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 8,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppTheme.surface,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          tr('Кінець', 'End'),
-                                          style: TextStyle(
-                                            color: AppTheme.text2,
-                                            fontSize: 11.5,
-                                          ),
-                                        ),
-                                        Text(
-                                          hhmm(endTime.hour, endTime.minute),
-                                          style: TextStyle(
-                                            color: AppTheme.text,
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: DfPick(
+                      label: tr('Кінець', 'End'),
+                      svg: StudyOsSvgIcons.clockHourSvg,
+                      value: hhmm(endTime.hour, endTime.minute),
+                      onTap: () async {
+                        final picked = await CupertinoWheelTimePicker.show(
+                          ctx,
+                          initialTime: endTime,
+                          title: tr(
+                            'Оберіть час завершення',
+                            'Select end time',
                           ),
-                        ],
-                      ],
+                        );
+                        if (!ctx.mounted) return;
+                        if (picked != null) {
+                          setModalState(() => endTime = picked);
+                        }
+                      },
                     ),
-                  ),
-                  const SizedBox(height: 18),
-
-                  // Save Button
-                  DfButton(
-                    expand: true,
-                    label: tr('Зберегти зміни', 'Save Changes'),
-                    onTap: () async {
-                      final title = titleController.text.trim();
-                      if (title.isEmpty) {
-                        editShakeKey.currentState?.shake();
-                        return;
-                      }
-                      if (saving) return;
-                      saving = true;
-
-                      final String targetDate;
-                      if (selectedMode == 0) {
-                        targetDate = todayKey;
-                      } else if (selectedMode == 1) {
-                        targetDate = tomorrowKey;
-                      } else if (selectedMode == 2) {
-                        targetDate = todayKey;
-                      } else {
-                        targetDate = LogicalDateHelper.formatKey(customDate);
-                      }
-                      final isWeekly = selectedMode == 2;
-
-                      if (moveToSchedule) {
-                        if (endTime.hour * 60 + endTime.minute <=
-                            startTime.hour * 60 + startTime.minute) {
-                          saving = false;
-                          AppToast.showError(
-                            context,
-                            tr(
-                              'Кінець має бути пізніше за початок',
-                              'The end must be after the start',
-                            ),
-                          );
-                          return;
-                        }
-
-                        final newSlot = ScheduleSlotItem(
-                          id: 'slot_${DateTime.now().millisecondsSinceEpoch}',
-                          logicalDate: targetDate,
-                          startTime: hhmm(startTime.hour, startTime.minute),
-                          endTime: hhmm(endTime.hour, endTime.minute),
-                          title: title,
-                          category: category,
-                          iconCodePoint: 0xe84f,
-                          colorHex: '#8EA2F7',
-                          alarmEnabled: true,
-                          isDone: task.isCompleted,
-                          // The task is deleted below: its note moves along.
-                          description: descController.text.trim().isNotEmpty
-                              ? descController.text.trim()
-                              : null,
-                        );
-
-                        // Both steps or none: a failure after the slot is
-                        // added removes it again, so no duplicate stays.
-                        try {
-                          await TasksStorageService().addScheduleSlot(newSlot);
-                          try {
-                            await TasksStorageService().deleteTask(task.id);
-                          } catch (_) {
-                            await TasksStorageService().deleteScheduleSlot(
-                              newSlot.id,
-                            );
-                            rethrow;
-                          }
-                        } catch (e) {
-                          saving = false;
-                          if (mounted) {
-                            AppToast.showError(
-                              context,
-                              tr(
-                                'Не вдалося перенести в розклад',
-                                'Could not move to the schedule',
-                              ),
-                            );
-                          }
-                          return;
-                        }
-
-                        if (mounted) {
-                          _loadFromTasksStorage();
-                        }
-
-                        if (mounted && ctx.mounted) {
-                          Navigator.pop(ctx);
-                          AppToast.showSuccess(
-                            context,
-                            tr(
-                              'Задачу перенесено в розклад дня та синхронізовано з календарем!',
-                              'Task moved to day schedule and synced to calendar!',
-                            ),
-                          );
-                        }
-                      } else {
-                        final updatedItem = TaskItem(
-                          id: task.id,
-                          title: title,
-                          description: descController.text.trim().isNotEmpty
-                              ? descController.text.trim()
-                              : null,
-                          category: category,
-                          logicalDate: targetDate,
-                          scheduledTime: null,
-                          durationMinutes: task.timeMinutes > 0
-                              ? task.timeMinutes
-                              : 30,
-                          priority: priority,
-                          // Current state, not the copy from when the sheet
-                          // opened: a completion from sync must survive a save.
-                          isCompleted: TasksStorageService().allTasks
-                              .where((t) => t.id == task.id)
-                              .map((t) => t.isCompleted)
-                              .followedBy([task.isCompleted])
-                              .first,
-                          // Keep the completion day (Today tab, month stats).
-                          completedAtDate: TasksStorageService().allTasks
-                              .where((t) => t.id == task.id)
-                              .map((t) => t.completedAtDate)
-                              .followedBy([null])
-                              .first,
-                          deadline: isWeekly
-                              // Keep the deadline the task already has.
-                              ? (task.deadline ?? _defaultWeeklyDeadline())
-                              : null,
-                          updatedAt: ServerClock.now(),
-                        );
-
-                        try {
-                          await TasksStorageService().updateTask(updatedItem);
-                        } catch (e) {
-                          // Not saved: the button must work again.
-                          saving = false;
-                          if (mounted) {
-                            AppToast.showError(
-                              context,
-                              tr(
-                                'Не вдалося зберегти задачу',
-                                'Could not save the task',
-                              ),
-                            );
-                          }
-                          return;
-                        }
-
-                        if (mounted) {
-                          _loadFromTasksStorage();
-                        }
-
-                        if (mounted && ctx.mounted) {
-                          Navigator.pop(ctx);
-                          AppToast.showSuccess(
-                            context,
-                            tr('Задачу успішно оновлено!', 'Task updated!'),
-                          );
-                        }
-                      }
-                    },
                   ),
                 ],
               ),
+            // Save Button
+            DfButton(
+              expand: true,
+              label: tr('Зберегти зміни', 'Save Changes'),
+              onTap: () async {
+                final title = titleController.text.trim();
+                if (title.isEmpty) {
+                  editShakeKey.currentState?.shake();
+                  return;
+                }
+                if (saving) return;
+                saving = true;
+
+                final String targetDate;
+                if (selectedMode == 0) {
+                  targetDate = todayKey;
+                } else if (selectedMode == 1) {
+                  targetDate = tomorrowKey;
+                } else if (selectedMode == 2) {
+                  targetDate = todayKey;
+                } else {
+                  targetDate = LogicalDateHelper.formatKey(customDate);
+                }
+                final isWeekly = selectedMode == 2;
+
+                if (moveToSchedule) {
+                  if (endTime.hour * 60 + endTime.minute <=
+                      startTime.hour * 60 + startTime.minute) {
+                    saving = false;
+                    AppToast.showError(
+                      context,
+                      tr(
+                        'Кінець має бути пізніше за початок',
+                        'The end must be after the start',
+                      ),
+                    );
+                    return;
+                  }
+
+                  final newSlot = ScheduleSlotItem(
+                    id: 'slot_${DateTime.now().millisecondsSinceEpoch}',
+                    logicalDate: targetDate,
+                    startTime: hhmm(startTime.hour, startTime.minute),
+                    endTime: hhmm(endTime.hour, endTime.minute),
+                    title: title,
+                    category: category,
+                    iconCodePoint: 0xe84f,
+                    colorHex: '#8EA2F7',
+                    alarmEnabled: true,
+                    isDone: task.isCompleted,
+                    // The task is deleted below: its note moves along.
+                    description: descController.text.trim().isNotEmpty
+                        ? descController.text.trim()
+                        : null,
+                  );
+
+                  // Both steps or none: a failure after the slot is
+                  // added removes it again, so no duplicate stays.
+                  try {
+                    await TasksStorageService().addScheduleSlot(newSlot);
+                    try {
+                      await TasksStorageService().deleteTask(task.id);
+                    } catch (_) {
+                      await TasksStorageService().deleteScheduleSlot(
+                        newSlot.id,
+                      );
+                      rethrow;
+                    }
+                  } catch (e) {
+                    saving = false;
+                    if (mounted) {
+                      AppToast.showError(
+                        context,
+                        tr(
+                          'Не вдалося перенести в розклад',
+                          'Could not move to the schedule',
+                        ),
+                      );
+                    }
+                    return;
+                  }
+
+                  if (mounted) {
+                    _loadFromTasksStorage();
+                  }
+
+                  if (mounted && ctx.mounted) {
+                    Navigator.pop(ctx);
+                    AppToast.showSuccess(
+                      context,
+                      tr(
+                        'Задачу перенесено в розклад дня та синхронізовано з календарем!',
+                        'Task moved to day schedule and synced to calendar!',
+                      ),
+                    );
+                  }
+                } else {
+                  final updatedItem = TaskItem(
+                    id: task.id,
+                    title: title,
+                    description: descController.text.trim().isNotEmpty
+                        ? descController.text.trim()
+                        : null,
+                    category: category,
+                    logicalDate: targetDate,
+                    scheduledTime: null,
+                    durationMinutes: task.timeMinutes > 0
+                        ? task.timeMinutes
+                        : 30,
+                    priority: priority,
+                    // Current state, not the copy from when the sheet
+                    // opened: a completion from sync must survive a save.
+                    isCompleted: TasksStorageService().allTasks
+                        .where((t) => t.id == task.id)
+                        .map((t) => t.isCompleted)
+                        .followedBy([task.isCompleted])
+                        .first,
+                    // Keep the completion day (Today tab, month stats).
+                    completedAtDate: TasksStorageService().allTasks
+                        .where((t) => t.id == task.id)
+                        .map((t) => t.completedAtDate)
+                        .followedBy([null])
+                        .first,
+                    deadline: isWeekly
+                        // Keep the deadline the task already has.
+                        ? (task.deadline ?? _defaultWeeklyDeadline())
+                        : null,
+                    updatedAt: ServerClock.now(),
+                  );
+
+                  try {
+                    await TasksStorageService().updateTask(updatedItem);
+                  } catch (e) {
+                    // Not saved: the button must work again.
+                    saving = false;
+                    if (mounted) {
+                      AppToast.showError(
+                        context,
+                        tr(
+                          'Не вдалося зберегти задачу',
+                          'Could not save the task',
+                        ),
+                      );
+                    }
+                    return;
+                  }
+
+                  if (mounted) {
+                    _loadFromTasksStorage();
+                  }
+
+                  if (mounted && ctx.mounted) {
+                    Navigator.pop(ctx);
+                    AppToast.showSuccess(
+                      context,
+                      tr('Задачу успішно оновлено!', 'Task updated!'),
+                    );
+                  }
+                }
+              },
             ),
-          );
-        },
+          ],
+        ),
       ),
     ).whenComplete(() => disposeAfterClose([titleController, descController]));
   }

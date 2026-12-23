@@ -1,12 +1,15 @@
 import '../widgets/df_ui.dart';
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' show AppExitResponse;
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../core/localization/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../domain/models/planner_entities.dart';
@@ -22,8 +25,12 @@ class DeepWorkScreen extends StatefulWidget {
   final VoidCallback? onOpenVoice;
   final ValueChanged<bool>? onActiveChanged;
 
-  const DeepWorkScreen(
-      {super.key, this.onOpenSettings, this.onOpenVoice, this.onActiveChanged});
+  const DeepWorkScreen({
+    super.key,
+    this.onOpenSettings,
+    this.onOpenVoice,
+    this.onActiveChanged,
+  });
 
   @override
   State<DeepWorkScreen> createState() => _DeepWorkScreenState();
@@ -88,7 +95,8 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
     _checkPermissions();
     _restoreActiveSessionIfAny();
     // Windows: closing the window during a session asks first.
-    if (!kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux)) {
+    if (!kIsWeb &&
+        (Platform.isWindows || Platform.isMacOS || Platform.isLinux)) {
       _life = AppLifecycleListener(onExitRequested: _confirmExit);
     }
   }
@@ -97,22 +105,27 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
 
   Future<AppExitResponse> _confirmExit() async {
     if (!_isActive || !mounted) return AppExitResponse.exit;
-    final leave = await showDialog<bool>(
+    final leave = await showAppDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('Закрити під час фокусу?', 'Close during focus?')),
-        content: Text(tr(
-          'Сесія не зупиниться: таймер продовжиться, коли ви знову відкриєте Fiveam.',
-          'The session does not stop: the timer goes on when you open Fiveam again.',
-        )),
+      builder: (ctx) => DfDialog(
+        title: tr('Закрити під час фокусу?', 'Close during focus?'),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(tr('Залишитися', 'Stay')),
+          DfButton(
+            label: tr('Залишитися', 'Stay'),
+            kind: DfButtonKind.secondary,
+            onTap: () => Navigator.pop(ctx, false),
           ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(tr('Закрити', 'Close')),
+          DfButton(
+            label: tr('Закрити', 'Close'),
+            onTap: () => Navigator.pop(ctx, true),
+          ),
+        ],
+        children: [
+          DfText(
+            tr(
+              'Сесія не зупиниться: таймер продовжиться, коли ви знову відкриєте Fiveam.',
+              'The session does not stop: the timer goes on when you open Fiveam again.',
+            ),
           ),
         ],
       ),
@@ -176,7 +189,9 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
         });
         widget.onActiveChanged?.call(true);
         // After an app restart the native lock is off: turn it on again.
-        unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky));
+        unawaited(
+          SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky),
+        );
         await _deepWorkService.startLockOverlay(
           timeStr: _lockTime(remaining),
           durationMinutes: state.durationMinutes!,
@@ -208,34 +223,25 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
       barrierColor: AppTheme.scrim,
       animationStyle: AppTheme.dialogAnimation,
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppTheme.elev,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          tr('Скинути рівень Deep Work?', 'Reset Deep Work Level?'),
-          style: TextStyle(color: AppTheme.text, fontWeight: FontWeight.w600),
-        ),
-        content: Text(
-          tr(
-            'Ваш рівень та накопичений досвід XP буде скинуто до Рівня 1 (0 XP).',
-            'Your level and accumulated XP will be reset to Level 1 (0 XP).',
-          ),
-          style: TextStyle(color: AppTheme.text2, fontSize: 13),
-        ),
+      builder: (ctx) => DfDialog(
+        title: tr('Скинути рівень Deep Work?', 'Reset Deep Work Level?'),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(AppStrings.cancel,
-                style: TextStyle(color: AppTheme.text3)),
+          DfButton(
+            label: AppStrings.cancel,
+            kind: DfButtonKind.secondary,
+            onTap: () => Navigator.pop(ctx, false),
           ),
-          ElevatedButton(
-            style:
-                ElevatedButton.styleFrom(backgroundColor: AppTheme.danger),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(
-              tr('Скинути', 'Reset'),
-              style:
-                  TextStyle(color: AppTheme.text, fontWeight: FontWeight.w600),
+          DfButton(
+            label: tr('Скинути', 'Reset'),
+            kind: DfButtonKind.danger,
+            onTap: () => Navigator.pop(ctx, true),
+          ),
+        ],
+        children: [
+          DfText(
+            tr(
+              'Ваш рівень та накопичений досвід XP буде скинуто до Рівня 1 (0 XP).',
+              'Your level and accumulated XP will be reset to Level 1 (0 XP).',
             ),
           ),
         ],
@@ -297,41 +303,27 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
           barrierColor: AppTheme.scrim,
           animationStyle: AppTheme.dialogAnimation,
           context: context,
-          builder: (ctx) => AlertDialog(
-            backgroundColor: AppTheme.elev,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            title: Text(
-              tr('Дозвіл «Поверх інших додатків»',
-                  'Display Over Other Apps Permission'),
-              style: TextStyle(
-                  color: AppTheme.text,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 17),
-            ),
-            content: Text(
-              tr(
-                'Щоб Deep Work блокував екран поверх усіх інших додатків під час виходу, увімкніть дозвіл «Відображення поверх інших додатків».',
-                'To allow Deep Work to show a lock screen over all other apps when you leave, please grant "Display over other apps".',
-              ),
-              style: TextStyle(color: AppTheme.text2, fontSize: 13),
+          builder: (ctx) => DfDialog(
+            title: tr(
+              'Дозвіл «Поверх інших додатків»',
+              'Display Over Other Apps Permission',
             ),
             actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(
-                  tr('Запустити без оверлею', 'Start without overlay'),
-                  style: TextStyle(color: AppTheme.text3),
-                ),
+              DfButton(
+                label: tr('Почати без нього', 'Start without it'),
+                kind: DfButtonKind.secondary,
+                onTap: () => Navigator.pop(ctx, false),
               ),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.accentFill),
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(
-                  tr('Надати дозвіл', 'Grant permission'),
-                  style: TextStyle(
-                      color: AppTheme.accentFg, fontWeight: FontWeight.w600),
+              DfButton(
+                label: tr('Надати дозвіл', 'Grant permission'),
+                onTap: () => Navigator.pop(ctx, true),
+              ),
+            ],
+            children: [
+              DfText(
+                tr(
+                  'Щоб Deep Work блокував екран поверх усіх інших додатків під час виходу, увімкніть дозвіл «Відображення поверх інших додатків».',
+                  'To allow Deep Work to show a lock screen over all other apps when you leave, please grant "Display over other apps".',
                 ),
               ),
             ],
@@ -358,7 +350,9 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
     widget.onActiveChanged?.call(true);
 
     // Fullscreen lock - hide Android navigation & status bar + activate OS overlay/AlwaysOnTop
-    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky));
+    unawaited(
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky),
+    );
     final locked = await _deepWorkService.startLockOverlay(
       timeStr: _lockTime(initialSeconds),
       durationMinutes: _selectedMinutes,
@@ -373,8 +367,10 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
     if (!locked) {
       AppToast.showError(
         context,
-        tr('Блокування екрана не ввімкнулося. Таймер працює.',
-            'The screen lock did not turn on. The timer is running.'),
+        tr(
+          'Блокування екрана не ввімкнулося. Таймер працює.',
+          'The screen lock did not turn on. The timer is running.',
+        ),
       );
     }
   }
@@ -472,96 +468,96 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
       final newLevel = _currentLevel;
       final leveledUp = newLevel > oldLevel;
 
-      unawaited(showAppDialog(
-        barrierColor: AppTheme.scrim,
-        context: context,
-        animationStyle: AppTheme.dialogAnimation,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: AppTheme.elev,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: Text(
-            !saved
+      unawaited(
+        showAppDialog(
+          barrierColor: AppTheme.scrim,
+          context: context,
+          animationStyle: AppTheme.dialogAnimation,
+          builder: (ctx) => DfDialog(
+            title: !saved
                 // Not "completed!": the session was not recorded.
-                ? tr('Сесію завершено, але не збережено',
-                    'Session ended, but it was not saved')
+                ? tr(
+                    'Сесію завершено, але не збережено',
+                    'Session ended, but it was not saved',
+                  )
                 : leveledUp
-                    ? tr('НОВИЙ РІВЕНЬ: РІВЕНЬ $newLevel!',
-                        'NEW LEVEL: LEVEL $newLevel!')
-                    : tr('Сесію успішно завершено!', 'Session completed!'),
-            style: TextStyle(color: AppTheme.text, fontWeight: FontWeight.w600),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+                ? tr(
+                    'НОВИЙ РІВЕНЬ: РІВЕНЬ $newLevel!',
+                    'NEW LEVEL: LEVEL $newLevel!',
+                  )
+                : tr('Сесію успішно завершено!', 'Session completed!'),
+            actions: [
+              DfButton(
+                label: tr('Забрати нагороду', 'Claim reward'),
+                onTap: () => Navigator.pop(ctx),
+              ),
+            ],
             children: [
-              Text(
+              DfText(
                 tr(
                   'Ви фокусувалися $_selectedMinutes хв без відволікань.',
                   'You stayed focused for $_selectedMinutes min without distractions.',
                 ),
-                style: TextStyle(color: AppTheme.text2),
               ),
-              const SizedBox(height: 12),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
-                  color: AppTheme.soft(saved ? AppTheme.success : AppTheme.danger),
+                  color: AppTheme.soft(
+                    saved ? AppTheme.success : AppTheme.danger,
+                  ),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                      color: (saved ? AppTheme.success : AppTheme.danger)
-                          .withValues(alpha: 0.4)),
+                    color: (saved ? AppTheme.success : AppTheme.danger)
+                        .withValues(alpha: 0.4),
+                  ),
                 ),
                 child: Row(
                   children: [
-                    StudyOsSvgIcons.icon(StudyOsSvgIcons.habitsSvg,
-                        color: saved ? AppTheme.success : AppTheme.danger,
-                        size: 20),
+                    StudyOsSvgIcons.icon(
+                      StudyOsSvgIcons.habitsSvg,
+                      color: saved ? AppTheme.success : AppTheme.danger,
+                      size: 20,
+                    ),
                     const SizedBox(width: 8),
                     // The save failed: no XP was added, so none is promised.
                     Flexible(
                       child: Text(
                         saved
-                            ? tr('+$earnedXp XP досвіду отримано!',
-                                '+$earnedXp XP earned!')
-                            : tr('Сесію не вдалося зберегти, XP не додано.',
-                                'The session could not be saved, no XP added.'),
+                            ? tr(
+                                '+$earnedXp XP досвіду отримано!',
+                                '+$earnedXp XP earned!',
+                              )
+                            : tr(
+                                'Сесію не вдалося зберегти, XP не додано.',
+                                'The session could not be saved, no XP added.',
+                              ),
                         style: TextStyle(
-                            color: saved ? AppTheme.success : AppTheme.danger,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13),
+                          color: saved ? AppTheme.success : AppTheme.danger,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
               if (leveledUp) ...[
-                const SizedBox(height: 8),
                 Text(
                   '${tr('Новий ранг', 'New rank')}: $_levelRankTitle',
                   style: TextStyle(
-                      color: AppTheme.warning,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13),
+                    color: AppTheme.warning,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
                 ),
               ],
             ],
           ),
-          actions: [
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.success),
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(
-                tr('Забрати нагороду', 'Claim reward'),
-                style: TextStyle(
-                    color: AppTheme.accentFg, fontWeight: FontWeight.w600),
-              ),
-            ),
-          ],
         ),
-      ));
+      );
     }
   }
 
@@ -590,77 +586,29 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
           _exitDialogCtx = ctx;
-          penaltyTimer ??= _penaltyTimer = Timer.periodic(const Duration(seconds: 1), (t) {
-            // The Android back key can close the dialog without the buttons.
-            if (!ctx.mounted) {
-              t.cancel();
-              return;
-            }
-            if (penaltySeconds > 0) {
-              setDialogState(() => penaltySeconds--);
-            } else {
-              t.cancel();
-            }
-          });
+          penaltyTimer ??= _penaltyTimer = Timer.periodic(
+            const Duration(seconds: 1),
+            (t) {
+              // The Android back key can close the dialog without the buttons.
+              if (!ctx.mounted) {
+                t.cancel();
+                return;
+              }
+              if (penaltySeconds > 0) {
+                setDialogState(() => penaltySeconds--);
+              } else {
+                t.cancel();
+              }
+            },
+          );
 
-          return AlertDialog(
-            backgroundColor: AppTheme.elev,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            title: Text(
-              tr('Аварійний вихід з фокусу', 'Emergency Focus Exit'),
-              style: TextStyle(
-                  color: AppTheme.danger, fontWeight: FontWeight.w600),
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  tr(
-                    'Досвід (XP) за цю сесію не буде нараховано. Дисципліна тренується подоланням імпульсів.',
-                    'XP for this session will not be awarded. Discipline is built by overcoming impulses.',
-                  ),
-                  style: TextStyle(color: AppTheme.text2, fontSize: 13),
-                ),
-                const SizedBox(height: 14),
-                Center(
-                  child: Text(
-                    penaltySeconds > 0
-                        ? tr('Зачекайте: $penaltySeconds с',
-                            'Wait: $penaltySeconds s')
-                        : tr('Ви можете вийти зараз', 'You can exit now'),
-                    style: TextStyle(
-                      color: penaltySeconds > 0
-                          ? AppTheme.warning
-                          : AppTheme.success,
-                      fontWeight: FontWeight.w600,
-                      fontFamily: AppTheme.monoFontFamily,
-                      fontSize: 16,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          return DfDialog(
+            title: tr('Аварійний вихід з фокусу', 'Emergency Focus Exit'),
             actions: [
-              TextButton(
-                onPressed: () {
-                  penaltyTimer?.cancel();
-                  _exitDialogCtx = null;
-                  Navigator.pop(ctx);
-                },
-                child: Text(
-                  tr('Повернутись до фокусу', 'Return to focus'),
-                  style: TextStyle(color: AppTheme.text),
-                ),
-              ),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: penaltySeconds == 0
-                      ? AppTheme.danger
-                      : AppTheme.surface3,
-                ),
-                onPressed: penaltySeconds == 0
+              DfButton(
+                label: tr('Перервати', 'Abort'),
+                kind: DfButtonKind.danger,
+                onTap: penaltySeconds == 0
                     ? () async {
                         penaltyTimer?.cancel();
                         _exitDialogCtx = null;
@@ -674,8 +622,11 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
                         // session in this gap.
                         _isActive = false;
                         await _deepWorkService.stopLockOverlay();
-                        unawaited(SystemChrome.setEnabledSystemUIMode(
-                            SystemUiMode.edgeToEdge));
+                        unawaited(
+                          SystemChrome.setEnabledSystemUIMode(
+                            SystemUiMode.edgeToEdge,
+                          ),
+                        );
                         widget.onActiveChanged?.call(false);
                         if (mounted) {
                           setState(() {
@@ -684,14 +635,48 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
                           });
                           AppToast.showInfo(
                             context,
-                            tr('Сесію перервано. Досвід не нараховано.',
-                                'Session aborted. No XP awarded.'),
+                            tr(
+                              'Сесію перервано. Досвід не нараховано.',
+                              'Session aborted. No XP awarded.',
+                            ),
                           );
                         }
                       }
                     : null,
-                child: Text(tr('Перервати', 'Abort'),
-                    style: TextStyle(color: AppTheme.text)),
+              ),
+              DfButton(
+                label: tr('Повернутись до фокусу', 'Return to focus'),
+                onTap: () {
+                  penaltyTimer?.cancel();
+                  _exitDialogCtx = null;
+                  Navigator.pop(ctx);
+                },
+              ),
+            ],
+            children: [
+              DfText(
+                tr(
+                  'Досвід (XP) за цю сесію не буде нараховано. Дисципліна тренується подоланням імпульсів.',
+                  'XP for this session will not be awarded. Discipline is built by overcoming impulses.',
+                ),
+              ),
+              Center(
+                child: Text(
+                  penaltySeconds > 0
+                      ? tr(
+                          'Зачекайте: $penaltySeconds с',
+                          'Wait: $penaltySeconds s',
+                        )
+                      : tr('Ви можете вийти зараз', 'You can exit now'),
+                  style: TextStyle(
+                    color: penaltySeconds > 0
+                        ? AppTheme.warning
+                        : AppTheme.success,
+                    fontWeight: FontWeight.w600,
+                    fontFamily: AppTheme.monoFontFamily,
+                    fontSize: 16,
+                  ),
+                ),
               ),
             ],
           );
@@ -745,8 +730,10 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
                   builder: (_, secs, _) => _buildTimerCard(
                     _formatTime(secs),
                     (_selectedMinutes > 0 && _isActive)
-                        ? (1.0 - (secs / (_selectedMinutes * 60)))
-                            .clamp(0.0, 1.0)
+                        ? (1.0 - (secs / (_selectedMinutes * 60))).clamp(
+                            0.0,
+                            1.0,
+                          )
                         : 0.0,
                   ),
                 ),
@@ -782,8 +769,10 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
           if (!_hasOverlayPermission) ...[
             const SizedBox(height: 10),
             DfButton(
-              label: tr('Увімкнути «Поверх інших вікон»',
-                  'Enable "Display over other apps"'),
+              label: tr(
+                'Увімкнути «Поверх інших вікон»',
+                'Enable "Display over other apps"',
+              ),
               svg: StudyOsSvgIcons.layersSvg,
               kind: DfButtonKind.secondary,
               onTap: () async {
@@ -795,8 +784,10 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
           if (!_hasUsagePermission) ...[
             const SizedBox(height: 10),
             DfButton(
-              label: tr('Доступ до статистики використання',
-                  'Usage Access Permission'),
+              label: tr(
+                'Доступ до статистики використання',
+                'Usage Access Permission',
+              ),
               svg: StudyOsSvgIcons.statsSvg,
               kind: DfButtonKind.secondary,
               onTap: () async {
@@ -934,73 +925,78 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
           ),
         ),
         const SizedBox(height: 12),
-        DfGroup(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-          child: Row(
+        DfGroup(
           children: [
-            Expanded(
-              child: Text(
-                AppStrings.fineTune,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w500,
-                  color: AppTheme.text,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      AppStrings.fineTune,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
+                        color: AppTheme.text,
+                      ),
+                    ),
+                  ),
+                  _buildStepperBtn(
+                    svg: StudyOsSvgIcons.minusSvg,
+                    tooltip: tr('Зменшити', 'Decrease'),
+                    onTap: () {
+                      if (_selectedMinutes > 5) {
+                        setState(() => _selectedMinutes -= 5);
+                      }
+                    },
+                  ),
+                  SizedBox(
+                    width: 76,
+                    child: Text(
+                      '$_selectedMinutes ${AppStrings.minutesShort}',
+                      textAlign: TextAlign.center,
+                      style: dfNum(size: 16),
+                    ),
+                  ),
+                  _buildStepperBtn(
+                    svg: StudyOsSvgIcons.plusSvg,
+                    tooltip: tr('Збільшити', 'Increase'),
+                    onTap: () {
+                      if (_selectedMinutes < 180) {
+                        setState(() => _selectedMinutes += 5);
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ),
+            if (!kIsWeb && Platform.isAndroid)
+              DfRow(
+                padding: const EdgeInsets.fromLTRB(16, 8, 14, 8),
+                onTap: _pickAllowedApps,
+                body: DfRowText(
+                  title: tr('Дозволені додатки', 'Allowed apps'),
+                  titleWeight: FontWeight.w500,
+                ),
+                trailing: StudyOsSvgIcons.icon(
+                  StudyOsSvgIcons.chevronRightSvg,
+                  size: 19,
+                  color: AppTheme.text3,
                 ),
               ),
-            ),
-            _buildStepperBtn(
-              svg: StudyOsSvgIcons.minusSvg,
-              tooltip: tr('Зменшити', 'Decrease'),
-              onTap: () {
-                if (_selectedMinutes > 5) {
-                  setState(() => _selectedMinutes -= 5);
-                }
-              },
-            ),
-            SizedBox(
-              width: 76,
-              child: Text(
-                '$_selectedMinutes ${AppStrings.minutesShort}',
-                textAlign: TextAlign.center,
-                style: dfNum(size: 16),
-              ),
-            ),
-            _buildStepperBtn(
-              svg: StudyOsSvgIcons.plusSvg,
-              tooltip: tr('Збільшити', 'Increase'),
-              onTap: () {
-                if (_selectedMinutes < 180) {
-                  setState(() => _selectedMinutes += 5);
-                }
-              },
-            ),
           ],
         ),
-        ),
-          if (!kIsWeb && Platform.isAndroid)
-            DfRow(
-              padding: const EdgeInsets.fromLTRB(16, 8, 14, 8),
-              onTap: _pickAllowedApps,
-              body: DfRowText(
-                title: tr('Дозволені додатки', 'Allowed apps'),
-                titleWeight: FontWeight.w500,
-              ),
-              trailing: StudyOsSvgIcons.icon(
-                StudyOsSvgIcons.chevronRightSvg,
-                size: 19,
-                color: AppTheme.text3,
-              ),
-            ),
-        ]),
       ],
     );
   }
 
-  Widget _buildStepperBtn(
-      {String? svg, String? tooltip, required VoidCallback onTap}) {
+  Widget _buildStepperBtn({
+    String? svg,
+    String? tooltip,
+    required VoidCallback onTap,
+  }) {
     return DfIconButton(
       svg: svg ?? StudyOsSvgIcons.plusSvg,
       tooltip: tooltip,
@@ -1023,79 +1019,101 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
     var query = '';
     await showDfSheet<void>(
       context,
-      builder: (ctx) => StatefulBuilder(builder: (ctx, setSheet) {
-        if (!started) {
-          started = true;
-          _deepWorkService.listApps().then((list) {
-            final sorted = DeepWorkService.orderAllowedFirst(
-                list, allowedAtOpen,
-                packageOf: (a) => a.package, labelOf: (a) => a.label);
-            if (ctx.mounted) setSheet(() => apps = sorted);
-          });
-        }
-        final shown = (apps ?? const <({String package, String label})>[])
-            .where((a) => a.label.toLowerCase().contains(query.toLowerCase()))
-            .toList();
-        return DfSheetBody(
-          title: tr('Дозволені додатки', 'Allowed apps'),
-          subtitle: tr('Їх можна відкрити з екрана блокування.',
-              'You can open them from the lock screen.'),
-          children: [
-            TextField(
-              onChanged: (v) => setSheet(() => query = v),
-              style: TextStyle(color: AppTheme.text, fontSize: 15),
-              decoration: InputDecoration(hintText: tr('Пошук', 'Search')),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) {
+          if (!started) {
+            started = true;
+            _deepWorkService.listApps().then((list) {
+              final sorted = DeepWorkService.orderAllowedFirst(
+                list,
+                allowedAtOpen,
+                packageOf: (a) => a.package,
+                labelOf: (a) => a.label,
+              );
+              if (ctx.mounted) setSheet(() => apps = sorted);
+            });
+          }
+          final shown = (apps ?? const <({String package, String label})>[])
+              .where((a) => a.label.toLowerCase().contains(query.toLowerCase()))
+              .toList();
+          return DfSheetBody(
+            title: tr('Дозволені додатки', 'Allowed apps'),
+            subtitle: tr(
+              'Їх можна відкрити з екрана блокування.',
+              'You can open them from the lock screen.',
             ),
-            if (apps == null)
-              Padding(
-                padding: const EdgeInsets.all(24),
-                child: Center(
-                  child: SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2.4, color: AppTheme.primaryAccent),
-                  ),
-                ),
-              )
-            else if (apps!.isEmpty)
-              Text(
-                  tr('Не вдалося отримати список додатків.',
-                      'Could not get the app list.'),
-                  style: TextStyle(color: AppTheme.text2)),
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(ctx).height * 0.5),
-              child: ListView.builder(
-                shrinkWrap: true,
-                itemCount: shown.length,
-                itemBuilder: (_, i) {
-                  final a = shown[i];
-                  final on = chosen.contains(a.package);
-                  return DfRow(
-                    onTap: () => setSheet(() =>
-                        on ? chosen.remove(a.package) : chosen.add(a.package)),
-                    leading: _AppIcon(package: a.package),
-                    body: DfRowText(title: a.label, titleLines: 1),
-                    trailing: DfSwitch(
-                      value: on,
-                      onChanged: (v) => setSheet(() =>
-                          v ? chosen.add(a.package) : chosen.remove(a.package)),
-                    ),
-                  );
-                },
+            children: [
+              TextField(
+                onChanged: (v) => setSheet(() => query = v),
+                style: TextStyle(color: AppTheme.text, fontSize: 15),
+                decoration: InputDecoration(hintText: tr('Пошук', 'Search')),
               ),
-            ),
-          ],
-        );
-      }),
+              if (apps == null)
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Center(
+                    child: SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.4,
+                        color: AppTheme.primaryAccent,
+                      ),
+                    ),
+                  ),
+                )
+              else if (apps!.isEmpty)
+                Text(
+                  tr(
+                    'Не вдалося отримати список додатків.',
+                    'Could not get the app list.',
+                  ),
+                  style: TextStyle(color: AppTheme.text2),
+                ),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(ctx).height * 0.5,
+                ),
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: shown.length,
+                  itemBuilder: (_, i) {
+                    final a = shown[i];
+                    final on = chosen.contains(a.package);
+                    return DfRow(
+                      onTap: () => setSheet(
+                        () => on
+                            ? chosen.remove(a.package)
+                            : chosen.add(a.package),
+                      ),
+                      leading: _AppIcon(package: a.package),
+                      body: DfRowText(title: a.label, titleLines: 1),
+                      trailing: DfSwitch(
+                        value: on,
+                        onChanged: (v) => setSheet(
+                          () => v
+                              ? chosen.add(a.package)
+                              : chosen.remove(a.package),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          );
+        },
+      ),
     );
     await _deepWorkService.setAllowedApps(chosen.toList());
     if (mounted && chosen.isNotEmpty && !_hasUsagePermission) {
       AppToast.show(
-          context,
-          tr('Щоб блокування поверталося після дозволеного додатка, дайте доступ до статистики використання.',
-              'To bring the lock back after an allowed app, allow usage access.'));
+        context,
+        tr(
+          'Щоб блокування поверталося після дозволеного додатка, дайте доступ до статистики використання.',
+          'To bring the lock back after an allowed app, allow usage access.',
+        ),
+      );
     }
   }
 
@@ -1151,12 +1169,13 @@ class _AppIconState extends State<_AppIcon> {
         builder: (_, snap) {
           final b = snap.data;
           if (b == null) return const SizedBox.shrink();
-          return Image.memory(b,
-              width: 32,
-              height: 32,
-              cacheWidth:
-                  (32 * MediaQuery.devicePixelRatioOf(context)).round(),
-              gaplessPlayback: true);
+          return Image.memory(
+            b,
+            width: 32,
+            height: 32,
+            cacheWidth: (32 * MediaQuery.devicePixelRatioOf(context)).round(),
+            gaplessPlayback: true,
+          );
         },
       ),
     );

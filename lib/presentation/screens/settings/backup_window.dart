@@ -281,55 +281,49 @@ class _BackupWindowState extends State<BackupWindow> {
   }
 
   /// The automatic weekly backups on this device (AutoBackupService), each
-  /// with a Restore button. An AlertDialog: a short list, no custom sheet.
+  /// with a Restore button.
   Future<void> _showAutoBackups() async {
     final backups = await AutoBackupService().list();
     if (!mounted) return;
     final pick = await showAppDialog<AutoBackup>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppTheme.elev,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(tr('Автоматичні копії', 'Automatic backups'),
-            style:
-                TextStyle(color: AppTheme.text, fontWeight: FontWeight.w600)),
-        content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                tr('Раз на тиждень додаток сам зберігає копію даних на цьому пристрої. Лишаються ${AutoBackupService.keep} останні.',
-                    'Once a week the app saves a copy of your data on this device. The last ${AutoBackupService.keep} are kept.'),
-                style:
-                    TextStyle(fontSize: 13, height: 1.4, color: AppTheme.text2),
-              ),
-              const SizedBox(height: 10),
-              if (backups.isEmpty)
-                Text(tr('Копій ще немає.', 'No backups yet.'),
-                    style: TextStyle(color: AppTheme.text3, fontSize: 13))
-              else
+      builder: (ctx) => DfDialog(
+        title: tr('Автоматичні копії', 'Automatic backups'),
+        actions: [
+          DfButton(
+            label: tr('Закрити', 'Close'),
+            kind: DfButtonKind.secondary,
+            onTap: () => Navigator.pop(ctx),
+          ),
+        ],
+        children: [
+          DfText(
+            tr(
+              'Раз на тиждень додаток сам зберігає копію даних на цьому пристрої. Лишаються ${AutoBackupService.keep} останні.',
+              'Once a week the app saves a copy of your data on this device. The last ${AutoBackupService.keep} are kept.',
+            ),
+          ),
+          if (backups.isEmpty)
+            DfText(tr('Копій ще немає.', 'No backups yet.'))
+          else
+            DfGroup(
+              color: AppTheme.surface,
+              children: [
                 for (final b in backups)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(_backupLabel(b.madeAt),
-                        style: TextStyle(color: AppTheme.text, fontSize: 14)),
-                    trailing: TextButton(
-                      onPressed: () => Navigator.pop(ctx, b),
-                      child: Text(tr('Відновити', 'Restore'),
-                          style: TextStyle(color: AppTheme.primaryAccent)),
+                  DfRow(
+                    onTap: () => Navigator.pop(ctx, b),
+                    body: DfRowText(
+                      title: _backupLabel(b.madeAt),
+                      titleSize: 15,
+                      titleWeight: FontWeight.w500,
+                    ),
+                    trailing: DfLink(
+                      tr('Відновити', 'Restore'),
+                      onTap: () => Navigator.pop(ctx, b),
                     ),
                   ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tr('Закрити', 'Close'),
-                style: TextStyle(color: AppTheme.text2)),
-          ),
+              ],
+            ),
         ],
       ),
     );
@@ -393,108 +387,17 @@ class _BackupWindowState extends State<BackupWindow> {
       barrierColor: AppTheme.scrim,
       animationStyle: AppTheme.dialogAnimation,
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppTheme.elev,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          tr('Відновлення даних', 'Restore Data'),
-          style: TextStyle(
-              color: AppTheme.text, fontWeight: FontWeight.w600, fontSize: 16),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              tr(
-                'Вставте JSON рядок повної резервної копії для відновлення всіх звичок, задач та розкладу:',
-                'Paste the full backup JSON string to restore all habits, tasks, and schedule:',
-              ),
-              style: TextStyle(color: AppTheme.text2, fontSize: 12),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              maxLines: 6,
-              style: TextStyle(
-                  color: AppTheme.text,
-                  fontSize: 12,
-                  fontFamily: AppTheme.monoFontFamily),
-              decoration: InputDecoration(
-                filled: true,
-                fillColor: AppTheme.field,
-                hintText: '{\n  "app": "DailyTracker_StudyOS",\n  ...\n}',
-                hintStyle: TextStyle(color: AppTheme.text3, fontSize: 12),
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(AppTheme.rCtl)),
-              ),
-            ),
-            const SizedBox(height: 8),
-            TextButton.icon(
-              onPressed: () async {
-                // A backup file saved with "Save backup file".
-                try {
-                  final f = await FilePicker.pickFile(
-                    type: FileType.custom,
-                    allowedExtensions: const ['json', 'txt'],
-                  );
-                  if (f == null) return;
-                  // A broken file is refused (a damaged text would be
-                  // restored as damaged data).
-                  final bytes = await f.readAsBytes();
-                  if (bytes.length > AppDataService.maxBackupChars) {
-                    if (mounted) {
-                      AppToast.showError(
-                          context,
-                          tr('Файл завеликий для резервної копії',
-                              'The file is too large for a backup'));
-                    }
-                    return;
-                  }
-                  final text = utf8.decode(bytes);
-                  // The dialog may be closed while the picker was open.
-                  if (!ctx.mounted) return;
-                  controller.text = text;
-                } catch (e) {
-                  if (mounted) {
-                    AppToast.showError(context,
-                        tr('Не вдалося відкрити файл', 'Could not open the file'));
-                  }
-                }
-              },
-              icon: StudyOsSvgIcons.icon(StudyOsSvgIcons.downloadTraySvg,
-                  color: AppTheme.primaryAccent, size: 14),
-              label: Text(
-                tr('Вибрати файл копії', 'Choose backup file'),
-                style: TextStyle(color: AppTheme.primaryAccent, fontSize: 12),
-              ),
-            ),
-            TextButton.icon(
-              onPressed: () async {
-                final clip = await Clipboard.getData('text/plain');
-                if (clip?.text != null && ctx.mounted) {
-                  controller.text = clip!.text!;
-                }
-              },
-              icon: StudyOsSvgIcons.icon(StudyOsSvgIcons.pasteSvg,
-                  color: AppTheme.primaryAccent, size: 14),
-              label: Text(
-                tr('Вставити з буфера обміну', 'Paste from clipboard'),
-                style: TextStyle(color: AppTheme.primaryAccent, fontSize: 12),
-              ),
-            ),
-          ],
-        ),
+      builder: (ctx) => DfDialog(
+        title: tr('Відновлення даних', 'Restore Data'),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(AppStrings.cancel,
-                style: TextStyle(color: AppTheme.text2)),
+          DfButton(
+            label: AppStrings.cancel,
+            kind: DfButtonKind.secondary,
+            onTap: () => Navigator.pop(ctx),
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.accentFill),
-            onPressed: () async {
+          DfButton(
+            label: tr('Відновити', 'Restore'),
+            onTap: () async {
               final text = controller.text.trim();
               if (text.isEmpty || restoring) return;
               // Set before the question: a second tap must not open a
@@ -542,11 +445,63 @@ class _BackupWindowState extends State<BackupWindow> {
                 }
               }
             },
-            child: Text(
-              tr('Відновити дані', 'Restore data'),
-              style: TextStyle(
-                  color: AppTheme.accentFg, fontWeight: FontWeight.w600),
+          ),
+        ],
+        children: [
+          DfText(
+            tr(
+              'Виберіть файл копії або вставте її текст.',
+              'Choose a backup file or paste its text.',
             ),
+          ),
+          DfField(
+            controller: controller,
+            hint: tr('Текст копії', 'Backup text'),
+            minLines: 3,
+            maxLines: 6,
+            paste: true,
+          ),
+          DfButton(
+            expand: true,
+            kind: DfButtonKind.secondary,
+            svg: StudyOsSvgIcons.downloadTraySvg,
+            label: tr('Вибрати файл копії', 'Choose backup file'),
+            onTap: () async {
+              // A backup file saved with "Save backup file".
+              try {
+                final f = await FilePicker.pickFile(
+                  type: FileType.custom,
+                  allowedExtensions: const ['json', 'txt'],
+                );
+                if (f == null) return;
+                // A broken file is refused (a damaged text would be
+                // restored as damaged data).
+                final bytes = await f.readAsBytes();
+                if (bytes.length > AppDataService.maxBackupChars) {
+                  if (mounted) {
+                    AppToast.showError(
+                      context,
+                      tr(
+                        'Файл завеликий для резервної копії',
+                        'The file is too large for a backup',
+                      ),
+                    );
+                  }
+                  return;
+                }
+                final text = utf8.decode(bytes);
+                // The dialog may be closed while the picker was open.
+                if (!ctx.mounted) return;
+                controller.text = text;
+              } catch (e) {
+                if (mounted) {
+                  AppToast.showError(
+                    context,
+                    tr('Не вдалося відкрити файл', 'Could not open the file'),
+                  );
+                }
+              }
+            },
           ),
         ],
       ),
@@ -558,52 +513,31 @@ class _BackupWindowState extends State<BackupWindow> {
       barrierColor: AppTheme.scrim,
       animationStyle: AppTheme.dialogAnimation,
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppTheme.elev,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Row(
-          children: [
-            StudyOsSvgIcons.icon(StudyOsSvgIcons.trashSvg,
-                color: AppTheme.danger, size: 22),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                tr('Повне обнулення додатку?', 'Full Application Reset?'),
-                style: TextStyle(
-                    color: AppTheme.text,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600),
-              ),
-            ),
-          ],
-        ),
-        content: Text(
-          CloudAuthService().isSignedIn
-              ? tr(
-                  'Це повністю видалить усі налаштування, цілі, групи, розклад, задачі, звички, збережені токени й автоматичні копії. Хмарний акаунт і всі його дані теж буде видалено. У Google Календарі зникнуть пункти плану з сьогодні й далі; минулі залишаться. Цю дію не можна скасувати.',
-                  'This will completely clear all settings, goals, groups, schedules, tasks, habits, tokens, and automatic backups. The cloud account and all its data will be deleted too. In Google Calendar, plan items from today on are removed; past ones stay. This cannot be undone.',
-                )
-              : tr(
-                  'Це повністю видалить усі налаштування, цілі, групи, розклад, задачі, звички, збережені токени й автоматичні копії. У Google Календарі зникнуть пункти плану з сьогодні й далі; минулі залишаться. Додаток повернеться до стану нового встановлення.',
-                  'This will completely clear all custom settings, goals, groups, schedules, tasks, habits, tokens, and automatic backups. In Google Calendar, plan items from today on are removed; past ones stay. The app returns to a new install state.',
-                ),
-          style: TextStyle(color: AppTheme.text2, fontSize: 13, height: 1.4),
-        ),
+      builder: (ctx) => DfDialog(
+        title: tr('Повне обнулення додатку?', 'Full Application Reset?'),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(AppStrings.cancel,
-                style: TextStyle(color: AppTheme.text2)),
+          DfButton(
+            label: AppStrings.cancel,
+            kind: DfButtonKind.secondary,
+            onTap: () => Navigator.pop(ctx, false),
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.danger,
-              foregroundColor: AppTheme.dangerFg,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10)),
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(tr('Обнулити все', 'Reset all')),
+          DfButton(
+            label: tr('Обнулити все', 'Reset all'),
+            kind: DfButtonKind.danger,
+            onTap: () => Navigator.pop(ctx, true),
+          ),
+        ],
+        children: [
+          DfText(
+            CloudAuthService().isSignedIn
+                ? tr(
+                    'Це повністю видалить усі налаштування, цілі, групи, розклад, задачі, звички, збережені токени й автоматичні копії. Хмарний акаунт і всі його дані теж буде видалено. У Google Календарі зникнуть пункти плану з сьогодні й далі; минулі залишаться. Цю дію не можна скасувати.',
+                    'This will completely clear all settings, goals, groups, schedules, tasks, habits, tokens, and automatic backups. The cloud account and all its data will be deleted too. In Google Calendar, plan items from today on are removed; past ones stay. This cannot be undone.',
+                  )
+                : tr(
+                    'Це повністю видалить усі налаштування, цілі, групи, розклад, задачі, звички, збережені токени й автоматичні копії. У Google Календарі зникнуть пункти плану з сьогодні й далі; минулі залишаться. Додаток повернеться до стану нового встановлення.',
+                    'This will completely clear all custom settings, goals, groups, schedules, tasks, habits, tokens, and automatic backups. In Google Calendar, plan items from today on are removed; past ones stay. The app returns to a new install state.',
+                  ),
           ),
         ],
       ),
@@ -711,93 +645,28 @@ class _BackupWindowState extends State<BackupWindow> {
       ),
     ];
 
-    showAppSheet(
-      barrierColor: AppTheme.scrim,
-      sheetAnimationStyle: AppTheme.sheetAnimation,
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: AppTheme.elev,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => SafeArea(
-        child: ConstrainedBox(
-          constraints:
-              BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.78),
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  tr('Імпортувати готові шаблони звичок',
-                      'Import Habit Templates'),
-                  style: TextStyle(
-                      color: AppTheme.text,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 14),
-                Flexible(
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: presets.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (_, idx) {
-                      final p = presets[idx];
-                      return _buildPresetOption(
-                        title: p.$2,
-                        subtitle: p.$3,
-                        onTap: () => _importPackFromSettings(ctx, p.$1, p.$2),
-                      );
-                    },
+    showDfSheet<void>(
+      context,
+      builder: (ctx) => DfSheetBody(
+        title: tr('Шаблони звичок', 'Habit templates'),
+        showClose: true,
+        children: [
+          DfGroup(
+            color: AppTheme.surface,
+            children: [
+              for (final p in presets)
+                DfRow(
+                  onTap: () => _importPackFromSettings(ctx, p.$1, p.$2),
+                  body: DfRowText(title: p.$2, subtitle: p.$3, titleSize: 15),
+                  trailing: StudyOsSvgIcons.icon(
+                    StudyOsSvgIcons.plusSvg,
+                    size: 20,
+                    color: AppTheme.primaryAccent,
                   ),
                 ),
-              ],
-            ),
+            ],
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPresetOption(
-      {required String title,
-      required String subtitle,
-      required VoidCallback onTap}) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppTheme.field,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppTheme.line),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title,
-                      style: TextStyle(
-                          color: AppTheme.text,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13)),
-                  const SizedBox(height: 2),
-                  Text(subtitle,
-                      style: TextStyle(
-                          color: AppTheme.text2, fontSize: 12)),
-                ],
-              ),
-            ),
-            StudyOsSvgIcons.icon(StudyOsSvgIcons.chevronRightSvg,
-                color: AppTheme.text2, size: 14),
-          ],
-        ),
+        ],
       ),
     );
   }

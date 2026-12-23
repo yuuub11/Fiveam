@@ -311,269 +311,150 @@ class TasksScreenState extends State<TasksScreen>
     DateTime selectedDate = LogicalDateHelper.addDays(today, 1);
     TimeOfDay selectedTime = const TimeOfDay(hour: 23, minute: 59);
 
-    showAppSheet(
-      barrierColor: AppTheme.scrim,
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      sheetAnimationStyle: AppTheme.sheetAnimation,
-      backgroundColor: AppTheme.elev,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+    showDfSheet<void>(
+      context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) {
-          return Padding(
-            padding: EdgeInsets.only(
-              left: 20,
-              right: 20,
-              top: 0,
-              bottom: MediaQuery.viewInsetsOf(ctx).bottom + 20,
+        builder: (ctx, setModalState) => DfSheetBody(
+          title: tr('Нова навчальна задача', 'New study task'),
+          showClose: true,
+          children: [
+            // Subject dropdown
+            DfDropdown<String>(
+              label: tr('Предмет', 'Subject'),
+              value: selectedSubject,
+              items: [
+                for (final s in subjectsList) (s, s),
+                (otherSubjectMarker, tr('Інше', 'Other')),
+              ],
+              onChanged: (v) => setModalState(() => selectedSubject = v),
             ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        tr('Нова навчальна задача', 'New Academic Task'),
-                        style: TextStyle(
-                            color: AppTheme.text,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600),
-                      ),
-                      IconButton(
-                        tooltip: tr('Закрити', 'Close'),
-                        onPressed: () => Navigator.pop(ctx),
-                        icon: StudyOsSvgIcons.icon(StudyOsSvgIcons.closeSvg,
-                            color: AppTheme.text3, size: 18),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-
-                  // Subject dropdown
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedSubject,
-                    dropdownColor: AppTheme.surface3,
-                    style: TextStyle(color: AppTheme.text, fontSize: 13),
-                    decoration: InputDecoration(
-                      labelText: tr('Дисципліна КПІ', 'KPI Subject'),
-                      labelStyle: TextStyle(
-                          color: AppTheme.text2, fontSize: 12),
-                      filled: true,
-                      fillColor: AppTheme.field,
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppTheme.rCtl)),
-                    ),
-                    items: [
-                      ...subjectsList.map(
-                          (s) => DropdownMenuItem(value: s, child: Text(s))),
-                      DropdownMenuItem(
-                        value: otherSubjectMarker,
-                        child: Text(
-                          tr('Інше', 'Other'),
-                          style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.primaryAccent),
-                        ),
-                      ),
-                    ],
-                    onChanged: (val) {
-                      if (val != null) {
-                        setModalState(() => selectedSubject = val);
-                      }
-                    },
-                  ),
-                  if (selectedSubject == otherSubjectMarker) ...[
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: customSubjectController,
-                      style: TextStyle(color: AppTheme.text),
-                      decoration: InputDecoration(
-                        labelText: tr(
-                            'Вкажіть назву дисципліни', 'Specify subject name'),
-                        labelStyle:
-                            TextStyle(color: AppTheme.text3, fontSize: 12),
-                        filled: true,
-                        fillColor: AppTheme.field,
-                        border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(AppTheme.rCtl)),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-
-                  DfShake(
-                    key: createShakeKey,
-                    controller: titleController,
-                    hint: tr('Додайте назву', 'Add a name'),
-                    child: TextField(
-                      controller: titleController,
-                      style: TextStyle(color: AppTheme.text),
-                      decoration: InputDecoration(
-                        labelText: tr('Назва задачі (напр. Лабораторна №2)',
-                            'Task title (e.g. Lab #2)'),
-                        labelStyle:
-                            TextStyle(color: AppTheme.text3, fontSize: 12),
-                        filled: true,
-                        fillColor: AppTheme.field,
-                        border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(AppTheme.rCtl)),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-
-                  TextField(
-                    controller: descController,
-                    maxLines: 2,
-                    style: TextStyle(color: AppTheme.text),
-                    decoration: InputDecoration(
-                      labelText: tr('Опис (варіант, вимоги)',
-                          'Description (variant, requirements)'),
-                      labelStyle:
-                          TextStyle(color: AppTheme.text3, fontSize: 12),
-                      filled: true,
-                      fillColor: AppTheme.field,
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppTheme.rCtl)),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            side: BorderSide(color: AppTheme.line),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10)),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                          ),
-                          onPressed: () async {
-                            final picked = await showDatePicker(
-                              context: ctx,
-                              initialDate: selectedDate,
-                              firstDate: today,
-                              lastDate: LogicalDateHelper.addDays(today, 180),
-                            );
-                            if (picked != null) {
-                              setModalState(() => selectedDate = picked);
-                            }
-                          },
-                          icon: StudyOsSvgIcons.icon(
-                              StudyOsSvgIcons.calendarSvg,
-                              size: 16,
-                              color: AppTheme.primaryAccent),
-                          label: Text(
-                            _fmtDate(selectedDate),
-                            style:
-                                TextStyle(color: AppTheme.text, fontSize: 12),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            side: BorderSide(color: AppTheme.line),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10)),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                          ),
-                          onPressed: () async {
-                            final picked = await showTimePicker(
-                                builder: (c, child) => MediaQuery(
-                                    data: MediaQuery.of(c)
-                                        .copyWith(alwaysUse24HourFormat: true),
-                                    child: child!),
-                                context: ctx,
-                                initialTime: selectedTime);
-                            if (picked != null) {
-                              setModalState(() => selectedTime = picked);
-                            }
-                          },
-                          icon: StudyOsSvgIcons.icon(
-                              StudyOsSvgIcons.clockHourSvg,
-                              size: 16,
-                              color: AppTheme.primaryAccent),
-                          label: Text(
-                            hhmm(selectedTime.hour, selectedTime.minute),
-                            style:
-                                TextStyle(color: AppTheme.text, fontSize: 12),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-
-                  DfButton(
-                    expand: true,
-                    kind: DfButtonKind.primary,
-                    label: tr('Створити задачу', 'Create Task'),
-                    onTap: () async {
-                      if (titleController.text.trim().isEmpty) {
-                        createShakeKey.currentState?.shake();
-                        return;
-                      }
-                      if (saving) return;
-                      saving = true;
-                      final fullDue = DateTime(
-                        selectedDate.year,
-                        selectedDate.month,
-                        selectedDate.day,
-                        selectedTime.hour,
-                        selectedTime.minute,
-                      );
-
-                      final resolvedSubject =
-                          selectedSubject == otherSubjectMarker
-                              ? (customSubjectController.text.trim().isNotEmpty
-                                  ? customSubjectController.text.trim()
-                                  : tr('Інше', 'Other'))
-                              : selectedSubject;
-
-                      final newTask = SubjectTask(
-                        id: 'task_${DateTime.now().millisecondsSinceEpoch}',
-                        subjectName: resolvedSubject,
-                        title: titleController.text.trim(),
-                        description: descController.text.trim().isNotEmpty
-                            ? descController.text.trim()
-                            : null,
-                        dueDate: fullDue,
-                        status: SubjectTaskStatus.notStarted,
-                        createdAt: DateTime.now(),
-                      );
-
-                      final nav = Navigator.of(ctx);
-                      try {
-                        await _tasksService.addTask(newTask);
-                      } catch (e) {
-                        // Storage failed: the sheet stays open with the text.
-                        debugPrint('[SUBJECT TASK ADD] $e');
-                        saving = false;
-                        if (ctx.mounted) {
-                          AppToast.showError(ctx,
-                              tr('Не вдалося зберегти. Спробуйте ще раз.',
-                                  'Could not save. Try again.'));
-                        }
-                        return;
-                      }
-                      // The list reloads from the service listener.
-                      if (mounted && ctx.mounted) nav.pop();
-                    },
-                  ),
-                ],
+            if (selectedSubject == otherSubjectMarker) ...[
+              DfField(
+                controller: customSubjectController,
+                label: tr('Вкажіть назву дисципліни', 'Specify subject name'),
+              ),
+            ],
+            DfShake(
+              key: createShakeKey,
+              controller: titleController,
+              hint: tr('Додайте назву', 'Add a name'),
+              child: DfField(
+                controller: titleController,
+                label: tr('Назва', 'Title'),
+                hint: tr('Лабораторна №2', 'Lab #2'),
               ),
             ),
-          );
-        },
+            DfField(
+              controller: descController,
+              label: tr('Опис', 'Description'),
+              hint: tr('Варіант, вимоги', 'Variant, requirements'),
+              maxLines: 2,
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: DfPick(
+                    label: tr('Дата', 'Date'),
+                    svg: StudyOsSvgIcons.calendarSvg,
+                    value: _fmtDate(selectedDate),
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                        context: ctx,
+                        initialDate: selectedDate,
+                        firstDate: today,
+                        lastDate: LogicalDateHelper.addDays(today, 180),
+                      );
+                      if (picked != null) {
+                        setModalState(() => selectedDate = picked);
+                      }
+                    },
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: DfPick(
+                    label: tr('Час', 'Time'),
+                    svg: StudyOsSvgIcons.clockHourSvg,
+                    value: hhmm(selectedTime.hour, selectedTime.minute),
+                    onTap: () async {
+                      final picked = await showTimePicker(
+                        builder: (c, child) => MediaQuery(
+                          data: MediaQuery.of(c)
+                              .copyWith(alwaysUse24HourFormat: true),
+                          child: child!,
+                        ),
+                        context: ctx,
+                        initialTime: selectedTime,
+                      );
+                      if (picked != null) {
+                        setModalState(() => selectedTime = picked);
+                      }
+                    },
+                  ),
+                ),
+              ],
+            ),
+            DfButton(
+              expand: true,
+              kind: DfButtonKind.primary,
+              label: tr('Створити задачу', 'Create Task'),
+              onTap: () async {
+                if (titleController.text.trim().isEmpty) {
+                  createShakeKey.currentState?.shake();
+                  return;
+                }
+                if (saving) return;
+                saving = true;
+                final fullDue = DateTime(
+                  selectedDate.year,
+                  selectedDate.month,
+                  selectedDate.day,
+                  selectedTime.hour,
+                  selectedTime.minute,
+                );
+
+                final resolvedSubject = selectedSubject == otherSubjectMarker
+                    ? (customSubjectController.text.trim().isNotEmpty
+                          ? customSubjectController.text.trim()
+                          : tr('Інше', 'Other'))
+                    : selectedSubject;
+
+                final newTask = SubjectTask(
+                  id: 'task_${DateTime.now().millisecondsSinceEpoch}',
+                  subjectName: resolvedSubject,
+                  title: titleController.text.trim(),
+                  description: descController.text.trim().isNotEmpty
+                      ? descController.text.trim()
+                      : null,
+                  dueDate: fullDue,
+                  status: SubjectTaskStatus.notStarted,
+                  createdAt: DateTime.now(),
+                );
+
+                final nav = Navigator.of(ctx);
+                try {
+                  await _tasksService.addTask(newTask);
+                } catch (e) {
+                  // Storage failed: the sheet stays open with the text.
+                  debugPrint('[SUBJECT TASK ADD] $e');
+                  saving = false;
+                  if (ctx.mounted) {
+                    AppToast.showError(
+                      ctx,
+                      tr(
+                        'Не вдалося зберегти. Спробуйте ще раз.',
+                        'Could not save. Try again.',
+                      ),
+                    );
+                  }
+                  return;
+                }
+                // The list reloads from the service listener.
+                if (mounted && ctx.mounted) nav.pop();
+              },
+            ),
+          ],
+        ),
       ),
     ).whenComplete(() {
       draft.close();
@@ -597,338 +478,200 @@ class TasksScreenState extends State<TasksScreen>
     DateTime selectedDate = task.dueDate;
     TimeOfDay selectedTime = TimeOfDay.fromDateTime(task.dueDate);
 
-    showAppSheet(
-      barrierColor: AppTheme.scrim,
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      sheetAnimationStyle: AppTheme.sheetAnimation,
-      backgroundColor: AppTheme.elev,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+    showDfSheet<void>(
+      context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) {
-          return Padding(
-            padding: EdgeInsets.only(
-              left: 20,
-              right: 20,
-              top: 0,
-              bottom: MediaQuery.viewInsetsOf(ctx).bottom + 20,
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        tr('Редагувати задачу', 'Edit Academic Task'),
-                        style: TextStyle(
-                            color: AppTheme.text,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600),
-                      ),
-                      IconButton(
-                        tooltip: tr('Закрити', 'Close'),
-                        onPressed: () => Navigator.pop(ctx),
-                        icon: StudyOsSvgIcons.icon(StudyOsSvgIcons.closeSvg,
-                            color: AppTheme.text3, size: 18),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-
-                  // Subject dropdown
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedSubject,
-                    dropdownColor: AppTheme.surface3,
-                    style: TextStyle(color: AppTheme.text, fontSize: 13),
-                    decoration: InputDecoration(
-                      labelText: tr('Дисципліна КПІ', 'KPI Subject'),
-                      labelStyle: TextStyle(
-                          color: AppTheme.text2, fontSize: 12),
-                      filled: true,
-                      fillColor: AppTheme.field,
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppTheme.rCtl)),
+        builder: (ctx, setModalState) => DfSheetBody(
+          title: tr('Редагувати задачу', 'Edit task'),
+          trailing: DfIconButton(
+            svg: StudyOsSvgIcons.trashSvg,
+            color: AppTheme.danger,
+            tooltip: tr('Видалити задачу', 'Delete task'),
+            onTap: () async {
+              if (saving) return;
+              final confirmed = await AppConfirmDialog.show(
+                ctx,
+                title: tr(
+                  'Ви точно хочете видалити?',
+                  'Are you sure you want to delete?',
+                ),
+                message: task.title,
+              );
+              if (confirmed != true) return;
+              if (!ctx.mounted) return;
+              saving = true;
+              final nav = Navigator.of(ctx);
+              try {
+                await _tasksService.deleteTask(task.id);
+              } catch (e) {
+                debugPrint('[SUBJECT TASK DELETE] $e');
+                saving = false;
+                if (ctx.mounted) {
+                  AppToast.showError(
+                    ctx,
+                    tr(
+                      'Не вдалося видалити задачу',
+                      'Could not delete the task',
                     ),
-                    items: [
-                      ...subjectsList.map(
-                          (s) => DropdownMenuItem(value: s, child: Text(s))),
-                      DropdownMenuItem(
-                        value: otherSubjectMarker,
-                        child: Text(
-                          tr('Інше', 'Other'),
-                          style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.primaryAccent),
-                        ),
-                      ),
-                    ],
-                    onChanged: (val) {
-                      if (val != null) {
-                        setModalState(() => selectedSubject = val);
+                  );
+                }
+                return;
+              }
+              if (mounted && ctx.mounted) nav.pop();
+            },
+          ),
+          showClose: true,
+          children: [
+            // Subject dropdown
+            DfDropdown<String>(
+              label: tr('Предмет', 'Subject'),
+              value: selectedSubject,
+              items: [
+                for (final s in subjectsList) (s, s),
+                (otherSubjectMarker, tr('Інше', 'Other')),
+              ],
+              onChanged: (v) => setModalState(() => selectedSubject = v),
+            ),
+            if (selectedSubject == otherSubjectMarker) ...[
+              DfField(
+                controller: customSubjectController,
+                label: tr('Вкажіть назву дисципліни', 'Specify subject name'),
+              ),
+            ],
+            DfShake(
+              key: editShakeKey,
+              controller: titleController,
+              hint: tr('Додайте назву', 'Add a name'),
+              child: DfField(
+                controller: titleController,
+                label: tr('Назва', 'Title'),
+              ),
+            ),
+            DfField(
+              controller: descController,
+              label: tr('Опис', 'Description'),
+              hint: tr('Варіант, вимоги', 'Variant, requirements'),
+              maxLines: 2,
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: DfPick(
+                    label: tr('Дата', 'Date'),
+                    svg: StudyOsSvgIcons.calendarSvg,
+                    value: _fmtDate(selectedDate),
+                    onTap: () async {
+                      // A task due more than a year ago (or later)
+                      // must still open: the range covers its date,
+                      // or the picker fails its own check.
+                      final now = LogicalDateHelper.currentLogicalDate();
+                      final yearAgo = now.subtract(const Duration(days: 365));
+                      final yearOn = now.add(const Duration(days: 365));
+                      final picked = await showDatePicker(
+                        context: ctx,
+                        initialDate: selectedDate,
+                        firstDate: selectedDate.isBefore(yearAgo)
+                            ? selectedDate
+                            : yearAgo,
+                        lastDate: selectedDate.isAfter(yearOn)
+                            ? selectedDate
+                            : yearOn,
+                      );
+                      if (picked != null) {
+                        setModalState(() => selectedDate = picked);
                       }
                     },
                   ),
-                  if (selectedSubject == otherSubjectMarker) ...[
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: customSubjectController,
-                      style: TextStyle(color: AppTheme.text),
-                      decoration: InputDecoration(
-                        labelText: tr(
-                            'Вкажіть назву дисципліни', 'Specify subject name'),
-                        labelStyle:
-                            TextStyle(color: AppTheme.text3, fontSize: 12),
-                        filled: true,
-                        fillColor: AppTheme.field,
-                        border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(AppTheme.rCtl)),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-
-                  DfShake(
-                    key: editShakeKey,
-                    controller: titleController,
-                    hint: tr('Додайте назву', 'Add a name'),
-                    child: TextField(
-                      controller: titleController,
-                      style: TextStyle(color: AppTheme.text),
-                      decoration: InputDecoration(
-                        labelText: tr('Назва задачі', 'Task title'),
-                        labelStyle:
-                            TextStyle(color: AppTheme.text3, fontSize: 12),
-                        filled: true,
-                        fillColor: AppTheme.field,
-                        border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(AppTheme.rCtl)),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-
-                  TextField(
-                    controller: descController,
-                    maxLines: 2,
-                    style: TextStyle(color: AppTheme.text),
-                    decoration: InputDecoration(
-                      labelText: tr('Опис (варіант, вимоги)',
-                          'Description (variant, requirements)'),
-                      labelStyle:
-                          TextStyle(color: AppTheme.text3, fontSize: 12),
-                      filled: true,
-                      fillColor: AppTheme.field,
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppTheme.rCtl)),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            side: BorderSide(color: AppTheme.line),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10)),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                          ),
-                          onPressed: () async {
-                            // A task due more than a year ago (or later)
-                            // must still open: the range covers its date,
-                            // or the picker fails its own check.
-                            final now = LogicalDateHelper.currentLogicalDate();
-                            final yearAgo =
-                                now.subtract(const Duration(days: 365));
-                            final yearOn = now.add(const Duration(days: 365));
-                            final picked = await showDatePicker(
-                              context: ctx,
-                              initialDate: selectedDate,
-                              firstDate: selectedDate.isBefore(yearAgo)
-                                  ? selectedDate
-                                  : yearAgo,
-                              lastDate: selectedDate.isAfter(yearOn)
-                                  ? selectedDate
-                                  : yearOn,
-                            );
-                            if (picked != null) {
-                              setModalState(() => selectedDate = picked);
-                            }
-                          },
-                          icon: StudyOsSvgIcons.icon(
-                              StudyOsSvgIcons.calendarSvg,
-                              size: 16,
-                              color: AppTheme.primaryAccent),
-                          label: Text(
-                            _fmtDate(selectedDate),
-                            style:
-                                TextStyle(color: AppTheme.text, fontSize: 12),
-                          ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: DfPick(
+                    label: tr('Час', 'Time'),
+                    svg: StudyOsSvgIcons.clockHourSvg,
+                    value: hhmm(selectedTime.hour, selectedTime.minute),
+                    onTap: () async {
+                      final picked = await showTimePicker(
+                        builder: (c, child) => MediaQuery(
+                          data: MediaQuery.of(c)
+                              .copyWith(alwaysUse24HourFormat: true),
+                          child: child!,
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            side: BorderSide(color: AppTheme.line),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10)),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                          ),
-                          onPressed: () async {
-                            final picked = await showTimePicker(
-                                builder: (c, child) => MediaQuery(
-                                    data: MediaQuery.of(c)
-                                        .copyWith(alwaysUse24HourFormat: true),
-                                    child: child!),
-                                context: ctx,
-                                initialTime: selectedTime);
-                            if (picked != null) {
-                              setModalState(() => selectedTime = picked);
-                            }
-                          },
-                          icon: StudyOsSvgIcons.icon(
-                              StudyOsSvgIcons.clockHourSvg,
-                              size: 16,
-                              color: AppTheme.primaryAccent),
-                          label: Text(
-                            hhmm(selectedTime.hour, selectedTime.minute),
-                            style:
-                                TextStyle(color: AppTheme.text, fontSize: 12),
-                          ),
-                        ),
-                      ),
-                    ],
+                        context: ctx,
+                        initialTime: selectedTime,
+                      );
+                      if (picked != null) {
+                        setModalState(() => selectedTime = picked);
+                      }
+                    },
                   ),
-                  const SizedBox(height: 20),
-
-                  Row(
-                    children: [
-                      IconButton(
-                        icon: StudyOsSvgIcons.icon(StudyOsSvgIcons.trashSvg,
-                            color: AppTheme.danger, size: 22),
-                        tooltip: tr('Видалити задачу', 'Delete task'),
-                        onPressed: () async {
-                          if (saving) return;
-                          final confirmed = await AppConfirmDialog.show(
-                            ctx,
-                            title: tr('Ви точно хочете видалити?',
-                                'Are you sure you want to delete?'),
-                            message: task.title,
-                          );
-                          if (confirmed != true) return;
-                          if (!ctx.mounted) return;
-                          saving = true;
-                          final nav = Navigator.of(ctx);
-                          try {
-                            await _tasksService.deleteTask(task.id);
-                          } catch (e) {
-                            debugPrint('[SUBJECT TASK DELETE] $e');
-                            saving = false;
-                            if (ctx.mounted) {
-                              AppToast.showError(
-                                  ctx,
-                                  tr('Не вдалося видалити задачу',
-                                      'Could not delete the task'));
-                            }
-                            return;
-                          }
-                          if (mounted && ctx.mounted) nav.pop();
-                        },
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: SizedBox(
-                          height: 48,
-                          child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppTheme.accentFill,
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12)),
-                            ),
-                            onPressed: () async {
-                              if (titleController.text.trim().isEmpty) {
-                                editShakeKey.currentState?.shake();
-                                return;
-                              }
-                              // A second tap while saving must not pop twice.
-                              if (saving) return;
-                              saving = true;
-                              final fullDue = DateTime(
-                                selectedDate.year,
-                                selectedDate.month,
-                                selectedDate.day,
-                                selectedTime.hour,
-                                selectedTime.minute,
-                              );
-
-                              final effectiveSubject =
-                                  selectedSubject == otherSubjectMarker
-                                      ? (customSubjectController.text
-                                              .trim()
-                                              .isNotEmpty
-                                          ? customSubjectController.text.trim()
-                                          : tr('Інше', 'Other'))
-                                      : selectedSubject;
-
-                              // Read the current copy: a completion from sync or
-                              // another device must not be undone by this save.
-                              final matches = _tasksService.allTasks
-                                  .where((t) => t.id == task.id)
-                                  .toList();
-                              final base = matches.isEmpty ? task : matches.first;
-                              final updated = base.copyWith(
-                                title: titleController.text.trim(),
-                                description:
-                                    descController.text.trim().isNotEmpty
-                                        ? descController.text.trim()
-                                        : null,
-                                // An emptied field removes the description.
-                                clearDescription:
-                                    descController.text.trim().isEmpty,
-                                subjectName: effectiveSubject,
-                                dueDate: fullDue,
-                              );
-
-                              final nav = Navigator.of(ctx);
-                              try {
-                                await _tasksService.updateTask(updated);
-                              } catch (e) {
-                                debugPrint('[SUBJECT TASK UPDATE] $e');
-                                saving = false;
-                                if (ctx.mounted) {
-                                  AppToast.showError(ctx,
-                                      tr('Не вдалося зберегти. Спробуйте ще раз.',
-                                          'Could not save. Try again.'));
-                                }
-                                return;
-                              }
-                              // The list reloads from the service listener.
-                              if (mounted && ctx.mounted) nav.pop();
-                            },
-                            child: Text(
-                              tr('Зберегти зміни', 'Save Changes'),
-                              style: TextStyle(
-                                  color: AppTheme.accentFg,
-                                  fontWeight: FontWeight.w600),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-          );
-        },
+            DfButton(
+              expand: true,
+              label: tr('Зберегти зміни', 'Save Changes'),
+              onTap: () async {
+                if (titleController.text.trim().isEmpty) {
+                  editShakeKey.currentState?.shake();
+                  return;
+                }
+                // A second tap while saving must not pop twice.
+                if (saving) return;
+                saving = true;
+                final fullDue = DateTime(
+                  selectedDate.year,
+                  selectedDate.month,
+                  selectedDate.day,
+                  selectedTime.hour,
+                  selectedTime.minute,
+                );
+
+                final effectiveSubject = selectedSubject == otherSubjectMarker
+                    ? (customSubjectController.text.trim().isNotEmpty
+                          ? customSubjectController.text.trim()
+                          : tr('Інше', 'Other'))
+                    : selectedSubject;
+
+                // Read the current copy: a completion from sync or
+                // another device must not be undone by this save.
+                final matches = _tasksService.allTasks
+                    .where((t) => t.id == task.id)
+                    .toList();
+                final base = matches.isEmpty ? task : matches.first;
+                final updated = base.copyWith(
+                  title: titleController.text.trim(),
+                  description: descController.text.trim().isNotEmpty
+                      ? descController.text.trim()
+                      : null,
+                  // An emptied field removes the description.
+                  clearDescription: descController.text.trim().isEmpty,
+                  subjectName: effectiveSubject,
+                  dueDate: fullDue,
+                );
+
+                final nav = Navigator.of(ctx);
+                try {
+                  await _tasksService.updateTask(updated);
+                } catch (e) {
+                  debugPrint('[SUBJECT TASK UPDATE] $e');
+                  saving = false;
+                  if (ctx.mounted) {
+                    AppToast.showError(
+                      ctx,
+                      tr(
+                        'Не вдалося зберегти. Спробуйте ще раз.',
+                        'Could not save. Try again.',
+                      ),
+                    );
+                  }
+                  return;
+                }
+                // The list reloads from the service listener.
+                if (mounted && ctx.mounted) nav.pop();
+              },
+            ),
+          ],
+        ),
       ),
     ).whenComplete(() => disposeAfterClose([titleController, descController, customSubjectController]));
   }

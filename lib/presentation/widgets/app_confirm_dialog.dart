@@ -53,13 +53,11 @@ class AppConfirmDialog extends StatelessWidget {
         DfButton(
           label: canLabel,
           kind: DfButtonKind.secondary,
-          small: true,
           onTap: () => Navigator.of(context).pop(false),
         ),
         DfButton(
           label: cLabel,
           kind: DfButtonKind.danger,
-          small: true,
           onTap: () => Navigator.of(context).pop(true),
         ),
       ],

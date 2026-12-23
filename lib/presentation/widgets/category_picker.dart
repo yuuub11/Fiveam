@@ -136,14 +136,17 @@ class CategoryField extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
         decoration: BoxDecoration(
-          color: AppTheme.field,
+          color: AppTheme.surface,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: AppTheme.line),
         ),
         child: Row(
           children: [
-            StudyOsSvgIcons.icon(StudyOsSvgIcons.layersSvg,
-                size: 18, color: AppTheme.text3),
+            StudyOsSvgIcons.icon(
+              StudyOsSvgIcons.layersSvg,
+              size: 18,
+              color: AppTheme.text2,
+            ),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
@@ -151,8 +154,9 @@ class CategoryField extends StatelessWidget {
                     ? tr('Без категорії', 'No category')
                     : ItemCategories.label(value),
                 style: TextStyle(
-                    fontSize: 14.5,
-                    color: value.isEmpty ? AppTheme.text3 : AppTheme.text),
+                  fontSize: 16,
+                  color: value.isEmpty ? AppTheme.text3 : AppTheme.text,
+                ),
               ),
             ),
             StudyOsSvgIcons.icon(StudyOsSvgIcons.chevronRightSvg,

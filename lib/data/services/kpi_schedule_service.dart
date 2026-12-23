@@ -867,6 +867,15 @@ class KpiScheduleService extends ChangeNotifier {
       );
       final resolved = lessons.map((rawLesson) {
         final normalizedDay = normalizeDayName(rawLesson.day);
+        // The user removed the link of this very class: its own one too.
+        bool removed(String time) =>
+            links[buildExactLessonKey(
+              week: rawLesson.week,
+              day: normalizedDay,
+              time: time,
+              name: rawLesson.name,
+            )] ==
+            '__NONE__';
         final resolvedZoom =
             resolveZoomLink(
               links,
@@ -877,7 +886,7 @@ class KpiScheduleService extends ChangeNotifier {
               type: rawLesson.type,
               name: rawLesson.name,
             ) ??
-            rawLesson.zoomUrl;
+            (removed(rawLesson.time) ? null : rawLesson.zoomUrl);
         return KpiLesson(
           id: rawLesson.id,
           name: rawLesson.name,
@@ -1433,6 +1442,27 @@ class KpiScheduleService extends ChangeNotifier {
   }
 
   /// Fine-grained Zoom link key builders
+  /// Teachers for a narrow card: "Іванюк Олена Володимирівна" gives
+  /// "Іванюк О. В."; of several teachers only the surnames stay.
+  static String shortTeachers(String text) {
+    final names = [
+      for (final n in text.split(' / '))
+        if (n.trim().isNotEmpty) n.trim().split(RegExp(r'\s+')),
+    ];
+    // Only a plain full name is cut: a title or initials stay as they are.
+    bool full(List<String> w) =>
+        w.length == 3 && w.every((x) => x.length > 2 && !x.contains('.'));
+    return [
+      for (final w in names)
+        if (!full(w))
+          w.join(' ')
+        else if (names.length > 1)
+          w.first
+        else
+          '${w[0]} ${w[1][0]}. ${w[2][0]}.',
+    ].join(' / ');
+  }
+
   static String buildExactLessonKey({
     required int week,
     required String day,

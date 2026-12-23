@@ -335,60 +335,39 @@ Future<void> showRatingPrompt(BuildContext context) async {
   final send = await showAppDialog<bool>(
     context: context,
     builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setState) => AlertDialog(
-        backgroundColor: AppTheme.elev,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(tr('Як вам Fiveam?', 'How do you like Fiveam?'),
-            style:
-                TextStyle(color: AppTheme.text, fontWeight: FontWeight.w600)),
-        // At most 420 wide: a fixed 420 was cut on a phone.
-        content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                tr('Поставте оцінку і, якщо хочете, напишіть враження. Це питання буде лише один раз.',
-                    'Rate the app and, if you like, share your impressions. You will see this only once.'),
-                style:
-                    TextStyle(fontSize: 13, height: 1.4, color: AppTheme.text2),
-              ),
-              const SizedBox(height: 14),
-              RatingScale(
-                  value: rating, onChanged: (v) => setState(() => rating = v)),
-              const SizedBox(height: 12),
-              TextField(
-                controller: text,
-                minLines: 2,
-                maxLines: 5,
-                maxLength: FeedbackService.maxLength,
-                style: TextStyle(color: AppTheme.text, fontSize: 14),
-                decoration: InputDecoration(
-                  hintText: tr('Ваші враження (необовʼязково)',
-                      'Your impressions (optional)'),
-                  filled: true,
-                  fillColor: AppTheme.field,
-                ),
-              ),
-            ],
-          ),
-        ),
+      builder: (ctx, setState) => DfDialog(
+        title: tr('Як вам Fiveam?', 'How do you like Fiveam?'),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(tr('Не зараз', 'Not now'),
-                style: TextStyle(color: AppTheme.text2)),
+          DfButton(
+            label: tr('Не зараз', 'Not now'),
+            kind: DfButtonKind.secondary,
+            onTap: () => Navigator.pop(ctx, false),
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.accentFill),
-            onPressed: rating == 0 ? null : () => Navigator.pop(ctx, true),
-            child: Text(tr('Надіслати', 'Send'),
-                style: TextStyle(
-                    // Disabled (no rating): grey button, grey text.
-                    color: rating == 0 ? AppTheme.text3 : AppTheme.accentFg,
-                    fontWeight: FontWeight.w600)),
+          DfButton(
+            label: tr('Надіслати', 'Send'),
+            onTap: rating == 0 ? null : () => Navigator.pop(ctx, true),
+          ),
+        ],
+        children: [
+          DfText(
+            tr(
+              'Поставте оцінку і, якщо хочете, напишіть враження. Це питання буде лише один раз.',
+              'Rate the app and, if you like, share your impressions. You will see this only once.',
+            ),
+          ),
+          RatingScale(
+            value: rating,
+            onChanged: (v) => setState(() => rating = v),
+          ),
+          DfField(
+            controller: text,
+            hint: tr(
+              'Ваші враження (необовʼязково)',
+              'Your impressions (optional)',
+            ),
+            minLines: 2,
+            maxLines: 5,
+            maxLength: FeedbackService.maxLength,
           ),
         ],
       ),

@@ -14,6 +14,9 @@ class DfSheetBody extends StatelessWidget {
   final String? subtitle;
   final List<Widget> children;
   final bool showClose;
+
+  /// Actions before the close button (delete).
+  final Widget? trailing;
   final double gap;
 
   const DfSheetBody({
@@ -22,6 +25,7 @@ class DfSheetBody extends StatelessWidget {
     this.subtitle,
     required this.children,
     this.showClose = false,
+    this.trailing,
     this.gap = 14,
   });
 
@@ -48,7 +52,6 @@ class DfSheetBody extends StatelessWidget {
           const SizedBox(height: 22),
         if (title != null)
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: Column(
@@ -70,6 +73,7 @@ class DfSheetBody extends StatelessWidget {
                   ],
                 ),
               ),
+              ?trailing,
               if (showClose)
                 DfIconButton(
                     svg: StudyOsSvgIcons.closeSvg,
@@ -193,7 +197,7 @@ class DfDialog extends StatelessWidget {
       elevation: 0,
       insetPadding: const EdgeInsets.all(20),
       child: Container(
-        constraints: const BoxConstraints(maxWidth: 360),
+        constraints: const BoxConstraints(maxWidth: 380),
         padding: const EdgeInsets.all(22),
         decoration: BoxDecoration(
           color: AppTheme.elev,
@@ -210,24 +214,38 @@ class DfDialog extends StatelessWidget {
                 children: [
                   if (leading != null) ...[leading!, const SizedBox(width: 9)],
                   Expanded(
-                    child: Text(title,
-                        style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: -0.2,
-                            color: AppTheme.text)),
+                    child: Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 18,
+                        height: 1.3,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.3,
+                        color: AppTheme.text,
+                      ),
+                    ),
                   ),
                 ],
               ),
               for (final c in children) ...[const SizedBox(height: 12), c],
               if (actions.isNotEmpty) ...[
-                const SizedBox(height: 18),
-                Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: actions,
-                ),
+                const SizedBox(height: 20),
+                // Long labels do not fit side by side: main action first.
+                if (actions.length > 1 &&
+                    actions.any((a) => a is DfButton && a.label.length > 13))
+                  for (final (i, a) in actions.reversed.indexed) ...[
+                    if (i > 0) const SizedBox(height: 8),
+                    a,
+                  ]
+                else
+                  Row(
+                    children: [
+                      for (final (i, a) in actions.indexed) ...[
+                        if (i > 0) const SizedBox(width: 10),
+                        Expanded(child: a),
+                      ],
+                    ],
+                  ),
               ],
             ],
           ),

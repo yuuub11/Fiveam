@@ -12,13 +12,14 @@ import '../../data/services/google_calendar_service.dart';
 import '../../data/services/settings_service.dart';
 import '../../core/utils/logical_date_helper.dart';
 import '../widgets/app_toast.dart';
+import '../widgets/cupertino_wheel_time_picker.dart';
 import '../widgets/study_os_svg_icons.dart';
 import '../widgets/app_confirm_dialog.dart';
 import '../../core/utils/color_hex.dart';
 import '../../core/localization/date_names.dart';
 import '../../core/utils/time_format.dart';
 import '../widgets/habit_look.dart';
-import 'settings/archived_habits_window.dart' show confirmClearAllHabits;
+import 'settings/archived_habits_window.dart';
 
 class HabitsScreen extends StatefulWidget {
   final VoidCallback? onOpenVoice;
@@ -394,219 +395,16 @@ class _HabitsScreenState extends State<HabitsScreen>
   }
 
   void _showArchivedHabitsModal() {
-    showAppSheet(
-      barrierColor: AppTheme.scrim,
-      sheetAnimationStyle: AppTheme.sheetAnimation,
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppTheme.elev,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    showDfSheet<void>(
+      context,
+      builder: (ctx) => DfSheetBody(
+        title: tr('Архів звичок', 'Habit archive'),
+        showClose: true,
+        children: const [ArchivedHabitsWindow()],
       ),
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (modalCtx, setModalState) {
-            // Synchronous list: a new Future on every rebuild showed an
-            // empty list for one frame after each restore or delete.
-            return ListenableBuilder(
-              listenable: HabitsStorageService(),
-              builder: (fCtx, _) {
-                final archived = HabitsStorageService().archivedHabits;
-                return Container(
-                  constraints: BoxConstraints(
-                    maxHeight: MediaQuery.sizeOf(ctx).height * 0.75,
-                  ),
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Center(
-                        child: Container(
-                          width: 40,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: AppTheme.surface2,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            children: [
-                              StudyOsSvgIcons.icon(
-                                StudyOsSvgIcons.archiveBoxSvg,
-                                color: AppTheme.primaryAccent,
-                                size: 20,
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                tr('Архів звичок', 'Habits Archive'),
-                                style: TextStyle(
-                                  color: AppTheme.text,
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                          IconButton(
-                            icon: StudyOsSvgIcons.icon(
-                              StudyOsSvgIcons.closeSvg,
-                              color: AppTheme.text2,
-                              size: 18,
-                            ),
-                            onPressed: () => Navigator.pop(ctx),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        tr(
-                          'Приховані звички зберігаються тут. Ви можете їх відновити або назавжди очистити.',
-                          'Hidden habits are stored here. You can restore or permanently clear them.',
-                        ),
-                        style: TextStyle(color: AppTheme.text2, fontSize: 12),
-                      ),
-                      const SizedBox(height: 14),
-                      if (archived.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 24),
-                          child: Center(
-                            child: Text(
-                              tr('Архів порожній', 'Archive is empty'),
-                              style: TextStyle(
-                                  color: AppTheme.text3, fontSize: 13),
-                            ),
-                          ),
-                        )
-                      else
-                        Flexible(
-                          child: ListView.separated(
-                            shrinkWrap: true,
-                            itemCount: archived.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 8),
-                            itemBuilder: (_, idx) {
-                              final h = archived[idx];
-                              return Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.surface,
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: AppTheme.surface2),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            h.title,
-                                            style: TextStyle(
-                                              color: AppTheme.text,
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                          Text(
-                                            '${h.category} • ${AppStrings.streakLabel}: ${h.streakDays}',
-                                            style: TextStyle(
-                                              color: AppTheme.text2,
-                                              fontSize: 12,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    IconButton(
-                                      icon: StudyOsSvgIcons.icon(
-                                        StudyOsSvgIcons.unarchiveSvg,
-                                        color: AppTheme.success,
-                                        size: 18,
-                                      ),
-                                      tooltip: tr('Відновити', 'Restore'),
-                                      onPressed: () async {
-                                        await HabitsStorageService()
-                                            .archiveHabit(h.id, false);
-                                        if (modalCtx.mounted) setModalState(() {});
-                                        if (mounted) unawaited(_loadPersistedHabits());
-                                      },
-                                    ),
-                                    IconButton(
-                                      icon: StudyOsSvgIcons.icon(
-                                        StudyOsSvgIcons.trashSvg,
-                                        color: AppTheme.danger,
-                                        size: 18,
-                                      ),
-                                      tooltip: tr('Видалити назавжди',
-                                          'Delete permanently'),
-                                      onPressed: () async {
-                                        final confirmed =
-                                            await AppConfirmDialog.show(
-                                          ctx,
-                                          title: tr('Ви точно хочете видалити?',
-                                              'Are you sure you want to delete?'),
-                                          message: h.title,
-                                        );
-                                        if (confirmed != true) return;
-                                        await HabitsStorageService()
-                                            .deleteHabitPermanently(h.id);
-                                        if (modalCtx.mounted) setModalState(() {});
-                                        if (mounted) unawaited(_loadPersistedHabits());
-                                      },
-                                    ),
-                                  ],
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                      const SizedBox(height: 16),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppTheme.danger,
-                            side:
-                                BorderSide(color: AppTheme.danger, width: 1.2),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12)),
-                          ),
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            // The shared dialog: deletes for real (cloud
-                            // markers, reminders off), not only here.
-                            confirmClearAllHabits(context);
-                          },
-                          icon: StudyOsSvgIcons.icon(
-                            StudyOsSvgIcons.trashSvg,
-                            color: AppTheme.danger,
-                            size: 16,
-                          ),
-                          label: Text(
-                            tr('Очистити всі звички (почати з чистого аркуша)',
-                                'Clear all habits (start from scratch)'),
-                            style: const TextStyle(
-                                fontWeight: FontWeight.w600, fontSize: 13),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            );
-          },
-        );
-      },
-    );
+    ).whenComplete(() {
+      if (mounted) unawaited(_loadPersistedHabits());
+    });
   }
 
   void _showImportHabitsDialog() {
@@ -615,231 +413,71 @@ class _HabitsScreenState extends State<HabitsScreen>
     // typed text.
     final jsonTextController = TextEditingController();
     int importTab = 0;
-    showAppSheet(
-      barrierColor: AppTheme.scrim,
-      sheetAnimationStyle: AppTheme.sheetAnimation,
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppTheme.elev,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setModalState) {
-            return Padding(
-              padding: EdgeInsets.only(
-                left: 20,
-                right: 20,
-                top: 20,
-                bottom: MediaQuery.viewInsetsOf(ctx).bottom + 20,
-              ),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(ctx).height * 0.78,
-                ),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Center(
-                        child: Container(
-                          width: 40,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: AppTheme.line,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      Text(
-                        tr('Імпорт звичок', 'Import Habits'),
-                        style: TextStyle(
-                            color: AppTheme.text,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.all(AppTheme.ctlInset),
-                        decoration: BoxDecoration(
-                          color: AppTheme.field,
-                          borderRadius: BorderRadius.circular(AppTheme.rCtl),
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: GestureDetector(
-                                onTap: () => setModalState(() => importTab = 0),
-                                child: Container(
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 8),
-                                  decoration: BoxDecoration(
-                                    color: importTab == 0
-                                        ? AppTheme.surface3
-                                        : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(AppTheme.rCtlInner),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: Text(
-                                    tr('Готові шаблони', 'Preset Templates'),
-                                    style: TextStyle(
-                                      color: importTab == 0
-                                          ? AppTheme.text
-                                          : AppTheme.text2,
-                                      fontSize: 12,
-                                      fontWeight: importTab == 0
-                                          ? FontWeight.w600
-                                          : FontWeight.normal,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              child: GestureDetector(
-                                onTap: () => setModalState(() => importTab = 1),
-                                child: Container(
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 8),
-                                  decoration: BoxDecoration(
-                                    color: importTab == 1
-                                        ? AppTheme.surface3
-                                        : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(AppTheme.rCtlInner),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: Text(
-                                    tr('Власний JSON', 'Custom JSON'),
-                                    style: TextStyle(
-                                      color: importTab == 1
-                                          ? AppTheme.text
-                                          : AppTheme.text2,
-                                      fontSize: 12,
-                                      fontWeight: importTab == 1
-                                          ? FontWeight.w600
-                                          : FontWeight.normal,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      if (importTab == 0) ...[
-                        for (final pack
-                            in HabitsStorageService.presetPacks) ...[
-                          _buildPresetItem(
-                            title: pack.title,
-                            subtitle: pack.summary,
-                            onImport: () async {
-                              Navigator.pop(ctx);
-                              await _importPresetPack(pack.id);
-                            },
-                          ),
-                          const SizedBox(height: 10),
-                        ],
-                      ] else ...[
-                        Text(
-                          tr('Вставте JSON-масив звичок або резервну копію:',
-                              'Paste JSON array of habits or backup:'),
-                          style: TextStyle(
-                              color: AppTheme.text2, fontSize: 12),
-                        ),
-                        const SizedBox(height: 10),
-                        TextField(
-                          controller: jsonTextController,
-                          style: TextStyle(
-                              color: AppTheme.text,
-                              fontSize: 12,
-                              fontFamily: AppTheme.monoFontFamily),
-                          maxLines: 5,
-                          decoration: InputDecoration(
-                            hintText:
-                                '[{"title": "Read book", "category": "Self-care", ...}]',
-                            hintStyle: TextStyle(
-                                color: AppTheme.text3, fontSize: 12),
-                            filled: true,
-                            fillColor: AppTheme.field,
-                            border: OutlineInputBorder(
-                                borderRadius:
-                                    BorderRadius.circular(AppTheme.rCtl)),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        DfButton(
-                          expand: true,
-                          kind: DfButtonKind.primary,
-                          label: tr('Імпортувати дані', 'Import Data'),
-                          onTap: () async {
-                            final raw = jsonTextController.text.trim();
-                            if (raw.isEmpty) return;
-                            Navigator.pop(ctx);
-                            await _importFromJson(raw);
-                          },
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    ).whenComplete(() => disposeAfterClose([jsonTextController]));
-  }
-
-  Widget _buildPresetItem({
-    required String title,
-    required String subtitle,
-    required VoidCallback onImport,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.line),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title,
-                    style: TextStyle(
-                        color: AppTheme.text,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14)),
-                const SizedBox(height: 2),
-                Text(subtitle,
-                    style:
-                        TextStyle(color: AppTheme.text2, fontSize: 12)),
+    showDfSheet<void>(
+      context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => DfSheetBody(
+          title: tr('Імпорт звичок', 'Import habits'),
+          showClose: true,
+          children: [
+            DfSegmented<int>.small(
+              value: importTab,
+              onChanged: (v) => setModalState(() => importTab = v),
+              items: [
+                DfSeg(0, tr('Шаблони', 'Templates')),
+                DfSeg(1, tr('Свій JSON', 'Own JSON')),
               ],
             ),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.surface3,
-              foregroundColor: AppTheme.primaryAccent,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
-            ),
-            onPressed: onImport,
-            child: Text(AppStrings.add,
-                style:
-                    const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-          ),
-        ],
+            if (importTab == 0)
+              DfGroup(
+                color: AppTheme.surface,
+                children: [
+                  for (final pack in HabitsStorageService.presetPacks)
+                    DfRow(
+                      onTap: () async {
+                        Navigator.pop(ctx);
+                        await _importPresetPack(pack.id);
+                      },
+                      body: DfRowText(
+                        title: pack.title,
+                        subtitle: pack.summary,
+                        titleSize: 15,
+                      ),
+                      trailing: StudyOsSvgIcons.icon(
+                        StudyOsSvgIcons.plusSvg,
+                        size: 20,
+                        color: AppTheme.primaryAccent,
+                      ),
+                    ),
+                ],
+              )
+            else ...[
+              DfField(
+                controller: jsonTextController,
+                label: tr(
+                  'Масив звичок або резервна копія',
+                  'Habit list or a backup',
+                ),
+                hint: '[{"title": "Read book", …}]',
+                minLines: 4,
+                maxLines: 8,
+                paste: true,
+              ),
+              DfButton(
+                expand: true,
+                label: tr('Імпортувати', 'Import'),
+                onTap: () async {
+                  final raw = jsonTextController.text.trim();
+                  if (raw.isEmpty) return;
+                  Navigator.pop(ctx);
+                  await _importFromJson(raw);
+                },
+              ),
+            ],
+          ],
+        ),
       ),
-    );
+    ).whenComplete(() => disposeAfterClose([jsonTextController]));
   }
 
   @override
@@ -1832,159 +1470,14 @@ class _UpdateHabitScreenState extends State<UpdateHabitScreen> {
     );
   }
 
-  void _showWheelTimePickerSheet() {
-    final parts = _reminderTime.split(':');
-    int initialHour = parts.isNotEmpty ? (int.tryParse(parts[0]) ?? 10) : 10;
-    int initialMinute = parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0;
-    initialHour = initialHour.clamp(0, 23);
-    initialMinute = initialMinute.clamp(0, 59);
-
-    int selectedHour = initialHour;
-    int selectedMinute = initialMinute;
-
-    final hourController =
-        FixedExtentScrollController(initialItem: initialHour);
-    final minuteController =
-        FixedExtentScrollController(initialItem: initialMinute);
-
-    showAppSheet(
-      barrierColor: AppTheme.scrim,
-      context: context,
-      sheetAnimationStyle: AppTheme.sheetAnimation,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) {
-          // The system gesture bar sits under the sheet: room for it below
-          // the pickers.
-          final bottomInset = MediaQuery.paddingOf(ctx).bottom;
-          return Container(
-            height: 280 + bottomInset,
-            padding: EdgeInsets.only(bottom: bottomInset),
-            decoration: BoxDecoration(
-              color: AppTheme.elev,
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(24)),
-            ),
-            child: Column(
-              children: [
-                const SizedBox(height: 12),
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppTheme.line,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Expanded(
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      // Center highlight pill overlay spanning both columns
-                      Container(
-                        width: 170,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: AppTheme.surface3,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      // Two wheel scrollviews
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          // Hours wheel (00..23)
-                          SizedBox(
-                            width: 65,
-                            child: ListWheelScrollView.useDelegate(
-                              controller: hourController,
-                              itemExtent: 44,
-                              perspective: 0.003,
-                              diameterRatio: 1.5,
-                              physics: const FixedExtentScrollPhysics(),
-                              onSelectedItemChanged: (idx) {
-                                setSheetState(() => selectedHour = idx);
-                                final formatted =
-                                    hhmm(idx, selectedMinute);
-                                setState(() => _reminderTime = formatted);
-                              },
-                              childDelegate: ListWheelChildBuilderDelegate(
-                                childCount: 24,
-                                builder: (context, index) {
-                                  final isSelected = index == selectedHour;
-                                  final str = pad2(index);
-                                  return Center(
-                                    child: Text(
-                                      str,
-                                      style: TextStyle(
-                                        color: isSelected
-                                            ? AppTheme.text
-                                            : AppTheme.text3,
-                                        fontSize: isSelected ? 24 : 19,
-                                        fontWeight: isSelected
-                                            ? FontWeight.w600
-                                            : FontWeight.normal,
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          // Minutes wheel (00..59)
-                          SizedBox(
-                            width: 65,
-                            child: ListWheelScrollView.useDelegate(
-                              controller: minuteController,
-                              itemExtent: 44,
-                              perspective: 0.003,
-                              diameterRatio: 1.5,
-                              physics: const FixedExtentScrollPhysics(),
-                              onSelectedItemChanged: (idx) {
-                                setSheetState(() => selectedMinute = idx);
-                                final formatted =
-                                    hhmm(selectedHour, idx);
-                                setState(() => _reminderTime = formatted);
-                              },
-                              childDelegate: ListWheelChildBuilderDelegate(
-                                childCount: 60,
-                                builder: (context, index) {
-                                  final isSelected = index == selectedMinute;
-                                  final str = pad2(index);
-                                  return Center(
-                                    child: Text(
-                                      str,
-                                      style: TextStyle(
-                                        color: isSelected
-                                            ? AppTheme.text
-                                            : AppTheme.text3,
-                                        fontSize: isSelected ? 24 : 19,
-                                        fontWeight: isSelected
-                                            ? FontWeight.w600
-                                            : FontWeight.normal,
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-              ],
-            ),
-          );
-        },
-      ),
-    ).whenComplete(() => disposeAfterClose([hourController, minuteController]));
+  Future<void> _showWheelTimePickerSheet() async {
+    final m = parseHhmm(_reminderTime) ?? 600;
+    final picked = await CupertinoWheelTimePicker.show(
+      context,
+      initialTime: TimeOfDay(hour: m ~/ 60, minute: m % 60),
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _reminderTime = hhmm(picked.hour, picked.minute));
   }
 
   void _save() {
