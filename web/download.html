@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Завантажити Fiveam</title>
+<meta name="description" content="Планер для студентів: пари, дедлайни, звички й таймер фокусу. Android, Windows і браузер.">
+<meta property="og:title" content="Fiveam: день закінчується, коли ти лягаєш спати">
+<meta property="og:description" content="Планер для студентів: пари, дедлайни, звички й таймер фокусу.">
+<meta property="og:image" content="https://appfiveam.pages.dev/icons/Icon-512.png">
+<meta property="og:url" content="https://appfiveam.pages.dev/download">
+<link rel="icon" href="/favicon.png">
+<style>
+@font-face{font-family:Geist;font-weight:400;src:url(/assets/assets/fonts/Geist-Regular.ttf);font-display:swap}
+@font-face{font-family:Geist;font-weight:600;src:url(/assets/assets/fonts/Geist-SemiBold.ttf);font-display:swap}
+:root{color-scheme:light dark;--bg:#0E1014;--card:#171A21;--line:rgba(255,255,255,.09);--text:#ECEEF0;--soft:#A9B0BC;--link:#8AB0FF;--btn:#6E9BFF;--btn-hover:#86ABFF;--on-btn:#0B1020}
+@media (prefers-color-scheme:light){:root{--bg:#F4F5F7;--card:#fff;--line:rgba(15,20,30,.1);--text:#14171C;--soft:#535B68;--link:#2456D6;--btn:#2B66E6;--btn-hover:#1F55CC;--on-btn:#fff}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font:17px/1.55 Geist,system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text)}
+main{max-width:980px;margin:0 auto;padding:20px 20px 64px}
+a{color:var(--link)}
+:focus-visible{outline:3px solid var(--link);outline-offset:3px;border-radius:6px}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:48px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:19px}
+.brand img{border-radius:9px}
+.lang{display:flex;gap:4px}
+.lang a{display:grid;place-items:center;min-width:44px;height:44px;border-radius:10px;color:var(--soft);text-decoration:none}
+.lang a.on{background:var(--card);color:var(--text);font-weight:600}
+.hero{display:grid;grid-template-columns:1fr 280px;gap:64px;align-items:center}
+h1{margin:0 0 16px;font-size:clamp(34px,6vw,54px);line-height:1.08;letter-spacing:-.03em;font-weight:600;text-wrap:balance}
+.lead{margin:0 0 32px;color:var(--soft);font-size:19px;max-width:32em}
+.big{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:76px;max-width:420px;padding:14px 24px;border-radius:18px;background:var(--btn);color:var(--on-btn);font-size:21px;font-weight:600;line-height:1.25;text-decoration:none;text-align:center;transition:background-color .15s,transform .15s cubic-bezier(.23,1,.32,1)}
+.big:hover{background:var(--btn-hover)}
+.big:active{transform:scale(.98)}
+.big small{font-size:14px;font-weight:400}
+.second{display:grid;place-items:center;max-width:420px;min-height:56px;margin-top:12px;border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--text);font-weight:600;text-decoration:none}
+.note{margin:14px 0 0;color:var(--soft);font-size:15px;max-width:27em}
+.shot{display:block;width:100%;height:auto;border-radius:28px;border:1px solid var(--line)}
+section.block{margin-top:72px;max-width:680px}
+h2{margin:0 0 20px;font-size:27px;line-height:1.2;letter-spacing:-.02em;font-weight:600}
+ol{margin:0;padding:0;list-style:none;counter-reset:s}
+ol>li{position:relative;padding:0 0 22px 48px;counter-increment:s}
+ol>li::before{content:counter(s);position:absolute;left:0;top:-2px;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--card);border:1px solid var(--line);font-size:15px;font-weight:600}
+.pic{margin:14px 0 4px;max-width:400px;border-radius:14px;overflow:hidden;border:1px solid var(--line)}
+.pic figcaption{padding:8px 14px;background:var(--card);color:var(--soft);font-size:14px}
+.win{padding:18px;background:#0A5FB4;color:#fff;font-size:14px;line-height:1.45}
+.win b{display:block;margin-bottom:6px;font-size:18px;font-weight:400}
+.win .row{display:flex;justify-content:flex-end;margin-top:16px}
+.win .b{padding:6px 14px;border:2px solid #fff}
+.andr{padding:18px;background:var(--card);font-size:15px}
+.andr b{display:block;margin-bottom:6px}
+.andr p{margin:0 0 10px;color:var(--soft)}
+.tap{display:inline-block;padding:1px 6px;border-radius:6px;box-shadow:0 0 0 2px #FFB454}
+.win .tap{text-decoration:underline}
+.all{margin:0;padding:0;list-style:none;border:1px solid var(--line);border-radius:18px;background:var(--card);overflow:hidden}
+.all li+li{border-top:1px solid var(--line)}
+.all a{display:flex;justify-content:space-between;gap:16px;padding:16px 18px;color:var(--text);text-decoration:none}
+.all a:hover span:first-child{text-decoration:underline}
+.all span+span{color:var(--soft);text-align:right}
+footer{margin-top:72px;padding-top:20px;border-top:1px solid var(--line);color:var(--soft);font-size:15px;display:flex;flex-wrap:wrap;gap:8px 20px}
+@media (max-width:760px){header{margin-bottom:28px}.hero{grid-template-columns:1fr;gap:44px}.big,.second{max-width:none}.shot{max-width:260px;margin:0 auto}section.block{margin-top:56px}}
+@media (prefers-reduced-motion:reduce){.big{transition:none}.big:active{transform:none}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="brand"><img src="/icons/Icon-192.png" width="36" height="36" alt="">Fiveam</div>
+  <nav class="lang" aria-label="Мова / Language">
+    <a href="?lang=uk" data-l="uk" hreflang="uk" lang="uk" aria-label="Українська">УК</a>
+    <a href="?lang=en" data-l="en" hreflang="en" lang="en" aria-label="English">EN</a>
+  </nav>
+</header>
+
+<div class="hero">
+  <div>
+    <h1 data-en="The day ends when you go to sleep.">День закінчується, коли ти лягаєш спати.</h1>
+    <p class="lead" data-en="Fiveam is a planner for students: classes, deadlines, habits and a focus timer. A new day starts at 5 am, so the lab you finish at 2 am still counts for yesterday.">Fiveam це планер для студентів: пари, дедлайни, звички й таймер фокусу. Новий день починається о 5 ранку, тож лаба, зроблена о другій ночі, ще рахується за вчора.</p>
+
+    <div data-os="android">
+      <a class="big" href="/download/Fiveam-android.apk"><span data-en="Download for Android">Завантажити на Android</span><small data-en="about 27 MB, free">близько 27 МБ, безкоштовно</small></a>
+      <p class="note" data-en="Nothing happens? You may have opened this page inside Telegram or Instagram. Open it in Chrome.">Нічого не завантажується? Можливо, сторінка відкрилася всередині Telegram чи Instagram. Відкрий її в Chrome.</p>
+    </div>
+    <div data-os="windows">
+      <a class="big" id="win" href="/download/Fiveam-windows-x64-setup.exe"><span data-en="Download for Windows">Завантажити на Windows</span><small data-en="about 14 MB, free">близько 14 МБ, безкоштовно</small></a>
+      <p class="note" data-en="For Windows 10 and 11.">Для Windows 10 і 11.</p>
+    </div>
+    <div data-os="other">
+      <a class="big" href="/"><span data-en="Open in the browser">Відкрити в браузері</span><small data-en="nothing to install">нічого встановлювати не треба</small></a>
+      <p class="note" data-en="There is no app for iPhone, Mac or Linux yet. Almost everything works in the browser, except reminders. It asks you to sign in with Google.">Для iPhone, Mac і Linux застосунку поки немає. У браузері працює майже все те саме, але без нагадувань. Треба буде увійти через Google.</p>
+    </div>
+    <a class="second" data-os="android windows" href="/" data-en="Open in the browser">Відкрити в браузері</a>
+  </div>
+  <img class="shot" src="/images/plan.webp" width="560" height="1120" alt="План дня у Fiveam" data-en-alt="Day plan in Fiveam">
+</div>
+
+<section class="block" data-os="android">
+  <h2 data-en="How to install on Android">Як встановити на Android</h2>
+  <ol>
+    <li data-en="Tap the big button. If the browser says the file may be harmful, choose to download it anyway: phones say this about every app that is not from Google Play.">Натисни велику кнопку. Якщо браузер скаже, що файл може бути шкідливим, усе одно завантаж: телефон пише так про кожен застосунок не з Google Play.</li>
+    <li data-en="Open the file from the notification. If the notification is gone, look in Files or My Files, in Downloads.">Відкрий файл зі сповіщення. Якщо воно зникло, пошукай у «Файлах» або «Моїх файлах», у папці «Завантаження».</li>
+    <li data-en="The phone asks whether to allow installs from this source. Allow it and go back.">Телефон спитає, чи дозволити встановлення з цього джерела. Дозволь і повернись назад.</li>
+    <li><span data-en="Tap Install. Google Play Protect may show a warning. Then tap More details, and Install anyway.">Натисни «Встановити». Може з'явитися попередження від Google Play Захисту. Тоді натисни «Докладніше», а потім «Усе одно встановити».</span>
+      <figure class="pic"><div class="andr"><b data-en="App not recognized">Невідомий застосунок</b><p data-en="Play Protect has not seen this app before.">Play Захист ще не бачив цього застосунку.</p><span class="tap" data-en="More details">Докладніше</span></div><figcaption data-en="It looks roughly like this. The words differ between phones.">Приблизно так це виглядає. На різних телефонах слова трохи різні.</figcaption></figure></li>
+  </ol>
+  <p class="note" data-en="Samsung blocks the install? Go to Settings, Security and privacy, Auto Blocker. Turn it off, install Fiveam, then turn it back on.">Samsung не дає встановити? Зайди в «Налаштування», «Безпека та конфіденційність», «Автоблокувальник». Вимкни його, постав Fiveam і ввімкни назад.</p>
+</section>
+
+<section class="block" data-os="windows">
+  <h2 data-en="How to install on Windows">Як встановити на Windows</h2>
+  <ol>
+    <li data-en="Click the big button and open the downloaded file. It is in your Downloads folder.">Натисни велику кнопку й відкрий завантажений файл. Він лежить у папці «Завантаження».</li>
+    <li><span data-en="Windows may show a blue window. Click More info, then Run anyway. It does this with programs that have no paid certificate, and Fiveam has none.">Windows може показати синє вікно. Натисни «Докладніше», а потім «Усе одно запустити». Так буває з програмами без платного сертифіката, а у Fiveam його немає.</span>
+      <figure class="pic"><div class="win"><b data-en="Windows protected your PC">Система Windows захистила ваш ПК</b><span data-en="An unrecognized app was stopped from starting.">Запуск невідомої програми зупинено.</span> <span class="tap" data-en="More info">Докладніше</span><div class="row"><span class="b" data-en="Don't run">Не запускати</span></div></div><figcaption data-en="It looks roughly like this. The Run anyway button appears after you click More info.">Приблизно так це виглядає. Кнопка «Усе одно запустити» з'явиться після «Докладніше».</figcaption></figure></li>
+    <li data-en="Go through the installer. After that Fiveam is in the Start menu.">Пройди встановлення до кінця. Після цього Fiveam буде в меню «Пуск».</li>
+  </ol>
+</section>
+
+<section class="block">
+  <h2 data-en="Another device">Інший пристрій</h2>
+  <ul class="all">
+    <li><a href="/download/Fiveam-android.apk"><span>Android</span><span data-en="phone or tablet">телефон або планшет</span></a></li>
+    <li><a href="/download/Fiveam-windows-x64-setup.exe"><span>Windows</span><span data-en="most computers">більшість комп'ютерів</span></a></li>
+    <li><a href="/download/Fiveam-windows-arm64-setup.exe"><span>Windows ARM</span><span data-en="Snapdragon laptops">ноутбуки на Snapdragon</span></a></li>
+    <li><a href="/"><span data-en="Browser">Браузер</span><span>iPhone, Mac, Linux</span></a></li>
+  </ul>
+</section>
+
+<footer>
+  <a href="/privacy" data-lang-link data-en="Privacy">Приватність</a>
+  <a href="https://github.com/yuuub11/Fiveam/issues/new/choose" data-en="Something is broken">Щось не працює</a>
+  <a href="https://github.com/yuuub11/Fiveam" data-en="Source code">Код на GitHub</a>
+</footer>
+</main>
+<script>
+(function(){
+  var q=new URLSearchParams(location.search),want=q.get('lang'),nav=(navigator.language||'').toLowerCase();
+  var en=want?want==='en':!/^(uk|ru)/.test(nav);
+  if(en){
+    document.documentElement.lang='en';
+    document.title='Download Fiveam';
+    document.querySelectorAll('[data-en]').forEach(function(e){e.textContent=e.getAttribute('data-en');});
+    document.querySelectorAll('[data-en-alt]').forEach(function(e){e.alt=e.getAttribute('data-en-alt');});
+    document.querySelectorAll('[data-lang-link]').forEach(function(e){e.href+='?lang=en';});
+  }
+  document.querySelectorAll('.lang a').forEach(function(a){
+    var on=(a.getAttribute('data-l')==='en')===en;
+    a.classList.toggle('on',on);
+    if(on)a.setAttribute('aria-current','true');
+  });
+  // Without script every device block stays visible.
+  var ua=navigator.userAgent,os=/Android/i.test(ua)?'android':/Windows NT/i.test(ua)?'windows':'other';
+  document.querySelectorAll('[data-os]').forEach(function(e){e.hidden=e.getAttribute('data-os').split(' ').indexOf(os)<0;});
+  // Only Chromium browsers tell the processor type.
+  var d=navigator.userAgentData;
+  if(os==='windows'&&d&&d.getHighEntropyValues)d.getHighEntropyValues(['architecture']).then(function(v){
+    if(v.architecture==='arm')document.getElementById('win').href='/download/Fiveam-windows-arm64-setup.exe';
+  }).catch(function(){});
+})();
+</script>
+</body>
+</html>
