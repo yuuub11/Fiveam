@@ -1607,6 +1607,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
                           onTap: () => _switchTab(items[i].$3),
                           scale: 0.94,
                           child: Column(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
                               SizedBox(
                                   height:
@@ -1621,7 +1622,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
                                 size: 20,
                               ),
                               if (UiPrefsService().navLabels != 'icons') ...[
-                              const SizedBox(height: 9),
+                              const SizedBox(height: 6),
                               AnimatedDefaultTextStyle(
                                 duration: AppMotion.of(context, AppMotion.fast),
                                 style: TextStyle(

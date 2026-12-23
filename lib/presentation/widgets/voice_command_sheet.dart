@@ -776,13 +776,15 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
         top: 14,
         left: 18,
         right: 18,
-        bottom: MediaQuery.viewInsetsOf(context).bottom + 20,
+        bottom: MediaQuery.viewInsetsOf(context).bottom +
+            MediaQuery.paddingOf(context).bottom +
+            20,
       ),
       decoration: BoxDecoration(
         color: AppTheme.elev,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         border: Border(
-          top: BorderSide(color: AppTheme.surface2),
+          top: BorderSide(color: AppTheme.line),
         ),
       ),
       child: SingleChildScrollView(
@@ -1135,7 +1137,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       StudyOsSvgIcons.icon(
-                                          StudyOsSvgIcons.sparkleAiSvg,
+                                          StudyOsSvgIcons.syncArrowsSvg,
                                           color: AppTheme.primaryAccent,
                                           size: 13),
                                       const SizedBox(width: 4),

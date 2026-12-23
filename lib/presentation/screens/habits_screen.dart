@@ -1240,7 +1240,12 @@ class _HabitsScreenState extends State<HabitsScreen>
           return DfSheetBody(
             title: habit.title,
             // Habits saved before the fix still hold "7 р / день".
-            subtitle: '${habit.category} · ${habit.repeatType == 'Daily' ? tr('Щодня', 'Every day') : habit.frequencyLabel}',
+            subtitle: [
+              if (habit.category.trim().isNotEmpty) habit.category.trim(),
+              habit.repeatType == 'Daily'
+                  ? tr('Щодня', 'Every day')
+                  : habit.frequencyLabel,
+            ].join(' · '),
             children: [
               if (UiPrefsService().itemColors)
                 Wrap(

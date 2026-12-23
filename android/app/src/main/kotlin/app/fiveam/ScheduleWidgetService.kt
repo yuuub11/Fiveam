@@ -107,6 +107,12 @@ class WidgetRowsFactory(
                 R.id.item_check,
                 if (item.done) R.drawable.widget_plan_done else R.drawable.widget_plan_open
             )
+            v.setContentDescription(
+                R.id.item_check,
+                context.getString(
+                    if (item.done) R.string.widget_mark_undone else R.string.widget_mark_done
+                )
+            )
             v.setInt(
                 R.id.item_subject, "setPaintFlags",
                 if (item.done) Paint.STRIKE_THRU_TEXT_FLAG or Paint.ANTI_ALIAS_FLAG

@@ -1255,8 +1255,8 @@ class ScheduleScreenState extends State<ScheduleScreen>
           children: [
             Row(
               children: [
-                SizedBox(
-                  width: 50,
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 58),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [

@@ -820,7 +820,8 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                         TweenAnimationBuilder<double>(
                           tween: Tween(
                               begin: 0, end: maxV == 0 ? 0 : counts[i] / 12),
-                          duration: Duration(milliseconds: 420 + i * 40),
+                          duration: AppMotion.of(
+                              context, Duration(milliseconds: 420 + i * 40)),
                           curve: AppMotion.easeOut,
                           builder: (_, v, _) => FractionallySizedBox(
                             widthFactor: v.clamp(0.0, 1.0),
@@ -900,7 +901,8 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                             tween: Tween(
                                 begin: 0,
                                 end: maxV == 0 ? 0 : counts[i] / maxV),
-                            duration: Duration(milliseconds: 480 + i * 50),
+                            duration: AppMotion.of(
+                                context, Duration(milliseconds: 480 + i * 50)),
                             curve: AppMotion.easeOut,
                             builder: (_, v, _) => Container(
                               height: 4 + 64 * v,

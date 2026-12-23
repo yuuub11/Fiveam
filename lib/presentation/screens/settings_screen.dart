@@ -839,7 +839,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             (
               key: 'ai',
               title: AppStrings.windowAi,
-              svg: StudyOsSvgIcons.sparkleAiSvg
+              svg: StudyOsSvgIcons.micSvg
             ),
             // Android permissions exist only on Android.
             if (!kIsWeb && Platform.isAndroid)

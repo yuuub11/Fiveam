@@ -758,6 +758,8 @@ class _SlotEditorState extends State<_SlotEditor> {
                                         button: true,
                                         selected: _colorId == e.key,
                                         label: _colorName(e.key),
+                                        onTap: () =>
+                                            setState(() => _colorId = e.key),
                                         excludeSemantics: true,
                                         child: InkWell(
                                           customBorder: const CircleBorder(),

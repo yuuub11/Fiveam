@@ -118,7 +118,7 @@ class _BarriersWindowState extends State<BarriersWindow> {
             ),
             perm(
               tr('Без обмежень батареї', 'Battery: unrestricted'),
-              tr('Samsung не присипляє Fiveam у фоні',
+              tr('Система не присипляє Fiveam у фоні',
                   'The phone does not put Fiveam to sleep'),
               _batteryUnrestricted,
               () async {
