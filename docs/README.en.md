@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="https://appfiveam.pages.dev/download?lang=en"><img src="images/button-download-en.svg" width="340" alt="Download"></a><br><br>
+  <a href="https://github.com/yuuub11/Fiveam/releases/latest"><img src="images/button-download-en.svg" width="340" alt="Download"></a><br>
   <a href="https://appfiveam.pages.dev"><img src="images/button-web-en.svg" width="340" alt="Open in the browser"></a>
 </p>
 
@@ -29,7 +29,7 @@
 
 ## Download
 
-First time on GitHub? This page holds the code of the app, and you don't need it. Press the blue button above. It opens a page that works out whether you're on a phone or a computer and gives you the right file. No sign-up.
+First time on GitHub? This page holds the code of the app, and you don't need it. The files are behind the blue button above: for a phone take the one ending in `android.apk`, for Windows `windows-x64-setup.exe`. Or open your device below, there's a direct link and the steps. No sign-up.
 
 Your phone or Windows may show a scary warning. Fiveam isn't on Google Play yet, and the certificate for Windows costs money. The steps below say what to press.
 

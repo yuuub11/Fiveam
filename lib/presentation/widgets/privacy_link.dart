@@ -12,11 +12,17 @@ Uri privacyPolicyUri() => Uri.parse(AppConfig.privacyPolicyUrl)
 
 /// Opens the privacy policy page in the browser. A missing browser or a
 /// blocked link must not throw into the UI.
-Future<void> openPrivacyPolicy() async {
+Future<void> openPrivacyPolicy() => _open(privacyPolicyUri());
+
+/// Opens the latest release with the app files.
+Future<void> openLatestRelease() =>
+    _open(Uri.parse(AppConfig.latestReleaseUrl));
+
+Future<void> _open(Uri url) async {
   try {
-    await launchUrl(privacyPolicyUri(), mode: LaunchMode.externalApplication);
+    await launchUrl(url, mode: LaunchMode.externalApplication);
   } catch (e) {
-    debugPrint('[PRIVACY LINK] $e');
+    debugPrint('[LINK] $e');
   }
 }
 

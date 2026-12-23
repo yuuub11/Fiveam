@@ -1734,14 +1734,16 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
       String text,
       VoidCallback onTap, {
       required bool empty,
+      required Color tone,
     }) {
       return DfRow(
         onTap: onTap,
+        color: AppTheme.soft(tone, 0.07),
         padding: const EdgeInsets.fromLTRB(16, 11, 16, 11),
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, style: TextStyle(fontSize: 13, color: AppTheme.text2)),
+            Text(label, style: TextStyle(fontSize: 13, color: tone)),
             const SizedBox(height: 2),
             // No goal yet: the prompt reads as a hint, not as a goal.
             Text(
@@ -1779,6 +1781,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
             _localizedWeeklyGoal,
             _editWeeklyGoal,
             empty: _weeklyGoal.trim().isEmpty,
+            tone: AppTheme.cyan,
           ),
         if (ui.showMonthlyGoal)
           goal(
@@ -1787,6 +1790,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
             _localizedMonthlyGoal,
             _editMonthlyGoal,
             empty: _monthlyGoal.trim().isEmpty,
+            tone: AppTheme.violet,
           ),
       ],
     );

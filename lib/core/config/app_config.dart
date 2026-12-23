@@ -22,6 +22,10 @@ class AppConfig {
   static const String googleWebClientId =
       String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
 
+  /// Latest release on GitHub.
+  static const String latestReleaseUrl =
+      'https://github.com/yuuub11/Fiveam/releases/latest';
+
   /// Public privacy policy page (Cloudflare Pages, from web/privacy.html).
   /// The same address goes into the Play Console privacy policy field.
   static const String privacyPolicyUrl =
