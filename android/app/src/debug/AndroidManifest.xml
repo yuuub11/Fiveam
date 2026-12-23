@@ -4,4 +4,11 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <application>
+        <activity
+            android:name="app.fiveam.SmokeWidgetHostActivity"
+            android:exported="false"
+            android:taskAffinity="app.fiveam.smoke"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+    </application>
 </manifest>
