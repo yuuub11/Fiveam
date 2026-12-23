@@ -12,6 +12,7 @@ import '../widgets/form_draft.dart';
 import '../widgets/category_picker.dart';
 import 'habits_screen.dart' show openNewHabitEditor;
 import '../widgets/df_ui.dart';
+import '../widgets/date_picker_sheet.dart';
 import '../widgets/plan_calendar.dart';
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
@@ -595,9 +596,9 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     _ScheduleSlotModel? existingSlot,
     int? index,
   }) async {
-    final draft = await showDfPopup<_SlotDraft>(
+    final draft = await showDfSheet<_SlotDraft>(
       context,
-      (_) => _SlotEditor(
+      builder: (_) => _SlotEditor(
         slot: existingSlot,
         day: _selectedLogicalDate,
         usedColorIds: {
@@ -888,8 +889,8 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                 child: DfRow(
                   onTap: () async {
                     final today = LogicalDateHelper.currentLogicalDate();
-                    final picked = await showDatePicker(
-                      context: ctx,
+                    final picked = await pickDateSheet(
+                      ctx,
                       initialDate:
                           pickedDeadline ?? LogicalDateHelper.addDays(today, 7),
                       firstDate: today,
@@ -1122,8 +1123,8 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                   setModalState(() => selectedMode = v);
                   return;
                 }
-                final picked = await showDatePicker(
-                  context: ctx,
+                final picked = await pickDateSheet(
+                  ctx,
                   initialDate: customDate,
                   firstDate: DateTime(2020),
                   lastDate: DateTime(DateTime.now().year + 10),

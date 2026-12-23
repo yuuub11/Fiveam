@@ -1,5 +1,6 @@
 import 'dart:async';
 import '../widgets/df_ui.dart';
+import '../widgets/date_picker_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/localization/app_strings.dart';
@@ -869,8 +870,8 @@ class ScheduleScreenState extends State<ScheduleScreen>
                         '${pad2(selectedDate.day)}.${pad2(selectedDate.month)}.${selectedDate.year}',
                     onTap: () async {
                       final year = LogicalDateHelper.currentCalendarDate().year;
-                      final picked = await showDatePicker(
-                        context: ctx,
+                      final picked = await pickDateSheet(
+                        ctx,
                         initialDate: selectedDate,
                         firstDate: DateTime(year - 1),
                         lastDate: DateTime(year + 2),

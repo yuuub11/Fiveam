@@ -1064,6 +1064,11 @@ class AppTheme {
         headerBackgroundColor: elev,
         headerForegroundColor: text,
         todayBorder: BorderSide(color: primaryAccent),
+        dayStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+        weekdayStyle: TextStyle(fontSize: 13, color: text3),
+        dayShape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       ),
       dropdownMenuTheme: DropdownMenuThemeData(

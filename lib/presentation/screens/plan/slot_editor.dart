@@ -120,8 +120,8 @@ class _SlotEditorState extends State<_SlotEditor> {
 
   Future<void> _pickUntil() async {
     final first = widget.day;
-    final d = await showDatePicker(
-      context: context,
+    final d = await pickDateSheet(
+      context,
       initialDate: _until ?? LogicalDateHelper.addDays(first, 28),
       firstDate: first,
       lastDate: LogicalDateHelper.addDays(first, 366),
@@ -254,242 +254,51 @@ class _SlotEditorState extends State<_SlotEditor> {
     if (ok && mounted) Navigator.pop(context, const _SlotDraft(delete: true));
   }
 
-  Widget _line() => Divider(height: 1, thickness: 1, color: AppTheme.line);
-
-  Widget _row({
-    String? svg,
-    required Widget child,
-    VoidCallback? onTap,
-    Widget? trailing,
-  }) {
-    final body = Padding(
-      padding: const EdgeInsets.fromLTRB(16, 13, 14, 13),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 40,
-            child: svg == null
-                ? null
-                : Align(
-                    alignment: Alignment.centerLeft,
-                    child: StudyOsSvgIcons.icon(
-                      svg,
-                      size: 21,
-                      color: AppTheme.text2,
-                    ),
-                  ),
-          ),
-          Expanded(child: child),
-          ?trailing,
-        ],
-      ),
-    );
-    return onTap == null ? body : InkWell(onTap: onTap, child: body);
-  }
-
-  InputDecoration _bare(String hint) => InputDecoration(
-    hintText: hint,
-    isDense: true,
-    filled: false,
-    border: InputBorder.none,
-    enabledBorder: InputBorder.none,
-    focusedBorder: InputBorder.none,
-    contentPadding: EdgeInsets.zero,
-    hintStyle: TextStyle(fontSize: 15.5, color: AppTheme.text3),
-  );
-
   Text _t(String s, {Color? color}) => Text(
     s,
-    style: TextStyle(
-      fontSize: 15.5,
-      height: 1.25,
-      color: color ?? AppTheme.text,
+    style: TextStyle(fontSize: 16, height: 1.25, color: color ?? AppTheme.text),
+  );
+
+  Widget _timePick(String label, TimeOfDay t, bool start) => Expanded(
+    child: DfPick(
+      label: label,
+      svg: StudyOsSvgIcons.clockHourSvg,
+      value: _fmt(t),
+      onTap: () => _pickTime(start),
     ),
   );
 
-  Widget _timeRow(String label, TimeOfDay t, VoidCallback onTap) => InkWell(
-    onTap: onTap,
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(56, 11, 16, 11),
-      child: Row(
-        children: [
-          Expanded(child: _t(label, color: AppTheme.text2)),
-          Text(_fmt(t), style: dfNum(size: 17, weight: FontWeight.w500)),
-        ],
-      ),
-    ),
-  );
+  void _setWeekly(bool v) => setState(() {
+    _weekly = v;
+    if (v && _days.isEmpty) _days = [widget.day.weekday];
+  });
 
   @override
   Widget build(BuildContext context) {
-    final mq = MediaQuery.of(context);
-    final desk = dfIsDesktop(context);
-    final pad = desk ? 40.0 : 12.0;
     final d = widget.day;
     final dayLabels = AppStrings.weekdaysShort;
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        pad,
-        mq.padding.top + pad,
-        pad,
-        mq.padding.bottom + pad + mq.viewInsets.bottom,
-      ),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: Container(
-            decoration: BoxDecoration(
-              color: AppTheme.elev,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: AppTheme.line),
+    final rows = <Widget>[
+      if (_on('repeat'))
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DfFormRow(
+              svg: StudyOsSvgIcons.repeatSvg,
+              onTap: () => _setWeekly(!_weekly),
+              trailing: DfSwitch(value: _weekly, onChanged: _setWeekly),
+              child: _t(
+                _weekly
+                    ? tr('Щотижня', 'Every week')
+                    : tr('Не повторюється', 'Does not repeat'),
+              ),
             ),
-            clipBehavior: Clip.antiAlias,
-            child: Material(
-              type: MaterialType.transparency,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 8, 12, 4),
-                    child: Row(
-                      children: [
-                        DfIconButton(
-                          svg: StudyOsSvgIcons.closeSvg,
-                          tooltip: tr('Закрити', 'Close'),
-                          onTap: () => Navigator.pop(context),
-                        ),
-                        const Spacer(),
-                        if (_isEdit)
-                          DfIconButton(
-                            svg: StudyOsSvgIcons.trashSvg,
-                            color: AppTheme.danger,
-                            tooltip: tr('Видалити', 'Delete'),
-                            onTap: _delete,
-                          ),
-                        const SizedBox(width: 6),
-                        DfButton(
-                          label: tr('Зберегти', 'Save'),
-                          small: true,
-                          onTap: _save,
-                        ),
-                      ],
-                    ),
-                  ),
-                  Flexible(
-                    child: SingleChildScrollView(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (!_isEdit)
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
-                              child: DfSegmented<int>.small(
-                                value: 0,
-                                onChanged: (v) {
-                                  if (v == 0) return;
-                                  Navigator.pop(
-                                    context,
-                                    _SlotDraft(switchKind: v),
-                                  );
-                                },
-                                items: [
-                                  DfSeg(0, tr('Розклад', 'Schedule')),
-                                  DfSeg(1, tr('Задача', 'Task')),
-                                  DfSeg(2, tr('Звичка', 'Habit')),
-                                ],
-                              ),
-                            ),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(56, 4, 16, 14),
-                            child: DfShake(
-                              key: _shake,
-                              controller: _title,
-                              hint: tr('Додайте назву', 'Add a name'),
-                              child: TextField(
-                                controller: _title,
-                                autofocus: !_isEdit,
-                                minLines: 1,
-                                maxLines: 3,
-                                textCapitalization:
-                                    TextCapitalization.sentences,
-                                style: TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w500,
-                                  color: AppTheme.text,
-                                ),
-                                decoration: InputDecoration(
-                                  hintText: tr('Додайте назву', 'Add title'),
-                                  isDense: true,
-                                  filled: false,
-                                  border: InputBorder.none,
-                                  enabledBorder: InputBorder.none,
-                                  focusedBorder: InputBorder.none,
-                                  contentPadding: EdgeInsets.zero,
-                                  hintStyle: TextStyle(
-                                    fontSize: 22,
-                                    color: AppTheme.text3,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          _line(),
-                          _row(
-                            svg: StudyOsSvgIcons.clockHourSvg,
-                            child: _t(
-                              tr(
-                                '${_ukWdLongPlan[d.weekday - 1]}, ${d.day} ${_ukMonthsGenPlan[d.month - 1]}',
-                                '${_enWdLongPlan[d.weekday - 1]}, ${d.day}.${d.month}',
-                              ),
-                            ),
-                          ),
-                          _timeRow(
-                            tr('Початок', 'Start'),
-                            _start,
-                            () => _pickTime(true),
-                          ),
-                          if (_on('end'))
-                            _timeRow(
-                              tr('Кінець', 'End'),
-                              _end,
-                              () => _pickTime(false),
-                            ),
-                          const SizedBox(height: 4),
-                          if (_on('repeat')) ...[
-                            _row(
-                              svg: StudyOsSvgIcons.repeatSvg,
-                              onTap: () => setState(() {
-                                _weekly = !_weekly;
-                                if (_weekly && _days.isEmpty) {
-                                  _days = [d.weekday];
-                                }
-                              }),
-                              child: _t(
-                                _weekly
-                                    ? tr('Щотижня', 'Every week')
-                                    : tr('Не повторюється', 'Does not repeat'),
-                              ),
-                              trailing: DfSwitch(
-                                value: _weekly,
-                                onChanged: (v) => setState(() {
-                                  _weekly = v;
-                                  if (v && _days.isEmpty) _days = [d.weekday];
-                                }),
-                              ),
-                            ),
                             DfFold(
                               title: '',
                               showHeader: false,
                               open: _weekly,
                               onToggle: () {},
                               child: Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  56,
-                                  0,
-                                  16,
-                                  12,
-                                ),
+                                padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
@@ -519,7 +328,7 @@ class _SlotEditorState extends State<_SlotEditor> {
                                                   decoration: BoxDecoration(
                                                     color: _days.contains(i + 1)
                                                         ? AppTheme.primaryAccent
-                                                        : AppTheme.surface2,
+                                                        : AppTheme.surface3,
                                                     borderRadius:
                                                         BorderRadius.circular(
                                                           9,
@@ -633,107 +442,149 @@ class _SlotEditorState extends State<_SlotEditor> {
                                 ),
                               ),
                             ),
-                          ],
-                          if (_on('category')) ...[
-                            _line(),
-                            _row(
-                              svg: StudyOsSvgIcons.layersSvg,
-                              onTap: _pickType,
-                              child: _t(
-                                _type.isEmpty
-                                    ? tr('Без категорії', 'No category')
-                                    : _type,
-                                color: _type.isEmpty ? AppTheme.text3 : null,
-                              ),
-                            ),
-                          ],
-                          if (_on('guests')) ...[
-                            _line(),
-                            _row(
-                              svg: StudyOsSvgIcons.peopleSvg,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  for (final g in _guests)
-                                    Row(
-                                      children: [
-                                        Expanded(child: _t(g)),
-                                        DfIconButton(
-                                          svg: StudyOsSvgIcons.closeSvg,
-                                          small: true,
-                                          tooltip: tr('Прибрати', 'Remove'),
-                                          onTap: () =>
-                                              setState(() => _guests.remove(g)),
-                                        ),
-                                      ],
-                                    ),
-                                  TextField(
-                                    controller: _guest,
-                                    keyboardType: TextInputType.emailAddress,
-                                    onSubmitted: (_) => _addGuest(),
-                                    style: TextStyle(
-                                      fontSize: 15.5,
-                                      color: AppTheme.text,
-                                    ),
-                                    decoration: _bare(
-                                      tr(
-                                        'Додати гостя (email)',
-                                        'Add a guest (email)',
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            _row(
-                              svg: StudyOsSvgIcons.videoCameraSvg,
-                              onTap: () => setState(() => _addMeet = !_addMeet),
-                              child: _t(
-                                tr('Додати Google Meet', 'Add Google Meet'),
-                              ),
-                              trailing: DfSwitch(
-                                value: _addMeet,
-                                onChanged: (v) => setState(() => _addMeet = v),
-                              ),
-                            ),
-                          ],
-                          if (_on('location')) ...[
-                            _line(),
-                            _row(
-                              svg: StudyOsSvgIcons.pinSvg,
-                              child: TextField(
-                                controller: _place,
-                                style: TextStyle(
-                                  fontSize: 15.5,
-                                  color: AppTheme.text,
-                                ),
-                                decoration: _bare(
-                                  tr('Додати місце', 'Add location'),
-                                ),
-                              ),
-                            ),
-                          ],
-                          if (_on('reminders')) ...[
-                            _line(),
-                            _row(
-                              svg: StudyOsSvgIcons.bellSvg,
-                              onTap: () => setState(() => _alarm = !_alarm),
-                              child: _t(
-                                _alarm
-                                    ? tr('Нагадування', 'Reminder')
-                                    : tr('Без нагадування', 'No reminder'),
-                              ),
-                              trailing: DfSwitch(
-                                value: _alarm,
-                                onChanged: (v) => setState(() => _alarm = v),
-                              ),
-                            ),
-                          ],
-                          if (_on('color')) ...[
-                            _line(),
-                            _row(
-                              svg: StudyOsSvgIcons.paletteSvg,
-                              child: Wrap(
+          ],
+        ),
+      if (_on('category'))
+        DfFormRow(
+          svg: StudyOsSvgIcons.layersSvg,
+          onTap: _pickType,
+          trailing: StudyOsSvgIcons.icon(
+            StudyOsSvgIcons.chevronRightSvg,
+            size: 18,
+            color: AppTheme.text3,
+          ),
+          child: _t(
+            _type.isEmpty ? tr('Без категорії', 'No category') : _type,
+            color: _type.isEmpty ? AppTheme.text2 : null,
+          ),
+        ),
+      if (_on('guests')) ...[
+        DfFormRow(
+          svg: StudyOsSvgIcons.peopleSvg,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final g in _guests)
+                Row(
+                  children: [
+                    Expanded(child: _t(g)),
+                    DfIconButton(
+                      svg: StudyOsSvgIcons.closeSvg,
+                      small: true,
+                      tooltip: tr('Прибрати', 'Remove'),
+                      onTap: () => setState(() => _guests.remove(g)),
+                    ),
+                  ],
+                ),
+              DfBareField(
+                controller: _guest,
+                keyboardType: TextInputType.emailAddress,
+                onSubmitted: (_) => _addGuest(),
+                hint: tr('Додати гостя (email)', 'Add a guest (email)'),
+              ),
+            ],
+          ),
+        ),
+        DfFormRow(
+          svg: StudyOsSvgIcons.videoCameraSvg,
+          onTap: () => setState(() => _addMeet = !_addMeet),
+          trailing: DfSwitch(
+            value: _addMeet,
+            onChanged: (v) => setState(() => _addMeet = v),
+          ),
+          child: _t(tr('Додати Google Meet', 'Add Google Meet')),
+        ),
+      ],
+      if (_on('location'))
+        DfFormRow(
+          svg: StudyOsSvgIcons.pinSvg,
+          child: DfBareField(
+            controller: _place,
+            hint: tr('Додати місце', 'Add location'),
+          ),
+        ),
+      if (_on('reminders'))
+        DfFormRow(
+          svg: StudyOsSvgIcons.bellSvg,
+          onTap: () => setState(() => _alarm = !_alarm),
+          trailing: DfSwitch(
+            value: _alarm,
+            onChanged: (v) => setState(() => _alarm = v),
+          ),
+          child: _t(
+            _alarm
+                ? tr('Нагадування', 'Reminder')
+                : tr('Без нагадування', 'No reminder'),
+          ),
+        ),
+    ];
+
+    return DfSheetBody(
+      title: _isEdit ? tr('Подія', 'Event') : tr('Нова подія', 'New event'),
+      subtitle: tr(
+        '${_ukWdLongPlan[d.weekday - 1]}, ${d.day} ${_ukMonthsGenPlan[d.month - 1]}',
+        '${_enWdLongPlan[d.weekday - 1]}, ${d.day}.${d.month}',
+      ),
+      showClose: true,
+      trailing: _isEdit
+          ? DfIconButton(
+              svg: StudyOsSvgIcons.trashSvg,
+              color: AppTheme.danger,
+              tooltip: tr('Видалити', 'Delete'),
+              onTap: _delete,
+            )
+          : null,
+      footer: DfButton(
+        expand: true,
+        label: _isEdit
+            ? tr('Зберегти', 'Save')
+            : tr('Додати в розклад', 'Add to the schedule'),
+        onTap: _save,
+      ),
+      children: [
+        if (!_isEdit)
+          DfSegmented<int>(
+            value: 0,
+            onChanged: (v) {
+              if (v == 0) return;
+              Navigator.pop(context, _SlotDraft(switchKind: v));
+            },
+            items: [
+              DfSeg(0, tr('Розклад', 'Schedule')),
+              DfSeg(1, tr('Задача', 'Task')),
+              DfSeg(2, tr('Звичка', 'Habit')),
+            ],
+          ),
+        DfShake(
+          key: _shake,
+          controller: _title,
+          hint: tr('Додайте назву', 'Add a name'),
+          child: DfField(
+            controller: _title,
+            label: tr('Назва', 'Title'),
+            autofocus: !_isEdit,
+            minLines: 1,
+            maxLines: 3,
+          ),
+        ),
+        Row(
+          children: [
+            _timePick(tr('Початок', 'Start'), _start, true),
+            if (_on('end')) ...[
+              const SizedBox(width: 10),
+              _timePick(tr('Кінець', 'End'), _end, false),
+            ],
+          ],
+        ),
+        if (rows.isNotEmpty) DfGroup(dividerIndent: 44, children: rows),
+        if (_on('color'))
+          DfLabeled(
+            tr('Колір', 'Color'),
+            child: DfCard(
+              padding: const EdgeInsets.all(14),
+              child: Material(
+                type: MaterialType.transparency,
+                child: Wrap(
                                 spacing: 8,
                                 runSpacing: 8,
                                 children: [
@@ -785,53 +636,19 @@ class _SlotEditorState extends State<_SlotEditor> {
                                       ),
                                     ),
                                 ],
-                              ),
-                            ),
-                          ],
-                          if (_on('description')) ...[
-                            _line(),
-                            _row(
-                              svg: StudyOsSvgIcons.notesSvg,
-                              child: TextField(
-                                controller: _desc,
-                                minLines: 1,
-                                maxLines: 5,
-                                textCapitalization:
-                                    TextCapitalization.sentences,
-                                style: TextStyle(
-                                  fontSize: 15.5,
-                                  color: AppTheme.text,
-                                ),
-                                decoration: InputDecoration(
-                                  hintText: tr(
-                                    'Додати опис',
-                                    'Add description',
-                                  ),
-                                  isDense: true,
-                                  filled: false,
-                                  border: InputBorder.none,
-                                  enabledBorder: InputBorder.none,
-                                  focusedBorder: InputBorder.none,
-                                  contentPadding: EdgeInsets.zero,
-                                  hintStyle: TextStyle(
-                                    fontSize: 15.5,
-                                    color: AppTheme.text3,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 10),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
+                              )
               ),
             ),
           ),
-        ),
-      ),
+        if (_on('description'))
+          DfField(
+            controller: _desc,
+            label: tr('Опис', 'Description'),
+            hint: tr('Необовʼязково', 'Optional'),
+            minLines: 2,
+            maxLines: 5,
+          ),
+      ],
     );
   }
 }

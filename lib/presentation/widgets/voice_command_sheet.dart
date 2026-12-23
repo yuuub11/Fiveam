@@ -1,5 +1,6 @@
 import '../../data/services/ui_prefs_service.dart';
 import 'df_ui.dart';
+import 'date_picker_sheet.dart';
 import 'permission_dialogs.dart';
 import 'dart:async';
 import 'dart:io';
@@ -768,146 +769,48 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.88,
-      ),
-      padding: EdgeInsets.only(
-        top: 14,
-        left: 18,
-        right: 18,
-        bottom: MediaQuery.viewInsetsOf(context).bottom +
-            MediaQuery.paddingOf(context).bottom +
-            20,
-      ),
-      decoration: BoxDecoration(
-        color: AppTheme.elev,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        border: Border(
-          top: BorderSide(color: AppTheme.line),
-        ),
-      ),
-      child: SingleChildScrollView(
-        child: Column(
+    return DfSheetBody(
+      title: AppStrings.quickAddTitle,
+      showClose: true,
+      trailing: _isLoading
+          ? Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                  color: AppTheme.primaryAccent,
+                  strokeWidth: 2,
+                ),
+              ),
+            )
+          : null,
+      children: [
+        Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Drag Handle
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppTheme.line,
-                  borderRadius: BorderRadius.circular(2),
-                ),
+            DfLabeled(
+              tr('Мова записів', 'Output language'),
+              child: DfSegmented<String>(
+                value: SettingsService().cachedSettings.voiceOutputLanguage,
+                onChanged: (id) async {
+                  final cur = SettingsService().cachedSettings;
+                  await SettingsService().saveSettings(
+                    cur.copyWith(voiceOutputLanguage: id),
+                  );
+                  // Only the setting changes; the text is parsed again on
+                  // "Send".
+                  if (mounted) setState(() {});
+                },
+                items: [
+                  DfSeg('ui', tr('Як інтерфейс', 'As the app')),
+                  const DfSeg('uk', 'UA'),
+                  const DfSeg('en', 'EN'),
+                ],
               ),
             ),
-            const SizedBox(height: 12),
-
-            // Clean Minimal Header (Page 8 style)
-            Row(
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: AppTheme.surface2,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  alignment: Alignment.center,
-                  child: StudyOsSvgIcons.icon(
-                    StudyOsSvgIcons.micSvg,
-                    color: AppTheme.primaryAccent,
-                    size: 20,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        AppStrings.quickAddTitle,
-                        style: TextStyle(
-                          color: AppTheme.text,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (_isLoading)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        color: AppTheme.primaryAccent,
-                        strokeWidth: 2,
-                      ),
-                    ),
-                  ),
-                DfIconButton(
-                  svg: StudyOsSvgIcons.closeSvg,
-                  small: true,
-                  color: AppTheme.text2,
-                  tooltip: tr('Закрити', 'Close'),
-                  onTap: () => Navigator.pop(context),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-
-            // Voice Output Language Selector (Page 8 full pill chips)
-            Builder(
-              builder: (context) {
-                final currentMode =
-                    SettingsService().cachedSettings.voiceOutputLanguage;
-                final modes = <({String id, String label})>[
-                  (id: 'ui', label: tr('UI', 'UI')),
-                  (id: 'uk', label: 'Українська'),
-                  (id: 'en', label: 'English'),
-                ];
-                return DfWheelScroll(
-                    builder: (_, wheel) => SingleChildScrollView(
-                          controller: wheel,
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: [
-                              Text(
-                                tr('Створити:', 'Create:'),
-                                style: TextStyle(
-                                    color: AppTheme.text2, fontSize: 12),
-                              ),
-                              const SizedBox(width: 8),
-                              for (final m in modes)
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 6),
-                                  child: DfChip(
-                                    label: m.label,
-                                    selected: currentMode == m.id,
-                                    onTap: () async {
-                                      final cur =
-                                          SettingsService().cachedSettings;
-                                      await SettingsService().saveSettings(
-                                        cur.copyWith(voiceOutputLanguage: m.id),
-                                      );
-                                      if (!mounted) return;
-                                      // Only the setting changes; the text
-                                      // is parsed again on "Send".
-                                      setState(() {});
-                                    },
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ));
-              },
-            ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
 
             // No AI key: say what it gives; typed text still works.
             if (_apiKey.isEmpty && !_isRecording) ...[
@@ -930,15 +833,15 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
               const SizedBox(height: 12),
             ],
 
-            // Sleek Input Field + Send Button + Mic Button (Page 8 style)
+            // Text field with Send and the microphone
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               decoration: BoxDecoration(
-                color: _isRecording ? AppTheme.accentSoft : AppTheme.bg,
-                borderRadius: BorderRadius.circular(14),
+                color: _isRecording ? AppTheme.accentSoft : AppTheme.surface,
+                borderRadius: BorderRadius.circular(AppTheme.rCtl),
                 border: Border.all(
                   color:
-                      _isRecording ? AppTheme.primaryAccent : AppTheme.surface2,
+                      _isRecording ? AppTheme.primaryAccent : AppTheme.line,
                   width: _isRecording ? 1.5 : 1.0,
                 ),
               ),
@@ -983,7 +886,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                           maxLines: 3,
                           minLines: 1,
                           style: TextStyle(
-                              color: AppTheme.text, fontSize: 14, height: 1.35),
+                              color: AppTheme.text, fontSize: 16, height: 1.35),
                           decoration: InputDecoration(
                             isDense: true,
                             contentPadding: EdgeInsets.zero,
@@ -996,8 +899,8 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                                 : tr('«Зал о 15:00», «2 л води»…',
                                     '"Gym at 15:00", "2 L of water"…'),
                             hintStyle: TextStyle(
-                              color: AppTheme.text2,
-                              fontSize: 13,
+                              color: AppTheme.text3,
+                              fontSize: 15,
                             ),
                           ),
                         ),
@@ -1115,17 +1018,21 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              '${AppStrings.reviewAndEdit} (${_extractedItems.length})',
-                              style: TextStyle(
-                                color: AppTheme.text3,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: 0,
+                            Flexible(
+                              child: Text(
+                                '${AppStrings.reviewAndEdit} (${_extractedItems.length})',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: AppTheme.text3,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
                             if (_apiKey.isNotEmpty)
-                              InkWell(
+                              Flexible(
+                                child: InkWell(
                                 borderRadius: BorderRadius.circular(8),
                                 onTap: _isLoading
                                     ? null
@@ -1141,19 +1048,24 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                                           color: AppTheme.primaryAccent,
                                           size: 13),
                                       const SizedBox(width: 4),
-                                      Text(
-                                        _isLoading
-                                            ? AppStrings.refiningWithAi
-                                            : AppStrings.refineWithAi,
-                                        style: TextStyle(
-                                          color: AppTheme.primaryAccent,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
+                                      Flexible(
+                                        child: Text(
+                                          _isLoading
+                                              ? AppStrings.refiningWithAi
+                                              : AppStrings.refineWithAi,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: AppTheme.primaryAccent,
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                          ),
                                         ),
                                       ),
                                     ],
                                   ),
                                 ),
+                              ),
                               ),
                           ],
                         ),
@@ -1169,15 +1081,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                         Row(
                           children: [
                             Expanded(
-                              child: DfButton(
-                                label: AppStrings.cancel,
-                                kind: DfButtonKind.secondary,
-                                onTap: () => Navigator.pop(context),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              flex: 2,
                               child: DfButton(
                                 svg: StudyOsSvgIcons.checkSvg,
                                 label: _extractedItems.length == 1
@@ -1226,7 +1129,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
             ),
           ],
         ),
-      ),
+      ],
     );
   }
 
@@ -1405,8 +1308,8 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     return _metaChip(StudyOsSvgIcons.calendarSvg, label, () async {
       // The picker throws when the start date is out of its range.
       final yearOn = LogicalDateHelper.addDays(today, 365);
-      final picked = await showDatePicker(
-        context: context,
+      final picked = await pickDateSheet(
+        context,
         initialDate: day.isBefore(today) ? today : day,
         firstDate: today,
         lastDate: day.isAfter(yearOn) ? day : yearOn,
@@ -1582,8 +1485,8 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
             var initial = item.deadline ?? LogicalDateHelper.addDays(now, 1);
             if (initial.isBefore(first)) initial = now;
             if (initial.isAfter(last)) initial = last;
-            final d = await showDatePicker(
-              context: context,
+            final d = await pickDateSheet(
+              context,
               initialDate: initial,
               firstDate: first,
               lastDate: last,
