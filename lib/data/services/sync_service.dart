@@ -218,6 +218,9 @@ class SyncService implements SyncPort {
     _pendingDeletes.clear();
     _pendingUndeletes.clear();
     _pendingR2Deletes.clear();
+    _unparsedSince.clear();
+    _lastR2PullAt = null;
+    cloudLimit.value = null;
     _tombLoad = null;
   }
 
@@ -411,6 +414,10 @@ class SyncService implements SyncPort {
       _cursors.clear();
       _stateVersion++;
       _hashes.clear();
+      _unparsedSince.clear();
+      _lastR2PullAt = null;
+      cloudLimit.value = null;
+      await _saveUnparsed();
       await _saveSyncState();
       await _saveTombstones();
       CloudKvService.deepWorkChanged.value++;
@@ -444,6 +451,7 @@ class SyncService implements SyncPort {
     _hashes.clear();
     _unparsedSince.clear();
     _lastR2PullAt = null;
+    cloudLimit.value = null;
     _stateVersion++;
     await _saveUnparsed();
     await _saveDayOps();
@@ -1051,6 +1059,7 @@ class SyncService implements SyncPort {
     _tombstones[key] = ServerClock.now().millisecondsSinceEpoch;
     _pendingUndeletes.remove(key);
     _pendingDeletes.add(key);
+    _incoming.remove(key);
     _queueR2Delete(kind, id);
     await _saveTombstones();
     if (!isConfigured) return;
@@ -1501,7 +1510,12 @@ class SyncService implements SyncPort {
     int pageSize = _pageSize,
   }) async {
     await _loadSyncState();
-    final since = _cursors[name];
+    final rawSince = _cursors[name];
+    final parsedSince = rawSince == null ? null : DateTime.tryParse(rawSince);
+    // Apply overlap only to the query so _cursors keeps the exact max timestamp for digest comparison.
+    final since = parsedSince == null
+        ? rawSince
+        : parsedSince.toUtc().subtract(SyncCodec.cursorOverlap).toIso8601String();
     // Server-corrected: a device clock behind the server pinned the cursor
     // behind the newest row, and every pull read those rows again.
     final askedAt = ServerClock.now().toUtc();
@@ -1547,7 +1561,11 @@ class SyncService implements SyncPort {
       final t = DateTime.tryParse('${r[timeColumn]}');
       if (t != null && (newest == null || t.isAfter(newest))) newest = t;
     }
-    return (rows: rows, cursor: cursorFor(newest, askedAt));
+    final exactCursor = newest == null
+        ? null
+        : (newest.toUtc().isAfter(askedAt) ? askedAt : newest.toUtc())
+            .toIso8601String();
+    return (rows: rows, cursor: exactCursor);
   }
 
   /// The next cursor: the newest change seen, never later than the time of
@@ -1662,6 +1680,9 @@ class SyncService implements SyncPort {
     _pendingR2Deletes.clear();
     _echo.clear();
     _keyMutations.clear();
+    _unparsedSince.clear();
+    _lastR2PullAt = null;
+    cloudLimit.value = null;
     _tombLoad = null;
     _dayOps.clear();
     unawaited(_saveDayOps());
@@ -1927,10 +1948,11 @@ class SyncService implements SyncPort {
         final now = DateTime.now();
         final r2Due = _lastR2PullAt == null ||
             now.difference(_lastR2PullAt!) >= _r2PullInterval;
-        final arch = needsPullFromDigest(d, 'archive', 'archive')
-            ? await pullArchive()
+        final archiveDirty = needsPullFromDigest(d, 'archive', 'archive');
+        final arch = archiveDirty
+            ? await pullArchive(pullR2: r2Due)
             : (r2Due ? await pullR2Archive() : 0);
-        if (r2Due || needsPullFromDigest(d, 'archive', 'archive')) {
+        if (r2Due) {
           _lastR2PullAt = now;
         }
         return n + arch;
@@ -2235,6 +2257,9 @@ class SyncService implements SyncPort {
       }
       await _flushPendingDeletes();
       await _flushDayOps();
+      // Merge local habit year bits before pullAll() so backup-merged days are
+      // OR-merged into the cloud instead of overwritten by pullHabitYears().
+      final mergedLogs = await _mergeHabitYears();
       final pulled = await pullAll(digest: digest, tombstonesPulled: true);
       // A limit seen earlier (yesterday's daily one) may be over: ask now,
       // else this sync sends nothing and the records wait for the next one.
@@ -2261,10 +2286,6 @@ class SyncService implements SyncPort {
             for (final h in habits.allHabits) (h.id, h, h.toMap),
           ]),
         ),
-        // Days of a habit that no longer exists here stay local: the server
-        // deleted them with the habit, and sending them would bring back
-        // orphan rows (an offline device after a delete elsewhere).
-        _mergeHabitYears(),
         _pushChanged(
           'subject',
           _changedOnly('subject', [
@@ -2280,12 +2301,12 @@ class SyncService implements SyncPort {
         'tasks': pulled['tasks']! + pushed[0],
         'slots': pulled['slots']! + pushed[1],
         'habits': pulled['habits']! + pushed[2],
-        'logs': pulled['logs']! + pushed[3],
-        'subjects': pulled['subjects']! + pushed[4],
+        'logs': pulled['logs']! + mergedLogs,
+        'subjects': pulled['subjects']! + pushed[3],
       };
       _lastSyncFailed = _runErrors > 0;
       _log('[SYNC ALL COMPLETE] $counts errors=$_runErrors');
-      final totalPushed = pushed.fold<int>(0, (a, b) => a + b);
+      final totalPushed = pushed.fold<int>(mergedLogs, (a, b) => a + b);
       if (totalPushed > 0 || cloudLimit.value != null) {
         unawaited(_checkQuota());
       }

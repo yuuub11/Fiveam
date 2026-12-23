@@ -265,6 +265,18 @@ class AlarmService {
   /// proof: a force stop or a phone restore drops the alarms, not the data.
   final Set<int> _plannedThisRun = {};
 
+  /// Per-id mutation queue so concurrent schedule/cancel calls cannot race.
+  final Map<int, Future<void>> _idLocks = {};
+
+  Future<void> _serial(int alarmId, Future<void> Function() action) {
+    final prev = _idLocks[alarmId] ?? Future.value();
+    final next = prev.catchError((_) {}).then((_) => action());
+    _idLocks[alarmId] = next;
+    return next.whenComplete(() {
+      if (identical(_idLocks[alarmId], next)) _idLocks.remove(alarmId);
+    });
+  }
+
   /// True once [initialize] has finished (Android / Windows only). Other code
   /// checks it before scheduling, so web and tests never touch the plugins.
   static bool isReady = false;
@@ -335,8 +347,8 @@ class AlarmService {
     }
 
     await _createChannels();
+    await pruneExpiredAlarmPrefs();
     isReady = true;
-    unawaited(pruneExpiredAlarmPrefs());
   }
 
   /// Removes expired one-shot `alarm_*` metadata keys (> 24h past scheduled
@@ -547,20 +559,40 @@ class AlarmService {
     // (showImmediateNotification returns there): no saved alarm data and
     // no live timers that would ring into nothing (also avoids 32-bit Web timer overflow).
     if (kIsWeb || Platform.isWindows) return;
+    await _serial(alarmId, () => _scheduleAlarmUnlocked(
+          alarmId: alarmId,
+          title: title,
+          scheduledTime: scheduledTime,
+          body: body,
+          isHabit: isHabit,
+          kind: kind,
+          clockMinutes: clockMinutes,
+        ));
+  }
+
+  Future<void> _scheduleAlarmUnlocked({
+    required int alarmId,
+    required String title,
+    required DateTime scheduledTime,
+    String? body,
+    bool isHabit = false,
+    NotifyKind? kind,
+    int? clockMinutes,
+  }) async {
     // The user turned this kind of notification off in Settings.
     final k = kind ?? (isHabit ? NotifyKind.habits : null);
     // Every "skip" also drops the old reminder with this id: an item moved
     // to a past time must not still ring at its old time.
     if (k != null && !UiPrefsService().notifies(k)) {
-      await cancelAlarm(alarmId);
+      await _cancelAlarmUnlocked(alarmId);
       return;
     }
     if (UiPrefsService().isQuiet(scheduledTime)) {
-      await cancelAlarm(alarmId);
+      await _cancelAlarmUnlocked(alarmId);
       return;
     }
     if (scheduledTime.isBefore(DateTime.now())) {
-      await cancelAlarm(alarmId);
+      await _cancelAlarmUnlocked(alarmId);
       return;
     }
 
@@ -743,6 +775,7 @@ class AlarmService {
     required DateTime dueDate,
     int idBase = planDeadlineIdBase,
   }) async {
+    if (kIsWeb || Platform.isWindows) return;
     // 1 day before the due date at 10:00 AM
     // Calendar day, not 24 hours: the day before a DST change has 23 hours.
     final oneDayBefore = DateTime(dueDate.year, dueDate.month, dueDate.day - 1);
@@ -761,38 +794,35 @@ class AlarmService {
       return;
     }
 
+    if (kIsWeb || Platform.isWindows) return;
     if (scheduledTime.isBefore(DateTime.now())) {
       // If 10:00 AM passed today, check if due tomorrow and notify
       // Minutes count too: 45 minutes left is 0 whole hours.
       final remaining = dueDate.difference(DateTime.now());
       if (remaining > Duration.zero && remaining <= const Duration(hours: 30)) {
-        // Show it once per task and due date: edits and syncs call this
-        // again and must not repeat the notification.
-        final prefs = await SharedPreferences.getInstance();
-        final shownKey = 'kpi_deadline_shown_$reminderId';
-        final stamp = dueDate.toIso8601String();
-        // In quiet hours nothing is shown: do not mark it as shown, so a
-        // later call (after quiet hours) can still show it.
-        if (prefs.getString(shownKey) != stamp && !await fiveamQuietNow()) {
-          await prefs.setString(shownKey, stamp);
-          // Cancel the pending alarm first: cancelAlarm also removes a
-          // displayed notation with the same id, so it must run before
-          // the notification is shown.
-          await cancelAlarm(reminderId);
-          // The kind sets sound and vibration (cancelAlarm removed it).
-          await prefs.setString(
-              'alarm_kind_$reminderId', NotifyKind.kpiDeadlines.name);
-          try {
-            await showImmediateNotification(
-              alarmId: reminderId,
-              title: reminderTitle,
-              body: deadlineReminderBody(dueDate, DateTime.now(), notifLang),
-            );
-          } finally {
-            await prefs.remove('alarm_kind_$reminderId');
+        await _serial(reminderId, () async {
+          final prefs = await SharedPreferences.getInstance();
+          final shownKey = 'kpi_deadline_shown_$reminderId';
+          final stamp = dueDate.toIso8601String();
+          if (prefs.getString(shownKey) != stamp && !await fiveamQuietNow()) {
+            await prefs.setString(shownKey, stamp);
+            await _cancelAlarmUnlocked(reminderId);
+            await prefs.setString(
+                'alarm_kind_$reminderId', NotifyKind.kpiDeadlines.name);
+            try {
+              await showImmediateNotification(
+                alarmId: reminderId,
+                title: reminderTitle,
+                body: deadlineReminderBody(dueDate, DateTime.now(), notifLang),
+              );
+            } finally {
+              await prefs.remove('alarm_kind_$reminderId');
+            }
+            return;
           }
-          return;
-        }
+          await _cancelAlarmUnlocked(reminderId);
+        });
+        return;
       }
       // The due date moved out of the window, or was already shown: an older
       // reminder must not still ring at the old time.
@@ -813,6 +843,10 @@ class AlarmService {
   /// Cancel an existing alarm
   Future<void> cancelAlarm(int alarmId) async {
     if (kIsWeb) return;
+    await _serial(alarmId, () => _cancelAlarmUnlocked(alarmId));
+  }
+
+  Future<void> _cancelAlarmUnlocked(int alarmId) async {
     _plannedThisRun.remove(alarmId);
     _activeTimers[alarmId]?.cancel();
     _activeTimers.remove(alarmId);

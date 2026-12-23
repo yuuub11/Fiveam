@@ -546,6 +546,7 @@ class UiPrefsService extends ChangeNotifier {
         // A value of another type than the stored one would make init()
         // throw at every start: skip it (a whole number may fill a double).
         final cur = p.get(k);
+        if (k == _textScaleKey && v is num) v = v.toDouble();
         if (cur is double && v is int) v = v.toDouble();
         if (cur != null && cur.runtimeType != v.runtimeType &&
             !(cur is List && v is List)) {

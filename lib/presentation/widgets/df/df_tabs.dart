@@ -190,6 +190,7 @@ class DfDayChip extends StatelessWidget {
       button: true,
       selected: selected,
       label: semantic,
+      onTap: semantic != null ? onTap : null,
       excludeSemantics: semantic != null,
       child: DfPressable(
         onTap: onTap,

@@ -170,9 +170,11 @@ class UpdateService {
           t.millisecondsSinceEpoch - last >= checkEvery.inMilliseconds ||
           // A clock set back must not stop the checks for good.
           t.millisecondsSinceEpoch < last;
+      var gotFresh = false;
       if (due) {
         final fresh = await fetchRow(key);
         if (fresh != null) {
+          gotFresh = true;
           release = fresh.$2;
           await p.setInt(_checkedKey, t.millisecondsSinceEpoch);
           if (release == null) {
@@ -182,7 +184,9 @@ class UpdateService {
           }
         }
       }
-      await _saveMinBuild(p, release?.minBuild ?? 0);
+      if (gotFresh || release != null) {
+        await _saveMinBuild(p, release?.minBuild ?? 0);
+      }
       final level = decide(
         current: currentBuild,
         release: release,

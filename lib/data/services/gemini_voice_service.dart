@@ -403,29 +403,30 @@ class GeminiVoiceService {
         ),
       );
 
-      // The send covers the upload: a long recording on a slow uplink needs
-      // more than 20 s.
-      final streamed = await _http
-          .send(request)
-          .timeout(uploadTimeout(audioBytes.length, const Duration(seconds: 20)));
-      // The body can stall too (connection lost while it arrives).
-      final response = await http.Response.fromStream(
-        streamed,
-      ).timeout(const Duration(seconds: 20));
-      if (response.statusCode >= 200 && response.statusCode < 300) {
-        final decoded = jsonDecode(utf8.decode(response.bodyBytes));
-        final text = (decoded['text'] as String?)?.trim() ?? '';
-        if (text.isNotEmpty) {
-          return text;
+      try {
+        // The send covers the upload: a long recording on a slow uplink needs
+        // more than 20 s.
+        final streamed = await _http
+            .send(request)
+            .timeout(uploadTimeout(audioBytes.length, const Duration(seconds: 20)));
+        // The body can stall too (connection lost while it arrives).
+        final response = await http.Response.fromStream(
+          streamed,
+        ).timeout(const Duration(seconds: 20));
+        if (response.statusCode >= 200 && response.statusCode < 300) {
+          final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+          return (decoded['text'] as String?)?.trim() ?? '';
         }
-      }
-      lastError = Exception(
-        '$_serviceName speech HTTP ${response.statusCode} ($modelName): ${response.body}',
-      );
-      if (response.statusCode != 404 &&
-          response.statusCode != 429 &&
-          response.statusCode < 500) {
-        break;
+        lastError = Exception(
+          '$_serviceName speech HTTP ${response.statusCode} ($modelName): ${response.body}',
+        );
+        if (response.statusCode != 404 &&
+            response.statusCode != 429 &&
+            response.statusCode < 500) {
+          break;
+        }
+      } catch (e) {
+        lastError = e is Exception ? e : Exception('$e');
       }
     }
     throw lastError ?? Exception('$_serviceName transcription failed');

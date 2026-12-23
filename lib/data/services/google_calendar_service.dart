@@ -208,9 +208,9 @@ class GoogleCalendarService {
       return false;
     }
 
-    // Discover the exact matching Calendar object on device
+    // Discover the exact matching Google calendar (do not route via target=='device').
     var matchingCal =
-        await findPrimaryGoogleCalendar(targetAccountEmail: resolvedEmail);
+        await findGoogleCalendar(targetAccountEmail: resolvedEmail);
 
     // If on mobile and no matching calendar exists yet, attempt to create a Fiveam calendar
     if (matchingCal == null && PhoneCalendarService.supported) {
@@ -218,7 +218,7 @@ class GoogleCalendarService {
           colorHex: '#6366F1', accountName: resolvedEmail);
       if (created != null) {
         matchingCal =
-            await findPrimaryGoogleCalendar(targetAccountEmail: resolvedEmail);
+            await findGoogleCalendar(targetAccountEmail: resolvedEmail);
       }
     }
 
@@ -534,6 +534,17 @@ class GoogleCalendarService {
           : start.add(const Duration(minutes: 60));
     }
     return (start, end);
+  }
+
+  /// True if [calendarEventId] can ever be deleted under the current target and platform.
+  bool canDeleteEventId(String? calendarEventId) {
+    final id = calendarEventId?.trim() ?? '';
+    if (id.isEmpty) return false;
+    if (GoogleCalendarRest.isGoogleEventId(id)) {
+      final s = SettingsService().cachedSettings;
+      return s.googleCalendarConnected && s.calendarSyncTarget == 'google';
+    }
+    return PhoneCalendarService.supported;
   }
 
   /// Deletes a slot event: a Google event over REST (Google mode only), a

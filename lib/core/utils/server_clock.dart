@@ -22,7 +22,7 @@ class ServerClock {
   static Duration? _bestRoundTrip;
   static int _rejectedInRow = 0;
 
-  /// Device time minus server time (server = device + offset).
+  /// Server time minus device time (server = device + offset).
   static Duration get offset => _offset;
 
   /// The current time on the server's clock (local time zone).
@@ -63,7 +63,10 @@ class ServerClock {
     final next = serverTime.toUtc().difference(middle.toUtc());
     if (next.abs() > maxOffset) return false;
     final kept = _bestRoundTrip;
-    if (kept == null || trip <= kept) _bestRoundTrip = trip;
+    // Floor at 50ms so a zero/sub-ms local trip cannot lock out future samples.
+    const floorTrip = Duration(milliseconds: 50);
+    final sample = trip < floorTrip ? floorTrip : trip;
+    if (kept == null || sample <= kept) _bestRoundTrip = sample;
     // Under a second is network noise, not a wrong clock: keep the offset
     // steady (and do not write prefs on every upload).
     if ((next - _offset).abs() < minChange) return false;

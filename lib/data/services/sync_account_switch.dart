@@ -10,6 +10,9 @@ import 'backup_export.dart';
 import 'cloud_kv_service.dart';
 import 'deep_work_service.dart';
 import 'habits_storage_service.dart';
+import 'item_categories.dart';
+import 'kpi_schedule_service.dart';
+import 'settings_service.dart';
 import 'subject_tasks_service.dart';
 import 'tasks_storage_service.dart';
 
@@ -134,19 +137,51 @@ class AccountSwitch {
       p.remove('kpi_zoom_links_v1'),
       p.remove('kpi_custom_lessons_v1'),
       p.remove('sync_unparsed_since_v1'),
+      p.remove(ItemCategories.iconsKey),
+      p.remove(ItemCategories.oldKey),
     ];
     for (final k in p.getKeys().toList()) {
-      if (k.startsWith('item_categories_') || k.startsWith('form_draft_')) {
+      if (k.startsWith('item_categories_') ||
+          k.startsWith('form_draft_') ||
+          k.startsWith('kpi_custom_exams_v1_')) {
         userKvKeys.add(p.remove(k));
       }
     }
+    // Scrub user-owned fields stored inside app_user_settings_v1.
+    final rawSettings = p.getString(SettingsService.settingsKey);
+    if (rawSettings != null && rawSettings.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawSettings);
+        if (decoded is Map) {
+          final m = Map<String, dynamic>.from(decoded);
+          for (final field in const [
+            'daily_goal',
+            'weekly_goal',
+            'monthly_goal',
+            'group_code',
+            'group_id',
+            'group_explicitly_selected',
+            'hidden_subjects',
+          ]) {
+            m.remove(field);
+          }
+          userKvKeys.add(p.setString(SettingsService.settingsKey, jsonEncode(m)));
+        }
+      } catch (_) {}
+    }
+    ItemCategories.icons.clear();
+    ItemCategories.changed.value++;
     await Future.wait([
       TasksStorageService().clearAll(),
       HabitsStorageService().clearAllHabitsData(),
       SubjectTasksService().clearAllTasks(),
+      KpiScheduleService().clearAllCustomData(),
       RecordStore.writeList(DeepWorkService.sessionsKey, const []),
+      RecordStore.writeText('sync_unparsed_since_v1', '{}'),
       ...userKvKeys,
     ]);
+    SettingsService().forgetCache();
+    await SettingsService().getSettings();
     // Settings and Deep Work stamps belong to the previous account.
     await CloudKvService.forgetSyncMarks(p);
     return true;

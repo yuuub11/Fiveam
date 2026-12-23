@@ -399,7 +399,7 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
   @override
   void initState() {
     super.initState();
-    _themeSig = '${AppTheme.resolvedPaletteId}/${AppTheme.accentId}';
+    _themeSig = '${AppTheme.resolvedPaletteId}/${AppTheme.effectiveAccentId}';
     _paletteSig = AppTheme.resolvedPaletteId;
     _langSig = SettingsService().cachedSettings.language;
     setHtmlLang(_langSig);
@@ -417,6 +417,9 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
     SyncService().cloudLimit.addListener(_onCloudLimit);
     if (RecordStore.damagedDatabaseReplaced.value) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _tellDamagedDb());
+    }
+    if (SettingsService.secretsNotKept.value) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onSecretsNotKept());
     }
   }
 
@@ -502,9 +505,9 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
     if (last != null && now.difference(last) < const Duration(minutes: 1)) {
       return;
     }
-    _lastSaveWarning = now;
     final ctx = AppToast.rootScaffoldMessengerKey.currentContext;
     if (ctx == null) return;
+    _lastSaveWarning = now;
     AppToast.showError(
         ctx,
         tr('Не вдалося зберегти зміни на пристрої. Перевірте вільне місце.',
@@ -592,13 +595,11 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
         unawaited(UpdateService().check().then<void>((_) {}, onError: (_) {}));
       }
     } else if (state == AppLifecycleState.paused) {
-      unawaited(RecordStore.checkpoint());
       // Hidden app: no wake-up every minute. _onTick runs on resume.
       _dayTimer?.cancel();
       _dayTimer = null;
-      // Android may end a background app without warning: saves waiting
-      // in a timer go now.
-      unawaited(PendingSaves.flushAll());
+      // Flush pending saves before checkpointing so WAL changes land in the DB file.
+      unawaited(PendingSaves.flushAll().then((_) => RecordStore.checkpoint()));
     }
   }
 
@@ -676,7 +677,7 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
         if (mounted) _rebuildAll();
       });
     }
-    final sig = '${AppTheme.resolvedPaletteId}/${AppTheme.accentId}';
+    final sig = '${AppTheme.resolvedPaletteId}/${AppTheme.effectiveAccentId}';
     final lang = SettingsService().cachedSettings.language;
     setHtmlLang(lang);
     if (sig != _themeSig) {
@@ -1221,11 +1222,14 @@ class _MainNavigationShellState extends State<MainNavigationShell>
                   LogicalDateHelper.getLogicalDate(dt));
               final startStr =
                   hhmm(dt.hour, dt.minute);
-              final endStr = item.endTimeStr ??
-                  TasksStorageService.addMinutesToTime(
-                    startStr,
-                    item.durationMinutes > 0 ? item.durationMinutes : 30,
-                  );
+              final rawEnd = item.endTimeStr?.trim() ?? '';
+              final parsedEnd = parseHhmm(rawEnd);
+              final endStr = (parsedEnd != null && parsedEnd < 1440)
+                  ? rawEnd
+                  : TasksStorageService.addMinutesToTime(
+                      startStr,
+                      item.durationMinutes > 0 ? item.durationMinutes : 30,
+                    );
 
               final slot = ScheduleSlotItem(
                 id: 'slot_voice_$ts',
@@ -1520,12 +1524,18 @@ class _MainNavigationShellState extends State<MainNavigationShell>
                 offset: _isDeepWorkActive || _settingsOpen
                     ? const Offset(0, 1)
                     : Offset.zero,
-                duration: const Duration(milliseconds: 320),
+                duration: AppMotion.of(
+                  context,
+                  const Duration(milliseconds: 320),
+                ),
                 curve: AppMotion.easeOut,
                 child: AnimatedAlign(
                   alignment: Alignment.topCenter,
                   heightFactor: _isDeepWorkActive || _settingsOpen ? 0 : 1,
-                  duration: const Duration(milliseconds: 320),
+                  duration: AppMotion.of(
+                    context,
+                    const Duration(milliseconds: 320),
+                  ),
                   curve: AppMotion.easeOut,
                   child: _isDeepWorkActive
                       ? const SizedBox(width: double.infinity)
@@ -1591,6 +1601,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
                           button: true,
                           selected: pos == i,
                           label: items[i].$2,
+                          onTap: () => _switchTab(items[i].$3),
                           excludeSemantics: true,
                           child: DfPressable(
                           onTap: () => _switchTab(items[i].$3),

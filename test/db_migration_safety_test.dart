@@ -90,7 +90,11 @@ void main() {
         },
       );
       expect(db.userVersion, 2);
-      expect(File('$dbPath.pre-v1.bak').existsSync(), isTrue);
+      expect(
+        File('${dir.path}${Platform.pathSeparator}backups${Platform.pathSeparator}fiveam.db.pre-v1.bak')
+            .existsSync(),
+        isTrue,
+      );
       final rows = db.select('select rid from records');
       expect(rows.length, 1);
       expect(rows.first['rid'], 't1');

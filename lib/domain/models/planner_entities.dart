@@ -313,7 +313,7 @@ class KpiExam {
     }
     String? parsedTime = map['time']?.toString();
     if (parsedTime == null && map['date'] != null) {
-      final dt = DateTime.tryParse(map['date'].toString());
+      final dt = DateTime.tryParse(map['date'].toString())?.toLocal();
       if (dt != null && (dt.hour != 0 || dt.minute != 0)) {
         parsedTime =
             hhmm(dt.hour, dt.minute);

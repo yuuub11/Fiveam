@@ -399,12 +399,16 @@ class SettingsService extends ChangeNotifier {
     final raw = _unreadableNotKept;
     if (raw == null) return true;
     try {
-      await keepCorruptCopy(
+      final kept = await keepCorruptCopy(
         prefs,
         settingsKey,
         raw,
         suffix: '_unreadable_backup',
       );
+      if (!kept) {
+        RecordStore.reportSkippedSave();
+        return false;
+      }
       _unreadableNotKept = null;
       return true;
     } catch (e, st) {

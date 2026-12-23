@@ -309,6 +309,19 @@ class KpiScheduleService extends ChangeNotifier {
 
   Future<void> init() async {
     await getCustomLessons();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final cached = prefs.getInt(_cachedWeekNumberKey);
+      final savedDay = _readCachedWeekDay(prefs);
+      if (cached != null && (cached == 1 || cached == 2) && savedDay != null) {
+        final savedMonday = LogicalDateHelper.mondayOf(savedDay);
+        final thisMonday =
+            LogicalDateHelper.mondayOf(LogicalDateHelper.currentCalendarDate());
+        if (LogicalDateHelper.daysBetween(savedMonday, thisMonday).abs() <= 21) {
+          _setApiWeek(cached, savedMonday);
+        }
+      }
+    } catch (_) {}
     notifyListeners();
   }
 
@@ -1680,6 +1693,10 @@ class KpiScheduleService extends ChangeNotifier {
   /// Determine if a lesson is ongoing right now
   bool isLessonActive(KpiLesson lesson, DateTime now, int currentWeekNumber) {
     if (lesson.week != currentWeekNumber) return false;
+    if (lesson.dates.isNotEmpty &&
+        !lesson.dates.contains(LogicalDateHelper.formatKey(now))) {
+      return false;
+    }
 
     final currentDayAbbr = _getDayAbbreviation(now.weekday);
     if (normalizeDayName(lesson.day).toUpperCase() !=
@@ -1813,13 +1830,14 @@ class KpiScheduleService extends ChangeNotifier {
     final target = date ?? LogicalDateHelper.currentCalendarDate();
     final api = _apiCurrentWeek, apiMonday = _apiWeekMonday;
     if (api != null && apiMonday != null) {
-      final weeks =
-          LogicalDateHelper.daysBetween(
-            apiMonday,
-            LogicalDateHelper.mondayOf(target),
-          ) ~/
-          7;
-      return weeks.isOdd ? (api == 1 ? 2 : 1) : api;
+      final days = LogicalDateHelper.daysBetween(
+        apiMonday,
+        LogicalDateHelper.mondayOf(target),
+      );
+      if (days.abs() <= 21) {
+        final weeks = days ~/ 7;
+        return weeks.isOdd ? (api == 1 ? 2 : 1) : api;
+      }
     }
     return semesterWeekNumber(target);
   }

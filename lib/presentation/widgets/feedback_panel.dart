@@ -284,6 +284,7 @@ class RatingScale extends StatelessWidget {
                     button: true,
                     selected: i == value,
                     label: '$i / ${FeedbackService.maxRating}',
+                    onTap: () => onChanged(i),
                     excludeSemantics: true,
                     child: DfPressable(
                       onTap: () => onChanged(i),

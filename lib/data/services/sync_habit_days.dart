@@ -213,6 +213,7 @@ extension SyncHabitDays on SyncService {
               keep: _dayOps.keys.toSet(),
             );
           }
+          if (n < dirty.length) unawaited(_checkQuota());
           return n;
         }
       } on PostgrestException catch (e) {

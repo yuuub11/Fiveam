@@ -115,10 +115,22 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
       milliseconds: -now.millisecond,
     );
     _minuteTicker = Timer(toNext, () {
-      // Hidden tab: no rebuild; showing the tab rebuilds it anyway.
-      if (mounted && isShown) setState(() {});
+      // Reload if logical day rolled over at dayStartHour (e.g. 05:00).
+      if (mounted && isShown) {
+        if (_loadedSlotsDate.isNotEmpty && _loadedSlotsDate != _activeDate) {
+          _loadFromTasksStorage();
+        } else {
+          setState(() {});
+        }
+      }
       _minuteTicker = Timer.periodic(const Duration(minutes: 1), (_) {
-        if (mounted && isShown) setState(() {});
+        if (mounted && isShown) {
+          if (_loadedSlotsDate.isNotEmpty && _loadedSlotsDate != _activeDate) {
+            _loadFromTasksStorage();
+          } else {
+            setState(() {});
+          }
+        }
       });
     });
   }
@@ -131,6 +143,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
 
   // Schedule timeline items (clean slate from 0)
   List<_ScheduleSlotModel> _scheduleSlots = [];
+  String _loadedSlotsDate = '';
 
   // Daily & Weekly task items (clean slate from 0)
   List<_DailyTaskViewModel> _displayTasks = [];
@@ -228,6 +241,12 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     if (!mounted) return;
     // Goals changed in Settings or by sync show here at once.
     final s = _settingsService.cachedSettings;
+    if (_loadedSlotsDate.isNotEmpty && _loadedSlotsDate != _activeDate) {
+      _weeklyGoal = SettingsService.sanitizeWeeklyGoal(s.weeklyGoal);
+      _monthlyGoal = SettingsService.sanitizeMonthlyGoal(s.monthlyGoal);
+      _loadFromTasksStorage();
+      return;
+    }
     setState(() {
       _weeklyGoal = SettingsService.sanitizeWeeklyGoal(s.weeklyGoal);
       _monthlyGoal = SettingsService.sanitizeMonthlyGoal(s.monthlyGoal);
@@ -262,6 +281,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
         .toList();
 
     setState(() {
+      _loadedSlotsDate = curLogDate;
       _scheduleSlots = slots;
       _displayTasks = tasks;
     });
@@ -1998,12 +2018,16 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
   /// that overlap stand side by side.
   Widget _buildHourGrid() {
     int? toMin(String t) => parseHhmm(_formatTimeDisplay(t));
+    final dayStart =
+        LogicalDateHelper.dayStartHour * 60 + LogicalDateHelper.dayStartMinute;
 
     final items = <({_ScheduleSlotModel slot, int a, int b})>[];
     for (final s in _scheduleSlots) {
-      final a = toMin(s.startTime);
+      var a = toMin(s.startTime);
       if (a == null) continue;
       var b = toMin(s.endTime) ?? a + 30;
+      if (a < dayStart) a += 1440;
+      if (b < dayStart) b += 1440;
       // Ends after midnight (23:00-01:00): put the end on the next day.
       if (b <= a) b += 1440;
       items.add((slot: s, a: a, b: b));
@@ -2012,7 +2036,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     if (items.isEmpty) return const SizedBox.shrink();
 
     const hourH = 60.0;
-    final first = (items.first.a ~/ 60).clamp(0, 23);
+    final first = (items.first.a ~/ 60).clamp(0, 47);
     final last = ((items.map((e) => e.b).reduce(math.max) + 59) ~/ 60).clamp(
       first + 1,
       48, // an item that crosses midnight extends the grid past 24:00
@@ -2034,8 +2058,9 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     }
     final laneCount = math.max(1, lanes.length);
 
-    final now = DateTime.now();
+    final now = LogicalDateHelper.clock();
     var nowMin = now.hour * 60 + now.minute;
+    if (nowMin < dayStart) nowMin += 1440;
     // After midnight the line belongs to the tail of a midnight-crossing item.
     if (last > 24 && nowMin < first * 60) nowMin += 1440;
     final showNow =

@@ -329,11 +329,18 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
       return;
     }
     final dv = _store.daysVersionOf(_h.id);
+    final activeChanged = !listEquals(s.activeDays, _h.activeDays);
     final sameRule = s.title == _h.title &&
+        s.description == _h.description &&
+        s.category == _h.category &&
         s.repeatType == _h.repeatType &&
+        s.repeatEnabled == _h.repeatEnabled &&
         s.frequency == _h.frequency &&
         s.colorHex == _h.colorHex &&
-        s.activeDays.length == _h.activeDays.length;
+        s.reminderEnabled == _h.reminderEnabled &&
+        s.reminderTime == _h.reminderTime &&
+        s.updatedAt == _h.updatedAt &&
+        !activeChanged;
     if (dv == _lastDaysVersion && sameRule) return;
     _lastDaysVersion = dv;
     setState(() {

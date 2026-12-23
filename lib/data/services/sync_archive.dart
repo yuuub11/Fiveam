@@ -123,7 +123,7 @@ extension SyncArchive on SyncService {
   /// Pulls archive rows changed since the last pull: undone past tasks and all
   /// past plan items. Marked as synced, so they do not go back to the live
   /// tables.
-  Future<int> pullArchive() async {
+  Future<int> pullArchive({bool pullR2 = true}) async {
     if (!isConfigured) return 0;
     final supabaseApplied = await _pullKind<Map<String, dynamic>>(
       'archive',
@@ -136,7 +136,7 @@ extension SyncArchive on SyncService {
       pageSize: 4,
       trackHashes: false,
     );
-    final r2Applied = await pullR2Archive();
+    final r2Applied = pullR2 ? await pullR2Archive() : 0;
     return supabaseApplied + r2Applied;
   }
 
