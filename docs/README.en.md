@@ -1,130 +1,124 @@
+<p align="right"><a href="../README.md">Українська</a></p>
+
 <p align="center">
-  <img src="images/icon.png" width="96" height="96" alt="Fiveam icon">
+  <img src="images/icon.png" width="88" height="88" alt="Fiveam icon">
 </p>
 
-<h1 align="center">Fiveam</h1>
+<h1 align="center">The day ends when you go to sleep</h1>
 
 <p align="center">
-  <b>Day planner and habit tracker for Android, Windows, and the web.</b><br>
-  The day starts at 5 AM, not at midnight.
-</p>
-
-<p align="center">
-  <a href="https://github.com/yuuub11/Fiveam/releases/latest"><b>Download</b></a> · <a href="https://appfiveam.pages.dev">Open in browser</a> · <a href="https://github.com/yuuub11/Fiveam/wiki/Home-EN">Help</a> · <a href="../README.md">Українська</a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/yuuub11/Fiveam/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/yuuub11/Fiveam/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/yuuub11/Fiveam/releases/latest"><img alt="Platforms: Android, Windows, Web" src="https://img.shields.io/badge/platform-Android%20%7C%20Windows%20%7C%20Web-5B8DEF"></a>
-  <a href="https://github.com/yuuub11/Fiveam/blob/main/LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-2EA44F"></a>
+  Fiveam is a planner for students: classes, deadlines, habits and a focus timer.<br>
+  A new day starts at 5 am here, not at midnight.
 </p>
 
 <p align="center">
-  <img src="images/feature-graphic.png" width="720" alt="Fiveam on a phone: day plan with classes, focus session, and workout">
+  <a href="https://appfiveam.pages.dev/download?lang=en"><img src="images/button-download-en.svg" width="340" alt="Download"></a><br><br>
+  <a href="https://appfiveam.pages.dev"><img src="images/button-web-en.svg" width="340" alt="Open in the browser"></a>
 </p>
 
-Day plan, habits, class schedule, and a focus timer in one app. It works without an account and without the internet. To see the same data on your phone and your computer, sign in with Google. No ads, no subscriptions.
+<p align="center">Free, no ads, no subscriptions.</p>
 
-## What it does
+<p align="center">
+  <img src="images/uk-01-plan.png" width="200" alt="Day plan">
+  <img src="images/uk-03-kpi.png" width="200" alt="Deadlines by subject">
+  <img src="images/uk-04-habits.png" width="200" alt="Habits for today">
+  <img src="images/uk-06-deep-work.png" width="200" alt="Focus timer">
+</p>
 
-- Plans your day: time blocks, tasks for today, tomorrow, and the week, weekly and monthly goals, reminders.
-- Tracks habits: streaks and levels, a weekly grid, a heat map, monthly stats.
-- Shows your group's class schedule, exams, and deadlines. The Zoom or Meet link sits next to each class.
-- Keeps you focused: a Deep Work timer. On Android it can also lock other apps until the session ends.
-- Turns voice or text into entries: "gym at 3 pm" becomes an event, "2 L of water every day" a habit. Needs your Groq, Gemini or OpenAI key.
-- Syncs with Google Calendar both ways.
-
-## What it looks like
-
-The screenshots show the Ukrainian interface. You can switch to English in Settings → Language.
-
-| Day plan | Tasks | Habits | Week |
-|:---:|:---:|:---:|:---:|
-| <img src="images/uk-01-plan.png" width="200" alt="Day plan"> | <img src="images/uk-02-tasks.png" width="200" alt="Task list"> | <img src="images/uk-04-habits.png" width="200" alt="Habit tracker"> | <img src="images/uk-05-habits-week.png" width="200" alt="Weekly habit grid"> |
-| **Class schedule** | **Deep Work** | **Analytics** | **Settings** |
-| <img src="images/uk-03-kpi.png" width="200" alt="Class schedule"> | <img src="images/uk-06-deep-work.png" width="200" alt="Deep Work timer"> | <img src="images/uk-07-analytics.png" width="200" alt="Monthly analytics"> | <img src="images/uk-08-settings.png" width="200" alt="Settings"> |
+<p align="center">The screenshots are in Ukrainian. The app has English too: Settings → Language.</p>
 
 ## Download
 
-All files are under **Assets** on the [latest release](https://github.com/yuuub11/Fiveam/releases/latest).
+First time on GitHub? This page holds the code of the app, and you don't need it. Press the blue button above. It opens a page that works out whether you're on a phone or a computer and gives you the right file. No sign-up.
 
-| Platform | File |
-|---|---|
-| Android | `Fiveam-v…-android.apk` |
-| Windows 10/11 x64 | `…-windows-x64-setup.exe`, `…-x64-portable.zip` |
-| Windows 10/11 ARM64 | `…-windows-arm64-setup.exe`, `…-arm64-portable.zip` |
-| Web | [appfiveam.pages.dev](https://appfiveam.pages.dev) |
-
-A new version installs over the old one, and your data stays where it was.
+Your phone or Windows may show a scary warning. Fiveam isn't on Google Play yet, and the certificate for Windows costs money. The steps below say what to press.
 
 <details>
-<summary><b>How to install on Android</b></summary>
+<summary><b>Android</b></summary>
 
-Fiveam isn't on Google Play yet, so you'll need to install the APK yourself.
-
-1. Download `Fiveam-v…-android.apk` to your phone.
-2. Open the file from the notification or from My Files → Downloads.
-3. Allow installs from this source.
+1. Download the [Android file](https://appfiveam.pages.dev/download/Fiveam-android.apk).
+2. Open it from the notification or from the Downloads folder.
+3. The phone asks if it may install apps from this source. Allow it.
 4. Tap Install.
-5. If Google Play Protect shows a warning, tap More details → Install anyway.
+5. If Google Play Protect pops up, tap More details, then Install anyway.
 
-On Samsung phones with One UI 6 or later, Auto Blocker (Settings → Security and privacy) can stop the install. Turn it off while you install, then turn it back on.
+On Samsung phones, Auto Blocker (Settings → Security and privacy) sometimes stops the install. Turn it off, install Fiveam, then turn it back on.
 
-For reminders to arrive on time, allow notifications and set Fiveam's battery usage to Unrestricted.
-
-</details>
-
-<details>
-<summary><b>How to install on Windows</b></summary>
-
-1. Run `…-setup.exe`.
-2. If SmartScreen shows a blue window, click More info → Run anyway. Windows does this for apps without a paid certificate.
-
-For the portable version, unzip it and run `fiveam.exe`.
-
-</details>
-
-## FAQ
-
-<details>
-<summary><b>Why does the day start at 5 AM?</b></summary>
-
-So a habit you check off at 1 AM counts for the evening before, not the next day. You can change the hour in settings.
+To get reminders on time, allow notifications and set Fiveam's battery usage to Unrestricted.
 
 </details>
 
 <details>
-<summary><b>Does the class schedule work for my university?</b></summary>
+<summary><b>Windows</b></summary>
 
-For now it only loads schedules for KPI (Igor Sikorsky Kyiv Polytechnic Institute) groups. If you study somewhere else, leave the group empty and everything else works as usual.
-
-</details>
-
-<details>
-<summary><b>When do I need the internet?</b></summary>
-
-For sync, Google Calendar, quick add, and downloading the schedule. Everything else works offline.
+1. Download the [Windows file](https://appfiveam.pages.dev/download/Fiveam-windows-x64-setup.exe) and open it. Snapdragon laptops have [their own file](https://appfiveam.pages.dev/download/Fiveam-windows-arm64-setup.exe).
+2. If a blue window appears, click More info, then Run anyway.
+3. Go through the installer. Fiveam will be in the Start menu.
 
 </details>
 
 <details>
-<summary><b>Is there a version for iPhone or Mac?</b></summary>
+<summary><b>iPhone, Mac, Linux</b></summary>
 
-Not yet. You can use the web version, but it has no reminders.
+There's no app for these yet. Open [Fiveam in the browser](https://appfiveam.pages.dev) and sign in with Google. You won't get reminders there.
 
 </details>
 
-## Privacy
+New versions install over the old one, and your data stays.
+
+## What's inside
+
+The plan shows what comes after what today, with tasks for today, tomorrow and the week next to it. Reminders come before things start.
+
+If you study at KPI (Igor Sikorsky Kyiv Polytechnic Institute), your class schedule loads by itself: classes, exams, Zoom links next to each class. You can add labs and deadlines to every subject.
+
+Habits take one tap. There are streaks, a weekly grid and monthly stats.
+
+When it's finally time to sit down and work, start Deep Work. On Android it also keeps you out of other apps until the session ends.
+
+You can add things with a phrase, by voice or text. "Gym at 3 pm" becomes an event, "2 L of water every day" a habit. This needs your own Groq, Gemini or OpenAI key, and the [help pages](https://github.com/yuuub11/Fiveam/wiki/Home-EN) say how to get one.
+
+Fiveam also works with Google Calendar, and keeps the same data on your phone and computer if you sign in with Google.
+
+## Questions people ask
 
 <details>
-<summary><b>More</b></summary>
+<summary><b>Why start the day at 5 am?</b></summary>
 
-Until you sign in, your plan, habits, and tasks never leave your device. After you sign in, they're stored in Supabase, and each account can only see its own records. Older months are compressed into an archive in Cloudflare R2. Quick add phrases go straight to Groq or Gemini with your key, and we never see them.
-
-Documents: the [privacy policy](privacy.md) and the [data deletion guide](delete-account.md).
+Because at 1 am it's still today for most of us. Check off a habit before bed and it counts for this day, not the next one. You can change the hour in settings.
 
 </details>
 
-## Feedback
+<details>
+<summary><b>I'm not at KPI. Is it any use to me?</b></summary>
 
-Found a bug? Open a [GitHub issue](https://github.com/yuuub11/Fiveam/issues/new/choose). Questions and ideas go to [Discussions](https://github.com/yuuub11/Fiveam/discussions). Report security problems privately as described in [SECURITY.md](../.github/SECURITY.md).
+Yes, but the schedule won't load by itself. Leave the group empty and add your classes to the plan. The rest works the same.
+
+</details>
+
+<details>
+<summary><b>Do I need an account or the internet?</b></summary>
+
+Not on Android or Windows. The internet is for sync, Google Calendar, adding things with a phrase, and loading the class schedule. The browser version only works after you sign in with Google.
+
+</details>
+
+<details>
+<summary><b>Who can see my data?</b></summary>
+
+Without an account, your plan, habits and tasks stay on your device. After you sign in they're stored in Supabase, and each account sees only its own records. Older months are packed into an archive in Cloudflare R2. Quick add phrases go straight to Groq, Gemini or OpenAI with your key, and we never see them.
+
+More: the [privacy policy](privacy.md) and [how to delete your data](delete-account.md).
+
+</details>
+
+## Something wrong?
+
+Report a bug [here](https://github.com/yuuub11/Fiveam/issues/new/choose); you'll need a GitHub account. Ideas and questions go to [Discussions](https://github.com/yuuub11/Fiveam/discussions), and the [help pages](https://github.com/yuuub11/Fiveam/wiki/Home-EN) explain how things work.
+
+<details>
+<summary><b>If you know your way around GitHub</b></summary>
+
+All files, portable versions and checksums are in the [latest release](https://github.com/yuuub11/Fiveam/releases/latest). The app is written in Flutter, the license is [MIT](../LICENSE). Report security problems privately as described in [SECURITY.md](../.github/SECURITY.md).
+
+</details>
