@@ -13,6 +13,9 @@ declare
   cols text;
   vals text;
 begin
+  -- The server refuses rows of an account that does not exist.
+  insert into auth.users (id) values (a::uuid), (b::uuid);
+
   foreach t in array array['study_os_tasks', 'study_os_slots', 'study_os_habits',
                            'study_os_habit_logs', 'study_os_subject_tasks',
                            'study_os_habit_years', 'study_os_kv', 'study_os_deleted',
