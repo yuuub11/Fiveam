@@ -124,7 +124,7 @@ class _SlotEditorState extends State<_SlotEditor> {
       context: context,
       initialDate: _until ?? LogicalDateHelper.addDays(first, 28),
       firstDate: first,
-      lastDate: first.add(const Duration(days: 366)),
+      lastDate: LogicalDateHelper.addDays(first, 366),
     );
     if (d != null && mounted) setState(() => _until = d);
   }
@@ -758,6 +758,8 @@ class _SlotEditorState extends State<_SlotEditor> {
                                         button: true,
                                         selected: _colorId == e.key,
                                         label: _colorName(e.key),
+                                        onTap: () =>
+                                            setState(() => _colorId = e.key),
                                         excludeSemantics: true,
                                         child: InkWell(
                                           customBorder: const CircleBorder(),

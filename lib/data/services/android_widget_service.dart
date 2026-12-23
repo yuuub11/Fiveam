@@ -157,10 +157,11 @@ class AndroidWidgetService {
     final schedule = KpiScheduleService();
     final hasGroup =
         SettingsService().cachedSettings.groupId.trim().isNotEmpty;
-    final lessons = hasGroup ? await schedule.fetchSchedule() : <KpiLesson>[];
-    // The week of the same calendar day as the classes (not the logical
-    // day: before 05:00 on Monday that is still last week).
-    final todayWeek = schedule.getCurrentWeekNumber(today);
+    final lessons = await schedule.fetchSchedule();
+    // Hydrate/refresh week parity so the cold-start widget uses the real week.
+    final todayWeek = targetDate == null
+        ? await schedule.fetchCurrentWeekNumber()
+        : schedule.getCurrentWeekNumber(today);
 
     final kpiDays = <String, Object>{};
     for (var i = 0; i < daysAhead; i++) {

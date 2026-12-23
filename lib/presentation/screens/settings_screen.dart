@@ -13,6 +13,7 @@ import '../../core/localization/date_names.dart';
 import '../../core/theme/app_theme.dart';
 import '../../domain/models/planner_entities.dart';
 import '../../data/services/ai_consent.dart';
+import '../../data/services/gemini_voice_service.dart';
 import '../../data/services/settings_service.dart';
 import '../../data/services/kpi_schedule_service.dart';
 import '../../data/services/google_calendar_service.dart';
@@ -157,9 +158,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // On top of the stored settings, not this screen's copy: another
     // change in the wait must not be undone.
     final latest = _settingsService.cachedSettings;
+    final nextKey = aiKeyOk ? aiKey : latest.geminiApiKey;
+    final keptModel = nextKey != null &&
+            latest.customAiModel != null &&
+            GeminiVoiceService.modelsFor(nextKey).contains(latest.customAiModel)
+        ? latest.customAiModel
+        : null;
     _settings = latest.copyWith(
       obsidianVaultPath: _vaultController.text.trim(),
-      geminiApiKey: aiKeyOk ? aiKey : latest.geminiApiKey,
+      geminiApiKey: nextKey,
+      customAiModel: keptModel,
     );
     unawaited(_settingsService.saveSettings(_settings));
   }
@@ -835,7 +843,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             (
               key: 'ai',
               title: AppStrings.windowAi,
-              svg: StudyOsSvgIcons.sparkleAiSvg
+              svg: StudyOsSvgIcons.micSvg
             ),
             // Android permissions exist only on Android.
             if (!kIsWeb && Platform.isAndroid)

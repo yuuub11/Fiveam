@@ -875,7 +875,8 @@ class AppTheme {
         modalBarrierColor: scrim,
       ),
       switchTheme: SwitchThemeData(
-        thumbColor: const WidgetStatePropertyAll(Colors.white),
+        thumbColor: WidgetStateProperty.resolveWith((s) =>
+            s.contains(WidgetState.selected) ? accentFg : Colors.white),
         trackColor: WidgetStateProperty.resolveWith((s) =>
             s.contains(WidgetState.selected) ? accentFill : control),
         trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
@@ -1016,7 +1017,7 @@ class AppTheme {
         backgroundColor: text,
         contentTextStyle:
             TextStyle(color: bg, fontSize: 13.5, fontWeight: FontWeight.w500),
-        actionTextColor: primaryAccent,
+        actionTextColor: bg,
         elevation: 0,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),

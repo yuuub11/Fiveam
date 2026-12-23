@@ -6,4 +6,5 @@
     <string name="plan_widget_description">Today\'s plan items</string>
     <string name="widget_open_link">Open link</string>
     <string name="widget_mark_done">Mark done</string>
+    <string name="widget_mark_undone">Mark not done</string>
 </resources>

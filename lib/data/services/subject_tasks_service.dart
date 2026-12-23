@@ -292,11 +292,6 @@ class SubjectTasksService extends ChangeNotifier {
   Future<void> resyncAlarms() => _serial(() async {
         if (!AlarmService.isReady) return;
         for (final t in await _getAllTasksLocked()) {
-          // Later deadlines have no alarm yet: nothing to cancel either.
-          if (t.status == SubjectTaskStatus.completed ||
-              !TasksStorageService.deadlineInHorizon(t.dueDate)) {
-            continue;
-          }
           _syncDeadline(t);
         }
       });

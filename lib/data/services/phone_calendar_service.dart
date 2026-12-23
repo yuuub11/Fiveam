@@ -119,25 +119,28 @@ class PhoneCalendarService {
       final pool = all.where((c) => !isHolidayOrFeedCalendar(c)).toList();
       final candidates = pool.isNotEmpty ? pool : all;
 
-      // 1. The calendar the user chose before.
-      final savedCalId = SettingsService().cachedSettings.selectedCalendarId;
-      if (savedCalId != null &&
+      bool isGoogle(DeviceCalendarInfo c) {
+        final accType = (c.accountType ?? '').toLowerCase();
+        final accName = (c.accountName ?? '').toLowerCase();
+        return accType.contains('google') || accName.endsWith('@gmail.com');
+      }
+
+      // 1. The calendar the user chose before (only when already in device mode and non-Google).
+      final curSettings = SettingsService().cachedSettings;
+      final savedCalId = curSettings.selectedCalendarId;
+      if (curSettings.calendarSyncTarget == 'device' &&
+          savedCalId != null &&
           savedCalId.isNotEmpty &&
           savedCalId != 'primary') {
         for (final c in candidates) {
-          if (c.id == savedCalId && !c.readOnly) return c;
+          if (c.id == savedCalId && !c.readOnly && !isGoogle(c)) return c;
         }
       }
 
       // 2. A writable calendar that is not Google (Samsung "My calendar"
       // or a local one); the default one first.
-      final nonGoogle = candidates.where((c) {
-        final accType = (c.accountType ?? '').toLowerCase();
-        final accName = (c.accountName ?? '').toLowerCase();
-        final google =
-            accType.contains('google') || accName.endsWith('@gmail.com');
-        return !google && !c.readOnly;
-      }).toList();
+      final nonGoogle =
+          candidates.where((c) => !isGoogle(c) && !c.readOnly).toList();
       if (nonGoogle.isNotEmpty) {
         final def = nonGoogle.where((c) => c.isDefault).toList();
         if (def.isNotEmpty) return def.first;

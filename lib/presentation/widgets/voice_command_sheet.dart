@@ -195,18 +195,25 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
 
   static String _durationText(int secs) => '${pad2(secs ~/ 60)}:${pad2(secs % 60)}';
 
+  bool _hasInputText = false;
+
   void _onInputTextChanged(String raw) {
     final trimmed = raw.trim();
     if (trimmed.isEmpty) {
+      _hasInputText = false;
       setState(() {
         _errorMessage = null;
         _setExtractedItems([]);
       });
       return;
     }
+    final becameNonEmpty = !_hasInputText;
+    _hasInputText = true;
     // Typed or pasted text is parsed only after "Send" (no half-parsed
     // cards while typing).
-    if (_errorMessage != null) setState(() => _errorMessage = null);
+    if (becameNonEmpty || _errorMessage != null) {
+      setState(() => _errorMessage = null);
+    }
   }
 
   Future<void> _toggleRecording() async {
@@ -519,12 +526,16 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     List<GeminiParsedItem> localItems() =>
         GeminiVoiceService.parseOfflineUkrainian(text, targetUiLang: outLang);
     // Without the yes to the AI the text stays on the device.
-    final aiAllowed = useAiRefinement &&
-        apiKey.isNotEmpty &&
-        await ensureAiConsent(context, apiKey);
-    if (!mounted) return;
+    // Set loading synchronously before awaiting consent to prevent double submit.
+    var aiAllowed = false;
+    if (useAiRefinement && apiKey.isNotEmpty) {
+      setState(() => _isLoading = true);
+      aiAllowed = await ensureAiConsent(context, apiKey);
+      if (!mounted) return;
+    }
     if (!aiAllowed) {
       setState(() {
+        _isLoading = false;
         _errorMessage = null;
         _setExtractedItems(localItems());
       });
@@ -535,7 +546,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     setState(() => _errorMessage = null);
 
     // 2. AI refinement (Groq LLaMA 3.3 or Gemini 2.5 Flash)
-    setState(() => _isLoading = true);
 
     try {
       final geminiService = GeminiVoiceService(apiKey: apiKey);
@@ -766,13 +776,15 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
         top: 14,
         left: 18,
         right: 18,
-        bottom: MediaQuery.viewInsetsOf(context).bottom + 20,
+        bottom: MediaQuery.viewInsetsOf(context).bottom +
+            MediaQuery.paddingOf(context).bottom +
+            20,
       ),
       decoration: BoxDecoration(
         color: AppTheme.elev,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         border: Border(
-          top: BorderSide(color: AppTheme.surface2),
+          top: BorderSide(color: AppTheme.line),
         ),
       ),
       child: SingleChildScrollView(
@@ -1125,7 +1137,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       StudyOsSvgIcons.icon(
-                                          StudyOsSvgIcons.sparkleAiSvg,
+                                          StudyOsSvgIcons.syncArrowsSvg,
                                           color: AppTheme.primaryAccent,
                                           size: 13),
                                       const SizedBox(width: 4),

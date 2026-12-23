@@ -54,7 +54,7 @@ class StoredHabit {
     this.reminderTime = '10:00',
     this.updatedAt,
     this.archivedOn,
-  }) : createdAt = createdAt ?? DateTime.now();
+  }) : createdAt = createdAt ?? LogicalDateHelper.clock();
 
   StoredHabit copyWith({
     String? id,
@@ -170,10 +170,11 @@ class StoredHabit {
             const <int>[];
         return days.isEmpty ? [1, 2, 3, 4, 5, 6, 7] : (days..sort());
       }(),
-      // Without a stored creation time: the change time, which stays the
-      // same at every read (now() changed the record's sync hash each time).
-      createdAt: DateTime.tryParse('${map['createdAt'] ?? ''}') ??
-          DateTime.tryParse('${map['updatedAt'] ?? ''}')?.toLocal(),
+      // Without a stored creation time: the change time (or epoch), which stays
+      // the same at every read (now() changed the record's sync hash each time).
+      createdAt: DateTime.tryParse('${map['createdAt'] ?? ''}')?.toLocal() ??
+          DateTime.tryParse('${map['updatedAt'] ?? ''}')?.toLocal() ??
+          DateTime(1970, 1, 1),
       reminderTime: (map['reminderTime'] as String?) ?? '10:00',
       updatedAt: DateTime.tryParse('${map['updatedAt'] ?? ''}')?.toLocal(),
       archivedOn: map['archivedOn'] is String &&

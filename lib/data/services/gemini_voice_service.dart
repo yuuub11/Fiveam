@@ -349,7 +349,7 @@ class GeminiVoiceService {
       // No network, no time left or a bad key: the two-step fallback would
       // fail the same way and only make the user wait twice as long.
       if (_stopsAllModels(e)) rethrow;
-      debugPrint('[GEMINI SINGLE-SHOT AUDIO FALLBACK] $e');
+      if (kDebugMode) debugPrint('[GEMINI SINGLE-SHOT AUDIO FALLBACK] $e');
     }
 
     // Fallback to transcription + AI/local parser
@@ -403,29 +403,30 @@ class GeminiVoiceService {
         ),
       );
 
-      // The send covers the upload: a long recording on a slow uplink needs
-      // more than 20 s.
-      final streamed = await _http
-          .send(request)
-          .timeout(uploadTimeout(audioBytes.length, const Duration(seconds: 20)));
-      // The body can stall too (connection lost while it arrives).
-      final response = await http.Response.fromStream(
-        streamed,
-      ).timeout(const Duration(seconds: 20));
-      if (response.statusCode >= 200 && response.statusCode < 300) {
-        final decoded = jsonDecode(utf8.decode(response.bodyBytes));
-        final text = (decoded['text'] as String?)?.trim() ?? '';
-        if (text.isNotEmpty) {
-          return text;
+      try {
+        // The send covers the upload: a long recording on a slow uplink needs
+        // more than 20 s.
+        final streamed = await _http
+            .send(request)
+            .timeout(uploadTimeout(audioBytes.length, const Duration(seconds: 20)));
+        // The body can stall too (connection lost while it arrives).
+        final response = await http.Response.fromStream(
+          streamed,
+        ).timeout(const Duration(seconds: 20));
+        if (response.statusCode >= 200 && response.statusCode < 300) {
+          final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+          return (decoded['text'] as String?)?.trim() ?? '';
         }
-      }
-      lastError = Exception(
-        '$_serviceName speech HTTP ${response.statusCode} ($modelName): ${response.body}',
-      );
-      if (response.statusCode != 404 &&
-          response.statusCode != 429 &&
-          response.statusCode < 500) {
-        break;
+        lastError = Exception(
+          '$_serviceName speech HTTP ${response.statusCode} ($modelName): ${response.body}',
+        );
+        if (response.statusCode != 404 &&
+            response.statusCode != 429 &&
+            response.statusCode < 500) {
+          break;
+        }
+      } catch (e) {
+        lastError = e is Exception ? e : Exception('$e');
       }
     }
     throw lastError ?? Exception('$_serviceName transcription failed');
@@ -930,7 +931,9 @@ ${VoiceRules.promptRules(now: now)}''';
 
       return enforceRoutingGuard(parsed, transcript, targetUiLang: uiLang);
     } catch (e) {
-      debugPrint('[AI PARSE ERROR, FALLING BACK TO OFFLINE PARSER] $e');
+      if (kDebugMode) {
+        debugPrint('[AI PARSE ERROR, FALLING BACK TO OFFLINE PARSER] $e');
+      }
       // The screen tells the user why the answer came without AI.
       lastAiError = e;
       return parseOfflineUkrainian(transcript, targetUiLang: uiLang);

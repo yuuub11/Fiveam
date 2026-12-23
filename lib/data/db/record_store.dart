@@ -337,8 +337,10 @@ class RecordStore {
   static Future<List<Map<String, dynamic>>?> _decodeListForRestore(
     SharedPreferences p,
     String collection,
-    String raw,
-  ) async {
+    String raw, {
+    Future<String?> Function(String key)? readText,
+    Future<void> Function(String key, String value)? writeText,
+  }) async {
     Object? decoded;
     try {
       decoded = jsonDecode(raw);
@@ -351,7 +353,13 @@ class RecordStore {
           if (e is Map) Map<String, dynamic>.from(e),
       ];
     }
-    await keepCorruptCopy(p, collection, raw);
+    await keepCorruptCopy(
+      p,
+      collection,
+      raw,
+      readText: readText,
+      writeText: writeText,
+    );
     return null;
   }
 
@@ -362,6 +370,9 @@ class RecordStore {
     if (b is _IdbBackend) {
       final p = await SharedPreferences.getInstance();
       await p.setBool(_onIdbKey, true);
+    } else if (b is _SqliteBackend) {
+      final p = await SharedPreferences.getInstance();
+      await p.setBool(_onSqliteKey, true);
     }
   }
 
@@ -758,9 +769,12 @@ class _SqliteBackend extends _RowBackend {
     final have = _mirror[collection];
     if (have == null && !_loading.containsKey(collection)) {
       final future = _loadWithStrings(collection);
-      _loading[collection] = future.then((v) => v.$1).whenComplete(() {
+      final derived = future.then((v) => v.$1).whenComplete(() {
         _loading.remove(collection);
       });
+      _loading[collection] = derived;
+      // Callers below await `future`; ignore duplicate unhandled errors on `derived`.
+      derived.ignore();
       final (_, out) = await future;
       return out.isEmpty ? null : out;
     }
@@ -1029,7 +1043,13 @@ class _IdbBackend extends _RowBackend {
       for (final c in RecordStore.collections) {
         final raw = p.getString(c);
         if (raw != null) {
-          final items = await RecordStore._decodeListForRestore(p, c, raw);
+          final items = await RecordStore._decodeListForRestore(
+            p,
+            c,
+            raw,
+            readText: driver.readText,
+            writeText: driver.writeText,
+          );
           if (items != null) {
             await _replaceUnlocked(c, items, broadcast: false);
           }
@@ -1209,7 +1229,13 @@ class _IdbBackend extends _RowBackend {
         for (final c in RecordStore.collections) {
           final raw = p.getString(c);
           if (raw == null) continue;
-          final items = await RecordStore._decodeListForRestore(p, c, raw);
+          final items = await RecordStore._decodeListForRestore(
+            p,
+            c,
+            raw,
+            readText: driver.readText,
+            writeText: driver.writeText,
+          );
           if (items != null) {
             await _replaceUnlocked(c, items, broadcast: false);
             changed.add(c);

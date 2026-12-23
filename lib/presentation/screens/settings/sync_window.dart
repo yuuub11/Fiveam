@@ -463,10 +463,14 @@ class _SyncWindowState extends State<SyncWindow> {
                               await SyncService()
                                   .syncAll()
                                   .timeout(const Duration(seconds: 20));
+                              if (SyncService().lastSyncFailed) {
+                                syncFailed = true;
+                              }
                             } catch (_) {
                               syncFailed = true;
                             }
-                            if (syncFailed && context.mounted) {
+                            if (syncFailed) {
+                              if (!context.mounted) return;
                               final proceed = await showAppDialog<bool>(
                                 context: context,
                                 builder: (ctx) => DfDialog(

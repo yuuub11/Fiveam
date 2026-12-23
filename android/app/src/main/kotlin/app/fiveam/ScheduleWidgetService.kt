@@ -69,11 +69,11 @@ class WidgetRowsFactory(
             // Card and label colours by pair type, as in the KPI schedule.
             val (bg, accent, label) = kpiStyle(item.type)
             tintCard(v, bg)
-            v.setTextViewText(R.id.item_type, label)
-            v.setTextColor(R.id.item_type, accent)
-            v.setViewVisibility(R.id.item_type, if (label.isEmpty()) View.GONE else View.VISIBLE)
             v.setTextViewText(R.id.item_start_time, item.start)
             if (!compact) {
+                v.setTextViewText(R.id.item_type, label)
+                v.setTextColor(R.id.item_type, accent)
+                v.setViewVisibility(R.id.item_type, if (label.isEmpty()) View.GONE else View.VISIBLE)
                 v.setTextViewText(R.id.item_end_time, item.end)
                 v.setTextViewText(R.id.item_teacher, item.teacher)
                 v.setViewVisibility(R.id.item_teacher, if (item.teacher.isEmpty()) View.GONE else View.VISIBLE)
@@ -106,6 +106,12 @@ class WidgetRowsFactory(
             v.setImageViewResource(
                 R.id.item_check,
                 if (item.done) R.drawable.widget_plan_done else R.drawable.widget_plan_open
+            )
+            v.setContentDescription(
+                R.id.item_check,
+                context.getString(
+                    if (item.done) R.string.widget_mark_undone else R.string.widget_mark_done
+                )
             )
             v.setInt(
                 R.id.item_subject, "setPaintFlags",

@@ -663,6 +663,7 @@ class _StatisticsScreenState extends State<StatisticsScreen>
       final rate = ((sum?.score.rate ?? 0) * 100).round();
       return Semantics(
         button: _habitId == null,
+        onTap: _habitId == null ? () => setState(() => _filter = h.id) : null,
         label: tr(
           '${h.title}, $rate%, серія $streak дн',
           '${h.title}, $rate%, streak $streak days',
@@ -971,7 +972,8 @@ class _StatisticsScreenState extends State<StatisticsScreen>
                             const SizedBox(height: 4),
                             TweenAnimationBuilder<double>(
                               tween: Tween(begin: 0, end: rates[i]),
-                              duration: Duration(milliseconds: 480 + i * 40),
+                              duration: AppMotion.of(context,
+                                  Duration(milliseconds: 480 + i * 40)),
                               curve: AppMotion.easeOut,
                               builder: (_, v, _) => Container(
                                 height: 4 + 76 * v,
@@ -1061,7 +1063,8 @@ class _StatisticsScreenState extends State<StatisticsScreen>
                             const SizedBox(height: 4),
                             TweenAnimationBuilder<double>(
                               tween: Tween(begin: 0, end: rates[i]),
-                              duration: Duration(milliseconds: 480 + i * 50),
+                              duration: AppMotion.of(context,
+                                  Duration(milliseconds: 480 + i * 50)),
                               curve: AppMotion.easeOut,
                               builder: (_, v, _) => Container(
                                 height: 4 + 76 * v,

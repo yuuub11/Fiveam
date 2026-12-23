@@ -907,33 +907,40 @@ class _HabitsScreenState extends State<HabitsScreen>
               child: Padding(
                 padding: EdgeInsets.only(
                     left: p == 0 ? 0 : 3, right: p == 6 ? 0 : 3),
-                child: DfPressable(
-                  scale: 0.9,
-                  onTap: () {
-                    if (isFuture) {
-                      AppToast.show(
-                        context,
-                        tr('Не можна відмічати звички на майбутні дні',
-                            'Cannot mark habits for future days'),
-                      );
-                      return;
-                    }
-                    _toggleWeekDay(habitIdx, dIdx);
-                  },
-                  child: _WeekCell(
-                    color: isDone
-                        ? _hc(h)
-                        : isCovered
-                            ? _hc(h).withValues(alpha: 0.35)
-                            : isFuture
-                                ? null
-                                : AppTheme.surface2,
-                    border: isDone || isCovered
-                        ? null
-                        : dIdx == todayIdx
-                            ? AppTheme.text2
-                            : AppTheme.control,
-                    dashed: isFuture,
+                child: Semantics(
+                  button: true,
+                  selected: isDone,
+                  enabled: !isFuture,
+                  label:
+                      '${h.title}, ${dayLabels[dIdx]}, ${isDone ? tr('виконано', 'done') : isCovered ? tr('закрито планом', 'covered') : isFuture ? tr('майбутній день', 'future') : tr('пропущено', 'missed')}',
+                  child: DfPressable(
+                    scale: 0.9,
+                    onTap: () {
+                      if (isFuture) {
+                        AppToast.show(
+                          context,
+                          tr('Не можна відмічати звички на майбутні дні',
+                              'Cannot mark habits for future days'),
+                        );
+                        return;
+                      }
+                      _toggleWeekDay(habitIdx, dIdx);
+                    },
+                    child: _WeekCell(
+                      color: isDone
+                          ? _hc(h)
+                          : isCovered
+                              ? _hc(h).withValues(alpha: 0.35)
+                              : isFuture
+                                  ? null
+                                  : AppTheme.surface2,
+                      border: isDone || isCovered
+                          ? null
+                          : dIdx == todayIdx
+                              ? AppTheme.text2
+                              : AppTheme.control,
+                      dashed: isFuture,
+                    ),
                   ),
                 ),
               ),
@@ -1233,7 +1240,12 @@ class _HabitsScreenState extends State<HabitsScreen>
           return DfSheetBody(
             title: habit.title,
             // Habits saved before the fix still hold "7 р / день".
-            subtitle: '${habit.category} · ${habit.repeatType == 'Daily' ? tr('Щодня', 'Every day') : habit.frequencyLabel}',
+            subtitle: [
+              if (habit.category.trim().isNotEmpty) habit.category.trim(),
+              habit.repeatType == 'Daily'
+                  ? tr('Щодня', 'Every day')
+                  : habit.frequencyLabel,
+            ].join(' · '),
             children: [
               if (UiPrefsService().itemColors)
                 Wrap(

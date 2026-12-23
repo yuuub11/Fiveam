@@ -663,14 +663,17 @@ class HabitsStorageService extends ChangeNotifier {
   // HABIT CRUD & ARCHIVE
   // ==========================================
 
-  Future<void> saveAllHabits(List<StoredHabit> habits) async {
+  Future<void> saveAllHabits(
+    List<StoredHabit> habits, {
+    bool pushToCloud = false,
+  }) async {
     if (!_isInitialized) await init();
     final before = {for (final h in _habitsCache) h.id: _userFields(h)};
     final stampOf = {for (final h in _habitsCache) h.id: h.updatedAt};
     final changed = <String>{};
     final deduplicated = _deduplicateById(habits);
     _habitsCache = deduplicated.map((h) {
-      final isChanged = before[h.id] != _userFields(h);
+      final isChanged = pushToCloud || before[h.id] != _userFields(h);
       if (isChanged) changed.add(h.id);
       return h.copyWith(
         // Screens rebuild habits without the stamp: keep the old one.
@@ -887,9 +890,32 @@ class HabitsStorageService extends ChangeNotifier {
     return countCompletedDaysForWeek(habitId, weekMonday) >= target;
   }
 
+  int countCompletedDaysForMonth(String habitId, DateTime day) {
+    final done = _doneDaysFor(habitId);
+    final prefix =
+        '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-';
+    var count = 0;
+    for (final k in done) {
+      if (k.startsWith(prefix)) count++;
+    }
+    return count;
+  }
+
   bool isCompletedToday(String habitId) {
-    return isExplicitlyCompletedToday(habitId) ||
-        isWeeklyGoalSatisfied(habitId);
+    if (isExplicitlyCompletedToday(habitId)) return true;
+    final idx = _habitsCache.indexWhere((h) => h.id == habitId);
+    if (idx == -1) return false;
+    final habit = _habitsCache[idx];
+    final type = habit.repeatType.toLowerCase();
+    if (type == 'weekly') {
+      return isWeeklyGoalSatisfied(habitId);
+    }
+    if (type == 'monthly') {
+      final target = habit.frequency > 0 ? habit.frequency : 1;
+      final today = LogicalDateHelper.currentLogicalDate();
+      return countCompletedDaysForMonth(habitId, today) >= target;
+    }
+    return false;
   }
 
   List<int> calculateCompletedWeekDays(String habitId) {

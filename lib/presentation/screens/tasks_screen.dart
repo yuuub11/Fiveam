@@ -29,7 +29,7 @@ class TasksScreen extends StatefulWidget {
 }
 
 class TasksScreenState extends State<TasksScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, DfShownOnly<TasksScreen> {
   final SubjectTasksService _tasksService = SubjectTasksService();
   final KpiScheduleService _scheduleService = KpiScheduleService();
 
@@ -138,8 +138,7 @@ class TasksScreenState extends State<TasksScreen>
   /// not built again (that can mean a schedule request).
   void _onTasksChanged() {
     if (!mounted) return;
-    if (!TickerMode.valuesOf(context).enabled) return;
-    _loadData(subjects: false);
+    whenShown(() => _loadData(subjects: false));
   }
 
   int _loadSeq = 0;
@@ -678,6 +677,7 @@ class TasksScreenState extends State<TasksScreen>
 
   @override
   Widget build(BuildContext context) {
+    trackShown();
     var activeCount = 0;
     var completedCount = 0;
     for (final t in _tasks) {
@@ -687,7 +687,7 @@ class TasksScreenState extends State<TasksScreen>
         activeCount++;
       }
     }
-    final now = DateTime.now();
+    final now = LogicalDateHelper.clock();
     final displayList = _computeDisplayTasks(now);
     final allAvailableSubjects = _computeAvailableSubjects();
 

@@ -15,7 +15,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     HWND running = ::FindWindowW(L"FIVEAM_WIN32_WINDOW", nullptr);
     if (running != nullptr) {
       ::ShowWindow(running, SW_SHOW);
-      ::ShowWindow(running, SW_RESTORE);
+      if (::IsIconic(running)) {
+        ::ShowWindow(running, SW_RESTORE);
+      }
       ::SetForegroundWindow(running);
     }
     ::CloseHandle(single_instance);

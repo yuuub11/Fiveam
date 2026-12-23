@@ -137,7 +137,6 @@ class MonthStats {
       for (final h in habits) {
         final created = createdDay[h.id]!;
         final isDone = doneKeys[h.id]!.contains(key);
-        if (perPeriod(h) && !isDone) continue;
         // A habit counts from its creation day (or earlier if logged before).
         if (day.isBefore(created) && !isDone) continue;
         // Days the habit is not planned for neither count nor break a run.
@@ -147,6 +146,13 @@ class MonthStats {
         // Archived: from that day on it is not expected any more.
         final off = offDay[h.id];
         if (off != null && !day.isBefore(off) && !isDone) continue;
+        if (perPeriod(h) && !isDone) {
+          // Reset run on uncovered misses without penalizing daily rate denominator.
+          if (!habitsSvc.coveredDateKeysView(h.id).contains(key)) {
+            hRun[h.id] = 0;
+          }
+          continue;
+        }
         dayPossible++;
         if (isDone) {
           dayDone++;

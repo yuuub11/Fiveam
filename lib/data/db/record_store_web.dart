@@ -303,19 +303,22 @@ class BrowserIdbDriver implements IdbDriver {
 
   @override
   Future<void> migrateFromPrefsOnce(Future<void> Function() runMigration) async {
+    web.LockManager? locks;
     try {
-      final locks = web.window.navigator.locks;
-      await locks.request(
-        'fiveam_idb_migrate',
-        ((web.Lock _) {
-          return runMigration().then<JSAny?>((_) => null).toJS;
-        }).toJS,
-      ).toDart;
-      return;
+      locks = web.window.navigator.locks;
     } catch (_) {
       // Navigator Locks unavailable (older browser): run directly.
-      await runMigration();
     }
+    if (locks == null) {
+      await runMigration();
+      return;
+    }
+    await locks.request(
+      'fiveam_idb_migrate',
+      ((web.Lock _) {
+        return runMigration().then<JSAny?>((_) => null).toJS;
+      }).toJS,
+    ).toDart;
   }
 
   @override
@@ -328,6 +331,7 @@ class BrowserIdbDriver implements IdbDriver {
     tx.objectStore(_recordsStore).clear();
     tx.objectStore(_textsStore).clear();
     final metaStore = tx.objectStore(_metaStore);
+    metaStore.clear();
     for (final e in metaToKeep.entries) {
       final obj = JSObject();
       obj['k'] = e.key.toJS;

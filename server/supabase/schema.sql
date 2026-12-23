@@ -334,45 +334,6 @@ begin
   end loop;
 end $$;
 
--- ── One mark: set or clear one day bit (atomic, as the signed-in user) ──
-create or replace function public.study_os_set_habit_day(
-  p_habit_id text, p_day date, p_done boolean)
-returns void language plpgsql security invoker set search_path = '' as $$
-declare
-  uid text := (select auth.uid())::text;
-  y int;
-  rid text;
-  b bytea;
-begin
-  if uid is null then raise exception 'not signed in' using errcode = '42501'; end if;
-  if p_habit_id is null or p_habit_id = '' or length(p_habit_id) > 200
-     or p_day is null or p_done is null then
-    raise exception 'bad arguments' using errcode = '22023';
-  end if;
-  y := extract(year from p_day)::int;
-  rid := p_habit_id || '_y' || y;
-  if p_done then
-    insert into public.study_os_habit_years (id, sync_user_id, data)
-    values (rid, uid, jsonb_build_object(
-      'habit_id', p_habit_id, 'year', y,
-      'bits', encode(decode(repeat('00', 46), 'hex'), 'base64')))
-    on conflict (id, sync_user_id) do nothing;
-  end if;
-  select decode(data->>'bits', 'base64') into b
-    from public.study_os_habit_years
-   where id = rid and sync_user_id = uid
-     for update;
-  if b is null then return; end if; -- clearing a day of a year with no row
-  b := set_bit(b, p_day - make_date(y, 1, 1), case when p_done then 1 else 0 end);
-  -- A year row is never deleted (a device that pulls by change time would
-  -- not see the delete): an empty year keeps 46 zero bytes.
-  update public.study_os_habit_years
-     set data = jsonb_set(data, '{bits}', to_jsonb(encode(b, 'base64')))
-   where id = rid and sync_user_id = uid;
-end $$;
-revoke all on function public.study_os_set_habit_day(text, date, boolean) from public, anon;
-grant execute on function public.study_os_set_habit_day(text, date, boolean) to authenticated;
-
 -- ── Safe date parser & 512 KB archive chunking ─────────────────────────
 create or replace function public.study_os_try_date(p_text text)
 returns date language plpgsql immutable set search_path = '' as $$
@@ -400,6 +361,22 @@ declare
   add_bytes int := octet_length(p_items::text);
   part int := 1;
 begin
+  -- Remove existing copies of these item ids from all parts for this month.
+  update public.study_os_archive a
+     set data = jsonb_set(a.data, '{items}', (
+       select coalesce(jsonb_agg(e order by e->>p_order), '[]'::jsonb)
+         from jsonb_array_elements(a.data->'items') e
+        where not exists (select 1 from jsonb_array_elements(p_items) f
+                           where f->>'id' = e->>'id')
+     ))
+   where a.sync_user_id = p_user
+     and (a.id = base_id or a.id like base_id || '_p%')
+     and exists (
+       select 1 from jsonb_array_elements(a.data->'items') e
+        where exists (select 1 from jsonb_array_elements(p_items) f
+                       where f->>'id' = e->>'id')
+     );
+
   loop
     target_id := case when part = 1 then base_id else base_id || '_p' || part end;
     select octet_length(a.data::text) into cur_bytes
@@ -416,8 +393,6 @@ begin
            select coalesce(jsonb_agg(e order by e->>p_order), '[]'::jsonb)
              from (
                select e from jsonb_array_elements(a.data->'items') e
-                where not exists (select 1 from jsonb_array_elements(p_items) f
-                                   where f->>'id' = e->>'id')
                union all
                select f from jsonb_array_elements(p_items) f
              ) s(e)))
@@ -969,8 +944,11 @@ grant select, insert on public.study_os_signups to supabase_auth_admin;
 grant select, insert on public.study_os_blocked to supabase_auth_admin;
 grant usage on sequence public.study_os_blocked_id_seq to supabase_auth_admin;
 grant select on public.study_os_limits to supabase_auth_admin;
+drop policy if exists "auth admin" on public.study_os_signups;
 create policy "auth admin" on public.study_os_signups to supabase_auth_admin using (true) with check (true);
+drop policy if exists "auth admin" on public.study_os_blocked;
 create policy "auth admin" on public.study_os_blocked to supabase_auth_admin using (true) with check (true);
+drop policy if exists "auth admin" on public.study_os_limits;
 create policy "auth admin" on public.study_os_limits for select to supabase_auth_admin using (true);
 
 -- ── Jobs ───────────────────────────────────────────────────────────────
@@ -1198,18 +1176,25 @@ declare
   v_habit_id text;
   v_day date;
   v_done boolean;
+  ok boolean;
   n int := 0;
 begin
   if uid is null then raise exception 'not signed in' using errcode = '42501'; end if;
   if p_ops is null or jsonb_typeof(p_ops) <> 'array' then
     raise exception 'bad arguments' using errcode = '22023';
   end if;
+  if jsonb_array_length(p_ops) > 1000 then
+    raise exception 'too many operations' using errcode = '22023';
+  end if;
   for op in select * from jsonb_array_elements(p_ops) loop
     v_habit_id := op->>'habit_id';
-    v_day := (op->>'day')::date;
+    v_day := public.study_os_try_date(op->>'day');
     v_done := (op->>'done')::boolean;
     if v_habit_id is not null and v_day is not null and v_done is not null then
-      perform public.study_os_set_habit_day(v_habit_id, v_day, v_done);
+      ok := public.study_os_set_habit_day(v_habit_id, v_day, v_done);
+      if not ok then
+        return 0;
+      end if;
       n := n + 1;
     end if;
   end loop;
@@ -1365,6 +1350,12 @@ begin
     delta := octet_length(to_jsonb(new)::text) - octet_length(to_jsonb(old)::text);
   else
     uid := new.sync_user_id;
+  end if;
+  -- Reject cross-user writes before any existence check or quota mutation.
+  if me is not null and uid is distinct from me::text then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  if tg_op = 'INSERT' then
     if uid is null or uid = '' then return new; end if;
     r := to_jsonb(new);
     if tg_table_name = 'study_os_kv' then

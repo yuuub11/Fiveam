@@ -680,7 +680,11 @@ class CloudKvService {
       final incremental = _hasPulledOnce && _lastKvUpdatedAt != null;
       var query = client.from(_table).select().eq('sync_user_id', _user);
       if (incremental) {
-        query = query.gt('updated_at', _lastKvUpdatedAt!);
+        final overlap = DateTime.tryParse(_lastKvUpdatedAt!)
+            ?.toUtc()
+            .subtract(const Duration(seconds: 30))
+            .toIso8601String();
+        query = query.gte('updated_at', overlap ?? _lastKvUpdatedAt!);
       }
       final rows = await query.timeout(const Duration(seconds: 20));
       if (epoch != _epoch) return;
@@ -690,13 +694,13 @@ class CloudKvService {
           : DateTime.tryParse(_lastKvUpdatedAt!);
       for (final r in rows) {
         keys.add('${r['key']}');
-        final at = DateTime.tryParse('${r['updated_at'] ?? ''}');
-        if (at != null && (maxAt == null || at.isAfter(maxAt))) {
-          maxAt = at;
-        }
-        // One bad row must not stop the others.
+        // One bad row must not stop the others; advance cursor only after apply succeeds.
         try {
           await _applyRowSerial(r);
+          final at = DateTime.tryParse('${r['updated_at'] ?? ''}');
+          if (at != null && (maxAt == null || at.isAfter(maxAt))) {
+            maxAt = at;
+          }
         } catch (e) {
           debugPrint('[CLOUD KV] apply ${r['key']}: $e');
         }

@@ -1372,6 +1372,12 @@ class TasksStorageService extends ChangeNotifier {
         .then((_) async {
           // The item came back (undo): its event stays.
           if (!_outbox.hasDelete(eventId)) return;
+          // Drop inapplicable IDs (wrong target or unsupported platform) so they
+          // cannot poison-pill the outbox for 30 days.
+          if (!GoogleCalendarService().canDeleteEventId(eventId)) {
+            _outbox.doneDelete(eventId);
+            return;
+          }
           final ok = await GoogleCalendarService().deleteSlotEvent(
             calendarEventId: eventId,
           );

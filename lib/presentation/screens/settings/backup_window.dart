@@ -428,15 +428,15 @@ class _BackupWindowState extends State<BackupWindow> {
                 // Fields must show the restored values, or the next save
                 // writes the old ones back over them.
                 await widget.afterReplace();
-                if (mounted && ctx.mounted) {
-                  Navigator.pop(ctx);
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (mounted) {
                   AppToast.showSuccess(
                     context,
                     tr('Усі дані відновлено.', 'All data restored.'),
                   );
                 }
               } else {
-                if (mounted && ctx.mounted) {
+                if (mounted) {
                   AppToast.showError(
                     context,
                     tr('Помилка формату JSON бекапу!',
@@ -476,8 +476,23 @@ class _BackupWindowState extends State<BackupWindow> {
                 if (f == null) return;
                 // A broken file is refused (a damaged text would be
                 // restored as damaged data).
+                // Check byte size before reading into memory (UTF-8 Cyrillic can be 2 bytes/char).
+                final int? fileLen = await f.length();
+                final maxBytes = AppDataService.maxBackupChars * 2;
+                if (fileLen != null && fileLen > maxBytes) {
+                  if (mounted) {
+                    AppToast.showError(
+                      context,
+                      tr(
+                        'Файл завеликий для резервної копії',
+                        'The file is too large for a backup',
+                      ),
+                    );
+                  }
+                  return;
+                }
                 final bytes = await f.readAsBytes();
-                if (bytes.length > AppDataService.maxBackupChars) {
+                if (bytes.length > maxBytes) {
                   if (mounted) {
                     AppToast.showError(
                       context,
@@ -490,6 +505,18 @@ class _BackupWindowState extends State<BackupWindow> {
                   return;
                 }
                 final text = utf8.decode(bytes);
+                if (text.length > AppDataService.maxBackupChars) {
+                  if (mounted) {
+                    AppToast.showError(
+                      context,
+                      tr(
+                        'Файл завеликий для резервної копії',
+                        'The file is too large for a backup',
+                      ),
+                    );
+                  }
+                  return;
+                }
                 // The dialog may be closed while the picker was open.
                 if (!ctx.mounted) return;
                 controller.text = text;

@@ -40,6 +40,8 @@ Future<String?> requestWebGoogleToken({
       final token = r.access_token;
       if (token != null && token.isNotEmpty) {
         done.complete(token);
+      } else if (silent) {
+        done.complete(null);
       } else {
         done.completeError(
             Exception(r.error_description ?? r.error ?? 'access_denied'));

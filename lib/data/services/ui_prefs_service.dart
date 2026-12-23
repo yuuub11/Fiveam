@@ -250,8 +250,8 @@ class UiPrefsService extends ChangeNotifier {
       _vibrate[k] = sp.getBool('$vibratePrefix${k.name}') ?? true;
     }
     quietOn = sp.getBool(quietOnKey) ?? false;
-    quietFrom = sp.getInt(quietFromKey) ?? 23 * 60;
-    quietTo = sp.getInt(quietToKey) ?? 7 * 60;
+    quietFrom = (sp.getInt(quietFromKey) ?? 23 * 60).clamp(0, 1439);
+    quietTo = (sp.getInt(quietToKey) ?? 7 * 60).clamp(0, 1439);
     final order = sp
         .getStringList(_tabOrderKey)
         ?.map(int.tryParse)
@@ -529,7 +529,7 @@ class UiPrefsService extends ChangeNotifier {
   /// Applies JSON from [exportJson]. Returns the number of values or -1.
   Future<int> importJson(String raw) async {
     final p = _prefs;
-    if (p == null) return -1;
+    if (p == null || raw.length > 262144) return -1;
     try {
       final data = jsonDecode(raw);
       if (data is! Map ||
@@ -546,6 +546,7 @@ class UiPrefsService extends ChangeNotifier {
         // A value of another type than the stored one would make init()
         // throw at every start: skip it (a whole number may fill a double).
         final cur = p.get(k);
+        if (k == _textScaleKey && v is num) v = v.toDouble();
         if (cur is double && v is int) v = v.toDouble();
         if (cur != null && cur.runtimeType != v.runtimeType &&
             !(cur is List && v is List)) {

@@ -288,10 +288,15 @@ class VoiceRules {
         !FastUkrainianVoiceParser.inHoursRe
             .hasMatch(FastUkrainianVoiceParser.canonical(transcript)) &&
         !RegExp('(?<!\\d)${said.hour}(?!\\d)').hasMatch(transcript)) {
-      item = _moveTo(
-          item,
-          DateTime(
-              said.year, said.month, said.day, said.hour - 12, said.minute));
+      var morningTime = DateTime(
+        said.year,
+        said.month,
+        said.day,
+        said.hour - 12,
+        said.minute,
+      );
+      if (morningTime.isBefore(at)) morningTime = _plusDay(morningTime);
+      item = _moveTo(item, morningTime);
     }
 
     // Rule 7: repetition -> habit (the guard may have demoted it).
@@ -331,6 +336,11 @@ class VoiceRules {
           _saysEight.hasMatch(transcript) &&
           !_evening.hasMatch(transcript)) {
         t = DateTime(t.year, t.month, t.day, 8, t.minute);
+      }
+      // Pre-dayStart times belong to the calendar day after logicalDate.
+      if (LogicalDateHelper.isBeforeDayStart(t.hour, t.minute) &&
+          LogicalDateHelper.formatKey(t) == item.logicalDate) {
+        t = _plusDay(t);
       }
       if (LogicalDateHelper.formatKey(LogicalDateHelper.getLogicalDate(t)) ==
               todayKey &&
@@ -403,19 +413,21 @@ class VoiceRules {
     ].join('; ');
     final hh = at.hour.toString().padLeft(2, '0');
     final mm = at.minute.toString().padLeft(2, '0');
+    final dsH = LogicalDateHelper.dayStartHour.toString().padLeft(2, '0');
+    final dsM = LogicalDateHelper.dayStartMinute.toString().padLeft(2, '0');
     return '''
-Зараз $hh:$mm. Доба починається о 05:00. Дні: $week.
+Зараз $hh:$mm. Доба починається о $dsH:$dsM. Дні: $week.
 ПРАВИЛА:
-1. Пункти. Дія зі своїм часом або своїм дієсловом — окремий пункт. Перелік речей при одній дії — один пункт ("купити хліб, молоко і яйця" = 1). Немає дії (привітання, питання, шум) -> "items": []. Нічого не додавай від себе. Виправлення ("о 10, ні, о 11") -> останнє.
+1. Пункти. Дія зі своїм часом/дієсловом — окремий пункт. Перелік речей при одній дії — один ("купити хліб і яйця" = 1). Немає дії -> "items": []. Нічого від себе. Виправлення ("о 10, ні, о 11") -> останнє.
 2. type — перше, що підходить:
-а) "до пʼятниці", "до 25-го", "до кінця тижня/місяця" -> deadline; type "kpi_task" для навчання з пункту в), інакше "task";
-б) повторення ("щодня", "кожен понеділок", "по буднях", "3 рази на тиждень", перелік 3+ днів тижня) або слово "звичка" -> "habit";
+а) "до пʼятниці", "до 25-го", "до кінця тижня/місяця" -> deadline; type "kpi_task" (пункт в), інакше "task";
+б) повторення ("щодня", "кожен пн", "по буднях", "3 рази на тиждень", 3+ дні тижня) або "звичка" -> "habit";
 в) лаба, ДЗ, МКР, курсова -> "kpi_task", subject_name = предмет або null;
-г) названа година -> "scheduled_event"; "зранку", "ввечері" без години — не час;
+г) названа година -> "scheduled_event"; "зранку"/"ввечері" без години — не час;
 д) інакше -> "task".
-3. Час — 24 години. Година 1–8 без "ранку"/"am" = 13–20 ("о 8" = 20:00, "о 7 ранку" = 07:00). "з 8 до 17" = 08:00. Кожен пункт бере лише свій час, сусідній не копіюй.
-4. Дата. Не сказано -> сьогодні. Дата на початку фрази діє на всі пункти, біля пункту — тільки на нього ("потім" — той самий день). День тижня -> найближчий; сьогоднішній — сьогодні, якщо час ще не минув, інакше через 7 днів. Час без дати, що вже минув, -> завтра.
-5. scheduled_time = logical_date + час ("YYYY-MM-DDTHH:mm:00") або null. deadline = "YYYY-MM-DDT23:59:00" або null; з deadline scheduled_time = null. duration_minutes — лише сказана тривалість.
+3. Час — 24 год. 1–8 без "ранку"/"am" = 13–20 ("о 8"=20:00, "о 7 ранку"=07:00). "з 8 до 17"=08:00. Кожен пункт бере лише свій час.
+4. Дата. Без дати -> сьогодні. Дата на початку діє на всі пункти, біля пункту — тільки на нього. День тижня -> найближчий (сьогоднішній після часу -> +7 дн). Минулий час без дати -> завтра.
+5. scheduled_time = "YYYY-MM-DDTHH:mm:00" або null (00:00..$dsH:$dsM -> день після logical_date). deadline = "YYYY-MM-DDT23:59:00" або null; з deadline scheduled_time = null. duration_minutes — лише сказана.
 6. habit: repeat_days (1=Пн..7=Нд), times_per_week; "з завтра" -> logical_date завтра, інакше сьогодні.
 7. title: дія з великої літери, до 5 слів, без часу, дати, "додай", "треба", "нагадай". Перелік речей пиши повністю. Інші деталі -> description, інакше null.
 8. Не впевнений у полі -> null. Не вгадуй дату, час чи предмет.

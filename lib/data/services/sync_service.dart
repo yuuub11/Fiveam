@@ -218,6 +218,9 @@ class SyncService implements SyncPort {
     _pendingDeletes.clear();
     _pendingUndeletes.clear();
     _pendingR2Deletes.clear();
+    _unparsedSince.clear();
+    _lastR2PullAt = null;
+    cloudLimit.value = null;
     _tombLoad = null;
   }
 
@@ -411,6 +414,10 @@ class SyncService implements SyncPort {
       _cursors.clear();
       _stateVersion++;
       _hashes.clear();
+      _unparsedSince.clear();
+      _lastR2PullAt = null;
+      cloudLimit.value = null;
+      await _saveUnparsed();
       await _saveSyncState();
       await _saveTombstones();
       CloudKvService.deepWorkChanged.value++;
@@ -444,6 +451,7 @@ class SyncService implements SyncPort {
     _hashes.clear();
     _unparsedSince.clear();
     _lastR2PullAt = null;
+    cloudLimit.value = null;
     _stateVersion++;
     await _saveUnparsed();
     await _saveDayOps();
@@ -533,7 +541,10 @@ class SyncService implements SyncPort {
   /// Returns 0 if allowed, or the remaining seconds until allowed.
   int checkSyncRateLimitSeconds() {
     final now = DateTime.now();
-    _syncHistory.removeWhere((t) => now.difference(t).inSeconds >= 60);
+    _syncHistory.removeWhere((t) {
+      final age = now.difference(t);
+      return age.isNegative || age.inSeconds >= 60;
+    });
     if (_syncHistory.length >= 2) {
       final oldestInWindow = _syncHistory.first;
       final remaining = 60 - now.difference(oldestInWindow).inSeconds;
@@ -545,7 +556,10 @@ class SyncService implements SyncPort {
   /// Records a manual sync timestamp for rate limiting.
   void recordSyncAttempt() {
     final now = DateTime.now();
-    _syncHistory.removeWhere((t) => now.difference(t).inSeconds >= 60);
+    _syncHistory.removeWhere((t) {
+      final age = now.difference(t);
+      return age.isNegative || age.inSeconds >= 60;
+    });
     _syncHistory.add(now);
   }
 
@@ -1051,6 +1065,7 @@ class SyncService implements SyncPort {
     _tombstones[key] = ServerClock.now().millisecondsSinceEpoch;
     _pendingUndeletes.remove(key);
     _pendingDeletes.add(key);
+    _incoming.remove(key);
     _queueR2Delete(kind, id);
     await _saveTombstones();
     if (!isConfigured) return;
@@ -1136,6 +1151,7 @@ class SyncService implements SyncPort {
               .inFilter('id', chunk)
               .timeout(_requestTimeout),
         ]);
+        if (owner != _activePairKey) return;
         for (final id in chunk) {
           final key = '$kind:$id';
           _pendingDeletes.remove(key);
@@ -1144,10 +1160,11 @@ class SyncService implements SyncPort {
         _stateVersion++;
         sent = true;
       } catch (e) {
+        _runErrors++;
         _log('[SYNC DELETE $kind x${chunk.length} ERROR] $e');
       }
     }
-    if (sent) await _saveTombstones();
+    if (sent && owner == _activePairKey) await _saveTombstones();
   }
 
   Future<void> _uploadDelete(String kind, String id, String owner) async {
@@ -1167,11 +1184,13 @@ class SyncService implements SyncPort {
             .match({'id': id, 'sync_user_id': owner})
             .timeout(_requestTimeout),
       ]);
+      if (owner != _activePairKey) return;
       _pendingDeletes.remove(key);
       _stateVersion++;
       _hashes.remove(key);
       await _saveTombstones();
     } catch (e) {
+      _runErrors++;
       _log('[SYNC DELETE $kind ERROR] $e');
     }
   }
@@ -1195,9 +1214,11 @@ class SyncService implements SyncPort {
                 .delete()
                 .match({'sync_user_id': owner, 'kind': kind, 'id': id})
                 .timeout(_requestTimeout);
+            if (owner != _activePairKey) return;
             _pendingUndeletes.remove(key);
             await _saveTombstones();
           } catch (e) {
+            _runErrors++;
             _log('[SYNC UNDELETE ERROR] $e');
           }
         }),
@@ -1501,13 +1522,20 @@ class SyncService implements SyncPort {
     int pageSize = _pageSize,
   }) async {
     await _loadSyncState();
-    final since = _cursors[name];
+    final rawSince = _cursors[name];
+    final parsedSince = rawSince == null ? null : DateTime.tryParse(rawSince);
+    // Apply overlap only to the query so _cursors keeps the exact max timestamp for digest comparison.
+    final since = parsedSince == null
+        ? rawSince
+        : parsedSince.toUtc().subtract(SyncCodec.cursorOverlap).toIso8601String();
     // Server-corrected: a device clock behind the server pinned the cursor
     // behind the newest row, and every pull read those rows again.
     final askedAt = ServerClock.now().toUtc();
     final byId = <String, dynamic>{};
     String? lastTime = since;
     String? lastId;
+    String? lastKind;
+    final isDeleted = table == _deletedTable;
     for (;;) {
       var q = _supabase!
           .from(table)
@@ -1515,14 +1543,25 @@ class SyncService implements SyncPort {
           .eq('sync_user_id', _activePairKey);
       if (lastTime != null) {
         if (lastId != null) {
-          q = q.or('$timeColumn.gt.$lastTime,and($timeColumn.eq.$lastTime,id.gt.$lastId)');
+          if (isDeleted && lastKind != null) {
+            q = q.or(
+              '$timeColumn.gt.$lastTime,'
+              'and($timeColumn.eq.$lastTime,id.gt.$lastId),'
+              'and($timeColumn.eq.$lastTime,id.eq.$lastId,kind.gt.$lastKind)',
+            );
+          } else {
+            q = q.or(
+                '$timeColumn.gt.$lastTime,and($timeColumn.eq.$lastTime,id.gt.$lastId)');
+          }
         } else {
           q = q.gte(timeColumn, lastTime);
         }
       }
-      final List page = await q
+      var ordered = q
           .order(timeColumn, ascending: true)
-          .order('id', ascending: true)
+          .order('id', ascending: true);
+      if (isDeleted) ordered = ordered.order('kind', ascending: true);
+      final List page = await ordered
           .limit(pageSize)
           .timeout(_requestTimeout);
       for (final r in page) {
@@ -1535,11 +1574,17 @@ class SyncService implements SyncPort {
       final tail = page.last as Map;
       final nextTime = tail[timeColumn]?.toString();
       final nextId = tail['id']?.toString();
-      if (nextTime == null || nextId == null || (nextTime == lastTime && nextId == lastId)) {
+      final nextKind = isDeleted ? tail['kind']?.toString() : null;
+      if (nextTime == null ||
+          nextId == null ||
+          (nextTime == lastTime &&
+              nextId == lastId &&
+              (!isDeleted || nextKind == lastKind))) {
         break;
       }
       lastTime = nextTime;
       lastId = nextId;
+      lastKind = nextKind;
     }
     final rows = byId.values.toList();
     DateTime? newest;
@@ -1547,7 +1592,11 @@ class SyncService implements SyncPort {
       final t = DateTime.tryParse('${r[timeColumn]}');
       if (t != null && (newest == null || t.isAfter(newest))) newest = t;
     }
-    return (rows: rows, cursor: cursorFor(newest, askedAt));
+    final exactCursor = newest == null
+        ? null
+        : (newest.toUtc().isAfter(askedAt) ? askedAt : newest.toUtc())
+            .toIso8601String();
+    return (rows: rows, cursor: exactCursor);
   }
 
   /// The next cursor: the newest change seen, never later than the time of
@@ -1662,6 +1711,9 @@ class SyncService implements SyncPort {
     _pendingR2Deletes.clear();
     _echo.clear();
     _keyMutations.clear();
+    _unparsedSince.clear();
+    _lastR2PullAt = null;
+    cloudLimit.value = null;
     _tombLoad = null;
     _dayOps.clear();
     unawaited(_saveDayOps());
@@ -1927,10 +1979,11 @@ class SyncService implements SyncPort {
         final now = DateTime.now();
         final r2Due = _lastR2PullAt == null ||
             now.difference(_lastR2PullAt!) >= _r2PullInterval;
-        final arch = needsPullFromDigest(d, 'archive', 'archive')
-            ? await pullArchive()
+        final archiveDirty = needsPullFromDigest(d, 'archive', 'archive');
+        final arch = archiveDirty
+            ? await pullArchive(pullR2: r2Due)
             : (r2Due ? await pullR2Archive() : 0);
-        if (r2Due || needsPullFromDigest(d, 'archive', 'archive')) {
+        if (r2Due) {
           _lastR2PullAt = now;
         }
         return n + arch;
@@ -2235,6 +2288,9 @@ class SyncService implements SyncPort {
       }
       await _flushPendingDeletes();
       await _flushDayOps();
+      // Merge local habit year bits before pullAll() so backup-merged days are
+      // OR-merged into the cloud instead of overwritten by pullHabitYears().
+      final mergedLogs = await _mergeHabitYears();
       final pulled = await pullAll(digest: digest, tombstonesPulled: true);
       // A limit seen earlier (yesterday's daily one) may be over: ask now,
       // else this sync sends nothing and the records wait for the next one.
@@ -2261,10 +2317,6 @@ class SyncService implements SyncPort {
             for (final h in habits.allHabits) (h.id, h, h.toMap),
           ]),
         ),
-        // Days of a habit that no longer exists here stay local: the server
-        // deleted them with the habit, and sending them would bring back
-        // orphan rows (an offline device after a delete elsewhere).
-        _mergeHabitYears(),
         _pushChanged(
           'subject',
           _changedOnly('subject', [
@@ -2280,12 +2332,12 @@ class SyncService implements SyncPort {
         'tasks': pulled['tasks']! + pushed[0],
         'slots': pulled['slots']! + pushed[1],
         'habits': pulled['habits']! + pushed[2],
-        'logs': pulled['logs']! + pushed[3],
-        'subjects': pulled['subjects']! + pushed[4],
+        'logs': pulled['logs']! + mergedLogs,
+        'subjects': pulled['subjects']! + pushed[3],
       };
       _lastSyncFailed = _runErrors > 0;
       _log('[SYNC ALL COMPLETE] $counts errors=$_runErrors');
-      final totalPushed = pushed.fold<int>(0, (a, b) => a + b);
+      final totalPushed = pushed.fold<int>(mergedLogs, (a, b) => a + b);
       if (totalPushed > 0 || cloudLimit.value != null) {
         unawaited(_checkQuota());
       }

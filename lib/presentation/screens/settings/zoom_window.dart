@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import '../../widgets/df_ui.dart';
+import '../../widgets/app_toast.dart';
 import '../../widgets/link_sheet.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -72,10 +73,27 @@ class _ZoomWindowState extends State<ZoomWindow> {
         final custom =
             widget.groupSubjects.isEmpty || selectedSubject == '__custom__';
 
+        var saving = false;
         Future<void> save() async {
+        if (saving) return;
         final subj = customSubjectCtrl.text.trim();
         final link = urlCtrl.text.trim();
         if (subj.isEmpty || link.isEmpty) return;
+        final uri = Uri.tryParse(link);
+        final scheme = uri?.scheme.toLowerCase() ?? '';
+        if (uri == null ||
+            !const {'http', 'https', 'zoommtg', 'zoomus'}.contains(scheme)) {
+          if (mounted) {
+            AppToast.showError(
+              context,
+              tr('Некоректне посилання (потрібно https://)',
+                  'Invalid link (use https://)'),
+            );
+          }
+          return;
+        }
+        saving = true;
+        try {
 
         // One day of the week: a key per week, any class type.
         if (selectedDay != 0) {
@@ -121,6 +139,16 @@ class _ZoomWindowState extends State<ZoomWindow> {
           _setLinks(updatedLinks);
         }
         if (ctx.mounted) Navigator.pop(ctx);
+        } catch (e) {
+          if (mounted) {
+            AppToast.showError(
+              context,
+              tr('Не вдалося зберегти посилання', 'Could not save the link'),
+            );
+          }
+        } finally {
+          saving = false;
+        }
         }
 
         InputDecoration deco(String hint, {Widget? suffix}) => InputDecoration(

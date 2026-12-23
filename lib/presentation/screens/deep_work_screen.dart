@@ -674,6 +674,7 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
                         : AppTheme.success,
                     fontWeight: FontWeight.w600,
                     fontFamily: AppTheme.monoFontFamily,
+                    fontFeatures: AppTheme.tabular,
                     fontSize: 16,
                   ),
                 ),
@@ -893,7 +894,11 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
                 _isActive
                     ? tr('хв залишилось', 'min left')
                     : '${tr('хв', 'min')} · +${_selectedMinutes * 10} XP',
-                style: TextStyle(fontSize: 15, color: AppTheme.text2),
+                style: TextStyle(
+                  fontSize: 15,
+                  color: AppTheme.text2,
+                  fontFeatures: AppTheme.tabular,
+                ),
               ),
             ],
           ),
@@ -946,11 +951,9 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
                   _buildStepperBtn(
                     svg: StudyOsSvgIcons.minusSvg,
                     tooltip: tr('Зменшити', 'Decrease'),
-                    onTap: () {
-                      if (_selectedMinutes > 5) {
-                        setState(() => _selectedMinutes -= 5);
-                      }
-                    },
+                    onTap: _selectedMinutes > 5
+                        ? () => setState(() => _selectedMinutes -= 5)
+                        : null,
                   ),
                   SizedBox(
                     width: 76,
@@ -963,11 +966,9 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
                   _buildStepperBtn(
                     svg: StudyOsSvgIcons.plusSvg,
                     tooltip: tr('Збільшити', 'Increase'),
-                    onTap: () {
-                      if (_selectedMinutes < 180) {
-                        setState(() => _selectedMinutes += 5);
-                      }
-                    },
+                    onTap: _selectedMinutes < 180
+                        ? () => setState(() => _selectedMinutes += 5)
+                        : null,
                   ),
                 ],
               ),
@@ -995,7 +996,7 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
   Widget _buildStepperBtn({
     String? svg,
     String? tooltip,
-    required VoidCallback onTap,
+    required VoidCallback? onTap,
   }) {
     return DfIconButton(
       svg: svg ?? StudyOsSvgIcons.plusSvg,

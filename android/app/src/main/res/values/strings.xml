@@ -7,4 +7,5 @@
     <string name="plan_widget_description">Пункти плану на сьогодні</string>
     <string name="widget_open_link">Відкрити посилання</string>
     <string name="widget_mark_done">Позначити виконаним</string>
+    <string name="widget_mark_undone">Зняти позначку</string>
 </resources>

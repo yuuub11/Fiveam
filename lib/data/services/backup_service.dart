@@ -17,6 +17,10 @@ class BackupService {
   /// and that a restore keeps from this device: sign-in tokens and the
   /// user's own API keys.
   static const secretSettingsFields = SecretStore.fields;
+  static const localOnlySettingsFields = [
+    ...SecretStore.fields,
+    'obsidian_vault_path',
+  ];
 
   static bool isBackedUpKey(String key) {
     final k = key.toLowerCase();
@@ -100,16 +104,18 @@ class BackupService {
     try {
       final m = jsonDecode(settingsJson);
       if (m is Map) {
-        for (final f in secretSettingsFields) {
+        for (final f in localOnlySettingsFields) {
           m.remove(f);
         }
         return jsonEncode(m);
       }
     } catch (e, st) {
-      // Not silent: kept in the error log (type and place only).
+      // Not silent: kept in the error log (type and place only). Fail closed
+      // so corrupt settings JSON can never leak secrets into an export.
       ErrorLog.record(e, st);
+      return '{}';
     }
-    return settingsJson;
+    return '{}';
   }
 
   /// Replaces the backed-up keys with [data] (from [dump]). Sign-in, sync
@@ -192,7 +198,7 @@ class BackupService {
       try {
         final m = jsonDecode(current);
         if (m is Map) {
-          for (final f in secretSettingsFields) {
+          for (final f in localOnlySettingsFields) {
             if (m[f] != null) keepTokens[f] = m[f];
           }
         }

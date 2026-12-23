@@ -9,7 +9,7 @@
     "background_color": "#0E1014",
     "theme_color": "#0E1014",
     "description": "Fiveam — план дня, звички, розклад і фокус.",
-    "orientation": "portrait-primary",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

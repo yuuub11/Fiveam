@@ -136,9 +136,17 @@ class CloudAuthService {
     final listeners = <StreamSubscription<HttpRequest>>[];
     for (final srv in [server, ?server6]) {
       listeners.add(
-        srv.listen(requests.add, onError: requests.addError, onDone: () {
-          if (--open == 0) unawaited(requests.close());
-        }),
+        srv.listen(
+          (req) {
+            if (!requests.isClosed) requests.add(req);
+          },
+          onError: (Object err, StackTrace st) {
+            if (!requests.isClosed) requests.addError(err, st);
+          },
+          onDone: () {
+            if (--open == 0 && !requests.isClosed) unawaited(requests.close());
+          },
+        ),
       );
     }
     try {
@@ -309,6 +317,15 @@ class CloudAuthService {
           .timeout(const Duration(seconds: 10));
     } catch (e) {
       debugPrint('[CLOUD AUTH SIGN OUT] $e');
+      if (!isLocal) {
+        try {
+          await _client?.auth
+              .signOut(scope: SignOutScope.local)
+              .timeout(const Duration(seconds: 10));
+        } catch (e2) {
+          debugPrint('[CLOUD AUTH LOCAL SIGN OUT] $e2');
+        }
+      }
     }
   }
 }

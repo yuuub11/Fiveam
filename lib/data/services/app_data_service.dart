@@ -26,6 +26,7 @@ import 'subject_tasks_service.dart';
 import 'sync_service.dart';
 import 'tasks_storage_service.dart';
 import 'ui_prefs_service.dart';
+import 'voice_recordings.dart';
 
 /// Whole-app data operations: backup export, backup restore and the full
 /// reset. They touch every store, so they live here and not in
@@ -79,7 +80,13 @@ class AppDataService {
       if (decoded['prefs'] != null && decoded['prefs'] is! Map) return false;
 
       // The current data, to put back if a step below fails.
-      if (rollback) before = await exportFullBackupJson();
+      if (rollback) {
+        try {
+          before = await exportFullBackupJson();
+        } catch (e) {
+          debugPrint('[RESTORE BACKUP] could not snapshot current data: $e');
+        }
+      }
       writing = true;
 
       // Format 3.0: every key at once; record lists go straight into
@@ -111,7 +118,9 @@ class AppDataService {
           }
         }
         final written = await BackupService.restore(prefs, otherPrefs);
-        if (written == 0 && collectionPrefs.isEmpty) return false;
+        if (written == 0 && (collectionPrefs.isEmpty || otherPrefs.isNotEmpty)) {
+          return false;
+        }
         await RecordStore.restoreCollections(collectionPrefs);
         _s.forgetCache();
         await _s.getSettings();
@@ -134,8 +143,10 @@ class AppDataService {
         ExternalCalendarService().reset();
         // The restored settings and focus history go to the cloud (if cloud
         // settings sync is on); else the older cloud copy would win.
-        unawaited(CloudKvService().pushSettings());
-        unawaited(CloudKvService().pushDeepWork());
+        if (restampAndPush) {
+          unawaited(CloudKvService().pushSettings());
+          unawaited(CloudKvService().pushDeepWork());
+        }
       }
 
       // 1. Restore Settings (2.0 files; 3.0 restored them above)
@@ -224,7 +235,10 @@ class AppDataService {
       // pushes them, so newer cloud copies do not replace them.
       if (restampAndPush && habits == null && tasks == null && slots == null) {
         if (habitsService.allHabits.isNotEmpty) {
-          await habitsService.saveAllHabits(habitsService.allHabits.toList());
+          await habitsService.saveAllHabits(
+            habitsService.allHabits.toList(),
+            pushToCloud: true,
+          );
         }
         if (tasksService.allTasks.isNotEmpty) {
           await tasksService.saveTasks(
@@ -253,7 +267,11 @@ class AppDataService {
     } catch (e) {
       debugPrint('[RESTORE BACKUP ERROR] $e');
       if (writing && before != null) {
-        final back = await _restore(before, rollback: false);
+        final back = await _restore(
+          before,
+          rollback: false,
+          restampAndPush: false,
+        );
         debugPrint('[RESTORE BACKUP] previous data put back: $back');
       }
       return false;
@@ -285,8 +303,9 @@ class AppDataService {
       await RecordStore.clearAll();
       // Tokens and keys live in the system key store, not in prefs.
       secretsCleared = await SecretStore.clear();
-      // The weekly backups hold the same data.
+      // The weekly backups and temp voice recordings hold the same data.
       final copiesDeleted = await LocalCopies.deleteAll();
+      await VoiceRecordings.cleanOld(age: Duration.zero);
       _s.forgetCache();
       // The memory copy too: the next error would save the old lines again.
       await ErrorLog.clear();

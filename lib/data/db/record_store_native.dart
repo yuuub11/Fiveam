@@ -138,8 +138,12 @@ AppDatabase openCheckedDatabase(String path, {bool check = false}) {
       rethrow;
     }
     db?.close();
+    final dbFile = File(path);
+    final backupDir = Directory('${dbFile.parent.path}${Platform.pathSeparator}backups');
+    backupDir.createSync(recursive: true);
+    final baseName = dbFile.uri.pathSegments.last;
     final stamp = DateTime.now().toUtc().toIso8601String().replaceAll(':', '-');
-    final aside = '$path.broken-$stamp';
+    final aside = '${backupDir.path}${Platform.pathSeparator}$baseName.broken-$stamp';
     for (final suffix in ['', '-wal', '-shm']) {
       try {
         final f = File('$path$suffix');
@@ -148,8 +152,7 @@ AppDatabase openCheckedDatabase(String path, {bool check = false}) {
         if (suffix.isEmpty) rethrow;
       }
     }
-    final dbFile = File(path);
-    _pruneBrokenFiles(dbFile.parent, dbFile.uri.pathSegments.last);
+    _pruneBrokenFiles(backupDir, baseName);
     final fresh = sqlite3.open(path);
     _setPragmas(fresh);
     return AppDatabase(fresh, setAside: aside, filePath: path);
@@ -248,7 +251,12 @@ void runSchemaMigrations(
   }
   final path = db.filePath;
   if (path != null && path.isNotEmpty) {
-    db.createBackupSnapshot('$path.pre-v$v.bak');
+    final dbFile = File(path);
+    final backupDir = Directory('${dbFile.parent.path}${Platform.pathSeparator}backups');
+    backupDir.createSync(recursive: true);
+    final baseName = dbFile.uri.pathSegments.last;
+    db.createBackupSnapshot(
+        '${backupDir.path}${Platform.pathSeparator}$baseName.pre-v$v.bak');
   }
   var open = false;
   try {
