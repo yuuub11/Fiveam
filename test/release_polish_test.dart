@@ -472,7 +472,7 @@ void main() {
     test('calendar events can be ticked in the plan', () async {
       final svc = ExternalCalendarService();
       await svc.loadDone();
-      final day = LogicalDateHelper.formatKey(DateTime.now());
+      final day = LogicalDateHelper.formatKey(LogicalDateHelper.currentLogicalDate());
       expect(svc.isDone(day, 'ev1'), isFalse);
       await svc.toggleDone(day, 'ev1');
       expect(svc.isDone(day, 'ev1'), isTrue);

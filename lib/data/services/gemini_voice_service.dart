@@ -38,6 +38,16 @@ class GeminiVoiceService {
     }
   }
 
+  /// Tests: no model or limit is remembered from the test before.
+  @visibleForTesting
+  static void resetForTest() {
+    httpForTest = null;
+    _cachedWorkingModel = null;
+    _cachedModelAt = null;
+    _workingChatModel.clear();
+    _limitedUntil.clear();
+  }
+
   /// Tests: a fake HTTP client for AI requests.
   @visibleForTesting
   static http.Client? httpForTest;

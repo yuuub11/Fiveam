@@ -24,8 +24,9 @@ void main() {
       sw.stop();
 
       expect(score.done, 1825);
-      expect(score.possible, greaterThanOrEqualTo(3650));
-      expect(sw.elapsedMilliseconds, lessThan(200));
+      expect(score.possible, 3653);
+      // Only a hang fails here; the time limits are in test/stress.
+      expect(sw.elapsedMilliseconds, lessThan(5000));
     });
 
     test('weekly habit respects frequency cap per ISO week', () {

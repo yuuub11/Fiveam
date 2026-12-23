@@ -14,11 +14,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(() => LogicalDateHelper.clock = () => DateTime(2026, 12, 7, 12));
+  tearDown(() => LogicalDateHelper.clock = DateTime.now);
+
   Future<void> initServices() async {
     SharedPreferences.setMockInitialValues({});
     await SettingsService().getSettings();
-    await HabitsStorageService().init();
-    await TasksStorageService().init();
+    await HabitsStorageService().clearAllHabitsData();
+    await TasksStorageService().clearAll();
     await UiPrefsService().init();
   }
 
@@ -115,7 +118,7 @@ void main() {
   });
 
   test('TasksScreenState.isOverdue respects 23:59 logical day boundary', () {
-    final now = DateTime.now();
+    final now = LogicalDateHelper.clock();
     final todayLogical = LogicalDateHelper.currentLogicalDate();
     final taskTodayEnd = SubjectTask(
       id: 't1',

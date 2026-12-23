@@ -1,47 +1,83 @@
-import 'package:material_ui/material_ui.dart';
-import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:daily_tracker_app/data/services/external_calendar_service.dart';
-import 'package:daily_tracker_app/presentation/widgets/df_ui.dart';
+import 'dart:convert';
 
-/// The same widget tree as Settings → Sync → calendars.
-Widget _list(List<CalendarInfo> list) {
+import 'package:daily_tracker_app/data/services/external_calendar_service.dart';
+import 'package:daily_tracker_app/data/services/settings_service.dart';
+import 'package:daily_tracker_app/presentation/screens/settings/sync_window.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Settings → Sync → Calendars.
+void main() {
   final svc = ExternalCalendarService();
-  return ListenableBuilder(
-    listenable: svc,
-    builder: (context, _) => DfGroup(children: [
-      for (final c in list)
-        DfRow(
-          key: ValueKey('cal_${c.id}'),
-          onTap: () => svc.setCalendarVisible(c.id, svc.isHidden(c.id)),
-          body: DfRowText(title: c.name, titleLines: 1),
-          trailing: DfSwitch(
-            key: ValueKey('sw_${c.id}'),
-            value: !svc.isHidden(c.id),
-            onChanged: (v) => svc.setCalendarVisible(c.id, v),
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    await SettingsService().getSettings();
+    await SettingsService().saveSettings(
+      SettingsService().cachedSettings.copyWith(
+        calendarSyncTarget: 'google',
+        googleCalendarSync: true,
+        googleCalendarConnected: true,
+        googleCalendarEmail: 'a@b.c',
+        googleCalendarAccessToken: 't',
+      ),
+    );
+    svc.reset();
+    ExternalCalendarService.tokenForTest = (_) async => 't';
+    ExternalCalendarService.httpForTest = MockClient((r) async {
+      if (!r.url.path.contains('calendarList')) {
+        return http.Response('{"items":[]}', 200);
+      }
+      return http.Response(
+          jsonEncode({
+            'items': [
+              {'id': 'work', 'summary': 'Work', 'accessRole': 'owner', 'selected': true},
+            ],
+          }),
+          200);
+    });
+  });
+  tearDown(() {
+    ExternalCalendarService.tokenForTest = null;
+    ExternalCalendarService.httpForTest = null;
+    svc.reset();
+  });
+
+  testWidgets('a tap hides a calendar at once, another shows it', (t) async {
+    t.view.physicalSize = const Size(412, 1600) * 2;
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    final vault = TextEditingController();
+    addTearDown(vault.dispose);
+    await t.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: SyncWindow(
+            vaultController: vault,
+            onFieldEdited: () {},
+            onConnectGoogle: ({bool chooseAccount = false}) async {},
+            onDisconnectGoogle: () async {},
+            onSyncGoogle: () async {},
           ),
         ),
-    ]),
-  );
-}
-
-void main() {
-  testWidgets('calendar switch moves at once', (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    const cals = [CalendarInfo('a', 'Робота', null, false)];
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: _list(cals))));
-    final svc = ExternalCalendarService();
-    expect(svc.isHidden('a'), isFalse);
-
-    await tester.tap(find.byKey(const ValueKey('sw_a')));
-    await tester.pump();
-    expect(svc.isHidden('a'), isTrue, reason: 'switch tap hides');
-    expect(tester.widget<DfSwitch>(find.byKey(const ValueKey('sw_a'))).value,
-        isFalse);
-
-    await tester.tap(find.text('Робота'));
-    await tester.pump();
-    expect(svc.isHidden('a'), isFalse, reason: 'row tap shows again');
-    await tester.pump(const Duration(seconds: 1));
+      ),
+    ));
+    await t.pump(const Duration(milliseconds: 300));
+    await t.tap(find.text('Календарі'));
+    for (var i = 0; i < 8; i++) {
+      await t.pump(const Duration(milliseconds: 150));
+    }
+    expect(svc.isHidden('work'), isFalse);
+    await t.tap(find.text('Work'));
+    await t.pump();
+    expect(svc.isHidden('work'), isTrue);
+    await t.tap(find.text('Work'));
+    await t.pump();
+    expect(svc.isHidden('work'), isFalse);
+    await t.pump(const Duration(seconds: 2));
+    expect(t.takeException(), isNull);
   });
 }

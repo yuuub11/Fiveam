@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:daily_tracker_app/core/theme/app_theme.dart';
+import 'package:daily_tracker_app/data/services/settings_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -44,9 +48,9 @@ Future<void> _seed() async {
     title: _long,
     description: _long,
     logicalDate: today,
-    deadline: DateTime.now().add(const Duration(days: 2)),
+    deadline: DateTime(2026, 12, 9),
     category: 'Вища математика',
-    updatedAt: DateTime.now(),
+    updatedAt: DateTime(2026, 12, 7),
   ));
   await HabitsStorageService().upsertHabitWithDeduplication(StoredHabit(
     id: 'smoke_habit_1',
@@ -59,14 +63,25 @@ Future<void> _seed() async {
 
 /// Opens every tab, sub-tab, Settings section and Personalization group on a
 /// small phone, a normal phone (also with large system text) and a desktop
-/// window. A layout overflow or any exception fails the test.
+/// window, in both languages, on dark and light palettes. A layout overflow or any exception fails the test.
 void main() {
-  const cases = <String, (Size, double)>{
-    'small phone 320x640': (Size(320, 640), 1.0),
-    'phone 412x915': (Size(412, 915), 1.0),
-    'phone 412x915, system text 130%': (Size(412, 915), 1.3),
-    'desktop 1280x800': (Size(1280, 800), 1.0),
+  // Window, text scale, language, palette.
+  const cases = <String, (Size, double, String, String)>{
+    'small phone 320x640': (Size(320, 640), 1.0, 'uk', 'graphite'),
+    'phone 412x915': (Size(412, 915), 1.0, 'uk', 'graphite'),
+    'phone 412x915, system text 130%': (Size(412, 915), 1.3, 'uk', 'graphite'),
+    'desktop 1280x800': (Size(1280, 800), 1.0, 'uk', 'graphite'),
+    'small phone, English, light': (Size(320, 640), 1.0, 'en', 'light'),
+    'phone, English, paper': (Size(412, 915), 1.0, 'en', 'paper'),
   };
+
+  // A tap that hits nothing fails the test.
+  setUp(() => WidgetController.hitTestWarningShouldBeFatal = true);
+  tearDown(() {
+    WidgetController.hitTestWarningShouldBeFatal = false;
+    LogicalDateHelper.clock = DateTime.now;
+    AppTheme.applySettings(palette: 'auto', accent: 'auto');
+  });
 
   Future<void> frames(WidgetTester t, [int n = 6]) async {
     for (var i = 0; i < n; i++) {
@@ -83,25 +98,36 @@ void main() {
     // A lazy list builds only what is on screen: scroll the innermost
     // list to it first.
     if (f.evaluate().isEmpty) {
-      try {
-        await t.scrollUntilVisible(f, 250,
-            scrollable: find.byType(Scrollable).last, maxScrolls: 40);
-      } catch (_) {}
+      final list = find.byType(Scrollable).last;
+      for (var i = 0; i < 40 && f.evaluate().isEmpty; i++) {
+        await t.drag(list, const Offset(0, -250), warnIfMissed: false);
+        await t.pump(const Duration(milliseconds: 50));
+      }
     }
     expect(f, findsWidgets, reason: 'text "$text" not found');
     await t.ensureVisible(f.first);
-    await t.tap(f.first, warnIfMissed: false);
+    await t.tap(f.first);
     await frames(t);
+    expect(t.takeException(), isNull, reason: 'after "$text"');
   }
 
   for (final e in cases.entries) {
     testWidgets('all screens render without errors: ${e.key}', (t) async {
-      SharedPreferences.setMockInitialValues({});
+      final (size, textScale, lang, palette) = e.value;
+      String l(String uk, String en) => lang == 'en' ? en : uk;
+      // A Monday: the class screen has no Sunday.
+      LogicalDateHelper.clock = () => DateTime(2026, 12, 7, 12);
+      SharedPreferences.setMockInitialValues({
+        SettingsService.settingsKey:
+            jsonEncode({'language': lang, 'color_palette_id': palette}),
+      });
+      SettingsService().forgetCache();
+      await t.runAsync(() => SettingsService().getSettings());
+      AppTheme.applySettings(palette: palette, accent: 'auto');
       await HabitsStorageService().init();
       await TasksStorageService().init();
       await UiPrefsService().init();
       await _seed();
-      final (size, textScale) = e.value;
       t.view.physicalSize = size * 2;
       t.view.devicePixelRatio = 2;
       t.platformDispatcher.textScaleFactorTestValue = textScale;
@@ -115,46 +141,47 @@ void main() {
         final f = find.text(name);
         // A main tab that is missing is a broken screen, not a skip.
         expect(f, findsWidgets, reason: 'tab "$name" not found');
-        await t.tap(f.last, warnIfMissed: false);
+        await t.tap(f.last);
         await frames(t);
+        expect(t.takeException(), isNull, reason: 'tab "$name"');
       }
 
-      await tab('План');
+      await tab(l('План', 'Plan'));
       final next = LogicalDateHelper.nextLogicalDate();
-      await tapText(t, 'Задачі');
+      await tapText(t, l('Задачі', 'Tasks'));
       await tapText(t, '${next.day}');
-      await tapText(t, 'далі');
+      await tapText(t, l('далі', 'later'));
       // The desktop layout shows the schedule and the tasks side by side:
       // no switch between them.
-      if (size.width < 1000) await tapText(t, 'Розклад');
-      await tab('КПІ');
-      await tapText(t, 'Задачі');
-      await tapText(t, 'Пари');
-      await tab('Звички');
-      await tapText(t, 'Тиждень');
-      await tapText(t, 'Загалом');
-      await tapText(t, 'Сьогодні');
+      if (size.width < 1000) await tapText(t, l('Розклад', 'Schedule'));
+      await tab(l('КПІ', 'KPI'));
+      await tapText(t, l('Задачі', 'Tasks'));
+      await tapText(t, l('Пари', 'Classes'));
+      await tab(l('Звички', 'Habits'));
+      await tapText(t, l('Тиждень', 'Week'));
+      await tapText(t, l('Загалом', 'Overall'));
+      await tapText(t, l('Сьогодні', 'Today'));
       await tab('Deep Work');
-      await tab('Аналітика');
-      await tab('План');
+      await tab(l('Аналітика', 'Analytics'));
+      await tab(l('План', 'Plan'));
 
       // Settings, each section, and every Personalization group.
       // Phone: the gear in the header (a tooltip); desktop: the side
       // navigation item (a label).
-      var gear = find.byTooltip('Налаштування');
-      if (gear.evaluate().isEmpty) gear = find.text('Налаштування');
+      var gear = find.byTooltip(l('Налаштування', 'Settings'));
+      if (gear.evaluate().isEmpty) gear = find.text(l('Налаштування', 'Settings'));
       expect(gear, findsWidgets, reason: 'no Settings button');
       {
-        await t.tap(gear.first, warnIfMissed: false);
+        await t.tap(gear.first);
         await frames(t, 8);
         for (final section in [
-          'Група та розклад КПІ',
-          'Zoom-посилання',
-          'Мова',
-          'Штучний інтелект',
-          'Сповіщення',
-          'Логічна доба',
-          'Синхронізація',
+          l('Група та розклад КПІ', 'KPI group & schedule'),
+          l('Zoom-посилання', 'Zoom links'),
+          l('Мова', 'Language'),
+          l('Штучний інтелект', 'AI Assistant'),
+          l('Сповіщення', 'Notifications'),
+          l('Логічна доба', 'Logical day'),
+          l('Синхронізація', 'Sync'),
         ]) {
           await tapText(t, section);
           // Phone: back to the Settings list. Desktop: the list stays
@@ -164,20 +191,20 @@ void main() {
             await frames(t);
           }
         }
-        await tapText(t, 'Персоналізація');
+        await tapText(t, l('Персоналізація', 'Personalization'));
         for (final group in [
-          'Як відмічати виконане',
-          'Цілі в плані',
-          'Вкладки',
-          'Вигляд',
-          'Дата і тиждень',
-          'План і задачі',
-          'Категорії',
-          'Звички',
-          'Звук і вібрація',
-          'Аналітика',
-          'Анімації',
-          'Експорт та імпорт',
+          l('Як відмічати виконане', 'How to mark done'),
+          l('Цілі в плані', 'Goals in the plan'),
+          l('Вкладки', 'Tabs'),
+          l('Вигляд', 'Look'),
+          l('Дата і тиждень', 'Date and week'),
+          l('План і задачі', 'Plan and tasks'),
+          l('Категорії', 'Categories'),
+          l('Звички', 'Habits'),
+          l('Звук і вібрація', 'Sound and vibration'),
+          l('Аналітика', 'Analytics'),
+          l('Анімації', 'Animations'),
+          l('Експорт та імпорт', 'Export and import'),
         ]) {
           // Inside the panel: "Звички" and "Аналітика" are tab names too.
           final panel = find.byType(PersonalizationPanel);

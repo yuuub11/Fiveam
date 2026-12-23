@@ -21,9 +21,14 @@ import 'package:daily_tracker_app/data/services/sync_service.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUp(() {
+  setUp(() async {
+    LogicalDateHelper.clock = () => DateTime(2026, 12, 7, 12);
     SharedPreferences.setMockInitialValues({});
+    // The stores live as long as the app: each test starts with empty ones.
+    await HabitsStorageService().clearAllHabitsData();
+    await TasksStorageService().clearAll();
   });
+  tearDown(() => LogicalDateHelper.clock = DateTime.now);
 
   group('TasksStorageService Tests', () {
     test(
@@ -32,7 +37,7 @@ void main() {
       final tasksService = TasksStorageService();
       await tasksService.init();
 
-      final now = DateTime.now();
+      final now = LogicalDateHelper.clock();
       final dateKey = LogicalDateHelper.formatKey(now);
 
       final task = TaskItem(
@@ -72,7 +77,7 @@ void main() {
       final tasksService = TasksStorageService();
       await tasksService.init();
 
-      final dateKey = LogicalDateHelper.formatKey(DateTime.now());
+      final dateKey = LogicalDateHelper.formatKey(LogicalDateHelper.clock());
 
       // 1. Timed plan slot -> ONLY ScheduleSlotItem
       final slot = ScheduleSlotItem(
@@ -96,7 +101,7 @@ void main() {
         title: 'Купити молоко',
         logicalDate: dateKey,
         scheduledTime: null,
-        updatedAt: DateTime.now(),
+        updatedAt: LogicalDateHelper.clock(),
       );
       await tasksService.addTask(untimedTask);
       expect(tasksService.allTasks.any((t) => t.id == 'task_only_1'), isTrue);
@@ -186,13 +191,13 @@ void main() {
         id: 'task_today_1',
         title: 'Зробити звіт сьогодні',
         logicalDate: todayKey,
-        updatedAt: DateTime.now(),
+        updatedAt: LogicalDateHelper.clock(),
       );
       final tomorrowTask = TaskItem(
         id: 'task_tomorrow_1',
         title: 'Підготувати конспект на завтра',
         logicalDate: tomorrowKey,
-        updatedAt: DateTime.now(),
+        updatedAt: LogicalDateHelper.clock(),
       );
 
       await tasksService.addTask(todayTask);
@@ -220,7 +225,7 @@ void main() {
         logicalDate: yesterdayKey,
         isCompleted: true,
         completedAtDate: yesterdayKey,
-        updatedAt: DateTime.now().subtract(const Duration(days: 1)),
+        updatedAt: LogicalDateHelper.clock().subtract(const Duration(days: 1)),
       );
 
       final pastUncompletedTask = TaskItem(
@@ -228,7 +233,7 @@ void main() {
         title: 'Минуле невиконане (overdue)',
         logicalDate: yesterdayKey,
         isCompleted: false,
-        updatedAt: DateTime.now().subtract(const Duration(days: 1)),
+        updatedAt: LogicalDateHelper.clock().subtract(const Duration(days: 1)),
       );
 
       final todayCompletedTask = TaskItem(
@@ -237,7 +242,7 @@ void main() {
         logicalDate: todayKey,
         isCompleted: true,
         completedAtDate: todayKey,
-        updatedAt: DateTime.now(),
+        updatedAt: LogicalDateHelper.clock(),
       );
 
       await tasksService.addTask(pastCompletedTask);
@@ -624,15 +629,15 @@ void main() {
           id: 'seed_1',
           subjectName: 'Хімія',
           title: 'Домашнє завдання (старий сід)',
-          dueDate: DateTime.now(),
-          createdAt: DateTime.now(),
+          dueDate: LogicalDateHelper.clock(),
+          createdAt: LogicalDateHelper.clock(),
         ).toMap(),
         SubjectTask(
           id: 'voice_kpi_real_1',
           subjectName: 'Загальна фізика',
           title: 'Підготувати протокол ЛР №1',
-          dueDate: DateTime.now(),
-          createdAt: DateTime.now(),
+          dueDate: LogicalDateHelper.clock(),
+          createdAt: LogicalDateHelper.clock(),
         ).toMap(),
       ]);
 
@@ -680,7 +685,7 @@ void main() {
       final service = SubjectTasksService();
       await service.init();
 
-      final now = DateTime.now();
+      final now = LogicalDateHelper.clock();
       final task1 = SubjectTask(
         id: 'st_test_1',
         title: 'Здати лабу 1',
@@ -822,7 +827,7 @@ void main() {
           logicalDate: '2026-10-09',
           title: 'Тестове завдання бекапу',
           category: 'Work',
-          updatedAt: DateTime.now(),
+          updatedAt: LogicalDateHelper.clock(),
         ),
       ]);
 

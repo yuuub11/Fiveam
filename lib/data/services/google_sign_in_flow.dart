@@ -13,6 +13,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/config/app_config.dart';
 import '../../core/localization/app_strings.dart';
 import 'google_mobile_sign_in.dart';
+import 'loopback_redirect.dart';
 import 'settings_service.dart';
 import 'web_google_token.dart';
 
@@ -352,11 +353,7 @@ stroke="$accent" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="roun
           final q = request.uri.queryParameters;
           // Ignore everything that is not our redirect (favicon, probes,
           // requests with a foreign or missing state).
-          final host = request.headers.host;
-          if (request.method != 'GET' ||
-              request.uri.path != '/' ||
-              (host != 'localhost' && host != '127.0.0.1') ||
-              q['state'] != state) {
+          if (!isLoopbackRedirect(request, '/') || q['state'] != state) {
             request.response.statusCode = HttpStatus.notFound;
             await request.response.close();
             continue;

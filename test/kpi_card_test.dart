@@ -13,6 +13,8 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'wait_for.dart';
+
 KpiLesson _lesson(String id, String time, String end, String name, String type,
         String teacher, int week, String day) =>
     KpiLesson(
@@ -49,7 +51,9 @@ void main() {
       await f.load();
     });
 
+    tearDown(() => LogicalDateHelper.clock = DateTime.now);
     setUp(() async {
+      LogicalDateHelper.clock = () => DateTime(2026, 12, 7, 12);
       SharedPreferences.setMockInitialValues({});
       KpiScheduleService.httpForTest = MockClient((r) async => http.Response(
           r.url.path.contains('current') ? '{"currentWeek": 1}' : '[]', 200));
@@ -77,8 +81,7 @@ void main() {
         theme: AppTheme.darkTheme,
         home: ScheduleScreen(onOpenSettings: ([_]) {}, onOpenVoice: () {}),
       ));
-      await t.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await waitFor(t, () => find.text('Хімія').evaluate().isNotEmpty);
       await t.pump(const Duration(seconds: 1));
     }
 

@@ -97,6 +97,10 @@ jobs:
           flutter build windows --release
           if ($LASTEXITCODE -ne 0) { throw "flutter build windows failed ($LASTEXITCODE)" }
           if (-not (Test-Path 'build\windows\x64\runner\Release\fiveam.exe')) { throw 'fiveam.exe not found' }
+      # Windows paths, file locks and the native SQLite library.
+      - name: Tests on Windows
+        shell: pwsh
+        run: flutter test --reporter compact --exclude-tags stress
 
   # The same check for ARM64. Flutter comes from git, as in staging.yml.
   build-windows-arm64:

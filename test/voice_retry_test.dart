@@ -70,7 +70,21 @@ void main() {
         return http.Response.bytes(
             utf8.encode(jsonEncode({'text': 'Купити хліб завтра'})), 200);
       }
-      return http.Response('{}', 400);
+      return http.Response.bytes(
+          utf8.encode(jsonEncode({
+            'choices': [
+              {
+                'message': {
+                  'content': jsonEncode({
+                    'items': [
+                      {'type': 'task', 'title': 'Купити хліб'},
+                    ],
+                  }),
+                },
+              },
+            ],
+          })),
+          200);
     });
 
     Future<void> work() async {

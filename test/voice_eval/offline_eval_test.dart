@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:daily_tracker_app/core/utils/logical_date_helper.dart';
 import 'package:daily_tracker_app/data/services/gemini_voice_service.dart';
 import 'package:daily_tracker_app/data/services/voice_rules.dart';
@@ -59,28 +61,15 @@ void main() {
     }
   });
 
-  const files = [
-    'holdout', 'hard', 'fresh', 'tough1', 'tough2', 'tough3', 'tough4', //
-    'tough5', 'tough6', 'tough7', 'tough8', 'tough9',
-    'tough10', 'real1', 'real2', 'real3', 'real4', 'real5', 'real6', //
-    'real7', 'real8', 'real9', 'real10', 'mini', 'mine', 'fresh11', 'fresh12', 'fresh13',
-    'fresh14', 'fresh15', 'fresh16', 'fresh17', 'fresh18', //
-    'fresh19', 'fresh20', 'fresh21', 'fresh22', 'fresh23', 'fresh24', 'fresh25', 'fresh26', 'fresh27', 'fresh28', 'fresh29', 'fresh30', 'fresh31', 'fresh32', 'fresh33', 'fresh34', 'fresh35', 'fresh36', 'fresh37', 'fresh38',
-   
-   
-   
-    'fresh39', 'fresh40', 'fresh41', 'fresh42', 'fresh43', 'fresh44', 'fresh45', 'fresh46',
-    'long1', 'long2', 'fresh47', 'long3', 'fresh48', 'long4', 'fresh49', 'long5', 'fresh50', 'long6', 'fresh51', 'fresh52', 'fresh53', 'fresh54', 'fresh55', 'fresh56', 'fresh57', 'fresh58', 'fresh59', 'fresh60', 'fresh61', //
-    'fresh62', 'fresh63', 'fresh64', 'fresh65', //
-    'fresh66', 'fresh67', 'fresh68', 'fresh69', //
-    'fresh70', 'fresh71', 'fresh72', 'fresh73', //
-    'fresh74', 'fresh75', 'fresh76', 'fresh77', //
-    'fresh78', 'fresh79', 'fresh80', 'fresh81', //
-    'fresh82', 'last1', 'last2', 'last3', 'last4', 'last5', 'last6', //
-    'close1', 'close2', 'close3', 'close4', 'close5', 'close6', //
-    'close7', 'close8', 'close9',
-    'noise1', 'noise2', 'noise3', 'noise4', 'noise5', 'noise6', 'noise7', 'noise8',
-  ];
+  // Every phrase set of the folder; cases.json has its own tests here.
+  final files = [
+    for (final f in Directory('test/voice_eval').listSync())
+      if (f.path.endsWith('.json') && !f.path.endsWith('cases.json'))
+        f.uri.pathSegments.last.replaceFirst('.json', ''),
+  ]..sort();
+  test('no phrase set is lost', () {
+    expect(files.length, greaterThanOrEqualTo(126));
+  });
   for (final file in files) {
     final held = loadCases('test/voice_eval/$file.json');
 

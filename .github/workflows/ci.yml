@@ -32,6 +32,8 @@ env:
   FLUTTER_VERSION: '3.50.1'
   GITLEAKS_VERSION: '8.30.1'
   GITLEAKS_SHA256: '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb'
+  ACTIONLINT_VERSION: '1.7.12'
+  ACTIONLINT_SHA256: '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8'
   OSV_SCANNER_VERSION: '2.7.1'
   OSV_SCANNER_SHA256: 'fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8'
 
@@ -50,9 +52,17 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter pub get
-      # Warnings and errors fail the run. Infos (Material deprecation notes
-      # of Flutter 3.50) do not.
-      - run: flutter analyze --no-fatal-infos lib test tool
+      - run: flutter analyze lib test tool
+      # A workflow that runs only by hand (staging, production) shows its
+      # mistakes here, not on the release day.
+      - name: Check the workflow files (actionlint, pinned)
+        run: |
+          set -euo pipefail
+          f="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -sSfL -o "$RUNNER_TEMP/$f" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$f"
+          echo "${ACTIONLINT_SHA256}  $RUNNER_TEMP/$f" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color -shellcheck= -pyflakes=
 
   test:
     runs-on: ubuntu-latest
@@ -90,12 +100,76 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends libgtk-3-dev libx11-dev libxi-dev pkg-config
       # Track logic of the Google Play script (no network).
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
       - run: python3 -m unittest tool/test_play_track.py
-        if: ${{ steps.need.outputs.code == 'true' }}
+      # The archive Worker: account deletion, limits (no network).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - run: node --test server/cloudflare/r2-archive-worker/test/index.test.mjs
       # The stress tests run in their own job.
       # No --coverage: collecting it slowed every run and nobody read it.
       - run: flutter test --reporter compact --exclude-tags stress
         if: ${{ steps.need.outputs.code == 'true' }}
+      # The runner is in UTC, where a day always has 24 hours.
+      - name: Date tests, Kyiv (DST)
+        if: ${{ steps.need.outputs.code == 'true' }}
+        env:
+          TZ: Europe/Kyiv
+        run: >-
+          flutter test --reporter compact test/logical_date_dst_test.dart
+          test/logical_days_from_today_test.dart test/long_dates_test.dart
+          test/day_start_dst_test.dart
+
+  # The web build finds a missing conditional import. The Kotlin tests check
+  # the day logic of the Android widgets.
+  platforms:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: need
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          app=true
+          kotlin=true
+          if [ "$EVENT" = "pull_request" ]; then
+            files=$(git diff --name-only HEAD^1 HEAD)
+            app=$(printf '%s\n' "$files" | bash tool/ci/needs_tests.sh | cut -d= -f2)
+            grep -qE '^(android/|pubspec\.(yaml|lock)$|\.github/workflows/ci\.yml$)' <<< "$files" || kotlin=false
+          fi
+          echo "app=$app" | tee -a "$GITHUB_OUTPUT"
+          echo "kotlin=$kotlin" | tee -a "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        if: ${{ steps.need.outputs.app == 'true' }}
+        with:
+          channel: 'stable'
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Web build (no secrets)
+        if: ${{ steps.need.outputs.app == 'true' }}
+        run: |
+          flutter pub get
+          flutter build web
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: ${{ steps.need.outputs.kotlin == 'true' }}
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'gradle'
+      - name: Kotlin unit tests
+        if: ${{ steps.need.outputs.kotlin == 'true' }}
+        run: |
+          flutter build apk --config-only --debug
+          cd android
+          ./gradlew :app:testDebugUnitTest --console=plain
 
   secrets:
     runs-on: ubuntu-latest
@@ -277,9 +351,13 @@ jobs:
         env:
           TZ: Europe/Kyiv
         run: flutter test --tags stress test/stress
-      # The two zones below run on main (the staging gate) and by hand, not
-      # on every pull request: UTC and Kyiv already cross the day boundary
-      # and a DST change.
+      # A pull request runs only the day-boundary tests in the far zones; the
+      # full set there runs on main (the staging gate) and by hand.
+      - name: Day boundary, UTC-8 and UTC+14
+        if: ${{ steps.need.outputs.code == 'true' && github.event_name == 'pull_request' }}
+        run: |
+          TZ=America/Los_Angeles flutter test --tags stress test/stress/logical_day_stress_test.dart
+          TZ=Pacific/Kiritimati flutter test --tags stress test/stress/logical_day_stress_test.dart
       - name: Stress tests, Los Angeles (UTC-8, DST)
         if: ${{ steps.need.outputs.code == 'true' && github.event_name != 'pull_request' }}
         env:

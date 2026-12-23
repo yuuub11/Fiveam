@@ -1175,12 +1175,13 @@ class TasksStorageService extends ChangeNotifier {
     var failed = 0;
     for (final e in _outbox.deletes.entries) {
       if (failed >= 3) return;
-      await _deleteSlotFromCalendar(e.value.slotId, e.key, e.value.day);
+      await _deleteSlotFromCalendar(e.value.slotId, e.key, e.value.day,
+          retry: true);
       if (_outbox.hasDelete(e.key)) failed++;
     }
     for (final id in _outbox.writes) {
       if (failed >= 3) return;
-      await _pushSlotToCalendar(id);
+      await _pushSlotToCalendar(id, retry: true);
       if (_outbox.hasWrite(id)) failed++;
     }
   }
@@ -1207,7 +1208,7 @@ class TasksStorageService extends ChangeNotifier {
     _calendarRetryTimers.remove(slotId)?.cancel();
     _calendarRetryTimers[slotId] = Timer(waits[n], () {
       _calendarRetryTimers.remove(slotId);
-      if (_slotsCache.any((s) => s.id == slotId)) unawaited(_pushSlotToCalendar(slotId));
+      if (_slotsCache.any((s) => s.id == slotId)) unawaited(_pushSlotToCalendar(slotId, retry: true));
     });
   }
 
@@ -1217,9 +1218,9 @@ class TasksStorageService extends ChangeNotifier {
 
   /// Sends a plan item to Google Calendar in the background, so saving never
   /// waits for the network. The event id is stored when Google answers.
-  Future<void> _pushSlotToCalendar(String slotId) async {
+  Future<void> _pushSlotToCalendar(String slotId, {bool retry = false}) async {
     if (!SettingsService().cachedSettings.isCalendarSyncEnabled) return;
-    _outbox.addWrite(slotId);
+    _outbox.addWrite(slotId, retry: retry);
     final prev = _calendarQueue[slotId] ?? Future<void>.value();
     late final Future<void> next;
     next = prev
@@ -1379,10 +1380,11 @@ class TasksStorageService extends ChangeNotifier {
   Future<void> _deleteSlotFromCalendar(
     String slotId,
     String eventId,
-    String logicalDate,
-  ) async {
+    String logicalDate, {
+    bool retry = false,
+  }) async {
     if (!SettingsService().cachedSettings.isCalendarSyncEnabled) return;
-    _outbox.addDelete(eventId, slotId: slotId, day: logicalDate);
+    _outbox.addDelete(eventId, slotId: slotId, day: logicalDate, retry: retry);
     final prev = _calendarQueue[slotId] ?? Future<void>.value();
     late final Future<void> next;
     next = prev
