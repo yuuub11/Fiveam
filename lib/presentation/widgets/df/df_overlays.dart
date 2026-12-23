@@ -1,8 +1,10 @@
 // DayForge UI kit, part: Sheets, dialogs and toasts.
 // Shared by every screen through df_ui.dart.
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_theme.dart';
 import '../study_os_svg_icons.dart';
 import 'df_core.dart';
@@ -19,6 +21,9 @@ class DfSheetBody extends StatelessWidget {
   final Widget? trailing;
   final double gap;
 
+  /// Stays under the scrolling part (Save of a long form).
+  final Widget? footer;
+
   const DfSheetBody({
     super.key,
     this.title,
@@ -27,6 +32,7 @@ class DfSheetBody extends StatelessWidget {
     this.showClose = false,
     this.trailing,
     this.gap = 14,
+    this.footer,
   });
 
   @override
@@ -77,6 +83,7 @@ class DfSheetBody extends StatelessWidget {
               if (showClose)
                 DfIconButton(
                     svg: StudyOsSvgIcons.closeSvg,
+                    tooltip: tr('Закрити', 'Close'),
                     onTap: () => Navigator.of(context).maybePop()),
             ],
           ),
@@ -104,10 +111,36 @@ class DfSheetBody extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(18, 0, 18, 22 + bottom),
-          child: body,
-        ),
+        child: footer == null
+            ? SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(18, 0, 18, 22 + bottom),
+                child: body,
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    // The form fades out above the button.
+                    child: ShaderMask(
+                      blendMode: BlendMode.dstIn,
+                      shaderCallback: (r) => LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: const [Colors.black, Colors.transparent],
+                        stops: [1 - 16 / math.max(r.height, 16), 1],
+                      ).createShader(r),
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+                        child: body,
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(18, 0, 18, 22 + bottom),
+                    child: footer,
+                  ),
+                ],
+              ),
       ),
     );
   }

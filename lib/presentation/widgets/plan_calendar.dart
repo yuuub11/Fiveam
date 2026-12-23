@@ -13,6 +13,7 @@ import 'app_toast.dart';
 import 'calendar_target_prompt.dart';
 import 'cupertino_wheel_time_picker.dart';
 import 'df_ui.dart';
+import 'date_picker_sheet.dart';
 import 'study_os_svg_icons.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/localization/date_names.dart';
@@ -88,10 +89,6 @@ class PlanCalendarButton extends StatelessWidget {
     );
   }
 }
-
-/// Centered popup with the calendar's fade + soft scale animation.
-Future<T?> showDfPopup<T>(BuildContext context, WidgetBuilder builder) =>
-    _popup<T>(context, builder);
 
 /// Popup route used by the calendar and the day view: fade + soft scale.
 Future<T?> _popup<T>(BuildContext context, WidgetBuilder builder) {
@@ -728,13 +725,16 @@ class _DayPopupState extends State<_DayPopup> {
   }
 }
 
-/// Opens the create/edit window (Google Calendar layout). Saves two-way.
+/// Opens the create/edit form. Saves two-way.
 Future<void> openEventEditor(
   BuildContext context, {
   required DateTime day,
   GoogleCalendarEventItem? event,
 }) {
-  return _popup(context, (_) => _EventEditor(day: day, event: event));
+  return showDfSheet(
+    context,
+    builder: (_) => _EventEditor(day: day, event: event),
+  );
 }
 
 const _ukWdShort = DateNames.ukWeekdays;
@@ -873,8 +873,8 @@ class _EventEditorState extends State<_EventEditor> {
   Future<DateTime?> _pickDate(DateTime initial) {
     // An event outside 2000..2100 (imported) must not crash the picker.
     final minD = DateTime(2000), maxD = DateTime(2100);
-    return showDatePicker(
-      context: context,
+    return pickDateSheet(
+      context,
       initialDate: initial,
       firstDate: initial.isBefore(minD) ? initial : minD,
       lastDate: initial.isAfter(maxD) ? initial : maxD,
@@ -1164,45 +1164,7 @@ class _EventEditorState extends State<_EventEditor> {
 
   // ------------------------------------------------------------ layout
 
-  Widget _line() => Divider(height: 1, thickness: 1, color: AppTheme.line);
-
-  /// One row: icon column (40px) + content, Google Calendar style.
-  Widget _row({
-    String? svg,
-    Widget? lead,
-    required Widget child,
-    VoidCallback? onTap,
-    Widget? trailing,
-  }) {
-    final body = Padding(
-      padding: const EdgeInsets.fromLTRB(16, 13, 14, 13),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 40,
-            child:
-                lead ??
-                (svg == null
-                    ? null
-                    : Align(
-                        alignment: Alignment.centerLeft,
-                        child: StudyOsSvgIcons.icon(
-                          svg,
-                          size: 21,
-                          color: AppTheme.text2,
-                        ),
-                      )),
-          ),
-          Expanded(child: child),
-          ?trailing,
-        ],
-      ),
-    );
-    if (onTap == null || _readOnly) return body;
-    return InkWell(onTap: onTap, child: body);
-  }
-
-  Text _t(String s, {Color? color, double size = 15.5}) => Text(
+  Text _t(String s, {Color? color, double size = 16}) => Text(
     s,
     style: TextStyle(
       fontSize: size,
@@ -1211,71 +1173,52 @@ class _EventEditorState extends State<_EventEditor> {
     ),
   );
 
-  Widget _input(TextEditingController c, String hint, {int lines = 1}) =>
-      TextField(
-        controller: c,
-        enabled: !_readOnly,
-        minLines: 1,
-        maxLines: lines,
-        style: TextStyle(fontSize: 15.5, color: AppTheme.text),
-        decoration: InputDecoration(
-          hintText: hint,
-          isDense: true,
-          filled: false,
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          disabledBorder: InputBorder.none,
-          contentPadding: EdgeInsets.zero,
-          hintStyle: TextStyle(fontSize: 15.5, color: AppTheme.text3),
-        ),
-      );
-
   Widget _dateTimeRow(
+    String label,
     DateTime date,
     TimeOfDay time,
     VoidCallback onDate,
     VoidCallback onTime,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(56, 4, 14, 4),
-      child: Row(
-        children: [
+  ) => DfLabeled(
+    label,
+    child: Row(
+      children: [
+        Expanded(
+          flex: 3,
+          child: DfPick(
+            svg: StudyOsSvgIcons.calendarSvg,
+            value: _longDate(date),
+            onTap: _readOnly ? null : onDate,
+          ),
+        ),
+        if (!_allDay) ...[
+          const SizedBox(width: 10),
           Expanded(
-            child: InkWell(
-              onTap: _readOnly ? null : onDate,
-              borderRadius: BorderRadius.circular(8),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: _t(_longDate(date)),
-              ),
+            flex: 2,
+            child: DfPick(
+              svg: StudyOsSvgIcons.clockHourSvg,
+              value: hhmm(time.hour, time.minute),
+              onTap: _readOnly ? null : onTime,
             ),
           ),
-          if (!_allDay)
-            InkWell(
-              onTap: _readOnly ? null : onTime,
-              borderRadius: BorderRadius.circular(8),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  vertical: 10,
-                  horizontal: 4,
-                ),
-                child: Text(
-                  hhmm(time.hour, time.minute),
-                  style: dfNum(size: 15.5, weight: FontWeight.w500),
-                ),
-              ),
-            ),
         ],
-      ),
-    );
-  }
+      ],
+    ),
+  );
+
+  Widget? _removeReminder(int i) => _readOnly
+      ? null
+      : DfIconButton(
+          svg: StudyOsSvgIcons.closeSvg,
+          small: true,
+          tooltip: tr('Прибрати', 'Remove'),
+          onTap: () => setState(
+            () => _reminders = [..._reminders!]..removeAt(i),
+          ),
+        );
 
   @override
   Widget build(BuildContext context) {
-    final mq = MediaQuery.of(context);
-    final desk = dfIsDesktop(context);
-    final pad = desk ? 40.0 : 12.0;
     final colorDot = _colorId == null
         ? AppTheme.accent
         // An unknown colour id (another app, an old version) must not break
@@ -1284,210 +1227,58 @@ class _EventEditorState extends State<_EventEditor> {
             GoogleCalendarEventItem.planColorValue(_colorId) ??
                 AppTheme.accent.toARGB32(),
           );
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        pad,
-        mq.padding.top + pad,
-        pad,
-        mq.padding.bottom + pad + mq.viewInsets.bottom,
-      ),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: Container(
-            decoration: BoxDecoration(
-              color: AppTheme.elev,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: AppTheme.line),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Top bar: close + Save
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 8, 12, 4),
-                  child: Row(
-                    children: [
+    final colorName = GoogleCalendarEventItem.planColorNames[_colorId];
+    final hasReminders = _reminders != null && _reminders!.isNotEmpty;
+    final rows = <Widget>[
+      if (_on('repeat'))
+        DfFormRow(
+          svg: StudyOsSvgIcons.repeatSvg,
+          onTap: _instance || _readOnly ? null : _pickRepeat,
+          child: _t(
+            _instance
+                ? tr(
+                    'Повторювана подія (змінюється лише цей день)',
+                    'Repeating event (this day only)',
+                  )
+                : _repeatLabel(_repeat, _startDate),
+            color: _instance ? AppTheme.text3 : null,
+          ),
+        ),
+      if (_google && _on('guests')) ...[
+        DfFormRow(
+          svg: StudyOsSvgIcons.peopleSvg,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final g in _guests)
+                Row(
+                  children: [
+                    Expanded(child: _t(g)),
+                    if (!_readOnly)
                       DfIconButton(
                         svg: StudyOsSvgIcons.closeSvg,
-                        tooltip: tr('Закрити', 'Close'),
-                        onTap: () => Navigator.pop(context),
+                        small: true,
+                        tooltip: tr('Прибрати', 'Remove'),
+                        onTap: () => setState(() => _guests.remove(g)),
                       ),
-                      const Spacer(),
-                      if (_e != null && !_readOnly)
-                        DfIconButton(
-                          svg: StudyOsSvgIcons.trashSvg,
-                          tooltip: tr('Видалити', 'Delete'),
-                          color: AppTheme.danger,
-                          onTap: _busy ? null : _delete,
-                        ),
-                      if (!_readOnly) ...[
-                        const SizedBox(width: 6),
-                        DfButton(
-                          label: tr('Зберегти', 'Save'),
-                          small: true,
-                          busy: _busy,
-                          onTap: _busy ? null : _save,
-                        ),
-                      ],
-                    ],
-                  ),
+                  ],
                 ),
-                Flexible(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(56, 4, 16, 14),
-                          child: DfShake(
-                            key: _shake,
-                            controller: _title,
-                            hint: tr('Додайте назву', 'Add a name'),
-                            child: TextField(
-                              controller: _title,
-                              enabled: !_readOnly,
-                              autofocus: _e == null,
-                              minLines: 1,
-                              maxLines: 3,
-                              style: TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w500,
-                                color: AppTheme.text,
-                              ),
-                              decoration: InputDecoration(
-                                hintText: tr('Додайте назву', 'Add title'),
-                                isDense: true,
-                                filled: false,
-                                border: InputBorder.none,
-                                enabledBorder: InputBorder.none,
-                                focusedBorder: InputBorder.none,
-                                disabledBorder: InputBorder.none,
-                                contentPadding: EdgeInsets.zero,
-                                hintStyle: TextStyle(
-                                  fontSize: 22,
-                                  color: AppTheme.text3,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (_readOnly)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(56, 0, 16, 10),
-                            child: _t(
-                              tr(
-                                'Цей календар лише для перегляду',
-                                'This calendar is read only',
-                              ),
-                              color: AppTheme.text3,
-                              size: 13,
-                            ),
-                          ),
-                        _line(),
-                        if (_on('allday'))
-                          _row(
-                            svg: StudyOsSvgIcons.clockHourSvg,
-                            onTap: () => setState(() => _allDay = !_allDay),
-                            child: _t(tr('Весь день', 'All-day')),
-                            trailing: DfSwitch(
-                              value: _allDay,
-                              onChanged: _readOnly
-                                  ? null
-                                  : (v) => setState(() => _allDay = v),
-                            ),
-                          ),
-                        _dateTimeRow(
-                          _startDate,
-                          _start,
-                          _pickStartDate,
-                          () => _pickTime(true),
-                        ),
-                        if (_on('end'))
-                          _dateTimeRow(
-                            _endDate,
-                            _end,
-                            _pickEndDate,
-                            () => _pickTime(false),
-                          ),
-                        const SizedBox(height: 4),
-                        if (_on('repeat'))
-                          _row(
-                            svg: StudyOsSvgIcons.repeatSvg,
-                            onTap: _instance ? null : _pickRepeat,
-                            child: _t(
-                              _instance
-                                  ? tr(
-                                      'Повторювана подія (змінюється лише цей день)',
-                                      'Repeating event (this day only)',
-                                    )
-                                  : _repeatLabel(_repeat, _startDate),
-                              color: _instance ? AppTheme.text3 : null,
-                            ),
-                          ),
-                        if (_google && _on('guests')) ...[
-                          _line(),
-                          _row(
-                            svg: StudyOsSvgIcons.peopleSvg,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                for (final g in _guests)
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 8),
-                                    child: Row(
-                                      children: [
-                                        Expanded(child: _t(g)),
-                                        if (!_readOnly)
-                                          DfIconButton(
-                                            svg: StudyOsSvgIcons.closeSvg,
-                                            small: true,
-                                            tooltip: tr('Прибрати', 'Remove'),
-                                            onTap: () => setState(
-                                              () => _guests.remove(g),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                if (!_readOnly)
-                                  TextField(
-                                    controller: _guest,
-                                    keyboardType: TextInputType.emailAddress,
-                                    onSubmitted: (_) => _addGuest(),
-                                    style: TextStyle(
-                                      fontSize: 15.5,
-                                      color: AppTheme.text,
-                                    ),
-                                    decoration: InputDecoration(
-                                      hintText: tr(
-                                        'Додати людей (email)',
-                                        'Add people (email)',
-                                      ),
-                                      isDense: true,
-                                      filled: false,
-                                      border: InputBorder.none,
-                                      enabledBorder: InputBorder.none,
-                                      focusedBorder: InputBorder.none,
-                                      contentPadding: EdgeInsets.zero,
-                                      hintStyle: TextStyle(
-                                        fontSize: 15.5,
-                                        color: AppTheme.text3,
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          _line(),
-                          if (_e?.meetLink != null)
-                            _row(
-                              svg: StudyOsSvgIcons.videoCameraSvg,
+              if (!_readOnly)
+                DfBareField(
+                  controller: _guest,
+                  keyboardType: TextInputType.emailAddress,
+                  onSubmitted: (_) => _addGuest(),
+                  hint: tr('Додати людей (email)', 'Add people (email)'),
+                ),
+            ],
+          ),
+        ),
+        if (_e?.meetLink != null)
+          DfFormRow(
+            svg: StudyOsSvgIcons.videoCameraSvg,
                               // The link comes from a calendar event that
                               // anyone can send: open only web links.
-                              onTap: () async {
+                              onTap: _readOnly ? null : () async {
                                 final u = Uri.tryParse(_e!.meetLink!);
                                 if (u == null ||
                                     (u.scheme != 'https' &&
@@ -1511,43 +1302,39 @@ class _EventEditorState extends State<_EventEditor> {
                                   );
                                 }
                               },
-                              child: _t(
-                                tr(
-                                  'Приєднатися до Google Meet',
-                                  'Join Google Meet',
-                                ),
-                                color: AppTheme.accent,
-                              ),
-                            )
-                          else
-                            _row(
-                              svg: StudyOsSvgIcons.videoCameraSvg,
-                              onTap: () => setState(() => _addMeet = !_addMeet),
-                              child: _t(
-                                tr('Додати Google Meet', 'Add Google Meet'),
-                              ),
-                              trailing: DfSwitch(
-                                value: _addMeet,
-                                onChanged: _readOnly
-                                    ? null
-                                    : (v) => setState(() => _addMeet = v),
-                              ),
-                            ),
-                        ],
-                        if (_on('location')) ...[
-                          _line(),
-                          _row(
-                            svg: StudyOsSvgIcons.pinSvg,
-                            child: _input(
-                              _place,
-                              tr('Додати місце', 'Add location'),
-                            ),
-                          ),
-                        ],
-                        if (_on('reminders')) ...[
-                          _line(),
-                          _row(
-                            svg: StudyOsSvgIcons.bellSvg,
+            child: _t(
+              tr('Приєднатися до Google Meet', 'Join Google Meet'),
+              color: AppTheme.accent,
+            ),
+          )
+        else
+          DfFormRow(
+            svg: StudyOsSvgIcons.videoCameraSvg,
+            onTap: _readOnly
+                ? null
+                : () => setState(() => _addMeet = !_addMeet),
+            trailing: DfSwitch(
+              value: _addMeet,
+              onChanged: _readOnly
+                  ? null
+                  : (v) => setState(() => _addMeet = v),
+            ),
+            child: _t(tr('Додати Google Meet', 'Add Google Meet')),
+          ),
+      ],
+      if (_on('location'))
+        DfFormRow(
+          svg: StudyOsSvgIcons.pinSvg,
+          child: DfBareField(
+            controller: _place,
+            enabled: !_readOnly,
+            hint: tr('Додати місце', 'Add location'),
+          ),
+        ),
+      if (_on('reminders')) ...[
+        DfFormRow(
+          svg: StudyOsSvgIcons.bellSvg,
+          trailing: hasReminders ? _removeReminder(0) : null,
                             child: _reminders == null
                                 ? _t(
                                     tr(
@@ -1561,101 +1348,119 @@ class _EventEditorState extends State<_EventEditor> {
                                     color: AppTheme.text3,
                                   )
                                 : _t(_reminderLabel(_reminders!.first)),
-                            trailing:
-                                _reminders != null &&
-                                    _reminders!.isNotEmpty &&
-                                    !_readOnly
-                                ? DfIconButton(
-                                    svg: StudyOsSvgIcons.closeSvg,
-                                    small: true,
-                                    tooltip: tr('Прибрати', 'Remove'),
-                                    onTap: () => setState(
-                                      () =>
-                                          _reminders = [..._reminders!]
-                                            ..removeAt(0),
-                                    ),
-                                  )
-                                : null,
-                          ),
-                          if (_reminders != null)
-                            for (var i = 1; i < _reminders!.length; i++)
-                              _row(
-                                child: _t(_reminderLabel(_reminders![i])),
-                                trailing: _readOnly
-                                    ? null
-                                    : DfIconButton(
-                                        svg: StudyOsSvgIcons.closeSvg,
-                                        small: true,
-                                        tooltip: tr('Прибрати', 'Remove'),
-                                        onTap: () => setState(
-                                          () =>
-                                              _reminders = [..._reminders!]
-                                                ..removeAt(i),
-                                        ),
-                                      ),
-                              ),
-                          if (!_readOnly && (_reminders?.length ?? 0) < 5)
-                            _row(
-                              onTap: _addReminder,
-                              child: _t(
-                                tr('Додати сповіщення', 'Add notification'),
-                                color: AppTheme.text2,
-                              ),
-                            ),
-                        ],
-                        if (_google && _on('color')) ...[
-                          _line(),
-                          _row(
-                            lead: Align(
-                              alignment: Alignment.centerLeft,
-                              child: Container(
-                                width: 18,
-                                height: 18,
-                                margin: const EdgeInsets.only(left: 1),
-                                decoration: BoxDecoration(
-                                  color: colorDot,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                            ),
-                            onTap: _pickColor,
-                            child: _t(
-                              _colorId == null
-                                  ? tr('Колір календаря', 'Calendar colour')
-                                  : tr(
-                                      GoogleCalendarEventItem
-                                              .planColorNames[_colorId]
-                                              ?.$1 ??
-                                          'Колір',
-                                      GoogleCalendarEventItem
-                                              .planColorNames[_colorId]
-                                              ?.$2 ??
-                                          'Colour',
-                                    ),
-                            ),
-                          ),
-                        ],
-                        if (_on('description')) ...[
-                          _line(),
-                          _row(
-                            svg: StudyOsSvgIcons.notesSvg,
-                            child: _input(
-                              _notes,
-                              tr('Додати опис', 'Add description'),
-                              lines: 6,
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 10),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+        ),
+        if (hasReminders)
+          for (var i = 1; i < _reminders!.length; i++)
+            DfFormRow(
+              trailing: _removeReminder(i),
+              child: _t(_reminderLabel(_reminders![i])),
+            ),
+        if (!_readOnly && (_reminders?.length ?? 0) < 5)
+          DfFormRow(
+            svg: StudyOsSvgIcons.plusSvg,
+            onTap: _addReminder,
+            child: _t(
+              tr('Додати сповіщення', 'Add notification'),
+              color: AppTheme.text2,
             ),
           ),
+      ],
+      if (_google && _on('color'))
+        DfFormRow(
+          leading: Container(
+            width: 18,
+            height: 18,
+            decoration: BoxDecoration(color: colorDot, shape: BoxShape.circle),
+          ),
+          onTap: _readOnly ? null : _pickColor,
+          child: _t(
+            _colorId == null
+                ? tr('Колір календаря', 'Calendar colour')
+                : tr(colorName?.$1 ?? 'Колір', colorName?.$2 ?? 'Colour'),
+          ),
         ),
-      ),
+    ];
+
+    return DfSheetBody(
+      title: _e == null
+          ? tr('Нова подія', 'New event')
+          : tr('Подія', 'Event'),
+      subtitle: _readOnly
+          ? tr('Цей календар лише для перегляду', 'This calendar is read only')
+          : null,
+      showClose: true,
+      trailing: _e != null && !_readOnly
+          ? DfIconButton(
+              svg: StudyOsSvgIcons.trashSvg,
+              tooltip: tr('Видалити', 'Delete'),
+              color: AppTheme.danger,
+              onTap: _busy ? null : _delete,
+            )
+          : null,
+      footer: _readOnly
+          ? null
+          : DfButton(
+              expand: true,
+              label: tr('Зберегти', 'Save'),
+              busy: _busy,
+              onTap: _busy ? null : _save,
+            ),
+      children: [
+        DfShake(
+          key: _shake,
+          controller: _title,
+          hint: tr('Додайте назву', 'Add a name'),
+          child: DfField(
+            controller: _title,
+            label: tr('Назва', 'Title'),
+            enabled: !_readOnly,
+            autofocus: _e == null,
+            minLines: 1,
+            maxLines: 3,
+          ),
+        ),
+        if (_on('allday'))
+          DfCard(
+            child: DfFormRow(
+              svg: StudyOsSvgIcons.clockHourSvg,
+              onTap: _readOnly
+                  ? null
+                  : () => setState(() => _allDay = !_allDay),
+              trailing: DfSwitch(
+                value: _allDay,
+                onChanged: _readOnly
+                    ? null
+                    : (v) => setState(() => _allDay = v),
+              ),
+              child: _t(tr('Весь день', 'All-day')),
+            ),
+          ),
+        _dateTimeRow(
+          tr('Початок', 'Start'),
+          _startDate,
+          _start,
+          _pickStartDate,
+          () => _pickTime(true),
+        ),
+        if (_on('end'))
+          _dateTimeRow(
+            tr('Кінець', 'End'),
+            _endDate,
+            _end,
+            _pickEndDate,
+            () => _pickTime(false),
+          ),
+        if (rows.isNotEmpty) DfGroup(dividerIndent: 44, children: rows),
+        if (_on('description'))
+          DfField(
+            controller: _notes,
+            label: tr('Опис', 'Description'),
+            hint: tr('Необовʼязково', 'Optional'),
+            enabled: !_readOnly,
+            minLines: 2,
+            maxLines: 6,
+          ),
+      ],
     );
   }
 }

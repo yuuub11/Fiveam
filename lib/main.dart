@@ -1093,11 +1093,8 @@ class _MainNavigationShellState extends State<MainNavigationShell>
   }
 
   void _openVoiceInput() {
-    showAppSheet(
-      context: context,
-      isScrollControlled: true,
-      sheetAnimationStyle: AppTheme.sheetAnimation,
-      backgroundColor: Colors.transparent,
+    showDfSheet<void>(
+      context,
       builder: (ctx) => VoiceCommandSheet(
         onOpenAiSettings: () {
           Navigator.pop(ctx);

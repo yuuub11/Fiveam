@@ -2,6 +2,8 @@ import '../../core/utils/logical_date_helper.dart';
 import '../../data/services/ui_prefs_service.dart';
 import '../widgets/form_draft.dart';
 import '../widgets/df_ui.dart';
+import '../widgets/cupertino_wheel_time_picker.dart';
+import '../widgets/date_picker_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 import '../widgets/app_toast.dart';
 import '../../core/theme/app_theme.dart';
@@ -357,8 +359,8 @@ class TasksScreenState extends State<TasksScreen>
                     svg: StudyOsSvgIcons.calendarSvg,
                     value: _fmtDate(selectedDate),
                     onTap: () async {
-                      final picked = await showDatePicker(
-                        context: ctx,
+                      final picked = await pickDateSheet(
+                        ctx,
                         initialDate: selectedDate,
                         firstDate: today,
                         lastDate: LogicalDateHelper.addDays(today, 180),
@@ -376,13 +378,8 @@ class TasksScreenState extends State<TasksScreen>
                     svg: StudyOsSvgIcons.clockHourSvg,
                     value: hhmm(selectedTime.hour, selectedTime.minute),
                     onTap: () async {
-                      final picked = await showTimePicker(
-                        builder: (c, child) => MediaQuery(
-                          data: MediaQuery.of(c)
-                              .copyWith(alwaysUse24HourFormat: true),
-                          child: child!,
-                        ),
-                        context: ctx,
+                      final picked = await CupertinoWheelTimePicker.show(
+                        ctx,
                         initialTime: selectedTime,
                       );
                       if (picked != null) {
@@ -566,8 +563,8 @@ class TasksScreenState extends State<TasksScreen>
                       final now = LogicalDateHelper.currentLogicalDate();
                       final yearAgo = now.subtract(const Duration(days: 365));
                       final yearOn = now.add(const Duration(days: 365));
-                      final picked = await showDatePicker(
-                        context: ctx,
+                      final picked = await pickDateSheet(
+                        ctx,
                         initialDate: selectedDate,
                         firstDate: selectedDate.isBefore(yearAgo)
                             ? selectedDate
@@ -589,13 +586,8 @@ class TasksScreenState extends State<TasksScreen>
                     svg: StudyOsSvgIcons.clockHourSvg,
                     value: hhmm(selectedTime.hour, selectedTime.minute),
                     onTap: () async {
-                      final picked = await showTimePicker(
-                        builder: (c, child) => MediaQuery(
-                          data: MediaQuery.of(c)
-                              .copyWith(alwaysUse24HourFormat: true),
-                          child: child!,
-                        ),
-                        context: ctx,
+                      final picked = await CupertinoWheelTimePicker.show(
+                        ctx,
                         initialTime: selectedTime,
                       );
                       if (picked != null) {
