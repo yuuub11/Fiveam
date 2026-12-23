@@ -57,18 +57,26 @@ class CalendarOutbox {
   }
 
   /// The item is there again or changed: its event must not be deleted.
-  void addWrite(String slotId) {
+  /// [retry]: the same change is sent again. It keeps its first time, so one
+  /// that always fails is dropped after [keepDays], and goes to the end, so
+  /// it does not hold the others.
+  void addWrite(String slotId, {bool retry = false}) {
     _deletes.removeWhere((_, d) => d.slotId == slotId);
-    _writes[slotId] = DateTime.now().millisecondsSinceEpoch;
+    final first = _writes.remove(slotId);
+    _writes[slotId] = (retry ? first : null) ?? _now();
     _save();
   }
 
-  void addDelete(String eventId, {required String slotId, required String day}) {
+  void addDelete(String eventId,
+      {required String slotId, required String day, bool retry = false}) {
     _writes.remove(slotId);
+    final first = _deletes.remove(eventId)?.at;
     _deletes[eventId] =
-        (slotId: slotId, day: day, at: DateTime.now().millisecondsSinceEpoch);
+        (slotId: slotId, day: day, at: (retry ? first : null) ?? _now());
     _save();
   }
+
+  static int _now() => DateTime.now().millisecondsSinceEpoch;
 
   void doneWrite(String slotId) {
     if (_writes.remove(slotId) != null) _save();

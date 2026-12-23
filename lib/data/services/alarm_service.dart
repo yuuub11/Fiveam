@@ -769,6 +769,15 @@ class AlarmService {
   static int habitAlarmId(int habitHash) =>
       habitIdBase + habitHash.abs() % deadlineIdSpan;
 
+  /// 10:00 of the calendar day before the due day.
+  static DateTime deadlineReminderTime(DateTime due) =>
+      DateTime(due.year, due.month, due.day - 1, 10);
+
+  /// Due today or tomorrow, not over. Calendar days: tomorrow at 23:59 can be
+  /// more than 30 hours away.
+  static bool deadlineIsNear(DateTime due, DateTime now) =>
+      due.isAfter(now) && LogicalDateHelper.daysBetween(now, due) <= 1;
+
   Future<void> scheduleKpiDeadlineReminder({
     required int taskId,
     required String subjectName,
@@ -777,11 +786,7 @@ class AlarmService {
     int idBase = planDeadlineIdBase,
   }) async {
     if (kIsWeb || Platform.isWindows) return;
-    // 1 day before the due date at 10:00 AM
-    // Calendar day, not 24 hours: the day before a DST change has 23 hours.
-    final oneDayBefore = DateTime(dueDate.year, dueDate.month, dueDate.day - 1);
-    final scheduledTime = DateTime(
-        oneDayBefore.year, oneDayBefore.month, oneDayBefore.day, 10, 0);
+    final scheduledTime = deadlineReminderTime(dueDate);
     final reminderId = idBase + (taskId.abs() % deadlineIdSpan);
     final notifLang = SettingsService().cachedSettings.resolvedNotificationLanguage;
     // The planned reminder comes the day before; a late one says when.
@@ -798,10 +803,7 @@ class AlarmService {
     if (kIsWeb || Platform.isWindows) return;
     if (scheduledTime.isBefore(DateTime.now())) {
       // If 10:00 AM passed today, check if due tomorrow and notify
-      // Calendar days: due tomorrow at 23:59 is more than 30 hours away.
-      final now = DateTime.now();
-      if (dueDate.isAfter(now) &&
-          LogicalDateHelper.daysBetween(now, dueDate) <= 1) {
+      if (deadlineIsNear(dueDate, DateTime.now())) {
         await _serial(reminderId, () async {
           final prefs = await SharedPreferences.getInstance();
           final shownKey = 'kpi_deadline_shown_$reminderId';

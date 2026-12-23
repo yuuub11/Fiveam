@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'google_calendar_service.dart';
+import 'loopback_redirect.dart';
 import 'r2_archive_service.dart';
 import 'sync_service.dart';
 import '../../core/localization/app_strings.dart';
@@ -191,11 +192,7 @@ class CloudAuthService {
         // Only the redirect itself is the answer. The browser also asks for
         // /favicon.ico and other files, and other local pages can send
         // requests: answer them and keep waiting.
-        final host = req.headers.host;
-        if (req.method != 'GET' ||
-            req.uri.path != path ||
-            // No Host header (HTTP/1.0) is refused too.
-            (host != 'localhost' && host != '127.0.0.1')) {
+        if (!isLoopbackRedirect(req, path)) {
           req.response.statusCode = HttpStatus.notFound;
           await req.response.close();
           continue;

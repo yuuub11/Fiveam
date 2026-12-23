@@ -23,7 +23,11 @@ class GoogleTokenManager {
   factory GoogleTokenManager() => _instance;
   GoogleTokenManager._internal();
 
-  late final http.Client _http = http.Client();
+  late final http.Client _defaultHttp = http.Client();
+
+  @visibleForTesting
+  static http.Client? httpForTest;
+  http.Client get _http => httpForTest ?? _defaultHttp;
   static const Duration _networkTimeout = Duration(seconds: 12);
 
   static void _log(String message) {

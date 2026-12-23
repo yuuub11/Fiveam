@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:daily_tracker_app/data/services/device_calendar_gateway.dart';
 import 'package:daily_tracker_app/data/services/phone_calendar_service.dart';
 import 'package:daily_tracker_app/presentation/widgets/app_confirm_dialog.dart';
-import 'package:daily_tracker_app/domain/models/planner_entities.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -80,52 +79,6 @@ void main() {
 
       // Dialog closed and returned false
       expect(dialogResult, isFalse);
-    });
-  });
-
-  group('Tasks Deadline-Ascending Sorting Tests', () {
-    test('Tasks sort ascending by days remaining / deadline', () {
-      final now = DateTime(2026, 10, 23);
-      final taskClose = TaskItem(
-        id: 't1',
-        title: 'Closer deadline (1 day)',
-        category: 'Work',
-        logicalDate: '2026-10-24',
-        deadline: now.add(const Duration(days: 1)),
-        updatedAt: now,
-      );
-      final taskFar = TaskItem(
-        id: 't2',
-        title: 'Far deadline (5 days)',
-        category: 'Study',
-        logicalDate: '2026-10-28',
-        deadline: now.add(const Duration(days: 5)),
-        updatedAt: now,
-      );
-      final taskUrgentLogical = TaskItem(
-        id: 't3',
-        title: 'Earlier logical date without deadline (today)',
-        category: 'Personal',
-        logicalDate: '2026-10-23',
-        updatedAt: now,
-      );
-
-      DateTime effectiveDeadline(TaskItem t) {
-        if (t.deadline != null) return t.deadline!;
-        if (t.logicalDate.isNotEmpty) {
-          final p = DateTime.tryParse(t.logicalDate);
-          if (p != null) return DateTime(p.year, p.month, p.day, 23, 59, 59);
-        }
-        return now.add(const Duration(days: 365));
-      }
-
-      final list = [taskFar, taskUrgentLogical, taskClose];
-      list.sort((a, b) => effectiveDeadline(a).compareTo(effectiveDeadline(b)));
-
-      // Order should be: today (Oct 23) -> 1 day (Oct 24) -> 5 days (Oct 28)
-      expect(list[0].id, equals('t3'));
-      expect(list[1].id, equals('t1'));
-      expect(list[2].id, equals('t2'));
     });
   });
 

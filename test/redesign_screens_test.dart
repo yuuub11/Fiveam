@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:daily_tracker_app/core/utils/logical_date_helper.dart';
 import 'package:daily_tracker_app/data/services/habits_storage_service.dart';
 import 'package:daily_tracker_app/data/services/kpi_schedule_service.dart';
 import 'package:daily_tracker_app/data/services/settings_service.dart';
@@ -15,8 +16,12 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'wait_for.dart';
+
 void main() {
   setUp(() async {
+    // A Monday: the class screen has no Sunday.
+    LogicalDateHelper.clock = () => DateTime(2026, 12, 7, 12);
     SharedPreferences.setMockInitialValues({});
     KpiScheduleService.httpForTest = MockClient((r) async =>
         r.url.path.contains('current')
@@ -27,7 +32,10 @@ void main() {
     await TasksStorageService().init();
     await UiPrefsService().init();
   });
-  tearDown(() => KpiScheduleService.httpForTest = null);
+  tearDown(() {
+    LogicalDateHelper.clock = DateTime.now;
+    KpiScheduleService.httpForTest = null;
+  });
 
   Future<void> frames(WidgetTester t, [int n = 8]) async {
     for (var i = 0; i < n; i++) {
@@ -45,7 +53,7 @@ void main() {
       (t) async {
     phone(t);
     const days = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Пн'];
-    final day = days[DateTime.now().weekday - 1];
+    final day = days[LogicalDateHelper.clock().weekday - 1];
     KpiLesson lesson(String id, String from, String to, [String? url]) =>
         KpiLesson(
           id: id,
@@ -69,10 +77,9 @@ void main() {
     });
     await t.pumpWidget(
         const MaterialApp(home: MainNavigationShell(initialIndex: 1)));
-    await t.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await waitFor(
+        t, () => find.byTooltip('Відкрити Zoom').evaluate().isNotEmpty);
     await frames(t);
-    if (DateTime.now().weekday == DateTime.sunday) return;
     expect(find.byTooltip('Відкрити Zoom'), findsOneWidget);
     expect(find.byTooltip('Додати Zoom'), findsOneWidget);
     await t.pumpWidget(const SizedBox());

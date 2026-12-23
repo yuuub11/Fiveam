@@ -51,7 +51,7 @@ void main() {
     expect(SyncService().hasPendingDeleteForTest('task', 'solo'), isTrue);
   });
 
-  test('the day clean-up deletes every done past task in the cloud queue',
+  test('the day clean-up is local: the cloud keeps the done tasks',
       () async {
     final store = TasksStorageService();
     await store.reloadFromStorage();
@@ -76,6 +76,7 @@ void main() {
     await SyncService().deleteTask('flush');
     expect(store.allTasks.map((t) => t.id), ['open']);
     for (final i in [0, 29]) {
+      expect(SyncService().isDeletedForTest('task', 'done_$i'), isFalse);
       expect(SyncService().hasPendingDeleteForTest('task', 'done_$i'), isFalse);
     }
     expect(SyncService().isDeletedForTest('task', 'open'), isFalse);

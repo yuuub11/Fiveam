@@ -189,7 +189,8 @@ class ExternalCalendarService extends ChangeNotifier {
   void reset() {
     _generation++;
     _diskCacheRead = true; // another account or source: no old events
-    unawaited(RecordStore.writeText(_cacheKey, null));
+    unawaited(RecordStore.writeText(_cacheKey, null).catchError(
+        (Object e) => debugPrint('[CALENDAR CACHE CLEAR] $e')));
     _byDay.clear();
     _loadedMonths.clear();
     _loadedAt.clear();

@@ -39,6 +39,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: production
@@ -77,6 +78,11 @@ jobs:
           (cd assets && sha256sum -c SHA256SUMS.txt)
           commit=$(jq -r .commit assets/staging-info.json)
           git merge-base --is-ancestor "$commit" origin/main || { echo "::error::$commit is not on main."; exit 1; }
+          # The pre-release comes from a Staging run that passed its CI gate.
+          ok=$(gh run list --workflow staging.yml --commit "$commit" --status success --json databaseId --jq length)
+          if [ "$ok" = "0" ]; then
+            echo "::error::No successful Staging run for $commit."; exit 1
+          fi
           version=$(jq -r .version assets/staging-info.json)
           if ! [ -s "docs/release-notes/$version.md" ]; then
             echo "::error::Write docs/release-notes/$version.md: what is new, in plain words."; exit 1
