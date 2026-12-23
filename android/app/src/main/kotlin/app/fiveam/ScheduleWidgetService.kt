@@ -125,7 +125,9 @@ class WidgetRowsFactory(
                 else Paint.ANTI_ALIAS_FLAG
             )
             v.setTextColor(R.id.item_subject, if (item.done) 0xFF6B7280.toInt() else 0xFF16191E.toInt())
-            if (!compact) {
+            if (compact) {
+                v.setTextViewText(R.id.item_start_time, item.start)
+            } else {
                 val time = if (item.end.isNotEmpty()) "${item.start}–${item.end}" else item.start
                 val sub = if (item.teacher.isNotEmpty()) "$time · ${item.teacher}" else time
                 v.setTextViewText(R.id.item_teacher, sub)
