@@ -1333,6 +1333,12 @@ class SyncService implements SyncPort {
   Future<void> pushHabitLog(HabitLogRecord record) =>
       _queueDay(record.habitId, record.logicalDate, true);
 
+  @override
+  Future<void> pushHabitYears() async {
+    await _loadSyncState();
+    await _mergeHabitYears();
+  }
+
   /// A habit day was unticked here: its bit is cleared in the cloud.
   @override
   Future<void> deleteHabitLog(String habitId, String logicalDate) =>

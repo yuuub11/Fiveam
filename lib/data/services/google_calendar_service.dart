@@ -14,6 +14,7 @@ import 'settings_service.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/utils/logical_date_helper.dart';
 import 'device_calendar_gateway.dart';
+import 'calendar_outbox.dart';
 import 'google_calendar_rest.dart';
 import 'google_mobile_sign_in.dart';
 import 'google_sign_in_flow.dart';
@@ -223,6 +224,10 @@ class GoogleCalendarService {
     }
 
     final before = settingsService.cachedSettings;
+    final oldEmail = (before.googleCalendarEmail ?? '').trim().toLowerCase();
+    if (oldEmail.isNotEmpty && oldEmail != resolvedEmail.toLowerCase()) {
+      await _forgetAccountQueues();
+    }
     final updated = before.copyWith(
       calendarSyncTarget: 'google',
       googleCalendarConnected: true,
@@ -318,9 +323,15 @@ class GoogleCalendarService {
     await settingsService.saveSettings(updated);
     GoogleTokenManager().forgetGood();
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_pendingTagsKey);
+      await _forgetAccountQueues();
     } catch (_) {}
+  }
+
+  /// Changes that wait for the old account must not reach the next one.
+  Future<void> _forgetAccountQueues() async {
+    CalendarOutbox.shared.clear();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(pendingTagsKey);
   }
 
   /// A valid Google Calendar access token (see [GoogleTokenManager]).
@@ -614,29 +625,11 @@ class GoogleCalendarService {
       }
       if (targetId == null) return null;
 
-      final timeParts = (exam.time ?? '10:00').split(':');
-      final hour = int.tryParse(timeParts[0]) ?? 10;
-      final minute =
-          (timeParts.length > 1) ? (int.tryParse(timeParts[1]) ?? 0) : 0;
-      final start = DateTime(
-          exam.date.year, exam.date.month, exam.date.day, hour, minute);
-      final end = start.add(const Duration(hours: 2));
-
-      final descParts = <String>['${exam.type}: ${exam.subject}'];
-      if (exam.lecturerName != null && exam.lecturerName!.isNotEmpty) {
-        descParts.add('${tr('Викладач', 'Lecturer')}: ${exam.lecturerName}');
-      }
-      if (exam.room != null && exam.room!.isNotEmpty) {
-        descParts.add('${tr('Аудиторія', 'Room')}: ${exam.room}');
-      }
-      if (exam.zoomUrl != null && exam.zoomUrl!.isNotEmpty) {
-        descParts.add('${tr('Посилання', 'Link')}: ${exam.zoomUrl}');
-      }
-
+      final (start, end) = _examTimes(exam);
       final draft = DeviceEventDraft(
         calendarId: targetId,
-        title: '🎓 ${exam.type}: ${exam.subject}',
-        description: descParts.join('\n'),
+        title: _examTitle(exam),
+        description: _examDescription(exam),
         location: exam.room,
         start: start,
         end: end,
@@ -679,14 +672,29 @@ class GoogleCalendarService {
   static const String _examEventIdsKey = 'exam_calendar_event_ids_v1';
 
   /// Removes the calendar event of a deleted exam (phone calendar).
-  Future<void> deleteExamEvent(String examId) async {
+  Future<void> deleteExamEvent(String examId) => _deleteExamEvents([examId]);
+
+  /// Removes the events of every exam sent to the calendar (the KPI group was
+  /// changed or cleared).
+  Future<void> deleteAllExamEvents() => _deleteExamEvents(null);
+
+  Future<void> _deleteExamEvents(List<String>? examIds) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final ids = _examEventIdMap(prefs);
-      final id = ids.remove(examId);
-      if (id == null) return;
-      if (PhoneCalendarService.supported && await hasCalendarPermissions()) {
-        await _gateway.deleteEvent(id);
+      final gone = [
+        for (final e in ids.entries)
+          if (examIds == null || examIds.contains(e.key)) e,
+      ];
+      if (gone.isEmpty) return;
+      final phone =
+          PhoneCalendarService.supported && await hasCalendarPermissions();
+      for (final e in gone) {
+        // A failed delete keeps its id: the next try finds the event.
+        final ok = GoogleCalendarRest.isGoogleEventId(e.value)
+            ? await GoogleCalendarRest().delete(e.value)
+            : phone && await _gateway.deleteEvent(e.value);
+        if (ok) ids.remove(e.key);
       }
       await prefs.setString(_examEventIdsKey, jsonEncode(ids));
     } catch (e) {
@@ -694,19 +702,61 @@ class GoogleCalendarService {
     }
   }
 
-  static const _pendingTagsKey = 'google_pending_tag_deletes_v1';
+  static const pendingTagsKey = 'google_pending_tag_deletes_v1';
+
+  /// Deleted habits whose phone events are still in the calendar (no access
+  /// to it at that time).
+  static const _pendingPhoneKey = 'phone_pending_habit_deletes_v1';
+
+  /// True when no phone event of [habitId] is left.
+  Future<bool> _deletePhoneHabitEvents(String habitId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final ids = _idMap(prefs, _habitEventIdsKey);
+    final mine = [
+      for (final k in ids.keys)
+        if (k.lastIndexOf('_') == habitId.length && k.startsWith(habitId)) k,
+    ];
+    if (mine.isEmpty) return true;
+    if (PhoneCalendarService.supported) {
+      if (!await hasCalendarPermissions()) return false;
+      for (final k in mine) {
+        if (await _gateway.deleteEvent(ids[k]!)) ids.remove(k);
+      }
+    } else {
+      // No phone calendar here: forget the ids, they cannot be used.
+      mine.forEach(ids.remove);
+    }
+    await prefs.setString(
+        _habitEventIdsKey, jsonEncode(pruneHabitEventIds(ids)));
+    return !mine.any(ids.containsKey);
+  }
+
+  /// Tries again the phone deletes that had no calendar access (app start).
+  Future<void> _retryPhoneDeletes() async {
+    final prefs = await SharedPreferences.getInstance();
+    final list = prefs.getStringList(_pendingPhoneKey) ?? const <String>[];
+    if (list.isEmpty) return;
+    final done = {
+      for (final id in list)
+        if (await _deletePhoneHabitEvents(id)) id,
+    };
+    final now = prefs.getStringList(_pendingPhoneKey) ?? const <String>[];
+    await prefs.setStringList(
+        _pendingPhoneKey, [for (final id in now) if (!done.contains(id)) id]);
+  }
 
   Future<void> _addPendingTag(String tag) async {
     final prefs = await SharedPreferences.getInstance();
-    final list = prefs.getStringList(_pendingTagsKey) ?? <String>[];
+    final list = prefs.getStringList(pendingTagsKey) ?? <String>[];
     if (!list.contains(tag)) {
-      await prefs.setStringList(_pendingTagsKey, [...list, tag]);
+      await prefs.setStringList(pendingTagsKey, [...list, tag]);
     }
   }
 
   /// Tries again the Google deletes of habit events that failed (app start).
   Future<void> retryPendingTagDeletes() async {
     try {
+      await _retryPhoneDeletes();
       final settings = SettingsService().cachedSettings;
       if (!settings.googleCalendarSync ||
           settings.calendarSyncTarget != 'google' ||
@@ -714,16 +764,16 @@ class GoogleCalendarService {
         return;
       }
       final prefs = await SharedPreferences.getInstance();
-      final list = prefs.getStringList(_pendingTagsKey) ?? const <String>[];
+      final list = prefs.getStringList(pendingTagsKey) ?? const <String>[];
       if (list.isEmpty) return;
       final done = <String>{};
       for (final tag in list) {
         if (await GoogleCalendarRest().deleteTagged(tag) >= 0) done.add(tag);
       }
       // Read again: a tag added during the deletes must stay in the list.
-      final now = prefs.getStringList(_pendingTagsKey) ?? const <String>[];
+      final now = prefs.getStringList(pendingTagsKey) ?? const <String>[];
       await prefs.setStringList(
-          _pendingTagsKey, [for (final t in now) if (!done.contains(t)) t]);
+          pendingTagsKey, [for (final t in now) if (!done.contains(t)) t]);
     } catch (e) {
       debugPrint('[DELETE HABIT EVENTS RETRY] $e');
     }
@@ -743,20 +793,13 @@ class GoogleCalendarService {
           await _addPendingTag('habit:$habitId');
         }
       }
-      final prefs = await SharedPreferences.getInstance();
-      final ids = _idMap(prefs, _habitEventIdsKey);
-      final mine = ids.keys.where((k) => k.startsWith('${habitId}_')).toList();
-      if (mine.isEmpty) return;
-      if (PhoneCalendarService.supported && await hasCalendarPermissions()) {
-        for (final k in mine) {
-          if (await _gateway.deleteEvent(ids[k]!)) ids.remove(k);
+      if (!await _deletePhoneHabitEvents(habitId)) {
+        final prefs = await SharedPreferences.getInstance();
+        final list = prefs.getStringList(_pendingPhoneKey) ?? const <String>[];
+        if (!list.contains(habitId)) {
+          await prefs.setStringList(_pendingPhoneKey, [...list, habitId]);
         }
-      } else {
-        // No phone calendar here: forget the ids, they cannot be used.
-        mine.forEach(ids.remove);
       }
-      await prefs.setString(
-          _habitEventIdsKey, jsonEncode(pruneHabitEventIds(ids)));
     } catch (e) {
       debugPrint('[DELETE HABIT EVENTS] $e');
     }
@@ -803,8 +846,9 @@ class GoogleCalendarService {
     required List<KpiExam> exams,
     int leadMinutes = 10,
   }) async {
-    if (exams.isEmpty || !PhoneCalendarService.supported) {
-      return 0;
+    if (exams.isEmpty) return 0;
+    if (!PhoneCalendarService.supported) {
+      return _syncExamsRest(exams, leadMinutes);
     }
     // Access and the calendar once, not once per exam.
     if (!await hasCalendarPermissions()) return 0;
@@ -826,6 +870,67 @@ class GoogleCalendarService {
         _examEventIdsKey, jsonEncode(capExamEventIds(ids)));
     return synced;
   }
+
+  /// Exams into Google Calendar over the network (Windows, web).
+  Future<int> _syncExamsRest(List<KpiExam> exams, int leadMinutes) async {
+    final settings = SettingsService().cachedSettings;
+    if (!settings.googleCalendarSync ||
+        settings.calendarSyncTarget != 'google') {
+      return 0;
+    }
+    final token = await getValidAccessToken();
+    if (token == null || token.isEmpty) return 0;
+    final prefs = await SharedPreferences.getInstance();
+    final ids = _examEventIdMap(prefs);
+    var synced = 0;
+    await runLimited(exams, 4, (exam) async {
+      final (start, end) = _examTimes(exam);
+      final id = await GoogleCalendarRest().upsert(
+        token: token,
+        fixedId: restEventIdFor('exam', exam.id),
+        payload: {
+          'summary': _examTitle(exam),
+          'description': _examDescription(exam),
+          'location': exam.room ?? '',
+          'start': {'dateTime': toRfc3339(start)},
+          'end': {'dateTime': toRfc3339(end)},
+          'reminders': {
+            'useDefault': false,
+            'overrides': [
+              for (final m in {if (leadMinutes > 0) leadMinutes, 0})
+                {'method': 'popup', 'minutes': m},
+            ],
+          },
+        },
+      );
+      if (id == null) return;
+      ids[exam.id] = id;
+      synced++;
+    });
+    await prefs.setString(_examEventIdsKey, jsonEncode(capExamEventIds(ids)));
+    return synced;
+  }
+
+  static String _examTitle(KpiExam exam) => '🎓 ${exam.type}: ${exam.subject}';
+
+  static (DateTime, DateTime) _examTimes(KpiExam exam) {
+    final parts = (exam.time ?? '10:00').split(':');
+    final hour = int.tryParse(parts[0]) ?? 10;
+    final minute = parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0;
+    final start = DateTime(
+        exam.date.year, exam.date.month, exam.date.day, hour, minute);
+    return (start, start.add(const Duration(hours: 2)));
+  }
+
+  static String _examDescription(KpiExam exam) => [
+        '${exam.type}: ${exam.subject}',
+        if ((exam.lecturerName ?? '').isNotEmpty)
+          '${tr('Викладач', 'Lecturer')}: ${exam.lecturerName}',
+        if ((exam.room ?? '').isNotEmpty)
+          '${tr('Аудиторія', 'Room')}: ${exam.room}',
+        if ((exam.zoomUrl ?? '').isNotEmpty)
+          '${tr('Посилання', 'Link')}: ${exam.zoomUrl}',
+      ].join('\n');
 
   /// Caps the stored exam calendar event ID map to the newest [maxEntries]
   /// so SharedPreferences never grows without bound over years of semesters.
@@ -903,7 +1008,7 @@ class GoogleCalendarService {
     if (isGoogle) {
       final token = await getValidAccessToken();
       if (token != null && token.isNotEmpty) {
-        return GoogleCalendarRest().upsert(
+        final id = await GoogleCalendarRest().upsert(
           token: token,
           fixedId: restEventIdFor('habit', key),
           payload: {
@@ -922,6 +1027,20 @@ class GoogleCalendarService {
             },
           },
         );
+        if (id != null && PhoneCalendarService.supported) {
+          // The phone copy made earlier without a token goes.
+          try {
+            final prefs = await SharedPreferences.getInstance();
+            final old = _idMap(prefs, _habitEventIdsKey)[key];
+            if (old != null && await _gateway.deleteEvent(old)) {
+              final latest = _idMap(prefs, _habitEventIdsKey)..remove(key);
+              await prefs.setString(_habitEventIdsKey, jsonEncode(latest));
+            }
+          } catch (e) {
+            debugPrint('[CALENDAR] Old habit copy not deleted: $e');
+          }
+        }
+        return id;
       }
     }
 

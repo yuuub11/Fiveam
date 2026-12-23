@@ -81,6 +81,7 @@ class ZoomScopeHelper {
     if (upper.contains('ПРАК')) return tr('Практика', 'Practice');
     if (upper.contains('СЕМ')) return tr('Семінар', 'Seminar');
     if (upper.contains('КОЛ')) return tr('Колоквіум', 'Colloquium');
+    if (upper == 'ALL') return tr('усі типи', 'all types');
     return raw;
   }
 }

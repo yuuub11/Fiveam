@@ -79,7 +79,7 @@ class ExternalCalendarService extends ChangeNotifier {
   /// Calendars the user switched off in Settings (by id, per source).
   Set<String> _hidden = {};
   bool _hiddenLoaded = false;
-  static const _hiddenKey = 'hidden_calendar_ids_v1';
+  static const hiddenKey = 'hidden_calendar_ids_v1';
 
   static bool get _mobile => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
@@ -169,7 +169,12 @@ class ExternalCalendarService extends ChangeNotifier {
           if (e.key.compareTo(fromKey) >= 0 && e.key.compareTo(toKey) < 0)
             e.key: [for (final x in e.value) x.toCacheJson()]
       };
-      if (days.isEmpty) return;
+      if (days.isEmpty) {
+        // Nothing to show (the last calendar was hidden): no old events on
+        // the next start.
+        await RecordStore.writeText(_cacheKey, null);
+        return;
+      }
       await RecordStore.writeText(
           _cacheKey,
           jsonEncode({
@@ -206,7 +211,7 @@ class ExternalCalendarService extends ChangeNotifier {
   Future<void> _loadHidden() async {
     if (_hiddenLoaded) return;
     final prefs = await SharedPreferences.getInstance();
-    _hidden = (prefs.getStringList(_hiddenKey) ?? const []).toSet();
+    _hidden = (prefs.getStringList(hiddenKey) ?? const []).toSet();
     _hiddenLoaded = true;
   }
 
@@ -218,7 +223,7 @@ class ExternalCalendarService extends ChangeNotifier {
     // Tell the UI first: the switch moves before the save and the reload.
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_hiddenKey, _hidden.toList());
+    await prefs.setStringList(hiddenKey, _hidden.toList());
     if (!visible) {
       // Hiding needs no network: drop that calendar's events here.
       for (final list in _byDay.values) {
@@ -469,7 +474,7 @@ class ExternalCalendarService extends ChangeNotifier {
     final res = await _http
         .get(
             Uri.parse(
-                '$_api/users/me/calendarList?minAccessRole=reader&fields=items(id,hidden,primary,selected,accessRole,summary,summaryOverride,backgroundColor)'),
+                '$_api/users/me/calendarList?minAccessRole=reader&maxResults=250&fields=items(id,hidden,primary,selected,accessRole,summary,summaryOverride,backgroundColor)'),
             headers: headers)
         .timeout(_timeout);
     if (res.statusCode == 401) return false;
@@ -556,7 +561,7 @@ class ExternalCalendarService extends ChangeNotifier {
             '&fields=nextPageToken,items(id,status,summary,description,location,'
             'htmlLink,start,end,colorId,recurringEventId,recurrence,reminders,'
             'hangoutLink,conferenceData,attendees,creator,organizer)'
-            '${page != null ? '&pageToken=$page' : ''}');
+            '${page != null ? '&pageToken=${Uri.encodeQueryComponent(page)}' : ''}');
         final res = await _http.get(uri, headers: h).timeout(_timeout);
         if (res.statusCode == 401) throw const _AuthExpired();
         // Any failed page fails the whole load: a partial list must not be
@@ -600,19 +605,24 @@ class ExternalCalendarService extends ChangeNotifier {
     return [for (final p in parts) ...p];
   }
 
-  Map<String, dynamic> _googleBody(String title, DateTime start, DateTime end,
-      bool allDay, String? location, String? notes) {
-    String date(DateTime d) => LogicalDateHelper.formatKey(d);
+  /// [update]: a PATCH keeps the fields it does not get, so the other kind of
+  /// time is cleared (timed and all-day at once is an error).
+  @visibleForTesting
+  static Map<String, dynamic> googleBody(String title, DateTime start,
+      DateTime end, bool allDay, String? location, String? notes,
+      {bool update = false}) {
+    Map<String, dynamic> at(DateTime d) => allDay
+        ? {
+            'date': LogicalDateHelper.formatKey(d),
+            if (update) 'dateTime': null,
+          }
+        : {'dateTime': toRfc3339(d), if (update) 'date': null};
     return {
       'summary': title,
       'location': location ?? '',
       'description': notes ?? '',
-      'start': allDay
-          ? {'date': date(start)}
-          : {'dateTime': toRfc3339(start)},
-      'end': allDay
-          ? {'date': date(end)}
-          : {'dateTime': toRfc3339(end)},
+      'start': at(start),
+      'end': at(end),
     };
   }
 
@@ -665,8 +675,13 @@ class ExternalCalendarService extends ChangeNotifier {
       // The same event can come from two synced calendars on the phone.
       // Two equal events in one calendar are both real: only a copy in
       // another calendar is skipped, and end and place must match too.
-      final sig = '${e.title}|${e.start.millisecondsSinceEpoch}|'
-          '${e.end.millisecondsSinceEpoch}|${e.location ?? ''}';
+      // An all-day event is compared by its dates: calendars give its start
+      // in different time zones.
+      Object at(DateTime d) => e.allDay
+          ? LogicalDateHelper.formatKey(d)
+          : d.millisecondsSinceEpoch;
+      final sig =
+          '${e.title}|${at(e.start)}|${at(e.end)}|${e.location ?? ''}';
       final first = seen[sig];
       if (first != null && first != e.calendarId) continue;
       seen[sig] ??= e.calendarId;
@@ -732,7 +747,8 @@ class ExternalCalendarService extends ChangeNotifier {
     try {
       if (src == CalendarSource.google) {
         final cal = Uri.encodeComponent(existing?.calendarId ?? 'primary');
-        final body = _googleBody(title, s, e, allDay, location, notes);
+        final body = googleBody(title, s, e, allDay, location, notes,
+            update: existing != null);
         if (!instance) {
           body['recurrence'] = repeat == null
               ? <String>[]
@@ -793,6 +809,7 @@ class ExternalCalendarService extends ChangeNotifier {
         // copy may be older (the user edited after a timeout): the latest
         // content goes on top of it.
         var created = false;
+        var status = res.statusCode;
         if (existing == null && res.statusCode == 409) {
           final id = body['id'] as String;
           final patch = Map<String, dynamic>.from(body)..remove('id');
@@ -801,9 +818,11 @@ class ExternalCalendarService extends ChangeNotifier {
                   '$_api/calendars/$cal/events/${Uri.encodeComponent(id)}?$query'),
               headers: headers,
               body: jsonEncode(patch)));
-          created = again != null &&
-              again.statusCode >= 200 &&
-              again.statusCode < 300;
+          if (again == null) {
+            return tr('Увійдіть у Google ще раз', 'Sign in to Google again');
+          }
+          status = again.statusCode;
+          created = status >= 200 && status < 300;
         }
         if (created || (res.statusCode >= 200 && res.statusCode < 300)) {
           _draftIds.remove(draftKey);
@@ -811,10 +830,10 @@ class ExternalCalendarService extends ChangeNotifier {
         if (!created && (res.statusCode < 200 || res.statusCode >= 300)) {
           // The answer body can hold event text: debug builds only.
           if (kDebugMode) {
-            debugPrint('[EXTERNAL CALENDAR SAVE] ${res.statusCode} ${res.body}');
+            debugPrint('[EXTERNAL CALENDAR SAVE] $status ${res.body}');
           }
-          return tr('Google відповів помилкою ${res.statusCode}',
-              'Google returned error ${res.statusCode}');
+          return tr('Google відповів помилкою $status',
+              'Google returned error $status');
         }
       } else if (src == CalendarSource.device && _mobile) {
         String? calId = existing?.calendarId;
@@ -853,7 +872,11 @@ class ExternalCalendarService extends ChangeNotifier {
           'Немає зʼєднання з календарем', 'No connection to the calendar');
     }
     // Saved: the sheet closes now; events reload in the background.
-    unawaited(_reloadAround(start, existing?.start));
+    unawaited(_reloadAround([
+      (start, end),
+      if (existing?.start != null)
+        (existing!.start!, existing.end ?? existing.start!),
+    ]));
     return null;
   }
 
@@ -889,7 +912,8 @@ class ExternalCalendarService extends ChangeNotifier {
           'Немає зʼєднання з календарем', 'No connection to the calendar');
     }
     // Saved: the sheet closes now; events reload in the background.
-    unawaited(_reloadAround(event.start ?? LogicalDateHelper.currentLogicalDate(), null));
+    final day = event.start ?? LogicalDateHelper.currentLogicalDate();
+    unawaited(_reloadAround([(day, event.end ?? day)]));
     return null;
   }
 
@@ -943,13 +967,22 @@ class ExternalCalendarService extends ChangeNotifier {
     return _loadOnce(m, DateTime(m.year, m.month + 1, 1), [m]);
   }
 
-  /// After the app saved or deleted an event: reloads the month of the new
-  /// date and of the old one (when the event moved), at the same time.
-  Future<void> _reloadAround(DateTime a, DateTime? b) async {
-    final months = {
-      DateTime(a.year, a.month, 1),
-      if (b != null) DateTime(b.year, b.month, 1),
-    };
+  /// Every month of [spans], a year at most (an endless end date).
+  @visibleForTesting
+  static Set<DateTime> monthsOf(List<(DateTime, DateTime)> spans) => {
+        for (final (a, b) in spans) ...[
+          DateTime(a.year, a.month, 1),
+          for (var i = 1;
+              i < 12 && !DateTime(a.year, a.month + i, 1).isAfter(b);
+              i++)
+            DateTime(a.year, a.month + i, 1),
+        ],
+      };
+
+  /// After the app saved or deleted an event: reloads the months of its new
+  /// and old days, at the same time.
+  Future<void> _reloadAround(List<(DateTime, DateTime)> spans) async {
+    final months = monthsOf(spans);
     for (final m in months) {
       _loadedMonths.remove(_monthKey(m));
     }

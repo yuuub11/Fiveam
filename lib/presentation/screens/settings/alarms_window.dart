@@ -52,6 +52,8 @@ class _AlarmsWindowState extends State<AlarmsWindow> {
     if (mounted) setState(() {});
   }
 
+  static final bool _windows = !kIsWeb && Platform.isWindows;
+
   @override
   Widget build(BuildContext context) {
     final lead = _settings.alarmLeadMinutes;
@@ -59,6 +61,13 @@ class _AlarmsWindowState extends State<AlarmsWindow> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // No system notifications on Windows in this version.
+        if (_windows) ...[
+          DfText(tr(
+              'На Windows сповіщення не показуються. Ці налаштування діють на телефоні.',
+              'Windows shows no notifications. These settings work on your phone.')),
+          const SizedBox(height: 14),
+        ],
         DfLabel(tr('Коли нагадувати', 'When to remind')),
         const SizedBox(height: 8),
         Wrap(
@@ -150,22 +159,14 @@ class _AlarmsWindowState extends State<AlarmsWindow> {
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        DfButton(
+        if (!_windows) const SizedBox(height: 12),
+        if (!_windows)
+          DfButton(
           expand: true,
           kind: DfButtonKind.secondary,
           svg: StudyOsSvgIcons.bellSvg,
           label: tr('Перевірити сповіщення', 'Test notification'),
           onTap: () async {
-            // Windows has no system notifications in this version: say so
-            // instead of reporting a test that shows nothing.
-            if (!kIsWeb && Platform.isWindows) {
-              AppToast.showInfo(
-                  context,
-                  tr('На Windows сповіщення поки не показуються. Нагадування працюють на Android.',
-                      'Notifications are not shown on Windows yet. Reminders work on Android.'));
-              return;
-            }
             // Nothing is shown when the phone blocks notifications or quiet
             // hours are on: say so instead of "sent".
             if (!await AlarmService().notificationsAllowed()) {

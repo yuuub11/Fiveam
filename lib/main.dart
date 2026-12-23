@@ -51,6 +51,7 @@ import 'presentation/screens/statistics_screen.dart';
 import 'presentation/widgets/voice_command_sheet.dart';
 import 'presentation/widgets/category_picker.dart';
 import 'data/services/external_calendar_service.dart';
+import 'data/services/parsed_voice_item.dart';
 import 'data/services/google_calendar_service.dart';
 import 'presentation/widgets/study_os_svg_icons.dart';
 import 'presentation/widgets/app_toast.dart';
@@ -189,11 +190,6 @@ void main() async {
         }).catchError((Object e) => debugPrint('[APP ICON] $e'))
       : Future<void>.value();
 
-  // Windows: the window/taskbar icon follows Personalization → App icon
-  // (the default dark one is built into the exe).
-  if (!kIsWeb && Platform.isWindows && UiPrefsService().appIcon != 'dark') {
-    unawaited(AppIconService().apply(UiPrefsService().appIcon));
-  }
 
   // Alarms, the icon check and the Supabase client do not depend on each
   // other: they start together. Each has its own catch, so one failure does
@@ -232,6 +228,11 @@ void main() async {
   _alarmsStarted = initAlarms();
   unawaited(iconCheck);
   await windowReady;
+  // Windows: the window/taskbar icon follows Personalization → App icon
+  // (the default dark one is built into the exe). The window must exist.
+  if (!kIsWeb && Platform.isWindows && UiPrefsService().appIcon != 'dark') {
+    unawaited(AppIconService().apply(UiPrefsService().appIcon));
+  }
   await supabaseReady;
 
   runApp(const DailyTrackerApp());
@@ -594,6 +595,9 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
         _lastUpdateCheckAt = now;
         unawaited(UpdateService().check().then<void>((_) {}, onError: (_) {}));
       }
+    } else if (state == AppLifecycleState.hidden) {
+      // A hidden browser tab or a minimized window never gets "paused".
+      unawaited(PendingSaves.flushAll());
     } else if (state == AppLifecycleState.paused) {
       // Hidden app: no wake-up every minute. _onTick runs on resume.
       _dayTimer?.cancel();
@@ -1092,6 +1096,12 @@ class _MainNavigationShellState extends State<MainNavigationShell>
     if (st is DfCreatesItems) (st as DfCreatesItems).openCreate();
   }
 
+  /// The note of a quick-add item; null when it is empty.
+  static String? _noteOf(GeminiParsedItem item) {
+    final t = (item.description ?? '').trim();
+    return t.isEmpty ? null : t;
+  }
+
   void _openVoiceInput() {
     showDfSheet<void>(
       context,
@@ -1106,8 +1116,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
           int regularTasksAdded = 0;
           int kpiTasksAdded = 0;
           int habitsAdded = 0;
-          int calendarAdded = 0;
-          String? calendarError;
+          int habitsExisting = 0;
           var failed = 0;
 
 
@@ -1133,6 +1142,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
               final newHabit = StoredHabit(
                 id: 'h_voice_$ts',
                 title: item.title,
+                description: (item.description ?? '').trim(),
                 category: item.category,
                 // Random palette colour, as when a habit is made by hand.
                 colorHex: colorToHex(AppTheme.habitPalette[
@@ -1155,57 +1165,33 @@ class _MainNavigationShellState extends State<MainNavigationShell>
                     ? LogicalDateHelper.getDayStartTime(start)
                     : ServerClock.now(),
               );
-              await HabitsStorageService()
-                  .upsertHabitWithDeduplication(newHabit);
-              habitsAdded++;
+              final added = await HabitsStorageService()
+                  .addHabit(newHabit, fuzzy: true);
+              added.result == HabitAdd.existing
+                  ? habitsExisting++
+                  : habitsAdded++;
             } else if (item.type == 'kpi_task' || item.type == 'kpi_lesson') {
+              final tomorrow = LogicalDateHelper.addDays(
+                  LogicalDateHelper.currentLogicalDate(), 1);
+              // A later day said without "до …" is the due day.
+              final said = LogicalDateHelper.parseStrict(item.logicalDate);
               await subjectTasksService.addTask(
                 SubjectTask(
                   id: 'voice_kpi_$ts',
                   subjectName:
                       item.subjectName ?? tr('Загальне (КПІ)', 'General (KPI)'),
                   title: item.title,
-                  description: item.description,
+                  description: _noteOf(item),
                   dueDate: item.deadline ??
                       item.scheduledTime ??
-                      LogicalDateHelper.addDays(
-                          LogicalDateHelper.currentLogicalDate(), 1),
+                      (said != null && said.isAfter(tomorrow)
+                          ? DateTime(said.year, said.month, said.day, 23, 59)
+                          : tomorrow),
                   status: SubjectTaskStatus.notStarted,
                   createdAt: ServerClock.now(),
                 ),
               );
               kpiTasksAdded++;
-            } else if (item.type == 'calendar_event' &&
-                item.scheduledTime != null) {
-              // Straight into the user's Google / phone calendar.
-              final start = item.scheduledTime!;
-              var end = start.add(Duration(
-                  minutes:
-                      item.durationMinutes > 0 ? item.durationMinutes : 60));
-              final endParts = item.endTimeStr?.split(':');
-              // "HH:mm" or "HH:mm:ss". An end at or before the start is the
-              // next day ("з 23:00 до 01:00").
-              if (endParts != null && endParts.length >= 2) {
-                final eh = int.tryParse(endParts[0]) ?? end.hour;
-                final em = int.tryParse(endParts[1]) ?? end.minute;
-                var e = DateTime(start.year, start.month, start.day, eh, em);
-                if (!e.isAfter(start)) {
-                  e = DateTime(start.year, start.month, start.day + 1, eh, em);
-                }
-                end = e;
-              }
-              final err = await ExternalCalendarService().save(
-                  title: item.title,
-                  start: start,
-                  end: end,
-                  notes: (item.description ?? '').trim().isEmpty
-                      ? null
-                      : item.description!.trim());
-              if (err == null) {
-                calendarAdded++;
-              } else {
-                calendarError = err;
-              }
             } else if (item.scheduledTime != null) {
               // A timed item goes only to the day plan, never to tasks too.
               // Its day comes from its time: the model's logical_date may be
@@ -1236,9 +1222,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
                 title: item.title,
                 // Only a category the user picked in the voice sheet.
                 category: item.category,
-                description: (item.description ?? '').trim().isEmpty
-                    ? null
-                    : item.description!.trim(),
+                description: _noteOf(item),
                 iconCodePoint: Icons.schedule.codePoint,
                 // Personalization → Colours on: a random colour, the same
                 // in Google Calendar (colorId).
@@ -1248,7 +1232,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
                         GoogleCalendarEventItem.planColorValue(voiceColor) ??
                             0xFF4F6BFF)),
                 colorId: voiceColor,
-                alarmEnabled: true,
+                alarmEnabled: !item.noAlarm,
               );
               await TasksStorageService()
                   .addScheduleSlot(slot);
@@ -1263,7 +1247,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
               final task = TaskItem(
                 id: 'voice_task_$ts',
                 title: item.title,
-                description: item.description,
+                description: _noteOf(item),
                 scheduledTime: null,
                 deadline: item.deadline,
                 durationMinutes: item.durationMinutes,
@@ -1303,11 +1287,12 @@ class _MainNavigationShellState extends State<MainNavigationShell>
                     '$kpiTasksAdded to KPI tasks'),
               if (habitsAdded > 0)
                 tr('$habitsAdded у звички', '$habitsAdded to habits'),
-              if (calendarAdded > 0)
-                tr('$calendarAdded у календар', '$calendarAdded to calendar'),
             ].join(', ');
-            if (calendarError != null) {
-              AppToast.showError(context, calendarError);
+            if (habitsExisting > 0) {
+              AppToast.showInfo(
+                  context,
+                  tr('Така звичка вже є. Змініть її у списку звичок.',
+                      'This habit already exists. Edit it in the habit list.'));
             }
             // Nothing added (the only item failed): no "Added:" toast.
             if (summary.isNotEmpty) {

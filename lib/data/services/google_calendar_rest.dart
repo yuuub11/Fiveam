@@ -199,7 +199,7 @@ class GoogleCalendarRest {
         // was one request after another.
         await runLimited(items, 4, (e) async {
           final id = (e as Map)['id']?.toString();
-          if (id != null && await delete(id)) gone++;
+          if (id != null && await delete(id, token: token)) gone++;
         });
         n += gone;
         // Nothing could be deleted: stop, or the same page comes forever.
@@ -217,22 +217,29 @@ class GoogleCalendarRest {
 
   /// Deletes a Google event of the primary calendar. True also when it was
   /// already gone. One retry with a fresh token after a 401.
-  Future<bool> delete(String eventId) async {
+  /// 429: waits 1 s, then 3 s. [token]: a token the caller already has.
+  Future<bool> delete(String eventId, {String? token}) async {
     if (!isGoogleEventId(eventId)) return false;
     try {
       final uri = Uri.parse(
           '$eventsBase/primary/events/${Uri.encodeComponent(eventId.trim())}');
-      var token = await _token();
-      for (var attempt = 0;
-          token != null && token.isNotEmpty && attempt < 2;
-          attempt++) {
+      var bearer = token ?? await _token();
+      var refreshed = false;
+      final waits = [1, 3];
+      while (bearer != null && bearer.isNotEmpty) {
         final res = await _http
-            .delete(uri, headers: {'Authorization': 'Bearer $token'})
+            .delete(uri, headers: {'Authorization': 'Bearer $bearer'})
             .timeout(_timeout);
         if (res.statusCode >= 200 && res.statusCode < 300) return true;
         if (res.statusCode == 404 || res.statusCode == 410) return true;
-        if (res.statusCode != 401) break;
-        token = await _token(forceRefresh: true, rejected: token);
+        if (isRateLimited(res.statusCode, res.body) && waits.isNotEmpty) {
+          await Future<void>.delayed(
+              Duration(seconds: waits.removeAt(0)) * backoffScale);
+          continue;
+        }
+        if (res.statusCode != 401 || refreshed) break;
+        refreshed = true;
+        bearer = await _token(forceRefresh: true, rejected: bearer);
       }
     } catch (e) {
       _log('[GOOGLE REST DELETE] $e');

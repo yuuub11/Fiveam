@@ -23,8 +23,12 @@ void main() {
       )
       .replaceFirst('# 📅', '# 📅 $marker');
 
-  Future<String> export(String text) => svc.exportReportToFile(
-      customVaultPath: vault.path, markdownContent: text, date: day);
+  Future<String> export(String text) async {
+    final r = await svc.exportReport(
+        customVaultPath: vault.path, markdownContent: text, date: day);
+    expect(r.target, ReportTarget.file);
+    return r.text;
+  }
 
   test('a second export keeps the journal and updates the report', () async {
     final path = await export(report('old'));

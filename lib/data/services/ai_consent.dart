@@ -26,11 +26,13 @@ class AiConsent {
       key.startsWith('AIza') || key.startsWith('AQ.');
 
   /// The service of a key by its form; null = not a key we can use. An
-  /// Anthropic key (`sk-ant-`) is not here: its API has no speech to text.
+  /// Anthropic key (`sk-ant-`) is not here: its API has no speech to text. An
+  /// OpenRouter key (`sk-or-`) does not work at OpenAI.
   static AiKind? kindOf(String key) {
     final k = key.trim();
     if (k.startsWith('gsk_')) return AiKind.groq;
-    if (k.startsWith('sk-') && !k.startsWith('sk-ant-')) return AiKind.openAi;
+    if (k.startsWith('sk-ant-') || k.startsWith('sk-or-')) return null;
+    if (k.startsWith('sk-')) return AiKind.openAi;
     if (isGeminiKey(k)) return AiKind.gemini;
     return null;
   }

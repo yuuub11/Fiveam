@@ -61,6 +61,21 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
   /// closes before the recording is sent.
   String? _activeRecordingPath;
 
+  /// The recorder runs (also on the web, where it has no file).
+  bool _recorderOn = false;
+
+  /// Longest recording: WAV is not compressed and reaches the upload limit
+  /// sooner.
+  int _maxSeconds = GeminiVoiceService.maxRecordSeconds;
+
+  /// A phone call or another app takes the microphone: the speech so far is
+  /// sent, not lost.
+  late final AppLifecycleListener _life = AppLifecycleListener(
+    onPause: () {
+      if (_isRecording) unawaited(_stopRecordingAndProcess());
+    },
+  );
+
   /// Speech the AI could not take (no network, a limit): kept until the
   /// sheet closes, so the user can send it again.
   Uint8List? _failedVoice;
@@ -106,6 +121,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
   @override
   void initState() {
     super.initState();
+    _life; // starts the late listener
     unawaited(VoiceRecordings.cleanOld());
     unawaited(_loadSubjects());
     _audioRecorder = AudioRecorder();
@@ -165,6 +181,9 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
 
   @override
   void dispose() {
+    _life.dispose();
+    // The answer has nowhere to go: no quota and no upload for nothing.
+    GeminiVoiceService.cancelRequests();
     _ampSub?.cancel();
     _level.dispose();
     _recordTimer?.cancel();
@@ -173,9 +192,10 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     // file from the cache (speech must not stay on the device).
     final recorder = _audioRecorder;
     final leftover = _activeRecordingPath;
+    final running = _recorderOn;
     unawaited(() async {
       try {
-        if (leftover != null) await recorder?.stop();
+        if (running) await recorder?.stop();
       } catch (_) {}
       await recorder?.dispose();
       if (leftover != null) {
@@ -276,22 +296,23 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
           }
         }
         hasPermission = await _audioRecorder!.hasPermission();
-      } catch (_) {}
+      } catch (e) {
+        // No microphone, or a page without HTTPS: not a refusal.
+        debugPrint('[VOICE MIC] $e');
+        if (!mounted) return;
+        setState(() => _errorMessage = tr('Мікрофон недоступний.',
+            'The microphone is not available.'));
+        return;
+      }
 
       // The sheet can be closed while the permission dialog is open.
       if (!mounted) return;
       if (!hasPermission) {
         _isStarting = false;
         setState(() => _errorMessage = tr(
-            'Доступ до мікрофона не надано.', 'Microphone permission denied.'));
+            'Доступ до мікрофона не надано. Дозвольте його в налаштуваннях пристрою.',
+            'Microphone permission denied. Allow it in the device settings.'));
         return;
-      }
-
-      String path = '';
-      if (!kIsWeb) {
-        final tempDir = await getTemporaryDirectory();
-        path =
-            '${tempDir.path}/${VoiceRecordings.prefix}${DateTime.now().millisecondsSinceEpoch}.m4a';
       }
 
       // Browsers differ: take the first codec this platform can record.
@@ -304,11 +325,19 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
           break;
         }
       }
+      String path = '';
+      if (!kIsWeb) {
+        final tempDir = await getTemporaryDirectory();
+        path = '${tempDir.path}/${VoiceRecordings.prefix}'
+            '${DateTime.now().millisecondsSinceEpoch}.${encoderExtension(encoder)}';
+      }
+      _maxSeconds = maxSecondsFor(encoder);
       // The sheet may have closed during the awaits above: no recording
       // for a gone screen.
       if (!mounted) return;
       // Known before the start, so dispose() during the start deletes it.
       if (path.isNotEmpty) _activeRecordingPath = path;
+      _recorderOn = true;
       // Mono speech with noise suppression and auto gain: clearer words.
       await _audioRecorder!.start(
         RecordConfig(
@@ -350,20 +379,29 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
           .listen((a) {
         final v = ((a.current + 50) / 42).clamp(0.0, 1.0);
         _level.value = v * v * (3 - 2 * v); // smooth: quiet stays low
-      });
+      }, onError: (Object e) => debugPrint('[VOICE LEVEL] $e'));
 
       _recordTimer?.cancel();
       _recordTimer = Timer.periodic(const Duration(seconds: 1), (_) {
         if (mounted && _isRecording) {
           _recordSecs.value++;
-          // A limit, so a long recording is never lost: it is sent at 10
-          // minutes instead of growing past what the AI takes.
-          if (_recordSecs.value >= GeminiVoiceService.maxRecordSeconds) {
+          // A limit, so a long recording is never lost: it is sent before it
+          // grows past what the AI takes.
+          if (_recordSecs.value >= _maxSeconds) {
             unawaited(_stopRecordingAndProcess());
           }
         }
       });
     } catch (e) {
+      // Not started: dispose() has nothing to stop.
+      _recorderOn = false;
+      final broken = _activeRecordingPath;
+      _activeRecordingPath = null;
+      if (broken != null) {
+        try {
+          await File(broken).delete();
+        } catch (_) {}
+      }
       if (!mounted) return;
       setState(() {
         _isRecording = false;
@@ -393,6 +431,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     File? recordedFile;
     try {
       final path = await _audioRecorder!.stop();
+      _recorderOn = false;
       _activeRecordingPath = null; // read and deleted below
 
       if (kIsWeb) {
@@ -705,12 +744,13 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     disposeAfterClose([controller]);
 
     if (picked != null && mounted) {
-      final time = item.scheduledTime ?? DateTime.now();
-      final end = time.add(Duration(minutes: picked));
-      final endStr =
-          hhmm(end.hour, end.minute);
+      // An item without a time has no end either.
+      final end = item.scheduledTime?.add(Duration(minutes: picked));
       _updateItem(
-          index, item.copyWith(durationMinutes: picked, endTimeStr: endStr));
+          index,
+          item.copyWith(
+              durationMinutes: picked,
+              endTimeStr: end == null ? null : hhmm(end.hour, end.minute)));
     }
   }
 
@@ -761,7 +801,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
         item.copyWith(
           type: 'habit',
           alarmRequired: false,
-          category: 'Health',
+          category: '',
         ),
       );
     }
@@ -1144,6 +1184,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     final plan = item.type == 'scheduled_event';
     final task = item.type == 'task';
     final kpi = item.type == 'kpi_task' || item.type == 'kpi_lesson';
+    final habit = item.type == 'habit';
     final type = kpi ? 'kpi_task' : (plan ? 'scheduled_event' : item.type);
 
     return Container(
@@ -1228,6 +1269,20 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
             runSpacing: 6,
             children: [
               if (plan || task) _dateChip(index, item),
+              // A habit: what is saved with it (start, days, reminder).
+              if (habit) ...[
+                _dateChip(index, item),
+                _metaChip(StudyOsSvgIcons.swapVertSvg, habitPlanText(item),
+                    () => _pickHabitTimes(index)),
+                _metaChip(
+                  StudyOsSvgIcons.bellSvg,
+                  item.scheduledTime == null
+                      ? tr('Нагадування', 'Reminder')
+                      : hhmmOf(item.scheduledTime!),
+                  () => _pickTimeForItem(index),
+                  on: item.scheduledTime != null,
+                ),
+              ],
               if (plan && item.scheduledTime != null) ...[
                 _metaChip(
                   StudyOsSvgIcons.clockHourSvg,
@@ -1279,13 +1334,58 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     return true;
   }
 
+  /// "Щодня", "Пн, Ср", "3 р/тиж": as the habit will be saved.
+  static String habitPlanText(GeminiParsedItem item) {
+    final days = {...?item.repeatDays}.toList()..sort();
+    final all = days.isEmpty || days.length == 7;
+    final times = item.timesPerWeek;
+    if (times != null && times < (all ? 7 : days.length)) {
+      return tr('$times р/тиж', '$times/week');
+    }
+    if (all) return tr('Щодня', 'Daily');
+    return [
+      for (final d in days)
+        tr(DateNames.ukWeekdays[d - 1], DateNames.enWeekdays[d - 1]),
+    ].join(', ');
+  }
+
+  /// How many times a week: 1 to 7.
+  Future<void> _pickHabitTimes(int index) async {
+    final item = _extractedItems[index];
+    final picked = await showDfSheet<int>(
+      context,
+      builder: (ctx) => DfSheetBody(
+        title: tr('Скільки разів на тиждень', 'Times a week'),
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (var n = 1; n <= 7; n++)
+                DfChip(
+                  label: n == 7 ? tr('Щодня', 'Daily') : '$n',
+                  selected: false,
+                  onTap: () => Navigator.pop(ctx, n),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+    if (picked == null || !mounted) return;
+    _updateItem(
+        index,
+        item.copyWith(
+            repeatDays: const [1, 2, 3, 4, 5, 6, 7], timesPerWeek: picked));
+  }
+
   Widget _metaChip(String svg, String label, VoidCallback onTap,
           {bool on = false}) =>
       DfChip(
         label: label,
         selected: on,
         leading: StudyOsSvgIcons.icon(svg,
-            size: 13, color: on ? AppTheme.primaryAccent : AppTheme.text2),
+            size: 13, color: on ? AppTheme.accentFg : AppTheme.text2),
         onTap: onTap,
       );
 

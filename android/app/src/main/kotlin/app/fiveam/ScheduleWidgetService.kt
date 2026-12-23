@@ -84,6 +84,10 @@ class WidgetRowsFactory(
             // directly; the rest of the row opens the app.
             if (item.url.isNotEmpty()) {
                 v.setViewVisibility(R.id.item_link, View.VISIBLE)
+                v.setContentDescription(
+                    R.id.item_link,
+                    FiveamWidgets.label(context, "widgetOpenLink", R.string.widget_open_link)
+                )
                 v.setOnClickFillInIntent(
                     R.id.item_link, Intent().putExtra(FiveamWidgets.EXTRA_URL, item.url)
                 )
@@ -109,9 +113,11 @@ class WidgetRowsFactory(
             )
             v.setContentDescription(
                 R.id.item_check,
-                context.getString(
-                    if (item.done) R.string.widget_mark_undone else R.string.widget_mark_done
-                )
+                if (item.done) {
+                    FiveamWidgets.label(context, "widgetMarkUndone", R.string.widget_mark_undone)
+                } else {
+                    FiveamWidgets.label(context, "widgetMarkDone", R.string.widget_mark_done)
+                }
             )
             v.setInt(
                 R.id.item_subject, "setPaintFlags",
@@ -146,9 +152,9 @@ class WidgetRowsFactory(
         // Badge text in the app language (sent by the app with the data).
         fun badge(key: String, uk: String) = badges[key] ?: uk
         return when {
-            t.startsWith("лек") -> Triple(0xFFE6E3FA.toInt(), 0xFF4B3FB5.toInt(), badge("kpiLecture", "ЛЕКЦІЯ"))
-            t.startsWith("лаб") -> Triple(0xFFF6EBCB.toInt(), 0xFFA0521C.toInt(), badge("kpiLab", "ЛАБОРАТОРНА"))
-            t.startsWith("прак") -> Triple(0xFFFCE6EA.toInt(), 0xFFC62836.toInt(), badge("kpiPractice", "ПРАКТИКА"))
+            t.startsWith("лек") || t.startsWith("lec") -> Triple(0xFFE6E3FA.toInt(), 0xFF4B3FB5.toInt(), badge("kpiLecture", "ЛЕКЦІЯ"))
+            t.startsWith("лаб") || t.startsWith("lab") -> Triple(0xFFF6EBCB.toInt(), 0xFFA0521C.toInt(), badge("kpiLab", "ЛАБОРАТОРНА"))
+            t.startsWith("прак") || t.startsWith("prac") -> Triple(0xFFFCE6EA.toInt(), 0xFFC62836.toInt(), badge("kpiPractice", "ПРАКТИКА"))
             else -> Triple(0xFFECEFF4.toInt(), 0xFF4A505A.toInt(), type.uppercase())
         }
     }

@@ -11,7 +11,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../domain/models/planner_entities.dart';
+import '../../../data/services/phone_calendar_service.dart';
 import '../../../data/services/settings_service.dart';
+import '../../../data/services/web_google_token.dart';
 import '../../../data/services/kpi_schedule_service.dart';
 import '../../../data/services/google_calendar_service.dart';
 import '../../../data/services/obsidian_sync_service.dart';
@@ -80,6 +82,7 @@ class _SyncWindowState extends State<SyncWindow> {
   void initState() {
     super.initState();
     _settingsService.addListener(_onSettings);
+    if (kIsWeb) preloadWebGoogleSdk();
   }
 
   void _onSettings() {
@@ -187,16 +190,23 @@ class _SyncWindowState extends State<SyncWindow> {
     // The report is about the logical day (05:00 start), like its tasks.
     final now = LogicalDateHelper.currentLogicalDate();
     final md = await _buildTodayObsidianMarkdown(now);
-    final path = await _obsidianService.exportReportToFile(
+    final saved = await _obsidianService.exportReport(
       customVaultPath: _settings.obsidianVaultPath,
       markdownContent: md,
       date: now,
     );
-    if (mounted) {
-      AppToast.showSuccess(
-        context,
-        '${tr('Звіт збережено', 'Report saved')}:\n$path',
-      );
+    if (mounted) _tellReport(saved);
+  }
+
+  void _tellReport(({ReportTarget target, String text}) r) {
+    switch (r.target) {
+      case ReportTarget.file:
+        AppToast.showSuccess(
+            context, '${tr('Звіт збережено', 'Report saved')}:\n${r.text}');
+      case ReportTarget.clipboard:
+        AppToast.showSuccess(context, r.text);
+      case ReportTarget.failed:
+        AppToast.showError(context, r.text);
     }
   }
 
@@ -218,17 +228,12 @@ class _SyncWindowState extends State<SyncWindow> {
             'Opened daily report in Obsidian app!'),
       );
     } else {
-      final path = await _obsidianService.exportReportToFile(
+      final saved = await _obsidianService.exportReport(
         customVaultPath: _settings.obsidianVaultPath,
         markdownContent: md,
         date: now,
       );
-      if (mounted) {
-        AppToast.showInfo(
-          context,
-          '${tr('Файл експортовано', 'File exported')}:\n$path',
-        );
-      }
+      if (mounted) _tellReport(saved);
     }
   }
 
@@ -385,27 +390,6 @@ class _SyncWindowState extends State<SyncWindow> {
                   note(tr(
                       'Увійдіть тим самим акаунтом на ПК і телефоні: звички, план і задачі синхронізуються самі.',
                       'Sign in with the same account on PC and phone: habits, plan and tasks sync by themselves.')),
-                  if (kIsWeb)
-                    ValueListenableBuilder<bool?>(
-                      valueListenable: RecordStore.webStoragePersisted,
-                      builder: (_, persisted, _) {
-                        if (persisted != false) return const SizedBox.shrink();
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Text(
-                            tr(
-                              'Браузер не закріпив локальне сховище — за 7+ днів простою дані можуть очиститись. Увійдіть у хмару або періодично зберігайте бекап.',
-                              'Your browser did not grant persistent storage — local data may be cleared after 7+ days of inactivity. Sign in to Cloud Sync or export a backup.',
-                            ),
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              height: 1.4,
-                              color: AppTheme.danger,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
                 ],
               );
             }
@@ -560,6 +544,28 @@ class _SyncWindowState extends State<SyncWindow> {
             );
           },
         ),
+        // Signed in or not: the web app is always signed in here, and a
+        // change made offline can still be lost.
+        if (kIsWeb)
+          ValueListenableBuilder<bool?>(
+            valueListenable: RecordStore.webStoragePersisted,
+            builder: (_, persisted, _) => persisted != false
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      tr(
+                        'Браузер може стерти дані Fiveam після 7 днів без відвідувань. Те, що вже синхронізовано, залишиться в хмарі. Решту збережіть у бекап.',
+                        'The browser may clear Fiveam data after 7 days without a visit. Synced data stays in the cloud. Export a backup for the rest.',
+                      ),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.4,
+                        color: AppTheme.danger,
+                      ),
+                    ),
+                  ),
+          ),
         const SizedBox(height: 24),
         DfLabel(tr('Календар', 'Calendar')),
         const SizedBox(height: 8),
@@ -568,7 +574,9 @@ class _SyncWindowState extends State<SyncWindow> {
           onChanged: pickTarget,
           items: [
             const DfSeg('google', 'Google'),
-            DfSeg('device', tr('Телефон', 'Phone')),
+            // Windows and web have no phone calendar.
+            if (PhoneCalendarService.supported || target == 'device')
+              DfSeg('device', tr('Телефон', 'Phone')),
             DfSeg('none', tr('Вимк.', 'Off')),
           ],
         ),

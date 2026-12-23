@@ -34,6 +34,7 @@ class CloudAuthService {
 
   StreamController<HttpRequest>? _activeDesktopRequests;
   bool _desktopSignInCanceled = false;
+  Future<String?>? _desktopRun;
 
   SupabaseClient? get _client {
     try {
@@ -69,7 +70,21 @@ class CloudAuthService {
       if (Platform.isAndroid || Platform.isIOS) {
         return await _signInMobile(client);
       }
-      return await _signInDesktop(client);
+      // One sign-in at a time: a new one cancels the one that still waits
+      // (its browser tab may be closed), so no port is left busy.
+      while (_desktopRun != null) {
+        cancelDesktopSignIn();
+        try {
+          await _desktopRun;
+        } catch (_) {}
+      }
+      final run = _signInDesktop(client);
+      _desktopRun = run;
+      try {
+        return await run;
+      } finally {
+        _desktopRun = null;
+      }
     } on AuthException catch (e) {
       debugPrint('[CLOUD AUTH] ${e.message}');
       return e.message;
@@ -105,6 +120,7 @@ class CloudAuthService {
   }
 
   Future<String?> _signInDesktop(SupabaseClient client) async {
+    _desktopSignInCanceled = false;
     // A random path: only the real redirect knows it, so another local
     // page cannot end the sign-in with a fake "error" request.
     final nonce = loopbackNonce();
@@ -129,7 +145,6 @@ class CloudAuthService {
     try {
       server6 = await HttpServer.bind(InternetAddress.loopbackIPv6, boundPort);
     } catch (_) {}
-    _desktopSignInCanceled = false;
     final requests = StreamController<HttpRequest>();
     _activeDesktopRequests = requests;
     var open = server6 == null ? 1 : 2;
@@ -157,6 +172,8 @@ class CloudAuthService {
             queryParams: _chooseAccount,
           )
           .timeout(_netTimeout);
+      // Cancelled before the browser opened: no dead tab.
+      if (_desktopSignInCanceled) return 'cancel';
       final opened = await launchUrl(Uri.parse(res.url),
           mode: LaunchMode.externalApplication);
       // No browser: do not wait three minutes for a redirect that never comes.
@@ -234,7 +251,8 @@ class CloudAuthService {
           ));
         await req.response.close();
       }
-      if (_desktopSignInCanceled) return 'cancel';
+      // Cancelled too late: the session is there, so it is a sign-in.
+      if (_desktopSignInCanceled && result != null) return 'cancel';
       return result;
     } finally {
       _activeDesktopRequests = null;

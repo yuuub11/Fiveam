@@ -9,6 +9,9 @@ typedef PendingEventDelete = ({String slotId, String day, int at});
 /// Calendar changes of plan items that are not in the calendar yet. Stored,
 /// so a change made offline is sent after a restart too.
 class CalendarOutbox {
+  /// The queue of the app; tests may make their own.
+  static final shared = CalendarOutbox();
+
   static const key = 'calendar_outbox_v1';
 
   /// A change that failed this long is dropped (no access, another account).

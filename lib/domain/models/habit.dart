@@ -32,6 +32,10 @@ class StoredHabit {
   /// Past months count the habit up to this day; a rename no longer moves it.
   final String? archivedOn;
 
+  /// Past stays in the archive, 'from/to' logical days ([to] not included):
+  /// the habit was not expected then.
+  final List<String> pauses;
+
   StoredHabit({
     required this.id,
     required this.title,
@@ -54,6 +58,7 @@ class StoredHabit {
     this.reminderTime = '10:00',
     this.updatedAt,
     this.archivedOn,
+    this.pauses = const [],
   }) : createdAt = createdAt ?? LogicalDateHelper.clock();
 
   StoredHabit copyWith({
@@ -78,6 +83,7 @@ class StoredHabit {
     String? reminderTime,
     DateTime? updatedAt,
     String? archivedOn,
+    List<String>? pauses,
     bool clearArchivedOn = false,
   }) {
     return StoredHabit(
@@ -102,6 +108,40 @@ class StoredHabit {
       reminderTime: reminderTime ?? this.reminderTime,
       updatedAt: updatedAt ?? this.updatedAt,
       archivedOn: clearArchivedOn ? null : (archivedOn ?? this.archivedOn),
+      pauses: pauses ?? this.pauses,
+    );
+  }
+
+  /// The rule for scores: a habit without a schedule expects no day, only
+  /// its marks count.
+  String get planType => repeatEnabled ? repeatType : 'Daily';
+  List<int> get plannedDays => repeatEnabled ? activeDays : const [];
+
+  /// [pauses] as days, [to] not included.
+  List<(DateTime, DateTime)> get pauseRanges => [
+        for (final p in pauses) ?_parsePause(p),
+      ];
+
+  static (DateTime, DateTime)? _parsePause(String p) {
+    final cut = p.indexOf('/');
+    if (cut < 0) return null;
+    final from = LogicalDateHelper.parseStrict(p.substring(0, cut));
+    final to = LogicalDateHelper.parseStrict(p.substring(cut + 1));
+    if (from == null || to == null || !from.isBefore(to)) return null;
+    return (from, to);
+  }
+
+  /// Back from the archive on [today]: the days there become a pause.
+  StoredHabit restored(DateTime today) {
+    final from = archivedFrom(today);
+    return copyWith(
+      isArchived: false,
+      clearArchivedOn: true,
+      pauses: [
+        ...pauses,
+        if (from != null && from.isBefore(today))
+          '${LogicalDateHelper.formatKey(from)}/${LogicalDateHelper.formatKey(today)}',
+      ],
     );
   }
 
@@ -129,6 +169,7 @@ class StoredHabit {
       // UTC with "Z": the same moment on every device and time zone.
       if (updatedAt != null) 'updatedAt': updatedAt!.toUtc().toIso8601String(),
       if (archivedOn != null) 'archivedOn': archivedOn,
+      if (pauses.isNotEmpty) 'pauses': pauses,
     };
   }
 
@@ -152,7 +193,12 @@ class StoredHabit {
           [],
       isCompletedToday: (map['isCompletedToday'] as bool?) ?? false,
       repeatEnabled: (map['repeatEnabled'] as bool?) ?? true,
-      repeatType: (map['repeatType'] as String?) ?? 'Weekly',
+      repeatType: switch ('${map['repeatType'] ?? ''}'.toLowerCase()) {
+        'daily' => 'Daily',
+        'monthly' => 'Monthly',
+        '' || 'weekly' => 'Weekly',
+        _ => '${map['repeatType']}',
+      },
       frequency: (map['frequency'] as num?)?.toInt() ?? 5,
       reminderEnabled: (map['reminderEnabled'] as bool?) ?? false,
       routine: (map['routine'] as String?) ?? 'Ранкова рутина',
@@ -181,6 +227,10 @@ class StoredHabit {
               (map['isArchived'] as bool? ?? false)
           ? map['archivedOn'] as String
           : null,
+      pauses: [
+        for (final p in (map['pauses'] as List?) ?? const [])
+          if (p is String && _parsePause(p) != null) p,
+      ],
     );
   }
 
@@ -188,7 +238,8 @@ class StoredHabit {
   /// is not archived.
   DateTime? archivedFrom(DateTime today) {
     if (!isArchived) return null;
-    final on = archivedOn == null ? null : DateTime.tryParse(archivedOn!);
+    final on =
+        archivedOn == null ? null : LogicalDateHelper.parseStrict(archivedOn!);
     if (on != null) return on;
     return updatedAt != null
         ? LogicalDateHelper.getLogicalDate(updatedAt!)

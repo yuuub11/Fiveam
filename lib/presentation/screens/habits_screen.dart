@@ -137,30 +137,28 @@ class _HabitsScreenState extends State<HabitsScreen>
     }
   }
 
-  Future<void> _savePersistedHabits() async {
+  /// Only the order: a habit changed or archived by sync meanwhile keeps its
+  /// stored state.
+  Future<void> _saveOrder() async {
     try {
-      _habitsData = _deduplicateDisplayHabits(_habitsData);
-      final archived = await HabitsStorageService().getArchivedHabits();
-      // The screen holds the stored habits themselves: every field (active
-      // days, dates, the change stamp) is saved as it is.
-      final active = List<StoredHabit>.of(_habitsData);
-      final activeIds = active.map((h) => h.id).toSet();
-      final filteredArchived =
-          archived.where((a) => !activeIds.contains(a.id)).toList();
-      // Habits that start on a later day are not on this screen yet; they
-      // must stay (the save replaces the whole list).
-      final startedIds =
-          HabitsStorageService().startedHabits.map((h) => h.id).toSet();
-      final notStarted = HabitsStorageService()
-          .activeHabits
-          .where((h) => !startedIds.contains(h.id) && !activeIds.contains(h.id))
-          .toList();
       await HabitsStorageService()
-          .saveAllHabits([...active, ...notStarted, ...filteredArchived]);
+          .reorderHabits([for (final h in _habitsData) h.id]);
     } catch (e) {
       debugPrint('[HABITS SAVE ERROR] $e');
     }
   }
+
+  Future<void> _saveHabit(StoredHabit habit) async {
+    try {
+      await HabitsStorageService().updateHabit(habit);
+    } catch (e) {
+      debugPrint('[HABITS SAVE ERROR] $e');
+    }
+  }
+
+  /// Nothing more to do today: marked, or the weekly / monthly goal is met.
+  static bool _settled(StoredHabit h) =>
+      h.isCompletedToday || HabitsStorageService().isGoalMet(h.id);
 
   Future<void> _archiveHabit(StoredHabit habit) async {
     await HabitsStorageService().archiveHabit(habit.id, true);
@@ -260,7 +258,7 @@ class _HabitsScreenState extends State<HabitsScreen>
           _habitsData[idx] = merged;
         }
       });
-      await _savePersistedHabits();
+      await _saveHabit(merged);
     }
   }
 
@@ -318,15 +316,8 @@ class _HabitsScreenState extends State<HabitsScreen>
     );
 
     if (result != null && result.title.trim().isNotEmpty) {
-      final stored = result;
-      await HabitsStorageService().upsertHabitWithDeduplication(stored);
-      if (mounted) {
-        AppToast.showSuccess(
-          context,
-          tr('Звичку «${result.title}» збережено!',
-              'Habit "${result.title}" saved!'),
-        );
-      }
+      final added = await HabitsStorageService().addHabit(result);
+      if (mounted) showHabitAdded(context, added.habit, added.result);
     }
   }
 
@@ -483,7 +474,7 @@ class _HabitsScreenState extends State<HabitsScreen>
   @override
   Widget build(BuildContext context) {
     trackShown();
-    final completedCount = _habitsData.where((h) => h.isCompletedToday).length;
+    final completedCount = _habitsData.where(_settled).length;
     final totalCount = _habitsData.length;
     final percentInt =
         totalCount > 0 ? ((completedCount / totalCount) * 100).round() : 0;
@@ -602,7 +593,7 @@ class _HabitsScreenState extends State<HabitsScreen>
               svg: StudyOsSvgIcons.checkSvg,
               onTap: () {
                 setState(() => _isReorderMode = false);
-                _savePersistedHabits();
+                _saveOrder();
                 _triggerSwitchAnimation();
               },
             )
@@ -625,10 +616,9 @@ class _HabitsScreenState extends State<HabitsScreen>
     }
 
     final activeHabits = _habitsData
-        .where((h) => !h.isCompletedToday && !_swipedIds.contains(h.id))
+        .where((h) => !_settled(h) && !_swipedIds.contains(h.id))
         .toList();
-    final completedHabits =
-        _habitsData.where((h) => h.isCompletedToday).toList();
+    final completedHabits = _habitsData.where(_settled).toList();
 
     // Each habit is its own card (not one joined block).
     Widget group(List<StoredHabit> list, bool completed) => AnimatedSize(
@@ -667,7 +657,7 @@ class _HabitsScreenState extends State<HabitsScreen>
                 activeHabits.insert(newIndex, moved);
                 _habitsData = [...activeHabits, ...completedHabits];
               });
-              _savePersistedHabits();
+              _saveOrder();
             },
             itemBuilder: (context, idx) {
               final h = activeHabits[idx];
@@ -713,7 +703,7 @@ class _HabitsScreenState extends State<HabitsScreen>
     final ui = UiPrefsService();
     final sig = [
       storage.daysVersionOf(h.id),
-      h.repeatType,
+      h.planType,
       h.frequency,
       _hc(h).toARGB32(),
       ui.gridColor,
@@ -798,7 +788,7 @@ class _HabitsScreenState extends State<HabitsScreen>
       padding: EdgeInsets.fromLTRB(
           isReorderMode ||
                   (UiPrefsService().swipes(CompleteSection.habits) &&
-                      !h.isCompletedToday)
+                      !_settled(h))
               ? 14
               : 6,
           8,
@@ -822,7 +812,7 @@ class _HabitsScreenState extends State<HabitsScreen>
           // Swipe mode: an open habit has no box (it is done by swiping);
           // a done habit keeps its tick so it can be undone.
           : UiPrefsService().swipes(CompleteSection.habits) &&
-                  !h.isCompletedToday
+                  !_settled(h)
               ? null
               : DfCheckbox(
                   value: done,
@@ -969,7 +959,7 @@ class _HabitsScreenState extends State<HabitsScreen>
                   final moved = _habitsData.removeAt(oldIndex);
                   _habitsData.insert(newIndex, moved);
                 });
-                _savePersistedHabits();
+                _saveOrder();
               },
               itemBuilder: (context, idx) =>
                   _buildReorderHabitCard(_habitsData[idx], idx),
@@ -1242,9 +1232,7 @@ class _HabitsScreenState extends State<HabitsScreen>
             // Habits saved before the fix still hold "7 р / день".
             subtitle: [
               if (habit.category.trim().isNotEmpty) habit.category.trim(),
-              habit.repeatType == 'Daily'
-                  ? tr('Щодня', 'Every day')
-                  : habit.frequencyLabel,
+              habitFrequencyText(habit),
             ].join(' · '),
             children: [
               if (UiPrefsService().itemColors)
@@ -1265,7 +1253,7 @@ class _HabitsScreenState extends State<HabitsScreen>
                                 .indexWhere((x) => x.id == habit.id);
                             if (i != -1) _habitsData[i] = habit;
                           });
-                          _savePersistedHabits();
+                          _saveHabit(habit);
                         },
                         child: AnimatedContainer(
                           duration: AppMotion.of(context, AppMotion.fast),
@@ -1316,7 +1304,11 @@ class _HabitsScreenState extends State<HabitsScreen>
                       ),
                     );
                     final eventId = await GoogleCalendarService()
-                        .createHabitEvent(habit: stored);
+                        .createHabitEvent(
+                            habit: stored,
+                            time: stored.reminderEnabled
+                                ? stored.reminderTime
+                                : null);
                     if (mounted) {
                       if (eventId != null && eventId.isNotEmpty) {
                         AppToast.showSuccess(
@@ -1404,11 +1396,27 @@ Future<void> openNewHabitEditor(BuildContext context) async {
     ),
   );
   if (result != null && result.title.trim().isNotEmpty) {
-    await HabitsStorageService()
-        .upsertHabitWithDeduplication(result);
-    if (context.mounted) {
-      AppToast.showSuccess(context, tr('Звичку створено', 'Habit created'));
-    }
+    final added = await HabitsStorageService().addHabit(result);
+    if (context.mounted) showHabitAdded(context, added.habit, added.result);
+  }
+}
+
+/// Says what really happened to the new habit.
+void showHabitAdded(BuildContext context, StoredHabit h, HabitAdd result) {
+  switch (result) {
+    case HabitAdd.created:
+      AppToast.showSuccess(context,
+          tr('Звичку «${h.title}» збережено!', 'Habit "${h.title}" saved!'));
+    case HabitAdd.restored:
+      AppToast.showSuccess(
+          context,
+          tr('Звичку «${h.title}» повернуто з архіву',
+              'Habit "${h.title}" is back from the archive'));
+    case HabitAdd.existing:
+      AppToast.showError(
+          context,
+          tr('Звичка «${h.title}» вже є. Змініть її у списку.',
+              'Habit "${h.title}" already exists. Edit it in the list.'));
   }
 }
 

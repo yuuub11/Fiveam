@@ -97,3 +97,36 @@ jobs:
           flutter build windows --release
           if ($LASTEXITCODE -ne 0) { throw "flutter build windows failed ($LASTEXITCODE)" }
           if (-not (Test-Path 'build\windows\x64\runner\Release\fiveam.exe')) { throw 'fiveam.exe not found' }
+
+  # The same check for ARM64. Flutter comes from git, as in staging.yml.
+  build-windows-arm64:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.label.name == 'build:windows' }}
+    runs-on: windows-11-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Flutter
+        shell: pwsh
+        env:
+          # The commit of FLUTTER_VERSION, as in staging.yml.
+          FLUTTER_SHA: 'ae9b586f34a8443573f82ef57c3bf914a908cbf7'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sdk = Join-Path $env:RUNNER_TEMP 'flutter'
+          git clone --depth 1 --branch $env:FLUTTER_VERSION https://github.com/flutter/flutter.git $sdk
+          if ($LASTEXITCODE -ne 0) { throw 'git clone of Flutter failed.' }
+          $head = (git -C $sdk rev-parse HEAD).Trim()
+          if ($head -ne $env:FLUTTER_SHA) { throw "Flutter $env:FLUTTER_VERSION is commit $head, expected $env:FLUTTER_SHA." }
+          Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $sdk 'bin')
+      - name: Build Windows ARM64 (no secrets)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Remove-Item Env:JAVA_HOME -ErrorAction SilentlyContinue
+          flutter pub get
+          if ($LASTEXITCODE -ne 0) { throw "flutter pub get failed ($LASTEXITCODE)" }
+          flutter build windows --release
+          if ($LASTEXITCODE -ne 0) { throw "flutter build windows failed ($LASTEXITCODE)" }
+          if (-not (Test-Path 'build\windows\arm64\runner\Release\fiveam.exe')) { throw 'fiveam.exe not found' }

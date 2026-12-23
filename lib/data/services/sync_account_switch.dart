@@ -7,7 +7,11 @@ import '../../core/utils/year_bits.dart';
 import '../../domain/models/planner_entities.dart';
 import '../db/record_store.dart';
 import 'backup_export.dart';
+import 'android_widget_service.dart';
 import 'cloud_kv_service.dart';
+import 'external_calendar_service.dart';
+import 'google_calendar_service.dart';
+import 'google_token_manager.dart';
 import 'deep_work_service.dart';
 import 'habits_storage_service.dart';
 import 'item_categories.dart';
@@ -126,6 +130,8 @@ class AccountSwitch {
         return false;
       }
     }
+    // A running session belongs to the previous account: no XP for this one.
+    await DeepWorkService().abortActiveSession();
     // Independent stores and keys: cleared at the same time.
     final userKvKeys = <Future<bool>>[
       p.remove(DeepWorkService.xpKey),
@@ -140,6 +146,8 @@ class AccountSwitch {
       p.remove('sync_unparsed_since_v1'),
       p.remove(ItemCategories.iconsKey),
       p.remove(ItemCategories.oldKey),
+      p.remove(ExternalCalendarService.hiddenKey),
+      p.remove(GoogleCalendarService.pendingTagsKey),
     ];
     for (final k in p.getKeys().toList()) {
       if (k.startsWith('item_categories_') ||
@@ -166,7 +174,14 @@ class AccountSwitch {
             'gemini_api_key',
             'google_calendar_access_token',
             'google_calendar_refresh_token',
-            'google_account_email',
+            'google_calendar_email',
+            'google_calendar_connected',
+            'google_calendar_sync',
+            'samsung_calendar_sync',
+            'calendar_sync_target',
+            'google_calendar_id',
+            'selected_calendar_id',
+            'selected_calendar_name',
           ]) {
             m.remove(field);
           }
@@ -191,9 +206,14 @@ class AccountSwitch {
       ...userKvKeys,
     ]);
     SettingsService().forgetCache();
-    await SettingsService().getSettings();
+    // The cached calendar events and the tested token go with the account.
+    GoogleTokenManager().forgetGood();
+    ExternalCalendarService().reset();
     // Settings and Deep Work stamps belong to the previous account.
     await CloudKvService.forgetSyncMarks(p);
+    // Reads the scrubbed settings and tells the screens and the widget.
+    await SettingsService().reloadFromStorage();
+    AndroidWidgetService().requestUpdate();
     return true;
   }
 }

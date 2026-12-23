@@ -44,11 +44,10 @@
 
         <ImageView
             android:id="@+id/item_link"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:layout_marginStart="4dp"
-            android:padding="6dp"
-            android:background="@drawable/widget_link_bg"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:padding="12dp"
+            android:background="@drawable/widget_link_bg_compact"
             android:src="@drawable/ic_widget_link"
             android:contentDescription="@string/widget_open_link"
             android:visibility="gone" />

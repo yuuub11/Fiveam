@@ -32,6 +32,7 @@ DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
 
 /// "Щодня", "5 разів на тиждень" ...
 String habitFrequencyText(StoredHabit h) {
+  if (!h.repeatEnabled) return tr('Без розкладу', 'No schedule');
   switch (h.repeatType) {
     case 'Daily':
       return tr('Щодня', 'Every day');
@@ -318,6 +319,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
   }
 
   String _lastDaysVersion = '';
+  String _lastDay = '';
 
   void _reload() {
     final s = _store.activeHabits.where((x) => x.id == _h.id).firstOrNull;
@@ -341,7 +343,10 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
         s.reminderTime == _h.reminderTime &&
         s.updatedAt == _h.updatedAt &&
         !activeChanged;
-    if (dv == _lastDaysVersion && sameRule) return;
+    // A new logical day (05:00) moves the streak and "today" too.
+    final day =
+        LogicalDateHelper.formatKey(LogicalDateHelper.currentLogicalDate());
+    if (dv == _lastDaysVersion && sameRule && day == _lastDay) return;
     _lastDaysVersion = dv;
     setState(() {
       _h = s;
@@ -365,20 +370,14 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
 
   static int _weekdayOfDayNumber(int n) => (n + 3) % 7 + 1;
 
-  static int? _dayNumberOfKey(String k) {
-    if (k.length < 10) return null;
-    final y = int.tryParse(k.substring(0, 4));
-    final m = int.tryParse(k.substring(5, 7));
-    final d = int.tryParse(k.substring(8, 10));
-    if (y == null || m == null || d == null) return null;
-    return DateTime.utc(y, m, d).millisecondsSinceEpoch ~/
-        Duration.millisecondsPerDay;
-  }
+  static int? _dayNumberOfKey(String k) =>
+      HabitsStorageService.dayNumberOfKey(k);
 
   void _recompute() {
     _lastDaysVersion = _store.daysVersionOf(_h.id);
     final keys = _store.completedDateKeysView(_h.id);
     final today = LogicalDateHelper.currentLogicalDate();
+    _lastDay = LogicalDateHelper.formatKey(today);
     final todayDn = _dayNum(today);
     final doneDns = <int>{
       for (final k in keys) ?_dayNumberOfKey(k),
@@ -413,12 +412,12 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
     // habit is not "skipped" on Saturday and Sunday, and a met weekly or
     // monthly plan is not skipped on its free days.
     final stored = _store.allHabits.where((x) => x.id == _h.id).firstOrNull;
-    final planned = stored?.activeDays ?? const [1, 2, 3, 4, 5, 6, 7];
+    final planned = stored?.plannedDays ?? const [1, 2, 3, 4, 5, 6, 7];
     final active = List<bool>.filled(8, false);
     for (final w in planned) {
       if (w >= 1 && w <= 7) active[w] = true;
     }
-    final covered = _store.coveredDateKeysView(_h.id);
+    final covered = _store.freeDateKeys(_h.id);
     final coveredDns = <int>{
       for (final k in covered) ?_dayNumberOfKey(k),
     };
@@ -463,7 +462,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
   int _score(Set<String> keys) {
     final today = LogicalDateHelper.currentLogicalDate();
     final stored = _store.allHabits.where((x) => x.id == _h.id).firstOrNull;
-    final (from, to) = switch (_h.repeatType) {
+    final (from, to) = switch (_h.planType) {
       'Weekly' => (
           LogicalDateHelper.addDays(LogicalDateHelper.mondayOf(today), -21),
           LogicalDateHelper.addDays(LogicalDateHelper.mondayOf(today), 6),
@@ -475,15 +474,16 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
       _ => (LogicalDateHelper.addDays(today, -29), today),
     };
     final s = HabitScore.of(
-      repeatType: _h.repeatType,
+      repeatType: _h.planType,
       frequency: _h.frequency,
-      activeDays: stored?.activeDays ?? const [1, 2, 3, 4, 5, 6, 7],
+      activeDays: stored?.plannedDays ?? const [1, 2, 3, 4, 5, 6, 7],
       doneKeys: keys,
       from: from,
       to: to,
       today: today,
       created: LogicalDateHelper.getLogicalDate(stored?.createdAt ?? from),
       archivedFrom: stored?.archivedFrom(today),
+      pauses: stored?.pauseRanges ?? const [],
     );
     // Nothing expected yet (a habit made today): no score to show.
     if (s.possible == 0) return 0;

@@ -199,6 +199,7 @@ class TasksStorageService extends ChangeNotifier {
     try {
       final p = await SharedPreferences.getInstance();
       await p.remove(_taskOrderKey);
+      await p.remove(_taskEventIdsKey);
     } catch (e, st) {
       // Not silent: kept in the error log (type and place only).
       ErrorLog.record(e, st);
@@ -396,9 +397,16 @@ class TasksStorageService extends ChangeNotifier {
 
     for (final task in _tasksCache) {
       final normTaskTitle = task.title.trim().toLowerCase();
+      // A task due on another day is its own task, not the plan item of the
+      // day it was made.
+      final due = task.deadline;
+      final dueElsewhere = due != null &&
+          LogicalDateHelper.formatKey(LogicalDateHelper.getLogicalDate(due)) !=
+              task.logicalDate;
       final isLinkedOrDuplicateSlot =
           linkedIds.contains(task.id) ||
-          sameDay.contains('${task.logicalDate}|$normTaskTitle');
+          (!dueElsewhere &&
+              sameDay.contains('${task.logicalDate}|$normTaskTitle'));
       if (task.scheduledTime != null || isLinkedOrDuplicateSlot) {
         changed = true;
         if (!isLinkedOrDuplicateSlot && task.scheduledTime != null) {
@@ -421,6 +429,7 @@ class TasksStorageService extends ChangeNotifier {
               colorHex: '#4F6BFF',
               isDone: task.isCompleted,
               alarmEnabled: task.alarmRequired,
+              description: task.description,
             ));
             _slotsCache.add(made);
             _invalidateSlotIndexes();
@@ -437,10 +446,16 @@ class TasksStorageService extends ChangeNotifier {
       // pull brings them back, this migration removes them again, and so
       // on. (The new and changed slots go up with the next sync's push.)
       final kept = {for (final t in tasksToKeep) t.id};
-      unawaited(SyncPort.instance.deleteTasks([
+      final gone = [
         for (final t in _tasksCache)
           if (!kept.contains(t.id)) t.id,
-      ]));
+      ];
+      unawaited(SyncPort.instance.deleteTasks(gone));
+      if (AlarmService.isReady) {
+        for (final id in gone) {
+          unawaited(AlarmService().cancelAlarm(kpiReminderId(id)));
+        }
+      }
       _tasksCache = tasksToKeep;
       // The linked tasks are gone now: drop only the link. Every other
       // field (place, guests, Meet, colour) stays.
@@ -621,19 +636,21 @@ class TasksStorageService extends ChangeNotifier {
         iconCodePoint: 0xe58b,
         colorHex: '#4F6BFF',
         alarmEnabled: task.alarmRequired,
+        isDone: task.isCompleted,
         description: task.description,
       );
       await addScheduleSlot(slot);
       return;
     }
 
-    // A task with the same title on the same day is the same task: the old
+    // A task with the same title, day and deadline is the same task: the old
     // copy is removed everywhere, so sync does not bring it back.
     final twins = _tasksCache
         .where(
           (t) =>
               t.id != task.id &&
               t.logicalDate == task.logicalDate &&
+              t.deadline == task.deadline &&
               t.title.trim().toLowerCase() == task.title.trim().toLowerCase(),
         )
         .map((t) => t.id)
@@ -1136,7 +1153,7 @@ class TasksStorageService extends ChangeNotifier {
   }
 
   /// Calendar changes that still wait (stored, see CalendarOutbox).
-  final CalendarOutbox _outbox = CalendarOutbox();
+  final CalendarOutbox _outbox = CalendarOutbox.shared;
 
   @visibleForTesting
   CalendarOutbox get outboxForTest => _outbox;
@@ -1480,6 +1497,20 @@ class TasksStorageService extends ChangeNotifier {
     }
   }
 
+  /// Task id -> its calendar event. Tasks have no field for it, and without
+  /// the id each sync made a new phone event.
+  static const _taskEventIdsKey = 'task_calendar_event_ids_v1';
+  static const _taskSlotPrefix = 'temp_task_slot_';
+
+  Map<String, String> _taskEventIds(SharedPreferences p) {
+    try {
+      final m = jsonDecode(p.getString(_taskEventIdsKey) ?? '{}') as Map;
+      return {for (final e in m.entries) '${e.key}': '${e.value}'};
+    } catch (_) {
+      return {};
+    }
+  }
+
   /// Syncs daily plan items (Today + Tomorrow) to Google Calendar.
   Future<int> syncPlanWithDeviceCalendar({bool includeTomorrow = true}) async {
     await init();
@@ -1524,6 +1555,8 @@ class TasksStorageService extends ChangeNotifier {
     }
 
     final allSlotsToSync = List<ScheduleSlotItem>.from(targetSlots);
+    final prefs = await SharedPreferences.getInstance();
+    final taskEvents = _taskEventIds(prefs);
     for (final (task, taskDate) in extraTimedTasks) {
       final timeStr = task.scheduledTime != null
           ? hhmm(task.scheduledTime!.hour, task.scheduledTime!.minute)
@@ -1534,7 +1567,8 @@ class TasksStorageService extends ChangeNotifier {
       );
       allSlotsToSync.add(
         ScheduleSlotItem(
-          id: 'temp_task_slot_${task.id}',
+          id: '$_taskSlotPrefix${task.id}',
+          calendarEventId: taskEvents[task.id],
           logicalDate: taskDate,
           startTime: timeStr,
           endTime: endStr,
@@ -1555,22 +1589,42 @@ class TasksStorageService extends ChangeNotifier {
     );
 
     if (idMap.isNotEmpty) {
-      bool changed = false;
+      final changed = <ScheduleSlotItem>[];
       for (int i = 0; i < _slotsCache.length; i++) {
         final slot = _slotsCache[i];
         if (idMap.containsKey(slot.id) &&
             idMap[slot.id] != slot.calendarEventId) {
-          _slotsCache[i] = slot.copyWith(calendarEventId: idMap[slot.id]);
-          changed = true;
+          // A new change time: other devices take the id only from a newer
+          // copy.
+          _slotsCache[i] = slot.copyWith(
+            calendarEventId: idMap[slot.id],
+            updatedAt: ServerClock.now(),
+          );
+          changed.add(_slotsCache[i]);
         }
       }
-      if (changed) {
+      if (changed.isNotEmpty) {
         _invalidateSlotIndexes();
         // Only plan items got event ids: the tasks are unchanged.
         await _persist(tasks: false);
+        unawaited(SyncPort.instance.pushSlots(changed));
         notifyListeners();
       }
-      ExternalCalendarService().markChanged(today);
+      final known = {for (final t in _tasksCache) t.id};
+      final nextEvents = {
+        for (final e in taskEvents.entries)
+          if (known.contains(e.key)) e.key: e.value,
+        for (final e in idMap.entries)
+          if (e.key.startsWith(_taskSlotPrefix))
+            e.key.substring(_taskSlotPrefix.length): e.value,
+      };
+      await prefs.setString(_taskEventIdsKey, jsonEncode(nextEvents));
+      final calendar = ExternalCalendarService();
+      calendar.markChanged(today);
+      final next = LogicalDateHelper.addDays(today, 1);
+      if (includeTomorrow && next.month != today.month) {
+        calendar.markChanged(next);
+      }
     }
     return idMap.length;
   }

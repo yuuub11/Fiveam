@@ -71,7 +71,7 @@ void main() {
     expect(page, contains('<section lang="uk" data-lang="uk">'));
     expect(page, contains('<section lang="en" data-lang="en">'));
     expect(page, contains('href="?lang=en"'));
-    // Ukrainian unless ?lang=en.
-    expect(page, contains("get('lang')==='en'?'en':'uk'"));
+    // ?lang= first, then the browser language.
+    expect(page, contains("q==='en'||q==='uk'?q:"));
   });
 }

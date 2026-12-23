@@ -121,11 +121,13 @@ class GoogleSignInFlow {
           ? account.displayName!.trim()
           : email.split('@').first;
 
-      await connect(
+      if (!await connect(
         email: email,
         displayName: displayName,
         accessToken: accessToken,
-      );
+      )) {
+        return GoogleAuthResult.error(_notConnected);
+      }
 
       return GoogleAuthResult.success(
         email: email,
@@ -137,6 +139,14 @@ class GoogleSignInFlow {
       return GoogleAuthResult.error(explainSignInError(e));
     }
   }
+
+  static String get _notConnected => tr(
+      'Не вдалося підключити календар. Спробуйте ще раз.',
+      'Could not connect the calendar. Try again.');
+
+  /// The local server of the sign-in that waits now. A new sign-in closes it:
+  /// the old browser tab may be gone.
+  static HttpServer? _waiting;
 
   /// Web sign-in: Google Identity Services token popup. The email is read
   /// from the primary calendar id, so the People API is not needed.
@@ -171,8 +181,10 @@ class GoogleSignInFlow {
             'Could not get the account email'));
       }
       final name = email.split('@').first;
-      await connect(
-          email: email, displayName: name, accessToken: token);
+      if (!await connect(
+          email: email, displayName: name, accessToken: token)) {
+        return GoogleAuthResult.error(_notConnected);
+      }
       return GoogleAuthResult.success(
           email: email, displayName: name, accessToken: token);
     } catch (e) {
@@ -287,7 +299,11 @@ stroke="$accent" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="roun
     HttpServer? server;
     try {
       // 1. Bind to loopback IPv4 on a random available port
+      final old = _waiting;
+      _waiting = null;
+      await old?.close(force: true);
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      _waiting = server;
       final port = server.port;
       // The address the server listens on: "localhost" can resolve to
       // ::1 first, where nothing listens. Google allows 127.0.0.1 for
@@ -494,6 +510,7 @@ stroke="$accent" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="roun
     } finally {
       // Every way out closes the local server (closing twice is harmless,
       // so the earlier closes on the normal paths may stay).
+      if (identical(_waiting, server)) _waiting = null;
       try {
         await server?.close(force: true);
       } catch (_) {}

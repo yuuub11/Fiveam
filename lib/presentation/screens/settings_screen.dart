@@ -105,6 +105,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   bool _navBack = false;
+  bool _connectingGoogle = false;
 
 
   /// Text fields (Obsidian path, AI key) save 500 ms after the
@@ -297,6 +298,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         includeHidden: true,
       );
       await _settingsService.saveSettings(updated);
+      // The old group's exams leave the calendar.
+      if (isDifferentGroup) {
+        unawaited(_calendarService.deleteAllExamEvents());
+      }
       final customLessons =
           await _kpiService.getCustomLessons(zoomLinks: _zoomLinks);
       final subjects = lessons
@@ -349,6 +354,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await _settingsService.saveSettings(updated);
     if (oldGroupId.isNotEmpty) {
       await _kpiService.clearGroupSchedule(groupId: oldGroupId);
+      unawaited(_calendarService.deleteAllExamEvents());
     }
     final customLessons =
         await _kpiService.getCustomLessons(zoomLinks: _zoomLinks);
@@ -358,7 +364,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _groupInputController.clear();
         _rawGroupLessons = customLessons;
         _customLessons = customLessons;
-        _groupSubjects = [];
+        _groupSubjects = customLessons
+            .map((l) => l.name.trim())
+            .where((s) => s.isNotEmpty)
+            .toSet()
+            .toList()
+          ..sort();
         _isResolvingGroup = false;
       });
       AppToast.showSuccess(
@@ -404,8 +415,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _showConnectGoogleCalendarDialog(
       {bool chooseAccount = false}) async {
-    final result = await _calendarService.signInWithOfficialGoogle(
-        chooseAccount: chooseAccount);
+    // On a phone and on the web a second tap must not open a second sign-in.
+    // On a computer it starts a new one: the old browser tab may be closed.
+    final desktop = !kIsWeb && !Platform.isAndroid && !Platform.isIOS;
+    if (_connectingGoogle && !desktop) return;
+    _connectingGoogle = true;
+    final GoogleAuthResult result;
+    try {
+      result = await _calendarService.signInWithOfficialGoogle(
+          chooseAccount: chooseAccount);
+    } finally {
+      _connectingGoogle = false;
+    }
 
     if (!mounted) return;
 
@@ -735,7 +756,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             : tr('Не обрано', 'Not set');
       case 'zoom':
         final links =
-            _zoomLinks.values.where((v) => v.trim().isNotEmpty).length;
+            _zoomLinks.values
+                .where((v) => v.trim().isNotEmpty && v.trim() != '__NONE__')
+                .length;
         return links == 0 ? tr('Немає', 'None') : '$links';
       case 'theme':
         return AppTheme.paletteId == 'auto'

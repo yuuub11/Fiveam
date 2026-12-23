@@ -62,6 +62,10 @@ object FiveamWidgets {
     private fun label(context: Context, key: String, fallback: String): String =
         prefs(context).getString(key, null) ?: fallback
 
+    /** The text in the app language; [res] until the app has sent it. */
+    fun label(context: Context, key: String, res: Int): String =
+        prefs(context).getString(key, null) ?: context.getString(res)
+
     private fun dayKey(c: Calendar): String = NativeLogic.dayKey(c)
 
     /** Calendar day for classes; logical day (day start offset) for the plan. */
@@ -101,8 +105,10 @@ object FiveamWidgets {
             val pending = NativeLogic.appendPendingDone(
                 p.getString("pendingDone", null), id, day, newDone
             )
+            // commit: the tap activity closes at once, and a killed process
+            // would lose the mark.
             p.edit().putString("planJson", root.toString())
-                .putString("pendingDone", pending).apply()
+                .putString("pendingDone", pending).commit()
         } catch (_: Exception) {
             return
         }

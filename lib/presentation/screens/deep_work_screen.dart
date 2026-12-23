@@ -453,7 +453,9 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
       debugPrint('[DEEP WORK SAVE ERROR] $e');
       saved = false;
     }
-    await _deepWorkService.stopLockOverlay();
+    // Not saved (fully): the session stays pending, the next start saves the
+    // missing part. Nothing is counted twice, both steps know the session id.
+    await _deepWorkService.stopLockOverlay(keepSession: !saved);
     unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     widget.onActiveChanged?.call(false);
     unawaited(CloudKvService().pushDeepWork());
@@ -531,8 +533,8 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
                                 '+$earnedXp XP earned!',
                               )
                             : tr(
-                                'Сесію не вдалося зберегти, XP не додано.',
-                                'The session could not be saved, no XP added.',
+                                'Не вдалося зберегти. Fiveam спробує ще раз після перезапуску.',
+                                'Could not save. Fiveam will try again after a restart.',
                               ),
                         style: TextStyle(
                           color: saved ? AppTheme.success : AppTheme.danger,

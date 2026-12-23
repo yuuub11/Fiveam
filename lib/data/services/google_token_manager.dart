@@ -149,6 +149,9 @@ class GoogleTokenManager {
               token) {
             return SettingsService().cachedSettings.googleCalendarAccessToken;
           }
+          // Another request got a 401 with this token: its refresh decides.
+          final refreshing = _refreshInFlight;
+          if (refreshing != null) return await refreshing;
           markGood(token, const Duration(minutes: 20));
           return token;
         }

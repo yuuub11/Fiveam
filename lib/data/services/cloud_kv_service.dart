@@ -215,7 +215,13 @@ class CloudKvService {
     }
     // The merge base and the "in the cloud" mark belong to the old account.
     await p.remove(_baseSettingsKey);
-    CloudKvService()._syncedSettings = null;
+    final kv = CloudKvService();
+    kv._syncedSettings = null;
+    // Uploads that still wait belong to the old account too.
+    kv._debounce?.cancel();
+    kv._deepWorkPush?.cancel();
+    kv._localPending = false;
+    kv._lastKvUpdatedAt = null;
   }
 
   Map<String, Object?> _collectSettings(SharedPreferences p) {
@@ -642,7 +648,9 @@ class CloudKvService {
             for (final e in (merged['sessions'] as List? ?? const []))
               if (e is Map) Map<String, dynamic>.from(e),
           ]);
-          await DeepWorkService.writeLedger(p, ledger);
+          // XP earned while the sessions were written stays.
+          await DeepWorkService.writeLedger(
+              p, XpLedger.merge(DeepWorkService.readLedger(p), ledger));
           deepWorkChanged.value++;
         }
       } else if (_sig(ledger.toJson()) != _sig(localLedger.toJson())) {

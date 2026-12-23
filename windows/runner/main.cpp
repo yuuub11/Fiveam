@@ -13,8 +13,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
       ::CreateMutexW(nullptr, TRUE, L"Local\\Fiveam.SingleInstance");
   if (single_instance != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS) {
     HWND running = ::FindWindowW(L"FIVEAM_WIN32_WINDOW", nullptr);
-    if (running != nullptr) {
-      ::ShowWindow(running, SW_SHOW);
+    // Not visible yet: the first copy still starts and shows itself.
+    if (running != nullptr && ::IsWindowVisible(running)) {
       if (::IsIconic(running)) {
         ::ShowWindow(running, SW_RESTORE);
       }

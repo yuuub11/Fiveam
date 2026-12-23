@@ -21,6 +21,7 @@ class HabitScore {
   /// [from]..[to]: logical days, both included. [created]: the logical day
   /// the habit was made. [archivedFrom]: the first day it is not expected
   /// any more (null: not archived). [doneKeys]: 'yyyy-MM-dd' of done days.
+  /// [pauses]: earlier stays in the archive (end not included).
   static HabitScore of({
     required String repeatType,
     required int frequency,
@@ -31,6 +32,7 @@ class HabitScore {
     required DateTime today,
     required DateTime created,
     DateTime? archivedFrom,
+    List<(DateTime, DateTime)> pauses = const [],
   }) {
     final f = _dayNum(from), t = _dayNum(to), now = _dayNum(today);
     final made = _dayNum(created);
@@ -40,10 +42,12 @@ class HabitScore {
       if (w >= 1 && w <= 7) active[w] = true;
     }
     bool isDone(int dn) => doneKeys.contains(_keyOfDayNumber(dn));
+    final gaps = [for (final (a, b) in pauses) (_dayNum(a), _dayNum(b))];
     bool lives(int dn) =>
         dn >= made &&
         (off == null || dn < off) &&
-        active[_weekdayOfDayNumber(dn)];
+        active[_weekdayOfDayNumber(dn)] &&
+        !gaps.any((g) => dn >= g.$1 && dn < g.$2);
 
     if (repeatType != 'Weekly' && repeatType != 'Monthly') {
       var done = 0, possible = 0;

@@ -1162,10 +1162,20 @@ class KpiScheduleService extends ChangeNotifier {
     }
 
     if (customExams.isNotEmpty) {
-      return customExams..sort((a, b) => a.date.compareTo(b.date));
+      return customExams..sort(compareExams);
     }
 
     return [];
+  }
+
+  /// By day, then by time: own exams are stored at 00:00 with the time apart.
+  static int compareExams(KpiExam a, KpiExam b) {
+    int day(KpiExam e) =>
+        e.date.year * 10000 + e.date.month * 100 + e.date.day;
+    int time(KpiExam e) =>
+        parseHhmm(e.time ?? '') ?? e.date.hour * 60 + e.date.minute;
+    final d = day(a).compareTo(day(b));
+    return d != 0 ? d : time(a).compareTo(time(b));
   }
 
   List<KpiExam> _mergeExams(List<KpiExam> api, List<KpiExam> custom) {
@@ -1177,7 +1187,7 @@ class KpiScheduleService extends ChangeNotifier {
       map[e.id] = e;
     }
     final list = map.values.toList();
-    list.sort((a, b) => a.date.compareTo(b.date));
+    list.sort(compareExams);
     return list;
   }
 

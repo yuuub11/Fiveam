@@ -272,6 +272,7 @@ class FastUkrainianVoiceParser {
       (r'потом', 'потім'),
       (r'в\s+час\s+дня', 'о 13:00'),
       (r'в\s+час\s+ночи', 'о 01:00'),
+      (r'ночи', 'ночі'),
       (r'пятнадцать(?=\s+минут)', '15'),
       (r'двадцать(?=\s+минут)', '20'),
       (r'тридцать(?=\s+минут)', '30'),
@@ -375,7 +376,8 @@ class FastUkrainianVoiceParser {
   /// Letters of the words in [_ruWords]: without them the table is skipped.
   static final RegExp _ruHint = RegExp(
     r'завтра|сегод|кажд|часа|утр|вечер|ежедн|недел|будн|выход|втор|сред|четверг|пятниц|'
-    r'суббот|воскр|следующ|выходн|потом|января|февраля|марта|апреля|мая|июня|июля|августа|бря|пол|noon|midnight|опів|напомн|минут|(?:^|\s)к\s',
+    r'суббот|воскр|следующ|выходн|потом|января|февраля|марта|апреля|мая|июня|июля|августа|бря|пол|noon|midnight|опів|напомн|минут|месяц|ночи(?![а-яіїєґ])|(?:^|\s)к\s|'
+    r'(?:^|\s)в\s+(?:час|два|три|четыре|пять|шесть|семь|восемь|девять|десять|одиннадцать|двенадцать)(?![а-яёіїєґ])',
     caseSensitive: false,
   );
 
@@ -855,6 +857,12 @@ class FastUkrainianVoiceParser {
     return d.month == month && d.day == day ? d : null;
   }
 
+  /// [n] months later; the 31st becomes the last day of a shorter month.
+  static DateTime _addMonths(DateTime day, int n) {
+    final last = DateTime(day.year, day.month + n + 1, 0).day;
+    return DateTime(day.year, day.month + n, day.day < last ? day.day : last);
+  }
+
   /// The exact date said in [text] ("25 грудня", "next Friday"), or null.
   static DateTime? _exactDate(String text, DateTime today) {
     final m = _monthDate.firstMatch(text);
@@ -865,7 +873,7 @@ class FastUkrainianVoiceParser {
       final n = far[1] == null ? 1 : smallNumber(far[1]) ?? 1;
       return far[2]!.startsWith('т')
           ? LogicalDateHelper.addDays(today, n * 7)
-          : DateTime(today.year, today.month + n, today.day);
+          : _addMonths(today, n);
     }
     // "10-го числа": this month, or the next one when it has passed.
     final n = int.tryParse(_monthDay.firstMatch(text)?[1] ?? '');
@@ -1974,8 +1982,11 @@ class FastUkrainianVoiceParser {
     if (t == null || LogicalDateHelper.isBeforeDayStart(t.hour, t.minute)) {
       return false;
     }
+    // Minutes since the day start: at 04:59 every daytime hour has passed.
     final now = LogicalDateHelper.clock();
-    return t.hour * 60 + t.minute < now.hour * 60 + now.minute;
+    return LogicalDateHelper.compareTimes(
+            hhmm(t.hour, t.minute), hhmm(now.hour, now.minute)) <
+        0;
   }
 
   static GeminiParsedItem? _parseSingle(
@@ -2046,7 +2057,7 @@ class FastUkrainianVoiceParser {
     }
 
     // 4. Detect alarm requirement (default ON unless explicitly disabled)
-    final noAlarm = _re20.hasMatch(lower);
+    final noAlarm = VoiceRules.noAlarmWords.hasMatch(lower);
     final alarmRequired = !noAlarm;
 
     // 5. Extract time / range
@@ -2177,6 +2188,7 @@ class FastUkrainianVoiceParser {
       alarmRequired: (itemType == 'scheduled_event' ||
               isKpiTask && scheduledDateTime != null) &&
           alarmRequired,
+      noAlarm: noAlarm,
       category: category,
       logicalDate: targetDate,
       priority: priority,
@@ -3513,7 +3525,7 @@ final _re17 = RegExp(
   unicode: true,
 );
 final _re18 = RegExp(
-  r'(термінов|негайн|висок' +
+  r'(термінов|негайн|срочн|висок' +
   FastUkrainianVoiceParser._w +
   r'*\s+пріоритет|дуже\s+важлив|\burgent\b|\bhigh\s+priority\b|\basap\b)',
   caseSensitive: false,
@@ -3528,11 +3540,7 @@ final _re19 = RegExp(
   caseSensitive: false,
   unicode: true,
 );
-final _re20 = RegExp(
-  r'(без\s+будильник|без\s+нагадуван|no\s+alarm|without\s+alarm)',
-  caseSensitive: false,
-  unicode: true,
-);
+
 final _re21 = RegExp(
   r'(звичк|\bhabit\b|\bhabits\b)',
   caseSensitive: false,
@@ -3687,7 +3695,7 @@ final _re174 = RegExp(
 final _re175 = RegExp(
   r'(загальн' +
   FastUkrainianVoiceParser._w +
-  r'*\s+фізик|' + FastUkrainianVoiceParser._wbStart + r'фізик|\bphysics\b)',
+  r'*\s+фізик|' + FastUkrainianVoiceParser._wbStart + r'ф[іи]зик|\bphysics\b)',
   caseSensitive: false,
   unicode: true,
 );

@@ -271,7 +271,9 @@ class MainActivity : FlutterActivity() {
                         val e = FiveamWidgets.prefs(this).edit()
                         for (k in listOf("kpiJson", "planJson", "kpiEmpty", "planEmpty",
                                 "stale", "kpiTitle", "planTitle",
-                                "kpiLecture", "kpiLab", "kpiPractice")) {
+                                "kpiLecture", "kpiLab", "kpiPractice",
+                                "widgetOpenLink", "widgetMarkDone", "widgetMarkUndone",
+                                "widgetNoApp")) {
                             call.argument<String>(k)?.let { e.putString(k, it) }
                         }
                         call.argument<Int>("dayStartMinutes")?.let { e.putInt("dayStartMinutes", it) }
@@ -561,6 +563,11 @@ class MainActivity : FlutterActivity() {
                 PixelFormat.TRANSLUCENT
             )
             params.gravity = Gravity.CENTER
+            // Over the camera cutout too: no open strip at the top.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                params.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
 
             val bg = col("bg", "#0E1014")
             val text = col("text", "#ECEEF0")
@@ -661,8 +668,17 @@ class MainActivity : FlutterActivity() {
                         setPadding(dp(8), dp(4), dp(8), dp(4))
                         setOnClickListener { openAllowedApp(pkg, launch) }
                     }
-                    val icon = ImageView(this).apply {
-                        setImageDrawable(packageManager.getApplicationIcon(info))
+                    // Loaded beside the main thread: many apps froze the lock.
+                    val icon = ImageView(this)
+                    try {
+                        iconPool.execute {
+                            try {
+                                val d = packageManager.getApplicationIcon(info)
+                                icon.post { icon.setImageDrawable(d) }
+                            } catch (_: Exception) {
+                            }
+                        }
+                    } catch (_: java.util.concurrent.RejectedExecutionException) {
                     }
                     val label = TextView(this).apply {
                         this.text = packageManager.getApplicationLabel(info).toString()
@@ -716,7 +732,14 @@ class MainActivity : FlutterActivity() {
     private fun openAllowedApp(pkg: String, launch: Intent) {
         // Without usage access the app cannot see when the user leaves the
         // allowed app, so the lock would never come back: keep the lock.
-        if (!hasUsageAccess()) return
+        if (!hasUsageAccess()) {
+            android.widget.Toast.makeText(
+                this,
+                txt("needUsage", "Потрібен доступ до статистики використання"),
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+            return
+        }
         try {
             allowedAppOpen = true
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

@@ -12,6 +12,7 @@ import '../../data/services/cloud_kv_service.dart';
 import '../../data/services/app_icon_service.dart';
 import '../../data/services/done_feedback.dart';
 import '../../data/services/habits_storage_service.dart';
+import '../../data/services/subject_tasks_service.dart';
 import '../../data/services/tasks_storage_service.dart';
 import '../../data/services/kpi_schedule_service.dart';
 import '../../data/services/settings_service.dart';
@@ -1667,6 +1668,7 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
       // reminders must follow them.
       TasksStorageService().resyncAlarms();
       HabitsStorageService().resyncReminders();
+      unawaited(SubjectTasksService().resyncAlarms());
     }
     if (!mounted) return;
     AppToast.showSuccess(context, tr('Застосовано: $n', 'Applied: $n'));
@@ -1702,6 +1704,9 @@ class _NotifyExtrasPanelState extends State<NotifyExtrasPanel> {
   void _resyncReminders() {
     TasksStorageService().resyncAlarms();
     HabitsStorageService().resyncReminders();
+    if (!AlarmService.isReady) return;
+    unawaited(SubjectTasksService().resyncAlarms());
+    unawaited(AlarmService().scheduleGoalReminders());
   }
 
   @override

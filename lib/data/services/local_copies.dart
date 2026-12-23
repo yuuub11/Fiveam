@@ -40,9 +40,12 @@ class LocalCopies {
     try {
       final backups = await dir();
       final data = dirForTest ?? await getApplicationSupportDirectory();
+      // Copies of the database lie in backups/; old versions kept them beside
+      // the database.
+      const dbCopies = ['fiveam.db.broken-', 'fiveam.db.pre-v'];
       for (final (folder, prefixes) in [
-        (backups!, const [backupPrefix]),
-        (data, const ['fiveam.db.broken-', 'fiveam.db.pre-v']),
+        (backups!, const [backupPrefix, ...dbCopies]),
+        if (data.path != backups.path) (data, dbCopies),
       ]) {
         await for (final e in folder.list()) {
           if (e is! File) continue;
