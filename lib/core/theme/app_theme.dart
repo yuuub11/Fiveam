@@ -176,12 +176,12 @@ class AppTheme {
       defaultAccent: Color(0xFF2B66E6),
       defaultLight: Color(0xFF2B66E6),
       defaultTint: Color(0xFF2B66E6),
-      secondaryLive: Color(0xFF1A7F37),
-      secondaryGlow: Color(0xFF1A7F37),
-      dangerRose: Color(0xFFD02F43),
-      streak: Color(0xFF966512),
+      secondaryLive: Color(0xFF177030),
+      secondaryGlow: Color(0xFF177030),
+      dangerRose: Color(0xFFB4293A),
+      streak: Color(0xFF835810),
       streakSubtle: Color(0xFFEFF1F4),
-      badgeLek: Color(0xFF2866EA),
+      badgeLek: Color(0xFF1555DC),
       badgeLekBg: Color(0xFFEFF1F4),
       textPrimary: Color(0xFF15181C),
       textSecondary: Color(0xFF59626C),
@@ -323,15 +323,15 @@ class AppTheme {
       borderSubtle: Color(0xFFE2DACB),
       borderMuted: Color(0xFFE2DACB),
       borderHover: Color(0xFFCBC0AC),
-      defaultAccent: Color(0xFFB4532C),
-      defaultLight: Color(0xFFB4532C),
-      defaultTint: Color(0xFFB4532C),
+      defaultAccent: Color(0xFF984625),
+      defaultLight: Color(0xFF984625),
+      defaultTint: Color(0xFF984625),
       secondaryLive: Color(0xFF116329),
       secondaryGlow: Color(0xFF116329),
-      dangerRose: Color(0xFFC82D40),
-      streak: Color(0xFF8F6011),
+      dangerRose: Color(0xFFA92636),
+      streak: Color(0xFF7C530F),
       streakSubtle: Color(0xFFECE6DA),
-      badgeLek: Color(0xFF1F5FE9),
+      badgeLek: Color(0xFF144FCF),
       badgeLekBg: Color(0xFFECE6DA),
       textPrimary: Color(0xFF27221D),
       textSecondary: Color(0xFF695F54),
@@ -362,42 +362,42 @@ class AppTheme {
         name: 'Фіолетовий',
         nameEn: 'Violet',
         accent: Color(0xFFA78BFA),
-        light: Color(0xFF6D4AE0),
+        light: Color(0xFF623DDE),
         tint: Color(0xFFA78BFA)),
     AppAccentPreset(
         id: 'sage_emerald',
         name: 'Смарагд',
         nameEn: 'Emerald',
         accent: Color(0xFF4CC38A),
-        light: Color(0xFF18915A),
+        light: Color(0xFF126C43),
         tint: Color(0xFF4CC38A)),
     AppAccentPreset(
         id: 'warm_amber',
         name: 'Бурштин',
         nameEn: 'Amber',
         accent: Color(0xFFE8B04A),
-        light: Color(0xFFB26F0A),
+        light: Color(0xFF865308),
         tint: Color(0xFFE8B04A)),
     AppAccentPreset(
         id: 'rose',
         name: 'Рожевий',
         nameEn: 'Rose',
         accent: Color(0xFFF0788A),
-        light: Color(0xFFD2405A),
+        light: Color(0xFFAE2941),
         tint: Color(0xFFF0788A)),
     AppAccentPreset(
         id: 'sky_cyan',
         name: 'Блакить',
         nameEn: 'Cyan',
         accent: Color(0xFF4CC3D9),
-        light: Color(0xFF0E8AA3),
+        light: Color(0xFF0A677A),
         tint: Color(0xFF4CC3D9)),
     AppAccentPreset(
         id: 'terracotta',
         name: 'Теракот',
         nameEn: 'Terracotta',
         accent: Color(0xFFE38D68),
-        light: Color(0xFFB4532C),
+        light: Color(0xFF984625),
         tint: Color(0xFFE38D68)),
     AppAccentPreset(
         id: 'mono_silver',
@@ -577,8 +577,19 @@ class AppTheme {
   static bool get _blueOnDark => isDark && primaryAccent == _blueAccent;
 
   /// Fill of buttons and chosen chips: [accentFg] on it reads at 4.5:1.
-  static Color get accentFill =>
-      _blueOnDark ? const Color(0xFF3A69E6) : primaryAccent;
+  static Color get accentFill => _blueOnDark
+      ? const Color(0xFF3A69E6)
+      : _lightFills[primaryAccent.toARGB32()] ?? primaryAccent;
+
+  /// Light themes: accent text is deeper than the button fill.
+  static const Map<int, Color> _lightFills = {
+    0xFF623DDE: Color(0xFF6D4AE0), // violet
+    0xFF126C43: Color(0xFF168653), // emerald
+    0xFF865308: Color(0xFFA66809), // amber
+    0xFFAE2941: Color(0xFFD23F59), // rose
+    0xFF0A677A: Color(0xFF0D8098), // cyan
+    0xFF984625: Color(0xFFB4532C), // terracotta, paper
+  };
 
   /// Text and icons placed on [accentFill].
   static Color get accentFg => isDark && !_blueOnDark
@@ -598,9 +609,9 @@ class AppTheme {
       isDark ? const Color(0xFF0B0D10) : const Color(0xFFFFFFFF);
   static Color get info => currentPalette.badgeLek;
   static Color get violet =>
-      isDark ? const Color(0xFFA893F5) : const Color(0xFF6E4FD8);
+      isDark ? const Color(0xFFA893F5) : const Color(0xFF5E3CD4);
   static Color get cyan =>
-      isDark ? const Color(0xFF4CC3D9) : const Color(0xFF0E8AA3);
+      isDark ? const Color(0xFF4CC3D9) : const Color(0xFF0A6375);
 
   /// Soft tinted background for a tag, pill or banner of color [c].
   static Color soft(Color c, [double alpha = 0.13]) =>
