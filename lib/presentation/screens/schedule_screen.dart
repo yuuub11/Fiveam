@@ -460,11 +460,13 @@ class ScheduleScreenState extends State<ScheduleScreen>
 
   /// The class type in its color: lecture blue, practice red, lab amber.
   Widget _typeTag(String raw) {
+    // The full word does not fit next to the room on a 360 px phone.
+    final narrow = MediaQuery.sizeOf(context).width < 380;
     final t = raw.trim().toLowerCase();
     final (label, color) = t.startsWith('лек') || t.startsWith('lect')
         ? (tr('Лекція', 'Lecture'), AppTheme.info)
         : t.startsWith('лаб') || t.startsWith('lab')
-        ? (tr('Лабораторна', 'Lab'), AppTheme.warning)
+        ? (narrow ? tr('Лаб.', 'Lab') : tr('Лабораторна', 'Lab'), AppTheme.warning)
         : t.startsWith('конс')
         ? (tr('Консультація', 'Consultation'), AppTheme.violet)
         : t.startsWith('фак')
@@ -695,20 +697,16 @@ class ScheduleScreenState extends State<ScheduleScreen>
           now,
           _currentKpiWeek,
         );
-        final child = _buildLessonCard(
+        return _buildLessonCard(
           lesson,
           active,
           KpiScheduleService.getPairNumber(lesson.time),
           isOverlapping: overlappingTimes.contains(_hhmm5(lesson.time)),
         );
-        // The current class also has its progress line.
-        return active ? child : Expanded(child: child);
       }
 
-      // All cards of the day are as tall as the tallest one.
       return RepaintBoundary(
-        child: IntrinsicHeight(
-          child: Column(
+        child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (final (i, lesson) in dayLessons.indexed) ...[
@@ -716,7 +714,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
                 card(lesson),
               ],
             ],
-          ),
         ),
       );
     }
@@ -1252,9 +1249,8 @@ class ScheduleScreenState extends State<ScheduleScreen>
       child: DfCard(
         color: isActive ? AppTheme.surface2 : null,
         borderColor: isActive ? AppTheme.lineStrong : null,
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
@@ -1294,10 +1290,10 @@ class ScheduleScreenState extends State<ScheduleScreen>
                     children: [
                       Row(
                         children: [
-                          Flexible(flex: 3, child: _typeTag(lesson.type)),
+                          Flexible(flex: 2, child: _typeTag(lesson.type)),
                           if (place.isNotEmpty) ...[
                             const SizedBox(width: 8),
-                            Flexible(flex: 2, child: _cardText(place)),
+                            Flexible(child: _cardText(place)),
                           ],
                         ],
                       ),

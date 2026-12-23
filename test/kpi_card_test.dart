@@ -6,6 +6,7 @@ import 'package:daily_tracker_app/data/services/ui_prefs_service.dart';
 import 'package:daily_tracker_app/domain/models/planner_entities.dart';
 import 'package:daily_tracker_app/presentation/screens/schedule_screen.dart';
 import 'package:daily_tracker_app/presentation/widgets/df_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -39,6 +40,15 @@ void main() {
   });
 
   group('class cards', () {
+    // Real letter widths: the test font is much wider.
+    setUpAll(() async {
+      final f = FontLoader('Geist');
+      for (final w in ['Regular', 'Medium', 'SemiBold']) {
+        f.addFont(rootBundle.load('assets/fonts/Geist-$w.ttf'));
+      }
+      await f.load();
+    });
+
     setUp(() async {
       SharedPreferences.setMockInitialValues({});
       KpiScheduleService.httpForTest = MockClient((r) async => http.Response(
@@ -76,12 +86,13 @@ void main() {
         .ancestor(of: find.text(name), matching: find.byType(DfCard))
         .first;
 
-    testWidgets('equal height, centred Zoom, no grey after the class',
+    testWidgets('no spare height, centred Zoom, no grey after the class',
         (t) async {
       await open(t);
       final a = t.getRect(card('Хімія'));
       final b = t.getRect(card('Технологія конструкційних матеріалів'));
-      expect(a.height, moreOrLessEquals(b.height, epsilon: 0.5));
+      // A short name does not get the height of a long one.
+      expect(a.height, lessThan(96));
       for (final (i, r) in [a, b].indexed) {
         expect(t.getCenter(find.text('Zoom').at(i)).dy,
             moreOrLessEquals(r.center.dy, epsilon: 1.5));
