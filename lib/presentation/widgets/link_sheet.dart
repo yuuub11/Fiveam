@@ -5,6 +5,7 @@ import '../../core/theme/app_theme.dart';
 import 'app_toast.dart';
 import 'df_ui.dart';
 import 'study_os_svg_icons.dart';
+import '../../core/utils/error_log.dart';
 
 /// The editor of a class link (Zoom / Meet). [scopes] are the classes the
 /// link can go to; [onSave] gets an empty link when it is removed.
@@ -34,7 +35,7 @@ Future<void> showLinkSheet(
           try {
             await onSave(url, scope);
           } catch (e) {
-            debugPrint('[LINK SAVE] $e');
+            ErrorLog.note('LINK SAVE', e);
             if (!ctx.mounted) return;
             setSheet(() => saving = false);
             AppToast.showError(

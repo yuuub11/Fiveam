@@ -3,7 +3,6 @@ import 'dart:async';
 import 'dart:convert';
 import '../../../data/services/cloud_auth_service.dart';
 import '../../widgets/df_ui.dart';
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../../../core/localization/app_strings.dart';
@@ -18,6 +17,7 @@ import '../../widgets/study_os_svg_icons.dart';
 import '../../../core/utils/time_format.dart';
 import 'settings_window_card.dart';
 import 'archived_habits_window.dart' show confirmClearAllHabits;
+import '../../../core/utils/error_log.dart';
 
 /// Settings → Backup and data: save or restore a backup file, templates,
 /// the full reset.
@@ -96,7 +96,7 @@ class _BackupWindowState extends State<BackupWindow> {
                 children: [
                   _tile(StudyOsSvgIcons.downloadTraySvg, tr('Зберегти', 'Save'),
                       tr('Файл на пристрій', 'A file on the device'),
-                      _saveBackupFile,
+                      () => _once(_saveBackupFile),
                       accent: true),
                   const SizedBox(width: 8),
                   _tile(StudyOsSvgIcons.uploadTraySvg,
@@ -129,7 +129,7 @@ class _BackupWindowState extends State<BackupWindow> {
                         StudyOsSvgIcons.clockHourSvg,
                         tr('Автоматичні копії', 'Automatic backups'),
                         tr('Раз на тиждень', 'Once a week'),
-                        _showAutoBackups,
+                        () => _once(_showAutoBackups),
                       ),
                     if (_hasAccountCopy)
                       _action(
@@ -169,7 +169,7 @@ class _BackupWindowState extends State<BackupWindow> {
                       StudyOsSvgIcons.alertTriangleSvg,
                       tr('Повне скидання додатку', 'Factory reset'),
                       null,
-                      _confirmFactoryResetAllData,
+                      () => _once(_confirmFactoryResetAllData),
                       danger: true,
                     ),
                   ],
@@ -280,6 +280,19 @@ class _BackupWindowState extends State<BackupWindow> {
     );
   }
 
+  bool _busy = false;
+
+  /// One job at a time: a second tap while it runs does nothing.
+  Future<void> _once(Future<void> Function() job) async {
+    if (_busy) return;
+    _busy = true;
+    try {
+      await job();
+    } finally {
+      _busy = false;
+    }
+  }
+
   /// The automatic weekly backups on this device (AutoBackupService), each
   /// with a Restore button.
   Future<void> _showAutoBackups() async {
@@ -370,7 +383,7 @@ class _BackupWindowState extends State<BackupWindow> {
       AppToast.showSuccess(
           context, tr('Резервну копію збережено', 'Backup saved'));
     } catch (e) {
-      debugPrint('[BACKUP SAVE] $e');
+      ErrorLog.note('BACKUP SAVE', e);
       if (mounted) {
         AppToast.showError(
             context, tr('Не вдалося зберегти файл', 'Could not save the file'));
@@ -571,6 +584,7 @@ class _BackupWindowState extends State<BackupWindow> {
     );
 
     if (confirmed == true && mounted) {
+      AppToast.show(context, tr('Обнуляємо…', 'Resetting…'));
       // Cloud first: otherwise sync brings the old data back after the
       // local reset. If the cloud delete fails, nothing is reset.
       final auth = CloudAuthService();
@@ -613,9 +627,20 @@ class _BackupWindowState extends State<BackupWindow> {
     final pack = HabitsStorageService.getPresetPack(packId);
     final active =
         store.activeHabits.map((h) => h.title.trim().toLowerCase()).toSet();
-    for (final p in pack) {
-      if (active.contains(p.title.trim().toLowerCase())) continue;
-      await store.upsertHabitWithDeduplication(p);
+    try {
+      for (final p in pack) {
+        if (active.contains(p.title.trim().toLowerCase())) continue;
+        await store.upsertHabitWithDeduplication(p);
+      }
+    } catch (e, st) {
+      ErrorLog.note('HABIT PACK', e, st);
+      if (mounted) {
+        AppToast.showError(
+            context,
+            tr('Не всі звички додано. Спробуйте ще раз.',
+                'Not all habits were added. Try again.'));
+      }
+      return;
     }
     if (mounted) {
       AppToast.showSuccess(
@@ -683,7 +708,8 @@ class _BackupWindowState extends State<BackupWindow> {
             children: [
               for (final p in presets)
                 DfRow(
-                  onTap: () => _importPackFromSettings(ctx, p.$1, p.$2),
+                  onTap: () =>
+                      _once(() => _importPackFromSettings(ctx, p.$1, p.$2)),
                   body: DfRowText(title: p.$2, subtitle: p.$3, titleSize: 15),
                   trailing: StudyOsSvgIcons.icon(
                     StudyOsSvgIcons.plusSvg,

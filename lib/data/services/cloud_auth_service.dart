@@ -12,6 +12,7 @@ import 'loopback_redirect.dart';
 import 'r2_archive_service.dart';
 import 'sync_service.dart';
 import '../../core/localization/app_strings.dart';
+import '../../core/utils/error_log.dart';
 
 /// The account for cloud sync. Web: OAuth redirect; Android: Google ID token;
 /// desktop: browser with a loopback page (PKCE). Google Calendar has its own
@@ -90,7 +91,7 @@ class CloudAuthService {
       debugPrint('[CLOUD AUTH] ${e.message}');
       return e.message;
     } catch (e) {
-      debugPrint('[CLOUD AUTH] $e');
+      ErrorLog.note('CLOUD AUTH', e);
       return GoogleCalendarService.explainSignInError(e);
     }
   }
@@ -223,7 +224,7 @@ class CloudAuthService {
         try {
           await client.auth.exchangeCodeForSession(code).timeout(_netTimeout);
         } catch (e) {
-          debugPrint('[CLOUD AUTH EXCHANGE] $e');
+          ErrorLog.note('CLOUD AUTH EXCHANGE', e);
           result = tr('Не вдалося завершити вхід. Спробуйте ще раз.',
               'Could not finish sign-in. Try again.');
         }
@@ -281,7 +282,7 @@ class CloudAuthService {
     // The account is gone on the server: a server sign-out would fail and
     // could leave the old session on this device. Local only.
     await signOut();
-    await SyncService().forgetDeletedAccount();
+    await SyncService().forgetDeletedAccount(dropCopy: true);
     return null;
   }
 
@@ -305,6 +306,7 @@ class CloudAuthService {
     if (client == null || user == null) {
       return tr('Ви не увійшли в акаунт', 'You are not signed in');
     }
+    var archiveGone = false;
     try {
       if (client.auth.currentSession?.isExpired ?? false) {
         await client.auth.refreshSession().timeout(_netTimeout);
@@ -313,9 +315,20 @@ class CloudAuthService {
       final wiped = await R2ArchiveService().deleteAll(
           accessToken: client.auth.currentSession?.accessToken ?? '');
       if (!wiped) throw StateError('archive not deleted');
-      await client.rpc(rpc).timeout(_netTimeout);
+      archiveGone = R2ArchiveService().isConfigured;
+      try {
+        await client.rpc(rpc).timeout(_netTimeout);
+      } catch (e) {
+        ErrorLog.note('CLOUD AUTH DELETE: second try', e);
+        await client.rpc(rpc).timeout(_netTimeout);
+      }
     } catch (e) {
-      debugPrint('[CLOUD AUTH DELETE] $e');
+      ErrorLog.note('CLOUD AUTH DELETE', e);
+      if (archiveGone) {
+        return tr(
+            'Видалено лише архів старих записів. Решта даних ще в хмарі: перевірте інтернет і повторіть видалення.',
+            'Only the archive of old records was deleted. The rest is still in the cloud: check the internet and delete again.');
+      }
       return failed;
     }
     return null;
@@ -331,14 +344,14 @@ class CloudAuthService {
           .signOut(scope: isLocal ? SignOutScope.local : SignOutScope.global)
           .timeout(const Duration(seconds: 10));
     } catch (e) {
-      debugPrint('[CLOUD AUTH SIGN OUT] $e');
+      ErrorLog.note('CLOUD AUTH SIGN OUT', e);
       if (!isLocal) {
         try {
           await _client?.auth
               .signOut(scope: SignOutScope.local)
               .timeout(const Duration(seconds: 10));
         } catch (e2) {
-          debugPrint('[CLOUD AUTH LOCAL SIGN OUT] $e2');
+          ErrorLog.note('CLOUD AUTH LOCAL SIGN OUT', e2);
         }
       }
     }

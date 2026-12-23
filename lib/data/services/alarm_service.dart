@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'settings_service.dart';
 import '../../core/utils/logical_date_helper.dart';
 import '../../core/localization/app_strings.dart';
+import '../../core/utils/error_log.dart';
 
 /// Visible name of a notification channel. Android shows it in the app's
 /// notification settings: four channels named just "Fiveam" could not be
@@ -115,15 +116,25 @@ Future<void> moveAlarmsToZone(
       await p.setInt(key, next.millisecondsSinceEpoch);
       await p.setString(alarmWallKey(id), _wall(next));
     } catch (e) {
-      debugPrint('[TIME ZONE ALARM] $e');
+      ErrorLog.note('TIME ZONE ALARM', e);
     }
   }
+}
+
+/// main() does not run in a background isolate: the same log rules here.
+void _startBackground() {
+  if (!kDebugMode) debugPrint = (String? message, {int? wrapWidth}) {};
+  unawaited(ErrorLog.loadInBackground());
+  PlatformDispatcher.instance.onError = (error, stack) {
+    ErrorLog.record(error, stack, tag: 'BACKGROUND');
+    return true;
+  };
 }
 
 /// Runs in the background after a time zone change (TimeZoneReceiver.kt).
 @pragma('vm:entry-point')
 Future<void> timeZoneCallback() async {
-  if (kReleaseMode) debugPrint = (String? message, {int? wrapWidth}) {};
+  _startBackground();
   final p = await SharedPreferences.getInstance();
   await p.reload();
   await moveAlarmsToZone(p,
@@ -170,9 +181,7 @@ Future<bool> planAndroidAlarm(DateTime at, int id) =>
 // completes, so the notification and the next habit day are planned before
 // Android may stop the process.
 Future<void> alarmCallback(int id) async {
-  // main() does not run in this background isolate: silence the logs here
-  // too, or release builds write raw errors to logcat.
-  if (kReleaseMode) debugPrint = (String? message, {int? wrapWidth}) {};
+  _startBackground();
   final FlutterLocalNotificationsPlugin notificationsPlugin =
       FlutterLocalNotificationsPlugin();
   // This background isolate has its own plugin instance: set it up.
@@ -183,7 +192,7 @@ Future<void> alarmCallback(int id) async {
       ),
     );
   } catch (e) {
-    debugPrint('[ALARM CALLBACK INIT] $e');
+    ErrorLog.note('ALARM CALLBACK INIT', e);
   }
 
   // Retrieve title and body saved for this notification
@@ -212,7 +221,7 @@ Future<void> alarmCallback(int id) async {
       notificationBody = habitReminderBody(notifLang);
     }
   } catch (e) {
-    debugPrint('[NOTIFICATION CALLBACK] Error reading prefs: $e');
+    ErrorLog.note('NOTIFICATION CALLBACK: Error reading prefs', e);
   }
 
   // Habit reminders are daily, but AlarmManager rings once: plan the next
@@ -240,12 +249,12 @@ Future<void> alarmCallback(int id) async {
         try {
           planned = await planAndroidAlarm(next, id);
         } catch (e) {
-          debugPrint('[HABIT REMINDER RESCHEDULE] $e');
+          ErrorLog.note('HABIT REMINDER RESCHEDULE', e);
         }
       }
     }
   } catch (e) {
-    debugPrint('[HABIT REMINDER RESCHEDULE] $e');
+    ErrorLog.note('HABIT REMINDER RESCHEDULE', e);
   }
 
   try {
@@ -268,7 +277,7 @@ Future<void> alarmCallback(int id) async {
         payload: 'notification_payload_$id',
       );
     } catch (e) {
-      debugPrint('[ALARM CALLBACK SHOW] $e');
+      ErrorLog.note('ALARM CALLBACK SHOW', e);
     }
   } finally {
     // One-shot alarms never fire again: drop their metadata keys and cancel
@@ -363,7 +372,7 @@ class AlarmService {
               .catchError((_) => null),
         );
       } catch (e) {
-        debugPrint('[ALARM MANAGER INIT ERROR] $e');
+        ErrorLog.note('ALARM MANAGER INIT', e);
       }
     }
 
@@ -413,7 +422,7 @@ class AlarmService {
         if (tab != null) openTab.value = tab;
       }
     } catch (e) {
-      debugPrint('[NOTIFICATION LAUNCH] $e');
+      ErrorLog.note('NOTIFICATION LAUNCH', e);
     }
 
     await _createChannels();
@@ -498,7 +507,7 @@ class AlarmService {
         }
       }
     } catch (e) {
-      debugPrint('[ALARM PRUNE ERROR] $e');
+      ErrorLog.note('ALARM PRUNE', e);
     }
     return removed;
   }
@@ -510,7 +519,7 @@ class AlarmService {
     try {
       await _createChannels();
     } catch (e) {
-      debugPrint('[NOTIFICATION CHANNELS] $e');
+      ErrorLog.note('NOTIFICATION CHANNELS', e);
     }
   }
 
@@ -551,7 +560,7 @@ class AlarmService {
     try {
       await androidPlugin?.requestNotificationsPermission();
     } catch (e) {
-      debugPrint('[NOTIFICATION PERMISSION ERROR] $e');
+      ErrorLog.note('NOTIFICATION PERMISSION', e);
     }
   }
 
@@ -580,7 +589,7 @@ class AlarmService {
       await const MethodChannel('com.dailytracker/deep_work')
           .invokeMethod('openNotificationSettings');
     } catch (e) {
-      debugPrint('[NOTIFICATION PERMISSION ERROR] $e');
+      ErrorLog.note('NOTIFICATION PERMISSION', e);
     }
   }
 
@@ -716,7 +725,7 @@ class AlarmService {
         await prefs.remove('alarm_kind_$alarmId');
       }
     } catch (e) {
-      debugPrint('[NOTIFICATION] Error saving title/body to prefs: $e');
+      ErrorLog.note('NOTIFICATION: Error saving title/body to prefs', e);
     }
 
     var scheduledNatively = false;
@@ -727,7 +736,7 @@ class AlarmService {
       try {
         scheduledNatively = await planAndroidAlarm(scheduledTime, alarmId);
       } catch (e) {
-        debugPrint('[ANDROID ALARM MANAGER ERROR] $e');
+        ErrorLog.note('ANDROID ALARM MANAGER', e);
       }
       if (scheduledNatively) {
         _plannedThisRun.add(alarmId);
@@ -758,7 +767,7 @@ class AlarmService {
             body: resolvedBody,
           );
         } catch (e) {
-          debugPrint('[TIMER NOTIFICATION ERROR] $e');
+          ErrorLog.note('TIMER NOTIFICATION', e);
         }
         // Habit reminders are daily: plan the next one.
         if (isHabit) {
@@ -800,7 +809,7 @@ class AlarmService {
         payload: 'notification_payload_$alarmId',
       );
     } catch (e) {
-      debugPrint('[SHOW IMMEDIATE NOTIFICATION ERROR] $e');
+      ErrorLog.note('SHOW IMMEDIATE NOTIFICATION', e);
     }
   }
 
@@ -817,7 +826,7 @@ class AlarmService {
         body: body,
       );
     } catch (e) {
-      debugPrint('[DESKTOP NOTIFICATION ERROR] $e');
+      ErrorLog.note('DESKTOP NOTIFICATION', e);
     }
   }
 
@@ -928,7 +937,7 @@ class AlarmService {
       if (Platform.isAndroid) await AndroidAlarmManager.cancel(alarmId);
       if (!Platform.isWindows) await _notificationsPlugin.cancel(id: alarmId);
     } catch (e) {
-      debugPrint('[CANCEL ALARM ERROR] $e');
+      ErrorLog.note('CANCEL ALARM', e);
     }
   }
 

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
+import '../../core/utils/error_log.dart';
 
 /// Voice recordings live in the temp folder only while they are sent. The
 /// voice sheet deletes each one, but a crash or a killed app leaves it
@@ -36,7 +37,7 @@ class VoiceRecordings {
         } catch (_) {}
       }
     } catch (e) {
-      debugPrint('[VOICE CLEANUP] $e');
+      ErrorLog.note('VOICE CLEANUP', e);
     }
     return n;
   }

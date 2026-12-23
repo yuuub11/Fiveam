@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'error_log.dart';
 
 /// The server's time, as seen from this device. Sync compares change times of
 /// different devices, so all of them must use one clock: each cloud write
@@ -37,7 +38,7 @@ class ServerClock {
         _offset = Duration(milliseconds: ms);
       }
     } catch (e) {
-      debugPrint('[SERVER CLOCK] load: $e');
+      ErrorLog.note('SERVER CLOCK: load', e);
     }
   }
 
@@ -75,7 +76,7 @@ class ServerClock {
       final p = await SharedPreferences.getInstance();
       await p.setInt(prefsKey, next.inMilliseconds);
     } catch (e) {
-      debugPrint('[SERVER CLOCK] save: $e');
+      ErrorLog.note('SERVER CLOCK: save', e);
     }
     return true;
   }

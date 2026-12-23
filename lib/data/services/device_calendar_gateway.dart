@@ -2,6 +2,7 @@ import 'package:device_calendar_plus/device_calendar_plus.dart' as dcp;
 import 'package:flutter/foundation.dart';
 
 import '../../core/localization/app_strings.dart';
+import '../../core/utils/error_log.dart';
 
 /// One calendar on the phone.
 class DeviceCalendarInfo {
@@ -169,7 +170,7 @@ abstract class DeviceCalendarGateway {
 class PluginDeviceCalendarGateway extends DeviceCalendarGateway {
   dcp.DeviceCalendar get _p => dcp.DeviceCalendar.instance;
 
-  static void _log(String where, Object e) => debugPrint('[DEVICE CALENDAR $where] $e');
+  static void _log(String where, Object e) => ErrorLog.note('DEVICE CALENDAR $where', e);
 
   /// The package refuses an empty title.
   static String _title(String t) =>

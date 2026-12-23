@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../core/utils/error_log.dart';
 
 /// The cloud session in the system key store: the settings file goes into the
 /// Android backup, the key store does not. An old session is moved once; where
@@ -55,7 +56,7 @@ class SecureSessionStorage extends LocalStorage {
         await _prefs.remove(_prefsTsKey);
       }
     } catch (e) {
-      debugPrint('[SESSION STORE] $e');
+      ErrorLog.note('SESSION STORE', e);
       _secure = false;
     }
   }
@@ -78,7 +79,7 @@ class SecureSessionStorage extends LocalStorage {
         return;
       } catch (e) {
         // The key store stopped working: keep the user signed in.
-        debugPrint('[SESSION STORE] $e');
+        ErrorLog.note('SESSION STORE', e);
         _secure = false;
         // Best-effort delete stale secure entry so recovery won't resurrect it.
         try {
@@ -100,7 +101,7 @@ class SecureSessionStorage extends LocalStorage {
       await _storage.delete(key: key);
       await _storage.delete(key: _tsKey);
     } catch (e) {
-      debugPrint('[SESSION STORE] $e');
+      ErrorLog.note('SESSION STORE', e);
     }
   }
 }

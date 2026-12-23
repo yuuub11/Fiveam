@@ -154,10 +154,9 @@ object FiveamWidgets {
             R.id.widget_date_text, if (compact) View.GONE else View.VISIBLE
         )
         // Texts before the app first sent its own (in the app language):
-        // the KPI schedule is Ukrainian anyway, the day plan follows the
-        // phone language.
-        val uk = kind == KIND_KPI || java.util.Locale.getDefault().language == "uk"
-        val title = if (kind == KIND_KPI) label(context, "kpiTitle", "Розклад")
+        // they follow the phone language.
+        val uk = java.util.Locale.getDefault().language == "uk"
+        val title = if (kind == KIND_KPI) label(context, "kpiTitle", if (uk) "Розклад" else "Schedule")
         else label(context, "planTitle", if (uk) "План дня" else "Day plan")
         // Small widget: one line "Wednesday, 18 November"; big: two lines.
         views.setTextViewText(
@@ -175,7 +174,9 @@ object FiveamWidgets {
                 context, "stale",
                 if (uk) "Відкрийте Fiveam, щоб оновити" else "Open Fiveam to refresh"
             )
-            kind == KIND_KPI -> label(context, "kpiEmpty", "Сьогодні пар немає")
+            kind == KIND_KPI -> label(
+                context, "kpiEmpty", if (uk) "Сьогодні пар немає" else "No classes today"
+            )
             else -> label(
                 context, "planEmpty",
                 if (uk) "На сьогодні планів немає" else "Nothing planned today"

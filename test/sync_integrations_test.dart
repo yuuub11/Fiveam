@@ -319,7 +319,7 @@ void main() {
           durationMinutes: 90,
           completedMinutes: 90,
           isCompleted: true,
-          startedAt: date,
+          startedAt: DateTime(date.year, date.month, date.day, 12),
         ),
       ];
 

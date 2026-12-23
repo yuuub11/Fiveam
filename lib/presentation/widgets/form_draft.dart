@@ -7,12 +7,23 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/utils/pending_saves.dart';
 
 /// Keeps the text of an open "add" form when Android kills the app in the
-/// background. Saved when the app goes away, filled in when the form opens
+/// background. Saved while typing and when the app goes away, filled in when the form opens
 /// again, removed when the form closes.
 class FormDraft {
   FormDraft(String form, this._fields) : _key = '$keyPrefix$form' {
     PendingSaves.add(_save);
     _last = _load();
+    for (final c in _fields.values) {
+      c.addListener(_onEdit);
+    }
+  }
+
+  Timer? _wait;
+
+  /// A crash gives no warning: a pause in typing saves the draft too.
+  void _onEdit() {
+    _wait?.cancel();
+    _wait = Timer(const Duration(milliseconds: 800), () => unawaited(_save()));
   }
 
   static const keyPrefix = 'form_draft_';
@@ -63,6 +74,10 @@ class FormDraft {
   void close() {
     if (_closed) return;
     _closed = true;
+    _wait?.cancel();
+    for (final c in _fields.values) {
+      c.removeListener(_onEdit);
+    }
     PendingSaves.remove(_save);
     _last = _last.then((_) async {
       final p = await SharedPreferences.getInstance();

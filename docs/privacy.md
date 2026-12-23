@@ -16,11 +16,12 @@ Fiveam («застосунок») — планувальник дня, звич�
 На Android і Windows вхід необовʼязковий. Веб-версія працює лише після входу
 через Google. Після входу застосунок отримує вашу адресу email та
 ідентифікатор акаунта. План, завдання, звички, налаштування, категорії,
-посилання на пари, власні пари та історія фокус-сесій зберігаються в хмарній
+посилання на пари, власні пари та бали за фокус зберігаються в хмарній
 базі Supabase, щоб бути однаковими на всіх ваших пристроях. Доступ до цих
-записів має лише ваш акаунт (правила доступу на рівні рядків бази). Записи,
-старші за 30 днів, можуть переноситися в архів у сховищі Cloudflare R2,
-окремо для кожного акаунта. Дані передаються зашифровано (HTTPS).
+записів має лише ваш акаунт (правила доступу на рівні рядків бази). Список
+фокус-сесій лишається тільки на пристрої. Минулі записи можуть переноситися
+в архів: у тій самій базі та у сховищі Cloudflare R2, окремо для кожного
+акаунта. Дані передаються зашифровано (HTTPS).
 
 ### 3. Google Календар (за бажанням)
 Якщо ви підключаєте Google Календар, застосунок читає ваші події, щоб показати
@@ -66,18 +67,18 @@ Services User Data Policy, зокрема вимогам Limited Use.
   застосунок; у браузері — очистіть дані сайту.
 - Акаунт і всі хмарні дані: Налаштування → Синхронізація → «Видалити акаунт
   і хмарні дані». Сервер одразу видаляє акаунт і всі записи плану, завдань,
-  звичок, налаштувань, архіву й історії фокус-сесій.
+  звичок, налаштувань, архіву й балів за фокус.
 - Без доступу до застосунку: напишіть на arsenholo9@gmail.com з адреси вашого
   Google-акаунта. Ми видалимо акаунт і всі його записи протягом 30 днів.
   Інструкція: https://appfiveam.pages.dev/delete-account
 
 ### 10. Скільки ми зберігаємо дані
 - Хмарні записи зберігаються, поки існує ваш акаунт.
-- Позначки про видалені записи (без їхнього змісту) зберігаються 90 днів,
-  щоб видалення дійшло до всіх ваших пристроїв.
+- Позначки про видалені записи (без їхнього змісту) зберігаються не довше
+  400 днів, щоб видалення дійшло до всіх ваших пристроїв.
 - IP-адреса під час реєстрації зберігається 2 дні (захист від масових
   реєстрацій). Якщо акаунт заблоковано за зловживання, email і причина
-  блокування зберігаються, а IP-адреса стирається через 30 днів.
+  блокування можуть зберігатися, а IP-адреса стирається через 30 днів.
 - Лічильник обсягу хмарних даних акаунта не містить ваших записів.
 
 ### 11. Діти
@@ -105,10 +106,11 @@ app does not send them anywhere.
 On Android and Windows, signing in is optional. The web version works only
 after Google sign-in. When you sign in, the app receives your email address
 and account ID. Your plan, tasks, habits, settings, categories, class links,
-your own classes and focus history are stored in a Supabase cloud database so
+your own classes and focus points are stored in a Supabase cloud database so
 they match on all your devices. Only your account can access these records
-(row-level security). Records older than 30 days may move to an archive in
-Cloudflare R2 storage, separately for each account. Data is encrypted in
+(row-level security). The list of focus sessions stays on the device only.
+Past records may move to an archive: in the same database and in Cloudflare R2
+storage, separately for each account. Data is encrypted in
 transit (HTTPS).
 
 ### 3. Google Calendar (optional)
@@ -154,18 +156,18 @@ errors, and you see it before you send it.
   the site data.
 - Account and all cloud data: Settings → Sync → "Delete account and cloud
   data". The server deletes the account and all plan, task, habit, settings,
-  archive and focus records at once.
+  archive and focus point records at once.
 - Without access to the app: email arsenholo9@gmail.com from your Google
   account address. We delete the account and all its records within 30 days.
   Instructions: https://appfiveam.pages.dev/delete-account
 
 ### 10. How long we keep data
 - Cloud records are kept while your account exists.
-- Delete markers (without the record content) are kept for 90 days so a
+- Delete markers (without the record content) are kept for up to 400 days so a
   deletion reaches all your devices.
 - The IP address at sign-up is kept for 2 days (protection against mass
-  sign-ups). If an account is blocked for abuse, its email and the reason are
-  kept, and the IP address is erased after 30 days.
+  sign-ups). If an account is blocked for abuse, its email and the reason may
+  be kept, and the IP address is erased after 30 days.
 - The account's cloud size counter holds none of your records.
 
 ### 11. Children

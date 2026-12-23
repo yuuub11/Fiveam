@@ -82,7 +82,7 @@ test('DELETE /items removes the ids from every month of the kind', async () => {
   await put('task_2026-01', ['a']);
   await put('slot_2026-01', ['a'], 'u2');
   const res = await call('DELETE', '/items', { kind: 'slot', ids: ['a'] });
-  assert.deepEqual(await res.json(), { removed: 2 });
+  assert.deepEqual(await res.json(), { removed: 2, corrupt: 0 });
   assert.deepEqual(idsOf('archives/u1/slot_2026-01.json.gz'), ['b']);
   assert.deepEqual(idsOf('archives/u1/slot_2026-02.json.gz'), []);
   assert.deepEqual(idsOf('archives/u1/task_2026-01.json.gz'), ['a']);
@@ -96,7 +96,7 @@ test('an unreadable month is kept by PUT and skipped by DELETE /items', async ()
   await put('slot_2026-02', ['a']);
   assert.equal((await put('slot_2026-01', ['x'])).status, 500);
   const res = await call('DELETE', '/items', { kind: 'slot', ids: ['a'] });
-  assert.deepEqual(await res.json(), { removed: 1 });
+  assert.deepEqual(await res.json(), { removed: 1, corrupt: 1 });
   assert.equal(bucket.map.get(key).etag, before);
 });
 

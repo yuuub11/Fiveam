@@ -18,6 +18,8 @@ import '../../core/utils/lru_cache.dart';
 import 'corrupt_copy.dart';
 import 'secret_store.dart';
 import 'xp_ledger.dart';
+import '../../core/utils/error_log.dart';
+import '../../core/utils/text_fold.dart';
 
 class DeepWorkService {
   // One instance: the app list and icon caches live here, and every screen
@@ -161,8 +163,7 @@ class DeepWorkService {
     required String Function(T) packageOf,
     required String Function(T) labelOf,
   }) {
-    int byName(T a, T b) =>
-        labelOf(a).toLowerCase().compareTo(labelOf(b).toLowerCase());
+    int byName(T a, T b) => compareUk(labelOf(a), labelOf(b));
     final on = apps.where((a) => allowed.contains(packageOf(a))).toList()
       ..sort(byName);
     final off = apps.where((a) => !allowed.contains(packageOf(a))).toList()
@@ -286,6 +287,39 @@ class DeepWorkService {
     }
   }
 
+  static final Stopwatch _steady = Stopwatch()..start();
+
+  /// Milliseconds of a clock the user cannot change; null when unknown.
+  /// Android: a Stopwatch stands still in deep sleep, so the system is asked.
+  Future<int?> steadyMs() async {
+    // The browser clock may stop while the computer sleeps.
+    if (kIsWeb) return null;
+    if (!Platform.isAndroid) return _steady.elapsedMilliseconds;
+    try {
+      return await _channel.invokeMethod<int>('elapsedRealtime');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The session end after the system clock was changed: it moves by the
+  /// same step. Small corrections (network time) are left alone.
+  static DateTime endAfterClockChange({
+    required DateTime end,
+    required Duration passedByClock,
+    required Duration passed,
+  }) {
+    final step = passedByClock - passed;
+    return step.abs() < const Duration(seconds: 5) ? end : end.add(step);
+  }
+
+  /// Stores the moved end of the running session.
+  Future<void> moveActiveEnd(DateTime end) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!prefs.containsKey(_activeEndEpochKey)) return;
+    await prefs.setInt(_activeEndEpochKey, end.millisecondsSinceEpoch);
+  }
+
   /// Saves the running session and turns on the lock. False when the lock
   /// could not start (the timer still runs; the screen tells the user).
   Future<bool> startLockOverlay(
@@ -333,7 +367,7 @@ class DeepWorkService {
           },
         });
       } catch (e) {
-        debugPrint('[DEEP WORK] lock overlay did not start: $e');
+        ErrorLog.note('DEEP WORK: lock overlay did not start', e);
         return false;
       }
     } else if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
@@ -341,7 +375,7 @@ class DeepWorkService {
         await windowManager.setAlwaysOnTop(true);
         await windowManager.focus();
       } catch (e) {
-        debugPrint('[DEEP WORK] always-on-top did not start: $e');
+        ErrorLog.note('DEEP WORK: always-on-top did not start', e);
         return false;
       }
     }

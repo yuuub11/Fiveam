@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'ui_prefs_service.dart';
+import '../../core/utils/error_log.dart';
 
 /// Sound and vibration when something is marked done
 /// (Settings → Personalization → Feedback).
@@ -38,7 +39,7 @@ class DoneFeedback {
         volume: sound == 'bell' ? 0.6 : 0.8,
       );
     } catch (e) {
-      debugPrint('[DONE SOUND] $e');
+      ErrorLog.note('DONE SOUND', e);
     }
   }
 

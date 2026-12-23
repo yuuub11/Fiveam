@@ -395,15 +395,22 @@ export default {
       }
       const ids = new Set(body.ids.map(String));
       let removed = 0;
+      let corrupt = 0;
       for (const o of await listAll(env.ARCHIVE_BUCKET, `${prefix}${kind}_`)) {
         const res = await removeItems(env.ARCHIVE_BUCKET, o.key, ids);
-        // An unreadable month is skipped: it must not block the others.
+        if (res.status === 'corrupt') {
+          // Kept for repair by hand and it must not block the others, but
+          // the owner has to know: a deleted record may still be in it.
+          console.error('unreadable archive month, delete skipped', o.key);
+          corrupt++;
+          continue;
+        }
         if (res.status === 'conflict') {
           return jsonResponse({ error: 'conflict_retry' }, 409, cors);
         }
         removed += res.removed;
       }
-      return jsonResponse({ removed }, 200, cors);
+      return jsonResponse({ removed, corrupt }, 200, cors);
     }
 
     // Routes under /archive/:id

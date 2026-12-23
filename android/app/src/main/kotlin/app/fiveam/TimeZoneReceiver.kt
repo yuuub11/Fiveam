@@ -3,6 +3,7 @@ package app.fiveam
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import dev.fluttercommunity.plus.androidalarmmanager.AlarmBroadcastReceiver
 
 /** The phone's time zone changed: Dart moves the reminders to their clock time. */
@@ -14,10 +15,15 @@ class TimeZoneReceiver : BroadcastReceiver() {
             .getLong("flutter.tz_callback_handle", 0L)
         if (handle == 0L) return
         // The alarm plugin runs a Dart function by its handle.
-        context.sendBroadcast(
-            Intent(context, AlarmBroadcastReceiver::class.java)
-                .putExtra("id", 0)
-                .putExtra("callbackHandle", handle)
-        )
+        try {
+            context.sendBroadcast(
+                Intent(context, AlarmBroadcastReceiver::class.java)
+                    .putExtra("id", 0)
+                    .putExtra("callbackHandle", handle)
+            )
+        } catch (e: Exception) {
+            // The app plans the reminders again when it opens.
+            Log.w("Fiveam", "time zone not handled: ${e.javaClass.simpleName}")
+        }
     }
 }

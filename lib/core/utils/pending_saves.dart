@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'error_log.dart';
 
 /// Saves that wait in a short timer (a debounce). When the app goes away
 /// (the Windows window closes, Android moves the app to the background) the
@@ -24,7 +25,7 @@ class PendingSaves {
     final runs = [
       for (final job in _jobs.toList())
         Future.sync(job).catchError((Object e) {
-          debugPrint('[PENDING SAVE] $e');
+          ErrorLog.note('PENDING SAVE', e);
         }),
     ];
     try {

@@ -522,7 +522,7 @@ class _SlotEditorState extends State<_SlotEditor> {
       title: _isEdit ? tr('Подія', 'Event') : tr('Нова подія', 'New event'),
       subtitle: tr(
         '${_ukWdLongPlan[d.weekday - 1]}, ${d.day} ${_ukMonthsGenPlan[d.month - 1]}',
-        '${_enWdLongPlan[d.weekday - 1]}, ${d.day}.${d.month}',
+        '${_enWdLongPlan[d.weekday - 1]}, ${DateNames.enMonths[d.month - 1]} ${d.day}',
       ),
       showClose: true,
       trailing: _isEdit

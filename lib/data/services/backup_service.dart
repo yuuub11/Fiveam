@@ -5,6 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'deep_work_service.dart';
 import 'secret_store.dart';
 import 'settings_service.dart';
+import 'ai_consent.dart';
+import 'corrupt_copy.dart';
 
 /// Full backup of the app's local storage (format 3.0). Left out: sign-in
 /// state and tokens, sync bookkeeping, downloaded caches.
@@ -30,7 +32,10 @@ class BackupService {
         k.startsWith('record_store_') ||
         k == DeepWorkService.deviceIdKey ||
         // Errors of this device: of no use on another one.
-        k == ErrorLog.storageKey) {
+        k.startsWith(ErrorLog.storageKey) ||
+        // A yes to an AI service is given on each device.
+        k.startsWith(AiConsent.prefix) ||
+        k == corruptSeenKey) {
       return false;
     }
     // State of this device right now: planned alarms, "already shown"

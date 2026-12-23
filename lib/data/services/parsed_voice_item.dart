@@ -163,8 +163,8 @@ class GeminiParsedItem {
       parsedDayOfWeek = DateNames.kpiDayKey(rawDay.toInt());
     }
 
-    final uiLang = SettingsService().cachedSettings.language;
-    final defaultTitle = uiLang == 'en' ? 'Untitled' : 'Без назви';
+    final titleLang = SettingsService().cachedSettings.resolvedVoiceOutputLanguage;
+    final defaultTitle = titleLang == 'en' ? 'Untitled' : 'Без назви';
     final rawType = _str(json['type']) ?? 'task';
     // KPI schedule classes are fixed; never create kpi_lesson from voice assistant
     final mappedType = rawType == 'kpi_lesson' ? 'kpi_task' : rawType;

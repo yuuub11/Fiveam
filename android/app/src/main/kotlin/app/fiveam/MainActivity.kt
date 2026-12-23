@@ -20,6 +20,8 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
+import android.os.SystemClock
+import android.util.Log
 import android.os.Process
 import android.provider.Settings
 import android.view.Gravity
@@ -38,16 +40,17 @@ class MainActivity : FlutterActivity() {
     private var overlayView: View? = null
     private var timerTextView: TextView? = null
 
-    // End of the focus session (ms since epoch). The lock screen counts
+    // End of the focus session (elapsedRealtime: a changed system clock
+    // does not move it). The lock screen counts
     // down by itself from it: Flutter does not have to send the time every
     // second through the channel (7200 calls for a 2-hour session).
-    private var lockEndEpochMs: Long = 0L
+    private var lockEndMs: Long = 0L
     private val lockTicker = Handler(Looper.getMainLooper())
     private val lockTick = object : Runnable {
         override fun run() {
             if (expireLockIfDue()) return
-            if (lockEndEpochMs <= 0L || overlayView == null) return
-            val leftMs = (lockEndEpochMs - System.currentTimeMillis()).coerceAtLeast(0L)
+            if (lockEndMs <= 0L || overlayView == null) return
+            val leftMs = (lockEndMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
             // Minutes only, rounded up, like the Dart screen: one tick a
             // minute, at the moment the shown minute changes.
             val minutes = NativeLogic.lockMinutes(leftMs)
@@ -58,10 +61,10 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun expireLockIfDue(): Boolean {
-        if (!isDeepWorkLocked || lockEndEpochMs <= 0L) return false
-        if (System.currentTimeMillis() < lockEndEpochMs) return false
+        if (!isDeepWorkLocked || lockEndMs <= 0L) return false
+        if (SystemClock.elapsedRealtime() < lockEndMs) return false
         isDeepWorkLocked = false
-        lockEndEpochMs = 0L
+        lockEndMs = 0L
         allowedAppOpen = false
         watcher.removeCallbacksAndMessages(null)
         lockTicker.removeCallbacks(lockTick)
@@ -71,7 +74,7 @@ class MainActivity : FlutterActivity() {
 
     private fun startLockTicker() {
         lockTicker.removeCallbacks(lockTick)
-        if (lockEndEpochMs > 0L) lockTicker.post(lockTick)
+        if (lockEndMs > 0L) lockTicker.post(lockTick)
     }
 
     // Deep Work lock screen: colours and texts come from the Flutter theme.
@@ -193,6 +196,7 @@ class MainActivity : FlutterActivity() {
                         result.success(false)
                     }
                 }
+                "elapsedRealtime" -> result.success(SystemClock.elapsedRealtime())
                 "bringToFront" -> {
                     bringMainActivityToFront()
                     result.success(true)
@@ -202,8 +206,9 @@ class MainActivity : FlutterActivity() {
                     allowedAppOpen = false
                     val timeStr = call.argument<String>("timeStr") ?: "50"
                     currentRemainingText = timeStr
-                    lockEndEpochMs =
-                        (call.argument<Number>("endEpochMs"))?.toLong() ?: 0L
+                    val endEpochMs = call.argument<Number>("endEpochMs")?.toLong() ?: 0L
+                    lockEndMs = if (endEpochMs <= 0L) 0L else
+                        SystemClock.elapsedRealtime() + endEpochMs - System.currentTimeMillis()
                     lockColors = call.argument<Map<String, String>>("colors") ?: emptyMap()
                     lockTexts = call.argument<Map<String, String>>("texts") ?: emptyMap()
                     allowedApps = call.argument<List<String>>("allowedApps") ?: emptyList()
@@ -236,7 +241,7 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 }
                 "stopLockOverlay" -> {
-                    lockEndEpochMs = 0L
+                    lockEndMs = 0L
                     lockTicker.removeCallbacks(lockTick)
                     isDeepWorkLocked = false
                     allowedAppOpen = false
@@ -359,7 +364,9 @@ class MainActivity : FlutterActivity() {
                     Intent.FLAG_ACTIVITY_SINGLE_TOP or
                     Intent.FLAG_ACTIVITY_NEW_TASK
             startActivity(intent)
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            Log.w("Fiveam", "app not brought to front: ${e.javaClass.simpleName}")
+        }
     }
 
     private fun pruneStaleAndroidAlarms(): Int {
@@ -400,7 +407,8 @@ class MainActivity : FlutterActivity() {
                 editor.apply()
             }
             removed
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w("Fiveam", "old alarms not cleaned: ${e.javaClass.simpleName}")
             0
         }
     }
@@ -724,7 +732,9 @@ class MainActivity : FlutterActivity() {
             wm.addView(root, params)
             overlayView = root
             startLockTicker()
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            Log.w("Fiveam", "lock screen not shown: ${e.javaClass.simpleName}")
+        }
     }
 
     /** Opens an allowed app over the lock; the lock comes back when the

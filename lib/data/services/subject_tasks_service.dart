@@ -11,6 +11,7 @@ import 'tasks_storage_service.dart';
 import '../../core/utils/json_list.dart';
 import '../../core/utils/stable_hash.dart';
 import '../../core/utils/server_clock.dart';
+import '../../core/utils/error_log.dart';
 
 class SubjectTasksService extends ChangeNotifier {
   static final SubjectTasksService _instance = SubjectTasksService._internal();
@@ -65,7 +66,7 @@ class SubjectTasksService extends ChangeNotifier {
     } catch (e) {
       // Not JSON at all: nothing in it can be read. The text is kept as a
       // backup copy before any save replaces it.
-      debugPrint('[SUBJECT TASKS LOAD ERROR] $e');
+      ErrorLog.note('SUBJECT TASKS LOAD', e);
       _loadFailed = true;
       await _saveBackup(prefs, jsonStr);
       _tasksCache = [];
@@ -75,7 +76,7 @@ class SubjectTasksService extends ChangeNotifier {
     var skipped = 0;
     final loaded = decodeEach(decoded, SubjectTask.fromMap, onSkip: (e) {
       skipped++;
-      debugPrint('[SUBJECT TASKS] skipped a broken record: $e');
+      ErrorLog.note('SUBJECT TASKS: skipped a broken record', e);
     });
     // Keep the original text before any rewrite drops the broken records.
     if (skipped > 0) await _saveBackup(prefs, jsonStr);
@@ -92,7 +93,7 @@ class SubjectTasksService extends ChangeNotifier {
         await RecordStore.writeList(
             _storageKey, [for (final t in filtered) t.toMap()]);
       } catch (e) {
-        debugPrint('[SUBJECT TASKS] seed clean-up not saved: $e');
+        ErrorLog.note('SUBJECT TASKS: seed clean-up not saved', e);
       }
     }
     return List.from(_tasksCache);
@@ -104,7 +105,7 @@ class SubjectTasksService extends ChangeNotifier {
     try {
       await keepCorruptCopy(prefs, _storageKey, raw);
     } catch (e) {
-      debugPrint('[SUBJECT TASKS BACKUP] $e');
+      ErrorLog.note('SUBJECT TASKS BACKUP', e);
     }
   }
 

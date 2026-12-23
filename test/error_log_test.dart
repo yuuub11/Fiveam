@@ -4,6 +4,7 @@ import 'package:daily_tracker_app/data/services/backup_service.dart';
 import 'package:daily_tracker_app/presentation/widgets/feedback_panel.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -44,9 +45,10 @@ void main() {
       StackTrace.fromString('#0 f (package:daily_tracker_app/main.dart:3:1)'),
     );
     expect(ErrorLog.entries.length, ErrorLog.maxEntries);
-    expect(ErrorLog.entries.first, endsWith('lib/main.dart:3'));
+    final third = RegExp(r'lib/main\.dart:3( x\d+)?$');
+    expect(ErrorLog.entries.first, matches(third));
     expect(
-      ErrorLog.entries.where((e) => e.endsWith('lib/main.dart:3')).length,
+      ErrorLog.entries.where(third.hasMatch).length,
       1,
     );
   });
@@ -80,6 +82,8 @@ void main() {
       StateError('x'),
       StackTrace.fromString('#0 f (package:daily_tracker_app/main.dart:1:1)'),
     );
+    // A key store that works: its failure would be a new line in the log.
+    FlutterSecureStorage.setMockInitialValues({});
     await AppDataService().resetAllDataToPristine();
     expect(ErrorLog.entries, isEmpty);
     final p = await SharedPreferences.getInstance();

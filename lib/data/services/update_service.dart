@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../core/utils/error_log.dart';
 
 /// One row of the server table `app_release` (see
 /// server/supabase/migrations_audit2/05_app_release.sql).
@@ -195,7 +196,7 @@ class UpdateService {
       );
       return (level, release);
     } catch (e) {
-      if (kDebugMode) debugPrint('[UPDATE CHECK] $e');
+      if (kDebugMode) ErrorLog.note('UPDATE CHECK', e);
       return (UpdateLevel.none, null);
     }
   }
@@ -229,7 +230,7 @@ class UpdateService {
       return (true, ReleaseInfo.fromMap(row));
     } catch (e) {
       // An older server without the table, or no network.
-      if (kDebugMode) debugPrint('[UPDATE FETCH] $e');
+      if (kDebugMode) ErrorLog.note('UPDATE FETCH', e);
       return null;
     }
   }

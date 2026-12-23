@@ -18,7 +18,7 @@ void main() {
 
   testWidgets('a recording the AI could not take can be sent again',
       (t) async {
-    SharedPreferences.setMockInitialValues({AiConsent.prefKey: true});
+    SharedPreferences.setMockInitialValues({...AiConsent.allForTest});
     t.view.physicalSize = const Size(1000, 1200) * 2 /* the test font is wide */;
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);

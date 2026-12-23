@@ -12,7 +12,7 @@ Fiveam — планувальник дня, звичок і розкладу. А
 2. Натисніть «Видалити акаунт і хмарні дані» і підтвердьте.
 
 Сервер одразу видаляє акаунт і всі його записи: план, завдання, звички,
-налаштування, архів та історію фокус-сесій. Дані на самому пристрої
+налаштування, архів і бали за фокус. Дані на самому пристрої
 видаляються разом із застосунком.
 
 ### Без доступу до застосунку
@@ -22,7 +22,7 @@ Fiveam — планувальник дня, звичок і розкладу. А
 
 ### Що лишається після видалення
 Нічого з ваших записів. Якщо акаунт було заблоковано за зловживання, email і
-причина блокування зберігаються для захисту сервісу. Детальніше — у
+причина блокування можуть зберігатися для захисту сервісу. Детальніше — у
 [Політиці конфіденційності](https://appfiveam.pages.dev/privacy).
 
 ---
@@ -37,7 +37,7 @@ sync between devices (Google sign-in).
 2. Tap "Delete account and cloud data" and confirm.
 
 The server deletes the account and all its records at once: plan, tasks,
-habits, settings, archive and focus history. Data on the device itself goes
+habits, settings, archive and focus points. Data on the device itself goes
 when you uninstall the app.
 
 ### Without access to the app
@@ -47,5 +47,5 @@ Email arsenholo9@gmail.com from your Google account address with the subject
 
 ### What is kept after deletion
 None of your records. If the account was blocked for abuse, its email and the
-reason are kept to protect the service. See the
+reason may be kept to protect the service. See the
 [Privacy Policy](https://appfiveam.pages.dev/privacy).

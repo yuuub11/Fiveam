@@ -117,6 +117,6 @@
 <details>
 <summary><b>Для тих, хто знає, що таке GitHub</b></summary>
 
-Усі файли, портативні версії й контрольні суми лежать в [останньому релізі](https://github.com/yuuub11/Fiveam/releases/latest). Застосунок написаний на Flutter, ліцензія [MIT](LICENSE). Про вразливості пиши приватно, як описано в [SECURITY.md](.github/SECURITY.md).
+Усі файли, портативні версії й контрольні суми лежать в [останньому релізі](https://github.com/yuuub11/Fiveam/releases/latest). Застосунок написаний на Flutter, ліцензія [MIT](LICENSE), шрифт Geist має [свою](THIRD_PARTY_NOTICES.md). Про вразливості пиши приватно, як описано в [SECURITY.md](.github/SECURITY.md).
 
 </details>

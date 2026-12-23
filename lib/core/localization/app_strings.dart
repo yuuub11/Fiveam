@@ -40,7 +40,6 @@ class AppStrings {
   static String get save => tr('Зберегти', 'Save');
   static String get delete => tr('Видалити', 'Delete');
   static String get done => tr('Готово', 'Done');
-  static String get add => tr('Додати', 'Add');
 
   static List<String> get weekdaysShort =>
       isEn ? DateNames.enWeekdays : DateNames.ukWeekdays;
@@ -70,8 +69,6 @@ class AppStrings {
   static String get navDeepWork => 'Deep Work';
   static String get navAnalytics => tr('Аналітика', 'Analytics');
 
-  static String get dayScheduleTab => tr('Розклад дня', 'Day Schedule');
-  static String get tasksTab => tr('Задачі', 'Tasks');
   static String get weeklyGoalDialogTitle => tr('Ціль тижня', 'Weekly Goal');
   static String get weeklyGoalDialogDesc => tr(
         'Вкажіть головну стратегічну ціль на поточний навчальний тиждень:',
@@ -96,8 +93,6 @@ class AppStrings {
   static String get searchTasksHint =>
       tr('Пошук задач...', 'Search tasks...');
 
-  static String get subjectTasksTab => tr('Задачі', 'Tasks');
-  static String get sessionTab => tr('Сесія', 'Session');
   static String get noClassesToday =>
       tr('У цей день пар немає', 'No classes on this day');
   static String get freeDayOrSelfStudy =>
@@ -142,7 +137,6 @@ class AppStrings {
 
   // ── Additional Screen Getters ────────────────────────────────────────────
   static String get minutesShort => tr('хв', 'min');
-  static String get streakLabel => tr('серія', 'streak');
 
   static String get screenLockedNotice => tr(
         'Екран заблоковано до кінця таймера. Повертайтеся до роботи.',

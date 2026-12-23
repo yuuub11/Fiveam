@@ -63,6 +63,7 @@ import 'core/utils/time_format.dart';
 import 'core/utils/color_hex.dart';
 import 'core/utils/server_clock.dart';
 import 'core/utils/error_log.dart';
+import 'data/services/corrupt_copy.dart';
 
 /// Done when the alarm service has started (or failed to). It starts in
 /// the background, after the first frame is on its way.
@@ -71,13 +72,26 @@ Future<void> _alarmsStarted = Future<void>.value();
 /// When the start restored an automatic backup after a damaged database.
 DateTime? _restoredBackupAt;
 
+/// Starts [job] without waiting; its error goes to the log with [name].
+void background(String name, Future<Object?> job) => unawaited(
+    job.then<void>((_) {}, onError: (Object e, StackTrace st) {
+      ErrorLog.note(name, e, st);
+    }));
+
+/// The font is no package: its license is added to the license page by hand.
+Stream<LicenseEntry> fontLicense() async* {
+  yield LicenseEntryWithLineBreaks(
+      ['Geist'], await rootBundle.loadString('assets/fonts/OFL.txt'));
+}
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(fontLicense);
   SyncService.register();
   // Release builds write nothing to the system log: logs held voice
   // transcripts, AI replies and API responses that other tools (adb,
   // crash reporters) can read.
-  if (kReleaseMode) debugPrint = (String? message, {int? wrapWidth}) {};
+  if (!kDebugMode) debugPrint = (String? message, {int? wrapWidth}) {};
 
   // Errors are kept (type and place only, see ErrorLog), also in release
   // builds where debugPrint writes nothing. A bug report adds them.
@@ -111,7 +125,7 @@ void main() async {
   // SettingsService so SQLite open + prefs reads overlap with Keystore/DPAPI.
   final supabaseReady = _initSupabase();
   Future<void> guarded(String name, Future<void> job) =>
-      job.catchError((Object e) => debugPrint('[STORAGE INIT ERROR] $name: $e'));
+      job.catchError((Object e) => ErrorLog.note('STORAGE INIT $name', e));
 
   final independentStores = Future.wait([
     () async {
@@ -121,7 +135,7 @@ void main() async {
           await prefs.setBool(SettingsService.cleanSlateKey, true);
         }
       } catch (e) {
-        debugPrint('[CLEAN SLATE INIT ERROR] $e');
+        ErrorLog.note('CLEAN SLATE INIT', e);
       }
     }(),
     guarded('kpi tasks', SubjectTasksService().init()),
@@ -137,7 +151,7 @@ void main() async {
   try {
     await SettingsService().getSettings();
   } catch (e) {
-    debugPrint('[SETTINGS INIT ERROR] $e');
+    ErrorLog.note('SETTINGS INIT', e);
   }
 
   // The Windows window does not use the stores: it starts here and finishes
@@ -157,7 +171,7 @@ void main() async {
       try {
         _restoredBackupAt = await AutoBackupService().restoreNewest();
       } catch (e) {
-        debugPrint('[AUTO BACKUP RESTORE ERROR] $e');
+        ErrorLog.note('AUTO BACKUP RESTORE', e);
       }
     }
     // Only on full lists: after a failed read the lists are empty, and the
@@ -176,7 +190,7 @@ void main() async {
     // builds only; a real new user starts with an empty app.
     if (kDebugMode) await ShowcaseDataSeeder.seedIfEmpty();
   } catch (e) {
-    debugPrint('[STORAGE INIT ERROR] $e');
+    ErrorLog.note('STORAGE INIT', e);
   }
 
   // Android: the launcher is the source of truth for the icon (the saved
@@ -187,7 +201,7 @@ void main() async {
           if (real != null && real != UiPrefsService().appIcon) {
             await UiPrefsService().setAppIcon(real);
           }
-        }).catchError((Object e) => debugPrint('[APP ICON] $e'))
+        }).catchError((Object e) => ErrorLog.note('APP ICON', e))
       : Future<void>.value();
 
 
@@ -201,7 +215,7 @@ void main() async {
       await alarmService.initialize();
       // Plans the next weekly / monthly goal reminder.
       unawaited(alarmService.scheduleGoalReminders().catchError(
-          (Object e) => debugPrint('[GOAL REMINDERS ERROR] $e')));
+          (Object e) => ErrorLog.note('GOAL REMINDERS', e)));
       // Once: alarms move to stable, then wide ids, in this order. In the
       // background: the first frame does not wait.
       unawaited(() async {
@@ -219,7 +233,7 @@ void main() async {
         debugPrint('[ALARM MIGRATION ERROR] $e');
       }));
     } catch (e) {
-      debugPrint('[ALARM INIT ERROR] $e');
+      ErrorLog.note('ALARM INIT', e);
     }
   }
 
@@ -231,7 +245,7 @@ void main() async {
   // Windows: the window/taskbar icon follows Personalization → App icon
   // (the default dark one is built into the exe). The window must exist.
   if (!kIsWeb && Platform.isWindows && UiPrefsService().appIcon != 'dark') {
-    unawaited(AppIconService().apply(UiPrefsService().appIcon));
+    background('APP ICON', AppIconService().apply(UiPrefsService().appIcon));
   }
   await supabaseReady;
 
@@ -240,7 +254,8 @@ void main() async {
   // Permission dialogs after the first frame and after the alarm service.
   if (!kIsWeb) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(_alarmsStarted.then((_) => AlarmService().requestPermissions()));
+      background('PERMISSIONS',
+          _alarmsStarted.then((_) => AlarmService().requestPermissions()));
     });
   }
 
@@ -251,9 +266,9 @@ void main() async {
     RecordStore.externalChanges.addListener(() {
       extReloadDebounce?.cancel();
       extReloadDebounce = Timer(const Duration(milliseconds: 150), () {
-        unawaited(TasksStorageService().reloadFromStorage());
-        unawaited(HabitsStorageService().reloadFromStorage());
-        unawaited(SubjectTasksService().init());
+        background('RELOAD', TasksStorageService().reloadFromStorage());
+        background('RELOAD', HabitsStorageService().reloadFromStorage());
+        background('RELOAD', SubjectTasksService().init());
         CloudKvService.deepWorkChanged.value++;
       });
     });
@@ -265,20 +280,25 @@ void main() async {
           anonKey: AppConfig.supabaseAnonKey,
         )
         .catchError((Object e) {
-      debugPrint('[SYNC INIT ERROR] $e');
+      ErrorLog.note('SYNC INIT', e);
       return false;
     }));
   }
   if (ExternalCalendarService().source != CalendarSource.none) {
-    unawaited(ExternalCalendarService().ensureMonth(LogicalDateHelper.currentLogicalDate()));
+    background(
+        'CALENDAR MONTH',
+        ExternalCalendarService()
+            .ensureMonth(LogicalDateHelper.currentLogicalDate()));
   }
   // Habit events whose Google delete failed last time.
-  unawaited(GoogleCalendarService().retryPendingTagDeletes());
-  unawaited(TasksStorageService().flushCalendarOutbox());
+  background('CALENDAR TAGS', GoogleCalendarService().retryPendingTagDeletes());
+  background('CALENDAR OUTBOX', TasksStorageService().flushCalendarOutbox());
   // A weekly automatic backup + deferred SQLite compaction, after start settles.
-  unawaited(Future<void>.delayed(const Duration(seconds: 20), () async {
+  background('MAINTENANCE', Future<void>.delayed(const Duration(seconds: 20), () async {
     await RecordStore.runDeferredMaintenance();
     await AutoBackupService().maybeBackup();
+    await SyncService.pruneAccountBackup();
+    await pruneCorruptCopies();
   }));
 }
 
@@ -313,7 +333,7 @@ Future<void> _setUpWindow() async {
         await windowManager.focus();
       }));
     } catch (e) {
-      debugPrint('[WINDOW INIT ERROR] $e');
+      ErrorLog.note('WINDOW INIT', e);
     }
   }
 }
@@ -326,7 +346,7 @@ Future<void> _initSupabase() async {
     await SyncService.initSupabaseClient(
         AppConfig.supabaseUrl, AppConfig.supabaseAnonKey);
   } catch (e) {
-    debugPrint('[SUPABASE INIT ERROR] $e');
+    ErrorLog.note('SUPABASE INIT', e);
   }
 }
 
@@ -419,6 +439,9 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
     if (RecordStore.damagedDatabaseReplaced.value) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _tellDamagedDb());
     }
+    if (RecordStore.saveFailures.value > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onSaveFailure());
+    }
     if (SettingsService.secretsNotKept.value) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _onSecretsNotKept());
     }
@@ -481,7 +504,7 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
         await const MethodChannel('com.dailytracker/window')
             .invokeMethod('setDarkFrame', AppTheme.isDark);
       } catch (e) {
-        debugPrint('[TITLE BAR] $e');
+        ErrorLog.note('TITLE BAR', e);
       }
       return;
     }
@@ -491,9 +514,16 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
       await const MethodChannel('com.dailytracker/deep_work')
           .invokeMethod('setLaunchDark', {'dark': dark});
     } catch (e) {
-      debugPrint('[LAUNCH THEME] $e');
+      ErrorLog.note('LAUNCH THEME', e);
     }
   }
+
+  /// A warning before the first frame has no place yet: it waits for it.
+  void _afterFrame(VoidCallback tell) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ready = AppToast.rootScaffoldMessengerKey.currentContext != null;
+        if (mounted && ready) tell();
+      });
 
   DateTime? _lastSaveWarning;
 
@@ -503,7 +533,7 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
   void _onSecretsNotKept() {
     if (!SettingsService.secretsNotKept.value) return;
     final ctx = AppToast.rootScaffoldMessengerKey.currentContext;
-    if (ctx == null) return;
+    if (ctx == null) return _afterFrame(_onSecretsNotKept);
     AppToast.showError(
         ctx,
         tr('Сховище ключів не працює. Вхід і API ключі не збережуться після перезапуску.',
@@ -517,7 +547,7 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
       return;
     }
     final ctx = AppToast.rootScaffoldMessengerKey.currentContext;
-    if (ctx == null) return;
+    if (ctx == null) return _afterFrame(_onSaveFailure);
     _lastSaveWarning = now;
     AppToast.showError(
         ctx,
@@ -548,7 +578,7 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
         LogicalDateHelper.formatKey(LogicalDateHelper.currentLogicalDate());
     if (day == _lastDay) return;
     _lastDay = day;
-    unawaited(TasksStorageService().checkAndPurgeCompletedPastTasks());
+    unawaited(TasksStorageService().startNewDay());
     AndroidWidgetService().requestUpdate();
     // Reminders are planned 14 days ahead: a new day brings the next one in.
     TasksStorageService().resyncAlarms();
@@ -562,8 +592,9 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
   void _checkTimeZone() {
     final zone = DateTime.now().timeZoneOffset;
     if (zone == _lastZone) return;
+    // Not ready yet: the next tick checks again.
+    if (!kIsWeb && !AlarmService.isReady) return;
     _lastZone = zone;
-    if (!AlarmService.isReady) return;
     _resyncAllReminders();
   }
 
@@ -781,6 +812,12 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
       restorationScopeId: 'app',
       scaffoldMessengerKey: AppToast.rootScaffoldMessengerKey,
       debugShowCheckedModeBanner: false,
+      // Copy / Paste menus, dialogs and screen readers in the app language.
+      locale: Locale(AppStrings.isEn ? 'en' : 'uk'),
+      supportedLocales: const [Locale('uk'), Locale('en')],
+      localizationsDelegates: const [
+        ...GlobalMaterialLocalizations.delegates,
+      ],
       // Mouse and trackpad drag-scroll on Windows and web.
       scrollBehavior: const DfScrollBehavior(),
       theme: AppTheme.darkTheme,
@@ -875,7 +912,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
       if (s.endEpochMs != null && mounted && _builtTabs.add(3)) {
         setState(() {});
       }
-    }).catchError((Object e) => debugPrint('[DEEP WORK STATE] $e')));
+    }).catchError((Object e) => ErrorLog.note('DEEP WORK STATE', e)));
     // Tasks and habits rebuild their own screens (ListenableBuilder in
     // build); the KPI, Deep Work and other screens listen to their stores
     // themselves. The shell follows Settings only (language of the tabs).

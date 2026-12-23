@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import 'device_calendar_gateway.dart';
 import 'settings_service.dart';
+import '../../core/utils/error_log.dart';
 
 /// The phone calendar part of calendar sync: access and the choice of the
 /// calendar to write to. Events are written through
@@ -35,7 +36,7 @@ class PhoneCalendarService {
       if (granted) await Future.delayed(const Duration(milliseconds: 300));
       return granted;
     } catch (e) {
-      debugPrint('[PHONE CALENDAR PERMISSIONS ERROR] $e');
+      ErrorLog.note('PHONE CALENDAR PERMISSIONS', e);
       return false;
     }
   }
@@ -161,7 +162,7 @@ class PhoneCalendarService {
       if (anyWritable.isNotEmpty) return anyWritable.first;
       return candidates.first;
     } catch (e) {
-      debugPrint('[FIND DEVICE SYSTEM CALENDAR ERROR] $e');
+      ErrorLog.note('FIND DEVICE SYSTEM CALENDAR', e);
       return null;
     }
   }
@@ -206,7 +207,7 @@ class PhoneCalendarService {
       final def = google.where((c) => c.isDefault).toList();
       return def.isNotEmpty ? def.first : google.first;
     } catch (e) {
-      debugPrint('[FIND GOOGLE CALENDAR ERROR] $e');
+      ErrorLog.note('FIND GOOGLE CALENDAR', e);
       return null;
     }
   }

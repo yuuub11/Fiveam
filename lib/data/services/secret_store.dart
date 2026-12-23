@@ -1,7 +1,7 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/utils/error_log.dart';
 
 /// Sign-in tokens and the user's API keys in the system key store. On the web
 /// the AES key lies beside the text: no protection from scripts.
@@ -53,7 +53,7 @@ class SecretStore {
       }
       return out;
     } catch (e) {
-      debugPrint('[SECRET STORE READ] $e');
+      ErrorLog.note('SECRET STORE READ', e);
       return null;
     }
   }
@@ -70,7 +70,7 @@ class SecretStore {
       ]);
       return true;
     } catch (e) {
-      debugPrint('[SECRET STORE WRITE] $e');
+      ErrorLog.note('SECRET STORE WRITE', e);
       return false;
     }
   }
@@ -88,7 +88,7 @@ class SecretStore {
       await _storage.write(key: _deviceIdKey, value: id);
       return id;
     } catch (e) {
-      debugPrint('[SECRET STORE DEVICE ID] $e');
+      ErrorLog.note('SECRET STORE DEVICE ID', e);
       return null;
     }
   }
@@ -106,7 +106,7 @@ class SecretStore {
     } on MissingPluginException {
       return true;
     } catch (e) {
-      debugPrint('[SECRET STORE CLEAR] $e');
+      ErrorLog.note('SECRET STORE CLEAR', e);
       return false;
     }
   }

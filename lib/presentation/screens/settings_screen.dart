@@ -35,6 +35,8 @@ import 'settings/ai_window.dart';
 import 'settings/zoom_window.dart';
 import 'settings/sync_window.dart';
 import 'settings/archived_habits_window.dart';
+import '../../core/utils/error_log.dart';
+import '../../core/utils/text_fold.dart';
 
 class SettingsScreen extends StatefulWidget {
   final VoidCallback? onBack;
@@ -248,7 +250,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         .where((s) => s.isNotEmpty)
         .toSet()
         .toList()
-      ..sort();
+      ..sort(compareUk);
     // The user may have picked another group meanwhile: its classes are
     // loaded by that change, so this older answer is dropped.
     if (mounted && _settings.groupId == settings.groupId) {
@@ -259,6 +261,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  /// The last group change: an older one that ends later is dropped.
+  int _groupOp = 0;
+
   Future<void> _applyKpiGroupInput(String rawInput) async {
     final trimmed = rawInput.trim();
     if (trimmed.isEmpty) {
@@ -266,9 +271,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       return;
     }
 
+    final op = ++_groupOp;
     setState(() => _isResolvingGroup = true);
     try {
       final resolved = await _kpiService.resolveGroupInput(trimmed);
+      if (op != _groupOp) return;
       if (resolved == null) {
         if (mounted) {
           setState(() => _isResolvingGroup = false);
@@ -297,6 +304,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         forceRefresh: true,
         includeHidden: true,
       );
+      if (op != _groupOp) return;
       await _settingsService.saveSettings(updated);
       // The old group's exams leave the calendar.
       if (isDifferentGroup) {
@@ -309,9 +317,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           .where((s) => s.isNotEmpty)
           .toSet()
           .toList()
-        ..sort();
+        ..sort(compareUk);
 
-      if (mounted) {
+      if (mounted && op == _groupOp) {
         setState(() {
           _settings = updated;
           _groupInputController.text = resolved.groupCode;
@@ -329,7 +337,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         );
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && op == _groupOp) {
         setState(() => _isResolvingGroup = false);
         // The message of our own errors, not the raw exception text.
         final t = '$e';
@@ -344,6 +352,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _clearKpiGroup() async {
+    final op = ++_groupOp;
     final oldGroupId = _settings.groupId;
     final updated = _settings.copyWith(
       groupCode: '',
@@ -358,7 +367,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     final customLessons =
         await _kpiService.getCustomLessons(zoomLinks: _zoomLinks);
-    if (mounted) {
+    if (mounted && op == _groupOp) {
       setState(() {
         _settings = updated;
         _groupInputController.clear();
@@ -369,7 +378,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             .where((s) => s.isNotEmpty)
             .toSet()
             .toList()
-          ..sort();
+          ..sort(compareUk);
         _isResolvingGroup = false;
       });
       AppToast.showSuccess(
@@ -497,7 +506,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 try {
                   await launchUrl(link!, mode: LaunchMode.externalApplication);
                 } catch (e) {
-                  debugPrint('[OAUTH HELP LINK] $e');
+                  ErrorLog.note('OAUTH HELP LINK', e);
                 }
               },
             ),
@@ -714,6 +723,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onConnectGoogle: _showConnectGoogleCalendarDialog,
             onDisconnectGoogle: _disconnectGoogleCalendar,
             onSyncGoogle: _triggerGoogleCalendarSync,
+            beforeReplace: _cancelFieldSave,
+            afterReplace: _afterDataReplaced,
           );
       case 'alarms':
         return const AlarmsWindow();
@@ -1228,7 +1239,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             .where((s) => s.isNotEmpty)
                             .toSet()
                             .toList()
-                          ..sort();
+                          ..sort(compareUk);
                   });
                 }
                 if (ctx.mounted) Navigator.pop(ctx);

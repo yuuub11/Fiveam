@@ -33,6 +33,8 @@ import '../../core/utils/time_format.dart';
 import '../../core/utils/color_hex.dart';
 import '../../core/localization/date_names.dart';
 import '../../core/utils/server_clock.dart';
+import '../../core/utils/error_log.dart';
+import '../../core/utils/text_fold.dart';
 
 part 'plan/plan_models.dart';
 part 'plan/slot_editor.dart';
@@ -464,7 +466,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
       await TasksStorageService().deleteTask(taskId);
       return true;
     } catch (e) {
-      debugPrint('[DAILY TASKS] delete not saved: $e');
+      ErrorLog.note('DAILY TASKS: delete not saved', e);
       if (mounted) {
         AppToast.showError(
           context,
@@ -481,8 +483,12 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     try {
       await TasksStorageService().toggleTask(taskId);
     } catch (e) {
-      debugPrint('[DAILY TASKS] toggle not saved: $e');
-      if (mounted) _loadFromTasksStorage();
+      ErrorLog.note('DAILY TASKS: toggle not saved', e);
+      if (mounted) {
+        _loadFromTasksStorage();
+        AppToast.showError(
+            context, tr('Не вдалося зберегти зміну', 'Could not save the change'));
+      }
     }
   }
 
@@ -852,7 +858,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
       await save();
       return mounted;
     } catch (e) {
-      debugPrint('[PLAN SAVE] $e');
+      ErrorLog.note('PLAN SAVE', e);
       if (!mounted) return false;
       _loadFromTasksStorage();
       AppToast.showError(
@@ -2422,16 +2428,16 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     String todayKey,
     String tomorrowKey,
   ) {
-    final q = _searchQuery.trim().toLowerCase();
+    final q = searchKey(_searchQuery);
     final hasQuery = q.isNotEmpty;
     final activeList = <_DailyTaskViewModel>[];
     final completedList = <_DailyTaskViewModel>[];
 
     for (final t in _displayTasks) {
       if (hasQuery) {
-        final matchTitle = t.title.toLowerCase().contains(q);
-        final matchTag = t.tag.toLowerCase().contains(q);
-        final matchDesc = t.description?.toLowerCase().contains(q) ?? false;
+        final matchTitle = searchKey(t.title).contains(q);
+        final matchTag = searchKey(t.tag).contains(q);
+        final matchDesc = searchKey(t.description ?? '').contains(q);
         if (!matchTitle && !matchTag && !matchDesc) continue;
       }
 

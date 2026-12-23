@@ -19,6 +19,8 @@ import '../widgets/app_toast.dart';
 import '../widgets/study_os_svg_icons.dart';
 import '../widgets/permission_dialogs.dart';
 import '../widgets/usage_access_dialog.dart';
+import '../../core/utils/error_log.dart';
+import '../../core/utils/text_fold.dart';
 
 class DeepWorkScreen extends StatefulWidget {
   final VoidCallback? onOpenSettings;
@@ -138,22 +140,57 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _checkPermissions();
-      if (_isActive && _sessionEndTime != null) {
-        final diff = _sessionEndTime!.difference(DateTime.now()).inSeconds;
-        if (diff <= 0) {
-          _completeSession();
-        } else if (mounted) {
-          // A ValueNotifier: only the timer text rebuilds, not the screen.
-          _secondsRemaining = diff;
-          // Timers can run late in the background: tick again from now.
-          _startTimers();
-        }
-      }
+      if (_isActive && _sessionEndTime != null) unawaited(_catchUp());
     } else if (_isActive &&
         (state == AppLifecycleState.paused ||
             state == AppLifecycleState.hidden)) {
       _deepWorkService.showLockOverlayNow(_lockTime(_secondsRemaining));
     }
+  }
+
+  /// The app came back: the time left is read again.
+  Future<void> _catchUp() async {
+    final left = await _secondsLeft();
+    if (!mounted || !_isActive) return;
+    if (left <= 0) {
+      await _completeSession();
+      return;
+    }
+    // A ValueNotifier: only the timer text rebuilds, not the screen.
+    _secondsRemaining = left;
+    // Timers can run late in the background: tick again from now.
+    _startTimers();
+  }
+
+  /// The wall clock and the steady clock at one moment of the session.
+  (DateTime, int)? _clockMark;
+
+  Future<void> _markClock() async {
+    final steady = await _deepWorkService.steadyMs();
+    _clockMark = steady == null ? null : (DateTime.now(), steady);
+  }
+
+  /// Seconds to the end. A changed system clock moves the end with it.
+  Future<int> _secondsLeft() async {
+    final mark = _clockMark;
+    final steady = mark == null ? null : await _deepWorkService.steadyMs();
+    final now = DateTime.now();
+    final end = _sessionEndTime;
+    if (end == null) return 0;
+    if (mark == null || steady == null || !identical(mark, _clockMark)) {
+      return end.difference(now).inSeconds;
+    }
+    final fixed = DeepWorkService.endAfterClockChange(
+      end: end,
+      passedByClock: now.difference(mark.$1),
+      passed: Duration(milliseconds: steady - mark.$2),
+    );
+    if (fixed != end) {
+      _sessionEndTime = fixed;
+      _clockMark = (now, steady);
+      await _deepWorkService.moveActiveEnd(fixed);
+    }
+    return fixed.difference(now).inSeconds;
   }
 
   /// App data was reset: drop the running session silently.
@@ -172,15 +209,30 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
     }
   }
 
+  /// The stored session is still being read: Start waits for it.
+  bool _restoring = true;
+
   Future<void> _restoreActiveSessionIfAny() async {
+    try {
+      await _restoreActiveSession();
+    } finally {
+      _restoring = false;
+    }
+  }
+
+  Future<void> _restoreActiveSession() async {
     final state = await _deepWorkService.getActiveSessionState();
     // The screen closed during the read: leave the session as it is (the
     // next screen restores it). Going on would stop a running session's
     // lock below.
     if (!mounted) return;
     if (state.endEpochMs != null && state.durationMinutes != null) {
-      final end = DateTime.fromMillisecondsSinceEpoch(state.endEpochMs!);
-      final remaining = end.difference(DateTime.now()).inSeconds;
+      var end = DateTime.fromMillisecondsSinceEpoch(state.endEpochMs!);
+      final full = Duration(minutes: state.durationMinutes!);
+      final now = DateTime.now();
+      // The clock went back meanwhile: never longer than the session.
+      if (end.difference(now) > full) end = now.add(full);
+      final remaining = end.difference(now).inSeconds;
       if (remaining > 0) {
         setState(() {
           _selectedMinutes = state.durationMinutes!;
@@ -196,8 +248,9 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
         await _deepWorkService.startLockOverlay(
           timeStr: _lockTime(remaining),
           durationMinutes: state.durationMinutes!,
-          endEpochMs: state.endEpochMs,
+          endEpochMs: end.millisecondsSinceEpoch,
         );
+        await _markClock();
         // Left the tab while the overlay started: no timer for a dead screen.
         if (!mounted) return;
         _startTimers();
@@ -336,7 +389,20 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
     return true;
   }
 
+  bool _starting = false;
+
   Future<void> _startSession() async {
+    // A second tap must not start a second session over the first.
+    if (_isActive || _starting || _restoring) return;
+    _starting = true;
+    try {
+      await _askAndStart();
+    } finally {
+      _starting = false;
+    }
+  }
+
+  Future<void> _askAndStart() async {
     if (!kIsWeb && Platform.isAndroid) {
       await _checkPermissions();
       if (!_hasOverlayPermission) {
@@ -406,6 +472,8 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
     // Left the tab while the overlay started: no timer for a dead screen
     // (the restore at next open picks the session up).
     if (!mounted) return;
+    await _markClock();
+    if (!mounted) return;
     _startTimers();
     if (!locked) {
       AppToast.showError(
@@ -423,12 +491,15 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
 
     // One tick a minute, at the moment the shown minute changes (minutes
     // are rounded up, so 49:59 left shows 50 and 49:00 shows 49).
-    void tick() {
+    Future<void> tick() async {
       if (!mounted || !_isActive) return;
       if (_sessionEndTime != null) {
-        final remaining = _sessionEndTime!.difference(DateTime.now()).inSeconds;
+        final timer = _sessionTimer;
+        final remaining = await _secondsLeft();
+        // Closed, ended or restarted while the clock was read.
+        if (!mounted || !_isActive || timer != _sessionTimer) return;
         if (remaining <= 0) {
-          _completeSession();
+          unawaited(_completeSession());
           return;
         }
         _secondsRemaining = remaining;
@@ -438,10 +509,11 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
         // No end time known: count here and tell the lock screen.
         _secondsRemaining = math.max(0, _secondsRemaining - 60);
         if (_secondsRemaining == 0) {
-          _completeSession();
+          unawaited(_completeSession());
           return;
         }
-        _deepWorkService.updateLockOverlay(_lockTime(_secondsRemaining));
+        unawaited(
+            _deepWorkService.updateLockOverlay(_lockTime(_secondsRemaining)));
       }
       final toNext = _secondsRemaining % 60 == 0 ? 60 : _secondsRemaining % 60;
       _sessionTimer = Timer(Duration(seconds: toNext), tick);
@@ -493,7 +565,7 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
       // Added to this device's XP counter (merges with other devices).
       newXp = await _deepWorkService.addXp(earnedXp, sessionId: session.id);
     } catch (e) {
-      debugPrint('[DEEP WORK SAVE ERROR] $e');
+      ErrorLog.note('DEEP WORK SAVE', e);
       saved = false;
     }
     // Not saved (fully): the session stays pending, the next start saves the
@@ -533,7 +605,9 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
                 : tr('Сесію успішно завершено!', 'Session completed!'),
             actions: [
               DfButton(
-                label: tr('Забрати нагороду', 'Claim reward'),
+                label: saved
+                    ? tr('Забрати нагороду', 'Claim reward')
+                    : tr('Зрозуміло', 'OK'),
                 onTap: () => Navigator.pop(ctx),
               ),
             ],
@@ -1091,7 +1165,7 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
             });
           }
           final shown = (apps ?? const <({String package, String label})>[])
-              .where((a) => a.label.toLowerCase().contains(query.toLowerCase()))
+              .where((a) => searchKey(a.label).contains(searchKey(query)))
               .toList();
           return DfSheetBody(
             title: tr('Дозволені додатки', 'Allowed apps'),

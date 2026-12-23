@@ -142,7 +142,8 @@ class CloudKvService {
     _lastResync = DateTime.now();
     await _pullAll();
     if (_user == user) {
-      _skipInitialSubscribeResync = true;
+      // Offline at start: the first connection brings the data.
+      _skipInitialSubscribeResync = _hasPulledOnce;
       _subscribe();
     }
   }
@@ -186,7 +187,7 @@ class CloudKvService {
       _localPending = false;
       await pushSettings();
     } catch (e) {
-      debugPrint('[CLOUD KV] local settings: $e');
+      ErrorLog.note('CLOUD KV: local settings', e);
     }
   }
 
@@ -361,13 +362,18 @@ class CloudKvService {
 
   // ----------------------------------------------------------- cloud side
 
+  /// The settings are over the cloud limit: they stay on this device.
+  static final ValueNotifier<bool> settingsTooBig = ValueNotifier(false);
+
   /// Returns true when the cloud has [value] now.
   Future<bool> _upsert(String key, Object value) async {
     final client = _client;
     if (client == null || _user.isEmpty) return false;
     if (SyncPort.instance.cloudLimit.value != null) return false;
-    if (utf8.encode(jsonEncode(value)).length > 240 * 1024) {
-      debugPrint('[CLOUD KV] skip $key: payload exceeds 240 KB guard');
+    final tooBig = utf8.encode(jsonEncode(value)).length > 240 * 1024;
+    if (key == settingsKey) settingsTooBig.value = tooBig;
+    if (tooBig) {
+      ErrorLog.note('CLOUD KV: $key over 240 KB', StateError('too big'));
       return false;
     }
     final epoch = _epoch;
@@ -407,7 +413,7 @@ class CloudKvService {
       }
       return true;
     } catch (e) {
-      debugPrint('[CLOUD KV] push $key: $e');
+      ErrorLog.note('CLOUD KV: push $key', e);
       return false;
     }
   }
@@ -559,7 +565,7 @@ class CloudKvService {
       return _applyRow(row, fromRealtime: fromRealtime);
     });
     _rowQueue = run.catchError(
-      (Object e) => debugPrint('[CLOUD KV] apply ${row['key']}: $e'),
+      (Object e) => ErrorLog.note('CLOUD KV: apply', e),
     );
     return run;
   }
@@ -710,7 +716,7 @@ class CloudKvService {
             maxAt = at;
           }
         } catch (e) {
-          debugPrint('[CLOUD KV] apply ${r['key']}: $e');
+          ErrorLog.note('CLOUD KV: apply', e);
         }
       }
       if (epoch != _epoch) return;
@@ -726,7 +732,7 @@ class CloudKvService {
         ]);
       }
     } catch (e) {
-      debugPrint('[CLOUD KV] pull: $e');
+      ErrorLog.note('CLOUD KV: pull', e);
     }
   }
 
@@ -750,7 +756,7 @@ class CloudKvService {
             if (r.isNotEmpty) {
               unawaited(
                 _applyRowSerial(r, fromRealtime: true).catchError(
-                  (Object e) => debugPrint('[CLOUD KV] realtime: $e'),
+                  (Object e) => ErrorLog.note('CLOUD KV: realtime', e),
                 ),
               );
             }

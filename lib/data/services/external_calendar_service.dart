@@ -16,6 +16,7 @@ import 'google_token_manager.dart';
 import 'phone_calendar_service.dart';
 import 'settings_service.dart';
 import '../../core/utils/logical_date_helper.dart';
+import '../../core/utils/error_log.dart';
 
 /// Where the Plan calendar reads and writes events.
 enum CalendarSource { none, google, device }
@@ -152,7 +153,7 @@ class ExternalCalendarService extends ChangeNotifier {
       }
       if (_byDay.isNotEmpty) notifyListeners();
     } catch (e) {
-      debugPrint('[CALENDAR CACHE READ] $e');
+      ErrorLog.note('CALENDAR CACHE READ', e);
     }
   }
 
@@ -182,7 +183,7 @@ class ExternalCalendarService extends ChangeNotifier {
             'days': days,
           }));
     } catch (e) {
-      debugPrint('[CALENDAR CACHE SAVE] $e');
+      ErrorLog.note('CALENDAR CACHE SAVE', e);
     }
   }
 
@@ -190,7 +191,7 @@ class ExternalCalendarService extends ChangeNotifier {
     _generation++;
     _diskCacheRead = true; // another account or source: no old events
     unawaited(RecordStore.writeText(_cacheKey, null).catchError(
-        (Object e) => debugPrint('[CALENDAR CACHE CLEAR] $e')));
+        (Object e) => ErrorLog.note('CALENDAR CACHE CLEAR', e)));
     _byDay.clear();
     _loadedMonths.clear();
     _loadedAt.clear();
@@ -260,7 +261,7 @@ class ExternalCalendarService extends ChangeNotifier {
         await _deviceCalendars();
       }
     } catch (e) {
-      debugPrint('[EXTERNAL CALENDAR LIST] $e');
+      ErrorLog.note('EXTERNAL CALENDAR LIST', e);
     }
     return calendars;
   }
@@ -393,7 +394,7 @@ class ExternalCalendarService extends ChangeNotifier {
       issue = CalendarIssue.none;
       unawaited(_saveDiskCache());
     } catch (e) {
-      debugPrint('[EXTERNAL CALENDAR LOAD ERROR] $e');
+      ErrorLog.note('EXTERNAL CALENDAR LOAD', e);
       // An old request (account or source changed since) does not set the
       // error of the new one.
       if (gen == _generation) issue = CalendarIssue.error;
@@ -598,7 +599,7 @@ class ExternalCalendarService extends ChangeNotifier {
                   // An expired token is not this calendar's fault: the
                   // caller retries all calendars with a fresh one.
                   if (e is _AuthExpired) throw e;
-                  debugPrint('[CALENDAR] one calendar failed: $e');
+                  ErrorLog.note('CALENDAR: one calendar failed', e);
                   failed.add(c.id);
                   return <GoogleCalendarEventItem>[];
                 })
@@ -868,7 +869,7 @@ class ExternalCalendarService extends ChangeNotifier {
         return tr('Календар не підключено', 'No calendar connected');
       }
     } catch (err) {
-      debugPrint('[EXTERNAL CALENDAR SAVE ERROR] $err');
+      ErrorLog.note('EXTERNAL CALENDAR SAVE', err);
       return tr(
           'Немає зʼєднання з календарем', 'No connection to the calendar');
     }
@@ -908,7 +909,7 @@ class ExternalCalendarService extends ChangeNotifier {
         return tr('Календар не підключено', 'No calendar connected');
       }
     } catch (err) {
-      debugPrint('[EXTERNAL CALENDAR DELETE ERROR] $err');
+      ErrorLog.note('EXTERNAL CALENDAR DELETE', err);
       return tr(
           'Немає зʼєднання з календарем', 'No connection to the calendar');
     }

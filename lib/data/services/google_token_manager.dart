@@ -12,6 +12,7 @@ import '../../core/config/app_config.dart';
 import 'google_mobile_sign_in.dart';
 import 'web_google_token.dart';
 import 'settings_service.dart';
+import '../../core/utils/error_log.dart';
 
 /// The one owner of the Google Calendar access token. All calendar code
 /// (plan sync, the calendar screen) asks here, so there is one cache and
@@ -197,7 +198,7 @@ class GoogleTokenManager {
         }
       } catch (e) {
         if (isNetworkError(e)) networkFailed = true;
-        _log('[GOOGLE ANDROID TOKEN REFRESH ERROR] $e');
+        ErrorLog.note('GOOGLE ANDROID TOKEN REFRESH', e);
       }
     }
 
@@ -224,7 +225,7 @@ class GoogleTokenManager {
         }
       } catch (e) {
         if (isNetworkError(e)) networkFailed = true;
-        _log('[GOOGLE WEB TOKEN REFRESH ERROR] $e');
+        ErrorLog.note('GOOGLE WEB TOKEN REFRESH', e);
       }
     }
 
@@ -269,7 +270,7 @@ class GoogleTokenManager {
         }
       } catch (e) {
         if (isNetworkError(e)) networkFailed = true;
-        _log('[GOOGLE TOKEN REFRESH ERROR] $e');
+        ErrorLog.note('GOOGLE TOKEN REFRESH', e);
       }
     }
 
@@ -289,7 +290,7 @@ class GoogleTokenManager {
         body: {'token': token},
       ).timeout(_networkTimeout);
     } catch (e) {
-      _log('[GOOGLE TOKEN REVOKE] $e');
+      ErrorLog.note('GOOGLE TOKEN REVOKE', e);
     }
   }
 

@@ -152,11 +152,12 @@ class WidgetRowsFactory(
     private fun kpiStyle(type: String): Triple<Int, Int, String> {
         val t = type.lowercase()
         // Badge text in the app language (sent by the app with the data).
-        fun badge(key: String, uk: String) = badges[key] ?: uk
+        val ukrainian = java.util.Locale.getDefault().language == "uk"
+        fun badge(key: String, uk: String, en: String) = badges[key] ?: if (ukrainian) uk else en
         return when {
-            t.startsWith("лек") || t.startsWith("lec") -> Triple(0xFFE6E3FA.toInt(), 0xFF4B3FB5.toInt(), badge("kpiLecture", "ЛЕКЦІЯ"))
-            t.startsWith("лаб") || t.startsWith("lab") -> Triple(0xFFF6EBCB.toInt(), 0xFFA0521C.toInt(), badge("kpiLab", "ЛАБОРАТОРНА"))
-            t.startsWith("прак") || t.startsWith("prac") -> Triple(0xFFFCE6EA.toInt(), 0xFFC62836.toInt(), badge("kpiPractice", "ПРАКТИКА"))
+            t.startsWith("лек") || t.startsWith("lec") -> Triple(0xFFE6E3FA.toInt(), 0xFF4B3FB5.toInt(), badge("kpiLecture", "ЛЕКЦІЯ", "LECTURE"))
+            t.startsWith("лаб") || t.startsWith("lab") -> Triple(0xFFF6EBCB.toInt(), 0xFFA0521C.toInt(), badge("kpiLab", "ЛАБОРАТОРНА", "LAB"))
+            t.startsWith("прак") || t.startsWith("prac") -> Triple(0xFFFCE6EA.toInt(), 0xFFC62836.toInt(), badge("kpiPractice", "ПРАКТИКА", "PRACTICE"))
             else -> Triple(0xFFECEFF4.toInt(), 0xFF4A505A.toInt(), type.uppercase())
         }
     }

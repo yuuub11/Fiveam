@@ -40,7 +40,7 @@ const _bread = {
 
 void main() {
   setUp(() {
-    SharedPreferences.setMockInitialValues({AiConsent.prefKey: true});
+    SharedPreferences.setMockInitialValues({...AiConsent.allForTest});
     LogicalDateHelper.clock = () => DateTime(2026, 12, 21, 10);
   });
   tearDown(() {

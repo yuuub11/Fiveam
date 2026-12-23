@@ -5,10 +5,10 @@ import '../../core/theme/app_theme.dart';
 import '../../data/services/ai_consent.dart';
 import 'df_ui.dart';
 
-/// Asks once before the first AI request. True when the user agreed now or
+/// Asks once per AI service, before the first request to it. True when the user agreed now or
 /// before; only a tap on the button counts (Google Play).
 Future<bool> ensureAiConsent(BuildContext context, String apiKey) async {
-  if (await AiConsent.isGiven()) return true;
+  if (await AiConsent.isGiven(apiKey)) return true;
   if (!context.mounted) return false;
   final provider = AiConsent.providerOf(apiKey);
   final yes = await showAppDialog<bool>(
@@ -41,6 +41,6 @@ Future<bool> ensureAiConsent(BuildContext context, String apiKey) async {
     ),
   );
   if (yes != true) return false;
-  await AiConsent.give();
+  await AiConsent.give(apiKey);
   return true;
 }

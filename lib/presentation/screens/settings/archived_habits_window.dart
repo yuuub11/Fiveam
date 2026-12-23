@@ -9,6 +9,7 @@ import '../../../data/services/habits_storage_service.dart';
 import '../../widgets/app_toast.dart';
 import '../../widgets/app_confirm_dialog.dart';
 import '../../widgets/study_os_svg_icons.dart';
+import '../../../core/utils/error_log.dart';
 
 /// Settings → Archived habits: restore or delete them, or clear all habits.
 class ArchivedHabitsWindow extends StatelessWidget {
@@ -172,7 +173,7 @@ Future<void> confirmClearAllHabits(BuildContext context) async {
       await store.clearAllHabitsData();
     } catch (e) {
       // Some habits may be gone already: say so, the list shows the rest.
-      debugPrint('[CLEAR HABITS] $e');
+      ErrorLog.note('CLEAR HABITS', e);
       if (!context.mounted) return;
       AppToast.showError(
           context,
