@@ -24,6 +24,8 @@ import 'cupertino_wheel_time_picker.dart';
 import 'df_ui.dart';
 import 'study_os_svg_icons.dart';
 import '../../core/utils/time_format.dart';
+import '../../core/utils/text_fold.dart';
+import '../../core/utils/logical_date_helper.dart';
 
 /// Collapsed section: a one-line header with the current value; tap opens it.
 class PrefFold extends StatelessWidget {
@@ -1163,7 +1165,7 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
   }
 
   Widget _dateSection() {
-    final now = DateTime.now();
+    final now = LogicalDateHelper.currentLogicalDate();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1400,7 +1402,7 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
             ),
           );
         }
-        final subjects = bySubject.keys.toList()..sort();
+        final subjects = bySubject.keys.toList()..sort(compareUk);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1424,7 +1426,7 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
               ),
               DfGroup(
                 children: [
-                  for (final who in (bySubject[subj]!.keys.toList()..sort()))
+                  for (final who in (bySubject[subj]!.keys.toList()..sort(compareUk)))
                     DfRow(
                       key: ValueKey('teacher_${subj}_$who'),
                       onTap: () => _setTeacher(ui, who, !ui.teacherShown(who)),

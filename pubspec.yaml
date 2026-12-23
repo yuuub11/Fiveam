@@ -1,5 +1,5 @@
 name: daily_tracker_app
-description: "Cross-platform Habit Tracker, Day Planner & Alarm System with Gemini AI voice input and 05:00 day boundary"
+description: "Cross-platform Habit Tracker, Day Planner & Alarm System with AI voice input (Groq, Gemini, OpenAI) and 05:00 day boundary"
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -8,6 +8,8 @@ environment:
 
 dependencies:
   flutter:
+    sdk: flutter
+  flutter_localizations:
     sdk: flutter
 
   path_provider: ^2.1.3

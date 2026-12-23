@@ -19,6 +19,8 @@ import '../widgets/study_os_svg_icons.dart';
 import '../../data/services/google_calendar_service.dart';
 import '../../data/services/android_widget_service.dart';
 import '../../core/utils/time_format.dart';
+import '../../core/utils/error_log.dart';
+import '../../core/utils/text_fold.dart';
 
 class ScheduleScreen extends StatefulWidget {
   final void Function([String? window]) onOpenSettings;
@@ -135,7 +137,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
         WidgetsBinding.instance
             .addPostFrameCallback((_) => widget.onWeekChanged?.call());
       }
-    }).catchError((Object e) => debugPrint('[KPI WEEK] $e'));
+    }).catchError((Object e) => ErrorLog.note('KPI WEEK', e));
   }
 
   /// After 00:00 the open screen moves to the new day (and the new week on
@@ -335,7 +337,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
       final name = l.name.trim();
       if (name.isNotEmpty) allSubjectsSet.add(name);
     }
-    final allSubjects = allSubjectsSet.toList()..sort();
+    final allSubjects = allSubjectsSet.toList()..sort(compareUk);
 
     // Group overlapping elective subjects (same week, day, time with different subject names)
     final overlappingSlots =
@@ -560,7 +562,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
       await _loadSchedule();
       return true;
     } catch (e) {
-      debugPrint('[LESSON DELETE] $e');
+      ErrorLog.note('LESSON DELETE', e);
       if (mounted) {
         AppToast.showError(context,
             tr('Не вдалося видалити пару', 'Could not delete the class'));
@@ -1134,7 +1136,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
                     await _scheduleService.deleteCustomExam(exam.id);
                     await _loadSchedule();
                   } catch (e) {
-                    debugPrint('[EXAM DELETE] $e');
+                    ErrorLog.note('EXAM DELETE', e);
                     if (mounted) {
                       AppToast.showError(
                           context,
@@ -1347,7 +1349,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
                       await SettingsService().saveSettings(currentSettings
                           .copyWith(hiddenSubjects: updatedHidden));
                     } catch (e) {
-                      debugPrint('[HIDE SUBJECT] $e');
+                      ErrorLog.note('HIDE SUBJECT', e);
                       if (mounted) {
                         AppToast.showError(
                             context,

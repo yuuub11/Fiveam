@@ -38,20 +38,20 @@ void main() {
   testWidgets('"Not now" sends nothing and asks again next time',
       (tester) async {
     expect(await ask(tester, tap: 'Не зараз'), isFalse);
-    expect(await AiConsent.isGiven(), isFalse);
+    expect(await AiConsent.isGiven('gsk_x'), isFalse);
   });
 
   testWidgets('a tap outside the dialog is not consent', (tester) async {
     await ask(tester, tap: '');
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
-    expect(await AiConsent.isGiven(), isFalse);
+    expect(await AiConsent.isGiven('gsk_x'), isFalse);
   });
 
   testWidgets('"I agree" is kept, and the dialog does not come back',
       (tester) async {
     expect(await ask(tester, tap: 'Згоден'), isTrue);
-    expect(await AiConsent.isGiven(), isTrue);
+    expect(await AiConsent.isGiven('gsk_x'), isTrue);
     // Second request: no dialog, the answer is yes at once.
     expect(await ask(tester, tap: ''), isTrue);
     expect(find.text('Згоден'), findsNothing);

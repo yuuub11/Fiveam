@@ -15,6 +15,8 @@ import '../../data/services/settings_service.dart';
 import '../widgets/study_os_svg_icons.dart';
 import '../widgets/app_confirm_dialog.dart';
 import '../../core/utils/time_format.dart';
+import '../../core/utils/error_log.dart';
+import '../../core/utils/text_fold.dart';
 
 class TasksScreen extends StatefulWidget {
   final VoidCallback onOpenVoice;
@@ -44,6 +46,9 @@ class TasksScreenState extends State<TasksScreen>
 
   String _selectedSubjectFilter = 'all';
   bool _isLoading = true;
+
+  /// The first read failed: an empty list would look like "no tasks".
+  bool _loadError = false;
   late final AnimationController _switchController;
   late final Animation<double> _fadeAnimation;
   late final Animation<Offset> _slideAnimation;
@@ -173,8 +178,13 @@ class TasksScreenState extends State<TasksScreen>
       ]);
     } catch (e) {
       // A failed read must not leave the spinner on for ever.
-      debugPrint('[KPI TASKS LOAD ERROR] $e');
-      if (mounted && seq == _loadSeq) setState(() => _isLoading = false);
+      ErrorLog.note('KPI TASKS LOAD', e);
+      if (mounted && seq == _loadSeq) {
+        setState(() {
+          _isLoading = false;
+          _loadError = !_loadedOnce;
+        });
+      }
       return;
     }
     final tasks = results[0] as List<SubjectTask>;
@@ -182,6 +192,7 @@ class TasksScreenState extends State<TasksScreen>
     if (mounted && seq == _loadSeq) {
       _loadedOnce = true;
       setState(() {
+        _loadError = false;
         _tasks = tasks;
         _kpiSubjects = subjectList;
         if (loadSubjects) _subjectsPending = false;
@@ -206,7 +217,7 @@ class TasksScreenState extends State<TasksScreen>
     try {
       await _tasksService.updateTaskStatus(task.id, nextStatus);
     } catch (e) {
-      debugPrint('[SUBJECT TASK TOGGLE] $e');
+      ErrorLog.note('SUBJECT TASK TOGGLE', e);
       if (mounted) {
         AppToast.showError(
             context,
@@ -285,7 +296,7 @@ class TasksScreenState extends State<TasksScreen>
       ..._kpiSubjects,
       ..._tasks.map((t) => t.subjectName.trim()).where((s) => s.isNotEmpty),
     }.toList()
-      ..sort();
+      ..sort(compareUk);
     _subjectsKey = key;
     _cachedSubjects = list;
     return list;
@@ -432,7 +443,7 @@ class TasksScreenState extends State<TasksScreen>
                   await _tasksService.addTask(newTask);
                 } catch (e) {
                   // Storage failed: the sheet stays open with the text.
-                  debugPrint('[SUBJECT TASK ADD] $e');
+                  ErrorLog.note('SUBJECT TASK ADD', e);
                   saving = false;
                   if (ctx.mounted) {
                     AppToast.showError(
@@ -500,7 +511,7 @@ class TasksScreenState extends State<TasksScreen>
               try {
                 await _tasksService.deleteTask(task.id);
               } catch (e) {
-                debugPrint('[SUBJECT TASK DELETE] $e');
+                ErrorLog.note('SUBJECT TASK DELETE', e);
                 saving = false;
                 if (ctx.mounted) {
                   AppToast.showError(
@@ -644,7 +655,7 @@ class TasksScreenState extends State<TasksScreen>
                 try {
                   await _tasksService.updateTask(updated);
                 } catch (e) {
-                  debugPrint('[SUBJECT TASK UPDATE] $e');
+                  ErrorLog.note('SUBJECT TASK UPDATE', e);
                   saving = false;
                   if (ctx.mounted) {
                     AppToast.showError(
@@ -698,6 +709,24 @@ class TasksScreenState extends State<TasksScreen>
                   strokeWidth: 2.5, color: AppTheme.primaryAccent),
             ),
           ),
+        );
+      }
+      if (_loadError) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DfEmpty(
+              svg: StudyOsSvgIcons.alertTriangleSvg,
+              title: tr('Не вдалося прочитати задачі', 'Could not read the tasks'),
+              text: tr('Вони лишилися на пристрої.', 'They are still on the device.'),
+            ),
+            const SizedBox(height: 12),
+            DfButton(
+              label: tr('Спробувати ще раз', 'Try again'),
+              kind: DfButtonKind.secondary,
+              onTap: _loadData,
+            ),
+          ],
         );
       }
       if (displayList.isEmpty) {

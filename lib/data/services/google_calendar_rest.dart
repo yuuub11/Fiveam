@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../../core/utils/run_limited.dart';
 import 'google_token_manager.dart';
+import '../../core/utils/error_log.dart';
 
 /// Writes app items (plan items, habits) to the primary Google Calendar
 /// over the REST API. Tokens come from [GoogleTokenManager].
@@ -104,7 +105,7 @@ class GoogleCalendarRest {
         _log('[GOOGLE REST CALENDAR ERROR] HTTP ${res.statusCode}');
       }
     } catch (e) {
-      _log('[GOOGLE REST CALENDAR EXCEPTION] $e');
+      ErrorLog.note('GOOGLE REST CALENDAR EXCEPTION', e);
     }
     return null;
   }
@@ -210,7 +211,7 @@ class GoogleCalendarRest {
       // Still events after 40 rounds: not done, tried again later.
       return -1;
     } catch (e) {
-      _log('[GOOGLE REST DELETE TAGGED] $e');
+      ErrorLog.note('GOOGLE REST DELETE TAGGED', e);
       return -1;
     }
   }
@@ -242,7 +243,7 @@ class GoogleCalendarRest {
         bearer = await _token(forceRefresh: true, rejected: bearer);
       }
     } catch (e) {
-      _log('[GOOGLE REST DELETE] $e');
+      ErrorLog.note('GOOGLE REST DELETE', e);
     }
     return false;
   }

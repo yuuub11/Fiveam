@@ -4,6 +4,7 @@ import 'parsed_voice_item.dart';
 import 'settings_service.dart';
 import 'voice_rules.dart';
 import '../../core/utils/time_format.dart';
+import '../../core/utils/text_fold.dart';
 
 /// Local parser of Ukrainian and English text. Titles come in the UI language.
 /// Types:
@@ -12,9 +13,9 @@ import '../../core/utils/time_format.dart';
 /// - `habit`: only with the word "звичка" / "habit".
 class FastUkrainianVoiceParser {
   // Character class & Unicode word boundaries for Ukrainian + Latin
-  static const String _w = r'[а-яіїєґa-z0-9]';
-  static const String _wbStart = r'(?<![а-яіїєґa-z0-9])';
-  static const String _wbEnd = r'(?![а-яіїєґa-z0-9])';
+  static const String _w = r'[а-яёіїєґa-z0-9]';
+  static const String _wbStart = r'(?<![а-яёіїєґa-z0-9])';
+  static const String _wbEnd = r'(?![а-яёіїєґa-z0-9])';
 
   /// "через 3 дні", "через 10 днів", "in 3 days".
   static final RegExp _inDaysRegex = RegExp(
@@ -162,7 +163,11 @@ class FastUkrainianVoiceParser {
           t == 'додай' ||
           t == 'вихідний' ||
           t == 'свято' ||
-          t == 'запиши') {
+          t == 'запиши' ||
+          t == 'then' ||
+          t == 'next' ||
+          t == 'also' ||
+          t == 'add') {
         continue;
       }
       Set<String>? tStems;
@@ -240,6 +245,9 @@ class FastUkrainianVoiceParser {
       (r'понедельник', 'понеділок'),
       (r'вторник', 'вівторок'),
       (r'среду', 'середу'),
+      (r'среда', 'середа'),
+      (r'пятница', 'пʼятниця'),
+      (r'суббота', 'субота'),
       (r'понедельникам', 'понеділках'),
       (r'вторникам', 'вівторках'),
       (r'средам', 'середах'),
@@ -271,6 +279,7 @@ class FastUkrainianVoiceParser {
       (r'выходн(?:ые|ых)', 'вихідних'),
       (r'потом', 'потім'),
       (r'в\s+час\s+дня', 'о 13:00'),
+      (r'в\s+час\s+пик', 'у годину пік'),
       // "через 3 дня": days, not 15:00.
       (r'(?<=через\s+(?:\d+|два|три|четыре)\s+)дня', 'дні'),
       (r'в\s+час\s+ночи', 'о 01:00'),
@@ -398,8 +407,23 @@ class FastUkrainianVoiceParser {
   /// "в девять сорок" -> "о 9:40".
   static const _ruHours = [
     'два', 'три', 'четыре', 'пять', 'шесть', 'семь', 'восемь', 'девять',
-    'десять', 'одиннадцать', 'двенадцать', //
+    'десять', 'одиннадцать', 'двенадцать', 'тринадцать', 'четырнадцать',
+    'пятнадцать', 'шестнадцать', 'семнадцать', 'восемнадцать',
+    'девятнадцать', 'двадцать', 'двадцать\\s+один', 'двадцать\\s+два',
+    'двадцать\\s+три', //
   ];
+
+  static const _ruOrdinal =
+      'перв|втор|трет|четв[её]рт|пято|шесто|седьм|восьмо|девято';
+
+  /// "в пятнадцать", "в двадцать один": 13-23 without minutes. "в двадцать
+  /// первой аудитории" is a room.
+  static final RegExp _ruLateHour = _ci(
+      'в\\s+(двадцать\\s+(?:один|два|три)|${_ruHours.sublist(11, 19).join('|')})'
+      '(?=\\s+час|\\s*[,.]|\\s*\$|\\s+(?!минут|секунд|лет|раз|$_ruOrdinal)[а-яё]{3,})(?:\\s+час(?:а|ов)?(?!\\p{L}))?');
+
+  static int _ruHourOf(String word) =>
+      _ruHours.indexWhere((h) => _full(h, word)) + 2;
   static final RegExp _ruPart = RegExp('утра|вечера|дня|часов', caseSensitive: false);
   static final RegExp _ruHour = _ci('(?:в|к|на)\\s+(${_ruHours.join('|')})(?=\\s+(?:утра|вечера|дня|часов))');
   static const _ruTens = {
@@ -421,16 +445,44 @@ class FastUkrainianVoiceParser {
       caseSensitive: false,
       unicode: true);
 
+  static const _enDays = {
+    'mon': 'Monday', 'tue': 'Tuesday', 'wed': 'Wednesday', 'thu': 'Thursday',
+    'fri': 'Friday', 'sat': 'Saturday', 'sun': 'Sunday', //
+  };
+  // "sat" and "sun" are words too: only next to a word about time.
+  static final RegExp _enShortDay = RegExp(
+      r'\b(?:(mon|tues?|wed|thu(?:rs?)?|fri)|'
+      r'(?<=\b(?:on|by|until|till|next|this|every)\s+)(sat|sun))\b\.?',
+      caseSensitive: false);
+  static const _enShortMonths =
+      'jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec';
+  static final RegExp _enShortMonth = RegExp(
+      '\\b($_enShortMonths)\\b\\.?(?=\\s+\\d{1,2}(?:st|nd|rd|th)?\\b)|'
+      '(?<=\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?)($_enShortMonths)\\b\\.?',
+      caseSensitive: false);
+
+  /// "by Fri", "Jan 15" -> "by Friday", "january 15".
+  static String _enShort(String s) => s
+      .replaceAllMapped(_enShortDay,
+          (m) => _enDays[(m[1] ?? m[2])!.toLowerCase().substring(0, 3)]!)
+      .replaceAllMapped(_enShortMonth, (m) {
+        final short = (m[1] ?? m[2])!.toLowerCase().substring(0, 3);
+        return _enMonths.split('|').firstWhere((x) => x.startsWith(short));
+      });
+
   static String _canonical(String text) {
-    var t = text.replaceAll(_hum, ' ').replaceAll(_fillers, ' ').trim();
+    var t = _enShort(composeLetters(text))
+        .replaceAll(_hum, ' ')
+        .replaceAll(_fillers, ' ')
+        .trim();
     if (_ruPart.hasMatch(t)) {
-      t = t.replaceAllMapped(_ruHour, (m) => 'о ${_ruHours.indexOf(m[1]!.toLowerCase()) + 2}');
+      t = t.replaceAllMapped(_ruHour, (m) => 'о ${_ruHourOf(m[1]!)}');
     }
     if (t.toLowerCase().contains('в ')) {
       t = t.replaceAllMapped(_ruClock, (m) {
         final min = _ruTens[m[2]!.toLowerCase()]! + (m[3] == null ? 0 : 5);
-        return 'о ${_ruHours.indexOf(m[1]!.toLowerCase()) + 2}:$min';
-      });
+        return 'о ${_ruHourOf(m[1]!)}:$min';
+      }).replaceAllMapped(_ruLateHour, (m) => 'о ${_ruHourOf(m[1]!)}:00');
     }
     if (t.contains('ого')) {
       t = t.replaceAllMapped(_ruDay, (m) {
@@ -1944,8 +1996,11 @@ class FastUkrainianVoiceParser {
     } else if (m.group(4) != null) {
       final n = int.parse(m.group(4)!);
       if (n < 1 || n > 31) return null;
-      day = DateTime(today.year, today.month, n);
-      if (day.isBefore(today)) day = DateTime(today.year, today.month + 1, n);
+      // The next month that has this day: February has no 31st.
+      var month = today.month;
+      do {
+        day = DateTime(today.year, month++, n);
+      } while (day.day != n || day.isBefore(today));
     } else {
       var ahead = (_weekdayOf(m.group(5)!) - today.weekday) % 7;
       if (ahead == 0) ahead = 7;
@@ -2010,9 +2065,7 @@ class FastUkrainianVoiceParser {
   /// True when [t] is earlier today than now (a time before 05:00 is late
   /// night of this logical day, so it has not passed).
   static bool _timeHasPassed(_ParsedTimeInfo? t) {
-    if (t == null || LogicalDateHelper.isBeforeDayStart(t.hour, t.minute)) {
-      return false;
-    }
+    if (t == null) return false;
     // Minutes since the day start: at 04:59 every daytime hour has passed.
     final now = LogicalDateHelper.clock();
     return LogicalDateHelper.compareTimes(
@@ -3578,7 +3631,7 @@ final _re21 = RegExp(
   unicode: true,
 );
 final _re48 = RegExp(r'[a-zA-Z]');
-final _re49 = RegExp(r'[а-яіїєґА-ЯІЇЄҐ]');
+final _re49 = RegExp(r'[а-яёіїєґА-ЯЁІЇЄҐ]');
 final _re129 = RegExp(r'^make\s+', caseSensitive: false);
 final _re130 = RegExp(r'^buy\s+', caseSensitive: false);
 final _re131 = RegExp(r'^call\s+', caseSensitive: false);
@@ -3703,7 +3756,7 @@ final _re172 = RegExp(
   caseSensitive: false,
   unicode: true
 );
-final _re173 = RegExp(r'[а-яіїєґА-ЯІЇЄҐ]');
+final _re173 = RegExp(r'[а-яёіїєґА-ЯЁІЇЄҐ]');
 final _re174 = RegExp(
   r'(вищ' +
   FastUkrainianVoiceParser._w +

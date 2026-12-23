@@ -48,6 +48,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
   if (!window.Create(L"Fiveam", origin, size)) {
+    ::MessageBoxW(nullptr,
+                  L"Fiveam \x043D\x0435 \x0437\x0430\x043F\x0443\x0441\x0442\x0438\x0432\x0441\x044F. "
+                  L"\x041F\x0435\x0440\x0435\x0432\x0441\x0442\x0430\x043D\x043E\x0432\x0456\x0442\x044C \x0437\x0430\x0441\x0442\x043E\x0441\x0443\x043D\x043E\x043A.\n\n"
+                  L"Fiveam could not start. Please install the app again.",
+                  L"Fiveam", MB_OK | MB_ICONERROR);
     ::CoUninitialize();
     if (single_instance != nullptr) {
       ::ReleaseMutex(single_instance);

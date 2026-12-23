@@ -11,7 +11,7 @@ extension SyncHabitDays on SyncService {
         });
       }
     } catch (e) {
-      _log('[SYNC DAY OPS LOAD ERROR] $e');
+      ErrorLog.note('SYNC DAY OPS LOAD', e);
     }
   }();
 
@@ -19,7 +19,7 @@ extension SyncHabitDays on SyncService {
     try {
       await RecordStore.writeText(SyncService._dayOpsKey, jsonEncode(_dayOps));
     } catch (e) {
-      _log('[SYNC DAY OPS SAVE ERROR] $e');
+      ErrorLog.note('SYNC DAY OPS SAVE', e);
     }
   }
 
@@ -100,12 +100,12 @@ extension SyncHabitDays on SyncService {
       if (err.code == 'PGRST202' || err.code == '42883' || err.message.contains('404')) {
         useFallback = true;
       } else {
-        _runErrors++;
-        _log('[SYNC HABIT DAYS BATCH ERROR] $err');
+        _noteFailure(err);
+        ErrorLog.note('SYNC HABIT DAYS BATCH', err);
       }
     } catch (err) {
-      _runErrors++;
-      _log('[SYNC HABIT DAYS BATCH ERROR] $err');
+      _noteFailure(err);
+      ErrorLog.note('SYNC HABIT DAYS BATCH', err);
     }
 
     if (useFallback) {
@@ -128,8 +128,8 @@ extension SyncHabitDays on SyncService {
           }
           if (_dayOps[op.key] == op.done) _dayOps.remove(op.key);
         } catch (err) {
-          _runErrors++;
-          _log('[SYNC HABIT DAY ERROR] $err');
+          _noteFailure(err);
+          ErrorLog.note('SYNC HABIT DAY', err);
           break;
         }
       }
@@ -224,13 +224,13 @@ extension SyncHabitDays on SyncService {
         if (e.code == 'PGRST202' || e.code == '42883' || e.code == '404') {
           _mergeYearsBatchUnavailable = true;
         } else {
-          _runErrors++;
-          _log('[SYNC HABIT YEARS BATCH ERROR] $e');
+          _noteFailure(e);
+          ErrorLog.note('SYNC HABIT YEARS BATCH', e);
           return 0;
         }
       } catch (e) {
-        _runErrors++;
-        _log('[SYNC HABIT YEARS BATCH ERROR] $e');
+        _noteFailure(e);
+        ErrorLog.note('SYNC HABIT YEARS BATCH', e);
         return 0;
       }
     }
@@ -261,8 +261,8 @@ extension SyncHabitDays on SyncService {
         });
         n++;
       } catch (e) {
-        _runErrors++;
-        _log('[SYNC HABIT YEAR ERROR] $e');
+        _noteFailure(e);
+        ErrorLog.note('SYNC HABIT YEAR', e);
         return n;
       }
     }

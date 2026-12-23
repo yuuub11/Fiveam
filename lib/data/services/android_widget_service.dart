@@ -13,6 +13,7 @@ import 'settings_service.dart';
 import 'tasks_storage_service.dart';
 import 'ui_prefs_service.dart';
 import '../../core/localization/date_names.dart';
+import '../../core/utils/error_log.dart';
 
 /// Feeds the two Android widgets: "KPI schedule" and "Day plan". The app sends
 /// 14 days ahead; the widget picks the current day itself.
@@ -153,7 +154,7 @@ class AndroidWidgetService {
       } while (_again);
       return true;
     } catch (e) {
-      debugPrint('[AndroidWidgetService Error] $e');
+      ErrorLog.note('AndroidWidgetService Error', e);
       return false;
     } finally {
       _running = false;
@@ -298,7 +299,7 @@ class AndroidWidgetService {
       await _channel.invokeMethod('clearPendingDone', {'count': list.length});
       await _update();
     } catch (e) {
-      debugPrint('[WIDGET DONE] $e');
+      ErrorLog.note('WIDGET DONE', e);
     }
   }
 

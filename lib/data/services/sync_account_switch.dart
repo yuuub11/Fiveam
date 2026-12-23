@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -20,6 +21,11 @@ import 'secret_store.dart';
 import 'settings_service.dart';
 import 'subject_tasks_service.dart';
 import 'tasks_storage_service.dart';
+import '../../core/utils/error_log.dart';
+import 'ai_consent.dart';
+import 'calendar_outbox.dart';
+import 'local_copies.dart';
+import 'voice_recordings.dart';
 
 /// The local side of an account change on one device: the previous
 /// account's tasks, plan, habits and focus history must not go into the
@@ -125,10 +131,16 @@ class AccountSwitch {
       } catch (e) {
       // No copy: the wipe would lose the edits for good. Keep the data, do
       // not sync now; the next start tries again.
-        log('[SYNC] backup before the account change failed: $e');
+        ErrorLog.note('SYNC: backup before the account change failed', e);
         RecordStore.reportSkippedSave();
         return false;
       }
+    }
+    // The desktop calendar token ends at Google too, not only here.
+    final token = (await SettingsService().getSettings())
+        .googleCalendarRefreshToken;
+    if (token != null && token.isNotEmpty) {
+      unawaited(GoogleTokenManager().revoke(token));
     }
     // A running session belongs to the previous account: no XP for this one.
     await DeepWorkService().abortActiveSession();
@@ -148,10 +160,12 @@ class AccountSwitch {
       p.remove(ItemCategories.oldKey),
       p.remove(ExternalCalendarService.hiddenKey),
       p.remove(GoogleCalendarService.pendingTagsKey),
+      p.remove(GoogleCalendarService.rememberedAccountsKey),
     ];
     for (final k in p.getKeys().toList()) {
       if (k.startsWith('item_categories_') ||
           k.startsWith('form_draft_') ||
+          k.startsWith(AiConsent.prefix) ||
           k.startsWith('kpi_custom_exams_v1_')) {
         userKvKeys.add(p.remove(k));
       }
@@ -182,6 +196,8 @@ class AccountSwitch {
             'google_calendar_id',
             'selected_calendar_id',
             'selected_calendar_name',
+            'obsidian_vault_path',
+            'custom_ai_model',
           ]) {
             m.remove(field);
           }
@@ -205,6 +221,12 @@ class AccountSwitch {
       }),
       ...userKvKeys,
     ]);
+    // Copies, recordings and unsent calendar changes of the previous account.
+    CalendarOutbox.shared.clear();
+    await RecordStore.removeTexts((k) => RegExp(r'_backup(_\d+)?$').hasMatch(k));
+    await LocalCopies.deleteAll();
+    await VoiceRecordings.cleanOld(age: Duration.zero);
+    await ErrorLog.clear();
     SettingsService().forgetCache();
     // The cached calendar events and the tested token go with the account.
     GoogleTokenManager().forgetGood();

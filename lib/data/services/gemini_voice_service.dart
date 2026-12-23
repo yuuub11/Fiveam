@@ -11,6 +11,7 @@ import 'voice_schema.dart';
 import 'voice_rules.dart';
 import 'ai_consent.dart';
 import 'parsed_voice_item.dart';
+import '../../core/utils/error_log.dart';
 
 export 'parsed_voice_item.dart';
 
@@ -309,7 +310,7 @@ class GeminiVoiceService {
     lastAiError = null;
     // The voice leaves the device only with the user's consent (the sheet
     // asks first; this guards any other caller).
-    if (!await AiConsent.isGiven()) {
+    if (!await AiConsent.isGiven(apiKey)) {
       throw StateError('AI data consent not given');
     }
     final uiLang = _resolveOutputLanguage(targetUiLanguage);
@@ -341,7 +342,7 @@ class GeminiVoiceService {
     }
 
     // The spoken language is always detected; the chosen one sets titles.
-    const speechHintLabel = 'Ukrainian or English (auto-detect)';
+    const speechHintLabel = 'Ukrainian, English or Russian (auto-detect)';
     final rules = planningPrompt(
       now: LogicalDateHelper.clock(),
       uiLang: uiLang,
@@ -407,7 +408,7 @@ class GeminiVoiceService {
       // No network, no time left or a bad key: the two-step fallback would
       // fail the same way and only make the user wait twice as long.
       if (_stopsAllModels(e)) rethrow;
-      if (kDebugMode) debugPrint('[GEMINI SINGLE-SHOT AUDIO FALLBACK] $e');
+      if (kDebugMode) ErrorLog.note('GEMINI SINGLE-SHOT AUDIO FALLBACK', e);
     }
 
     // Fallback to transcription + AI/local parser
@@ -952,7 +953,7 @@ ${VoiceRules.promptRules(now: now)}''';
     if (isNoise(transcript)) return const [];
     final uiLang = _resolveOutputLanguage(targetUiLanguage);
     // No consent: the text stays on the device (offline parser).
-    if (!await AiConsent.isGiven()) {
+    if (!await AiConsent.isGiven(apiKey)) {
       return parseOfflineUkrainian(transcript, targetUiLang: uiLang);
     }
     final systemPrompt = planningPrompt(
@@ -1015,7 +1016,7 @@ ${VoiceRules.promptRules(now: now)}''';
       return enforceRoutingGuard(parsed, transcript, targetUiLang: uiLang);
     } catch (e) {
       if (kDebugMode) {
-        debugPrint('[AI PARSE ERROR, FALLING BACK TO OFFLINE PARSER] $e');
+        ErrorLog.note('AI PARSE, FALLING BACK TO OFFLINE PARSER', e);
       }
       // The screen tells the user why the answer came without AI.
       lastAiError = e;

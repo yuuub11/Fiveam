@@ -16,6 +16,8 @@ import '../../core/localization/date_names.dart';
 import '../../core/utils/json_list.dart';
 import '../../core/utils/lru_cache.dart';
 import 'corrupt_copy.dart';
+import '../../core/utils/error_log.dart';
+import '../../core/utils/text_fold.dart';
 
 class KpiGroupInfo {
   final String groupCode;
@@ -660,7 +662,7 @@ class KpiScheduleService extends ChangeNotifier {
     final overlapping = <String, List<String>>{};
     slotToSubjects.forEach((key, subjects) {
       if (subjects.length > 1) {
-        final sorted = subjects.toList()..sort();
+        final sorted = subjects.toList()..sort(compareUk);
         overlapping[key] = sorted;
       }
     });
@@ -747,7 +749,7 @@ class KpiScheduleService extends ChangeNotifier {
         }
       } catch (e) {
         _failedFetchAt[cacheKey] = DateTime.now();
-        debugPrint('[KPI SCHEDULE FETCH ERROR] $e');
+        ErrorLog.note('KPI SCHEDULE FETCH', e);
         // No network: the saved copy below is used (one fallback for both).
       }
     }
@@ -876,7 +878,7 @@ class KpiScheduleService extends ChangeNotifier {
       final lessons = decodeEach(
         decoded,
         KpiLesson.fromMap,
-        onSkip: (e) => debugPrint('[KPI CUSTOM LESSONS] skipped: $e'),
+        onSkip: (e) => ErrorLog.note('KPI CUSTOM LESSONS: skipped', e),
       );
       final resolved = lessons.map((rawLesson) {
         final normalizedDay = normalizeDayName(rawLesson.day);
@@ -919,7 +921,7 @@ class KpiScheduleService extends ChangeNotifier {
       _lastCustomLessons = resolved;
       return List.of(resolved);
     } catch (e) {
-      debugPrint('[KPI CUSTOM LESSONS LOAD ERROR] $e');
+      ErrorLog.note('KPI CUSTOM LESSONS LOAD', e);
       return [];
     }
   }
@@ -1024,13 +1026,13 @@ class KpiScheduleService extends ChangeNotifier {
         KpiExam.fromMap,
         onSkip: (e) {
           broken = true;
-          debugPrint('[KPI CUSTOM EXAMS] skipped: $e');
+          ErrorLog.note('KPI CUSTOM EXAMS: skipped', e);
         },
       );
       if (broken) await keepBackup();
       return list;
     } catch (e) {
-      debugPrint('[KPI CUSTOM EXAMS LOAD ERROR] $e');
+      ErrorLog.note('KPI CUSTOM EXAMS LOAD', e);
       await keepBackup();
       return [];
     }
@@ -1144,7 +1146,7 @@ class KpiScheduleService extends ChangeNotifier {
         }
       }
     } catch (e) {
-      debugPrint('[KPI EXAMS FETCH ERROR] $e');
+      ErrorLog.note('KPI EXAMS FETCH', e);
     }
 
     // Server error, bad answer or no network: the saved (old) exams.
@@ -1320,7 +1322,7 @@ class KpiScheduleService extends ChangeNotifier {
           try {
             parsed = _parsePair(pair, dayName, weekNumber, zoomLinks);
           } catch (e) {
-            debugPrint('[KPI SCHEDULE] pair skipped: $e');
+            ErrorLog.note('KPI SCHEDULE: pair skipped', e);
             continue;
           }
           final slotKey =
@@ -1460,7 +1462,7 @@ class KpiScheduleService extends ChangeNotifier {
         .where((n) => n.isNotEmpty)
         .toSet()
         .toList();
-    subjects.sort();
+    subjects.sort(compareUk);
     return subjects;
   }
 
@@ -1808,7 +1810,7 @@ class KpiScheduleService extends ChangeNotifier {
         }
       }
     } catch (e) {
-      debugPrint('[KPI TIME CURRENT API ERROR] $e');
+      ErrorLog.note('KPI TIME CURRENT API', e);
     }
 
     // Fallback 1: SharedPreferences cache (bounded to 21 days so it never
@@ -1906,7 +1908,7 @@ class KpiScheduleService extends ChangeNotifier {
       ));
       return _parseKpiJson(decoded, zoomLinks);
     } catch (e) {
-      debugPrint('[KPI SEED PARSE ERROR] $e');
+      ErrorLog.note('KPI SEED PARSE', e);
       return [];
     }
   }

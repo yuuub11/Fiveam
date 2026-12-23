@@ -68,7 +68,7 @@ class _FeedbackPanelState extends State<FeedbackPanel> {
     // A rating with no comment still copies the rating.
     final clipText = _kind == 'rating'
         ? '${tr('Оцінка', 'Rating')}: $_rating/${FeedbackService.maxRating}${text.isEmpty ? '' : '\n\n$text'}'
-        : text;
+        : '$text${FeedbackService.tailOf(_kind)}';
     await Clipboard.setData(ClipboardData(text: clipText));
     if (!mounted) return;
     AppToast.show(
@@ -255,6 +255,17 @@ class _FeedbackPanelState extends State<FeedbackPanel> {
                   color: AppTheme.text3, size: 16),
             ),
           ],
+        ),
+        const SizedBox(height: 16),
+        Center(
+          child: DfLink(
+            tr('Ліцензії', 'Licenses'),
+            onTap: () => showLicensePage(
+              context: context,
+              applicationName: 'Fiveam',
+              applicationVersion: FeedbackService.appVersion,
+            ),
+          ),
         ),
       ],
     );

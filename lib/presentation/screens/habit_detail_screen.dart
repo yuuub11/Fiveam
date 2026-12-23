@@ -802,8 +802,8 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
           _cardTitle(
               tr('Найкращі дні', 'Best days'), tr('12 тижнів', '12 weeks')),
           const SizedBox(height: 12),
-          for (var i = 0; i < 7; i++) ...[
-            if (i > 0) const SizedBox(height: 7),
+          for (final (n, i) in UiPrefsService().weekOrder.indexed) ...[
+            if (n > 0) const SizedBox(height: 7),
             Row(
               children: [
                 SizedBox(

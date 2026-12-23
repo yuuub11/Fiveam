@@ -26,7 +26,7 @@ void main() {
   });
 
   test('HP-PERF-001: Groq chat uses shared _http client (httpForTest)', () async {
-    SharedPreferences.setMockInitialValues({AiConsent.prefKey: true});
+    SharedPreferences.setMockInitialValues({...AiConsent.allForTest});
     var calls = 0;
     GeminiVoiceService.httpForTest = MockClient((request) async {
       calls++;

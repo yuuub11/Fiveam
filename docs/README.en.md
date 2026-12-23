@@ -119,6 +119,6 @@ Report a bug [here](https://github.com/yuuub11/Fiveam/issues/new/choose); you'll
 <details>
 <summary><b>If you know your way around GitHub</b></summary>
 
-All files, portable versions and checksums are in the [latest release](https://github.com/yuuub11/Fiveam/releases/latest). The app is written in Flutter, the license is [MIT](../LICENSE). Report security problems privately as described in [SECURITY.md](../.github/SECURITY.md).
+All files, portable versions and checksums are in the [latest release](https://github.com/yuuub11/Fiveam/releases/latest). The app is written in Flutter, the license is [MIT](../LICENSE), the Geist font has [its own](../THIRD_PARTY_NOTICES.md). Report security problems privately as described in [SECURITY.md](../.github/SECURITY.md).
 
 </details>

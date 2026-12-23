@@ -135,14 +135,14 @@ class BrowserIdbDriver implements IdbDriver {
     req.onerror = ((web.Event _) {
       if (!c.isCompleted) {
         c.completeError(
-          StateError(req.error?.message ?? 'IndexedDB open failed'),
+          IdbException(req.error?.name ?? 'IndexedDB open failed'),
         );
       }
     }).toJS;
 
     req.onblocked = ((web.Event _) {
       if (!c.isCompleted) {
-        c.completeError(StateError('IndexedDB open blocked by another tab'));
+        c.completeError(const IdbException('blocked'));
       }
     }).toJS;
 
@@ -156,7 +156,7 @@ class BrowserIdbDriver implements IdbDriver {
     }).toJS;
     req.onerror = ((web.Event _) {
       if (!c.isCompleted) {
-        c.completeError(StateError(req.error?.message ?? 'IDB request error'));
+        c.completeError(IdbException(req.error?.name ?? 'IDB request error'));
       }
     }).toJS;
     return c.future;
@@ -169,12 +169,12 @@ class BrowserIdbDriver implements IdbDriver {
     }).toJS;
     tx.onerror = ((web.Event _) {
       if (!c.isCompleted) {
-        c.completeError(StateError(tx.error?.message ?? 'IDB tx error'));
+        c.completeError(IdbException(tx.error?.name ?? 'IDB tx error'));
       }
     }).toJS;
     tx.onabort = ((web.Event _) {
       if (!c.isCompleted) {
-        c.completeError(StateError(tx.error?.message ?? 'IDB tx aborted'));
+        c.completeError(IdbException(tx.error?.name ?? 'IDB tx aborted'));
       }
     }).toJS;
     return c.future;
@@ -391,4 +391,13 @@ class BrowserIdbDriver implements IdbDriver {
       _externalController.close();
     }
   }
+}
+
+/// A browser database error by its name (QuotaExceededError, AbortError).
+class IdbException implements Exception {
+  const IdbException(this.code);
+  final String code;
+
+  @override
+  String toString() => 'IndexedDB: $code';
 }

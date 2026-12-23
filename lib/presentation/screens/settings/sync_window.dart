@@ -28,6 +28,9 @@ import '../../widgets/app_confirm_dialog.dart';
 import '../../widgets/study_os_svg_icons.dart';
 import '../../widgets/privacy_link.dart';
 import '../../../core/localization/date_names.dart';
+import '../../../data/services/app_data_service.dart';
+import '../../../data/services/google_token_manager.dart';
+import '../../../data/services/cloud_kv_service.dart';
 
 /// Settings → Sync: cloud account, calendars, Obsidian export. The Google
 /// sign-in is a callback of the Settings screen.
@@ -40,8 +43,14 @@ class SyncWindow extends StatefulWidget {
   final Future<void> Function() onDisconnectGoogle;
   final Future<void> Function() onSyncGoogle;
 
+  /// Before and after the data on this device is cleared (see BackupWindow).
+  final VoidCallback beforeReplace;
+  final Future<void> Function() afterReplace;
+
   const SyncWindow({
     super.key,
+    required this.beforeReplace,
+    required this.afterReplace,
     required this.vaultController,
     required this.onFieldEdited,
     required this.onConnectGoogle,
@@ -104,8 +113,8 @@ class _SyncWindowState extends State<SyncWindow> {
       context,
       title: tr('Видалити акаунт?', 'Delete account?'),
       message: tr(
-          'Буде видалено акаунт синхронізації та всі ваші дані в хмарі. На цьому пристрої план і звички залишаться. Скасувати не можна.',
-          'Your sync account and all your cloud data will be deleted. The plan and habits on this device stay. This cannot be undone.'),
+          'Буде видалено акаунт синхронізації та всі ваші дані в хмарі. На цьому пристрої план і звички залишаться, Google Календар лишиться підключеним. Скасувати не можна.',
+          'Your sync account and all your cloud data will be deleted. The plan and habits on this device stay, and Google Calendar stays connected. This cannot be undone.'),
       confirmLabel: tr('Видалити', 'Delete'),
     );
     if (!ok || !mounted) return;
@@ -186,6 +195,19 @@ class _SyncWindowState extends State<SyncWindow> {
     );
   }
 
+  bool _exporting = false;
+
+  /// One export at a time: a second tap while it runs does nothing.
+  Future<void> _once(Future<void> Function() job) async {
+    if (_exporting) return;
+    _exporting = true;
+    try {
+      await job();
+    } finally {
+      _exporting = false;
+    }
+  }
+
   Future<void> _triggerObsidianExport() async {
     // The report is about the logical day (05:00 start), like its tasks.
     final now = LogicalDateHelper.currentLogicalDate();
@@ -235,6 +257,26 @@ class _SyncWindowState extends State<SyncWindow> {
       );
       if (mounted) _tellReport(saved);
     }
+  }
+
+  /// Sign-out on a shared device: the cloud and Google Calendar keep
+  /// everything, this device keeps nothing.
+  Future<void> _signOutAndClear() async {
+    widget.beforeReplace();
+    final afterReplace = widget.afterReplace;
+    final token = _settings.googleCalendarRefreshToken ?? '';
+    if (token.isNotEmpty) unawaited(GoogleTokenManager().revoke(token));
+    final done =
+        await AppDataService().resetAllDataToPristine(keepCalendarEvents: true);
+    await afterReplace();
+    if (!mounted) return;
+    done
+        ? AppToast.showSuccess(context,
+            tr('Ви вийшли, пристрій очищено', 'Signed out, the device is cleared'))
+        : AppToast.showError(
+            context,
+            tr('Не все вдалося очистити. Спробуйте повне скидання в «Копія та дані».',
+                'Not everything was cleared. Try the factory reset in Backup.'));
   }
 
   Future<void> _signInCloud() async {
@@ -405,11 +447,14 @@ class _SyncWindowState extends State<SyncWindow> {
                         subtitleLines: 1,
                       ),
                       trailing: DfLink(
-                        tr('Вийти', 'Sign out'),
+                        _signingOut
+                            ? tr('Виходимо…', 'Signing out…')
+                            : tr('Вийти', 'Sign out'),
                         onTap: () async {
                           // A second tap while signing out does nothing.
                           if (_signingOut) return;
                           // One tap must not sign out by mistake.
+                          var clear = false;
                           final sure = await showAppDialog<bool>(
                             context: context,
                             builder: (ctx) => DfDialog(
@@ -429,8 +474,26 @@ class _SyncWindowState extends State<SyncWindow> {
                               children: [
                                 DfText(
                                   tr(
-                                    'Зміни спершу підуть у хмару. Дані лишаються на пристрої, синхронізація зупиниться до наступного входу.',
-                                    'Changes go to the cloud first. Data stays on this device; sync stops until you sign in again.',
+                                    'Зміни спершу підуть у хмару. Дані, ключі ШІ та доступ до календаря лишаються на пристрої, синхронізація зупиниться до наступного входу.',
+                                    'Changes go to the cloud first. Data, AI keys and calendar access stay on this device; sync stops until you sign in again.',
+                                  ),
+                                ),
+                                StatefulBuilder(
+                                  builder: (ctx, setDialog) => DfRow(
+                                    onTap: () =>
+                                        setDialog(() => clear = !clear),
+                                    body: DfRowText(
+                                      title: tr('Очистити цей пристрій',
+                                          'Clear this device'),
+                                      subtitle: tr(
+                                          'Якщо ним користується хтось інший',
+                                          'If someone else uses it'),
+                                    ),
+                                    trailing: DfSwitch(
+                                      value: clear,
+                                      onChanged: (v) =>
+                                          setDialog(() => clear = v),
+                                    ),
                                   ),
                                 ),
                               ],
@@ -476,17 +539,26 @@ class _SyncWindowState extends State<SyncWindow> {
                                   ],
                                   children: [
                                     DfText(
-                                      tr(
-                                        'Не вдалося надіслати всі зміни в хмару. Вийти все одно?',
-                                        'Could not send all changes to the cloud. Sign out anyway?',
-                                      ),
+                                      clear
+                                          ? tr(
+                                              'Не всі зміни надіслано в хмару. Якщо вийти й очистити пристрій, вони зникнуть назавжди.',
+                                              'Not all changes are in the cloud. If you sign out and clear the device, they are lost for good.',
+                                            )
+                                          : tr(
+                                              'Не вдалося надіслати всі зміни в хмару. Вийти все одно?',
+                                              'Could not send all changes to the cloud. Sign out anyway?',
+                                            ),
                                     ),
                                   ],
                                 ),
                               );
                               if (proceed != true) return;
                             }
-                            await auth.signOut();
+                            if (clear) {
+                              await _signOutAndClear();
+                            } else {
+                              await auth.signOut();
+                            }
                           } finally {
                             if (mounted) setState(() => _signingOut = false);
                           }
@@ -514,6 +586,30 @@ class _SyncWindowState extends State<SyncWindow> {
                                   'Changes are sent by themselves')
                               : '$err\n${tr('Зміни збережено на пристрої.', 'Changes are kept on the device.')}',
                           subtitleLines: 5,
+                        ),
+                        ListenableBuilder(
+                          listenable: Listenable.merge([
+                            SyncService.tooLarge,
+                            CloudKvService.settingsTooBig,
+                          ]),
+                          builder: (_, _) {
+                            final n = SyncService.tooLarge.value;
+                            final settings = CloudKvService.settingsTooBig.value;
+                            if (n == 0 && !settings) {
+                              return const SizedBox.shrink();
+                            }
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: DfText([
+                                if (n > 0)
+                                  tr('Завеликі для хмари записи: $n. Вони лишаються тільки на цьому пристрої, скоротіть їхні нотатки.',
+                                      'Records too large for the cloud: $n. They stay on this device only; make their notes shorter.'),
+                                if (settings)
+                                  tr('Налаштування завеликі для хмари й не синхронізуються.',
+                                      'The settings are too large for the cloud and do not sync.'),
+                              ].join('\n')),
+                            );
+                          },
                         ),
                         const SizedBox(height: 12),
                         DfButton(
@@ -763,7 +859,7 @@ class _SyncWindowState extends State<SyncWindow> {
                 kind: DfButtonKind.secondary,
                 label: tr('Відкрити', 'Open'),
                 svg: StudyOsSvgIcons.externalLinkSvg,
-                onTap: _launchDirectObsidianApp,
+                onTap: () => _once(_launchDirectObsidianApp),
               ),
             ),
             const SizedBox(width: 10),
@@ -772,7 +868,7 @@ class _SyncWindowState extends State<SyncWindow> {
                 kind: DfButtonKind.secondary,
                 label: tr('Зберегти звіт', 'Save report'),
                 svg: StudyOsSvgIcons.downloadTraySvg,
-                onTap: _triggerObsidianExport,
+                onTap: () => _once(_triggerObsidianExport),
               ),
             ),
           ],

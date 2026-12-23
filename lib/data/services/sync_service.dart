@@ -24,6 +24,7 @@ import 'sync_codec.dart';
 import 'sync_account_switch.dart';
 import 'sync_port.dart';
 import 'update_service.dart';
+import 'sync_failure.dart';
 
 part 'sync_archive.dart';
 part 'sync_habit_days.dart';
@@ -85,7 +86,9 @@ class SyncService implements SyncPort {
 
   Future<void> _serial(String key, Future<void> Function() op) {
     final prev = _queues[key] ?? Future<void>.value();
-    final next = prev.then((_) => op()).catchError((_) {});
+    final next = prev
+        .then((_) => op())
+        .catchError((Object e) => ErrorLog.note('SYNC QUEUE', e));
     _queues[key] = next;
     next.whenComplete(() {
       if (identical(_queues[key], next)) _queues.remove(key);
@@ -126,6 +129,32 @@ class SyncService implements SyncPort {
   static const _lastEmailKey = 'sync_last_user_email_v1';
   // "userId|email" of the account the kept backup belongs to.
   static const _backupOwnerKey = 'sync_account_backup_owner_v1';
+
+  static const _backupAtKey = 'sync_account_backup_at_v1';
+
+  /// The copy of the previous account is not kept for ever.
+  static const accountBackupKeepDays = 90;
+
+  /// Removes a previous account's copy after [accountBackupKeepDays].
+  static Future<void> pruneAccountBackup({DateTime? now}) async {
+    final p = await SharedPreferences.getInstance();
+    if (!p.containsKey(_backupOwnerKey)) return;
+    // An account change that is not finished still needs its copy.
+    if (p.containsKey(AccountSwitch.pendingKey)) return;
+    final t = (now ?? DateTime.now()).millisecondsSinceEpoch;
+    final at = p.getInt(_backupAtKey);
+    if (at == null) {
+      await p.setInt(_backupAtKey, t);
+      return;
+    }
+    if (t - at < const Duration(days: accountBackupKeepDays).inMilliseconds) {
+      return;
+    }
+    await RecordStore.removeTexts(
+        (k) => k.startsWith('${accountSwitchBackupKey}_'));
+    await p.remove(_backupOwnerKey);
+    await p.remove(_backupAtKey);
+  }
 
   /// Local text key of the backup made before an account change.
   static const accountSwitchBackupKey = 'sync_account_switch_backup_v1';
@@ -171,7 +200,7 @@ class SyncService implements SyncPort {
       _pendingUndeletes.addAll(p.getStringList(_undeleteKey) ?? const []);
       _pendingR2Deletes.addAll(p.getStringList(_r2DeleteKey) ?? const []);
     } catch (e) {
-      _log('[SYNC TOMBSTONES LOAD ERROR] $e');
+      ErrorLog.note('SYNC TOMBSTONES LOAD', e);
     }
   }();
 
@@ -187,7 +216,7 @@ class SyncService implements SyncPort {
         p.setStringList(_r2DeleteKey, _pendingR2Deletes.toList()),
       ]);
     } catch (e) {
-      _log('[SYNC TOMBSTONES SAVE ERROR] $e');
+      ErrorLog.note('SYNC TOMBSTONES SAVE', e);
       // Not silent: a delete marker that is not stored can bring the record
       // back after a restart (the app shows the save-failure message).
       RecordStore.reportSkippedSave();
@@ -314,8 +343,8 @@ class SyncService implements SyncPort {
       _commitCursor('tomb', page.cursor);
       return n;
     } catch (e) {
-      _runErrors++;
-      _log('[SYNC PULL TOMBSTONES ERROR] $e');
+      _noteFailure(e);
+      ErrorLog.note('SYNC PULL TOMBSTONES', e);
       return 0;
     }
   }
@@ -398,12 +427,15 @@ class SyncService implements SyncPort {
       }
       await p.setString(
           _backupOwnerKey, '$last|${p.getString(_lastEmailKey) ?? ''}');
+      await p.setInt(_backupAtKey, DateTime.now().millisecondsSinceEpoch);
       _tombstones.clear();
       _recreatedAt.clear();
       _pendingDeletes.clear();
       _pendingUndeletes.clear();
       _pendingR2Deletes.clear();
       _echo.clear();
+      _tooLarge.clear();
+      tooLarge.value = 0;
       _keyMutations.clear();
       // Day changes of the previous account must not reach this one.
       await _loadDayOps();
@@ -431,8 +463,22 @@ class SyncService implements SyncPort {
 
   /// The account was deleted, the data on this device stays. The next
   /// sign-in (a new user id) must upload it, not wipe it as another account's.
-  Future<void> forgetDeletedAccount() async {
+  /// [dropCopy]: the account is gone, its kept local copy goes too. After a
+  /// cloud-data wipe it stays: "everything stays on your devices".
+  Future<void> forgetDeletedAccount({bool dropCopy = false}) async {
     final p = await SharedPreferences.getInstance();
+    // Its own old copy goes too; another person's copy stays theirs.
+    final last = p.getString(_lastUserKey) ?? '';
+    final owner = (p.getString(_backupOwnerKey) ?? '').split('|');
+    final email = p.getString(_lastEmailKey) ?? '';
+    final sameEmail = owner.length == 2 && email.isNotEmpty && owner[1] == email;
+    if (dropCopy && last.isNotEmpty) {
+      await RecordStore.writeText(accountBackupKey(last), null);
+      if (sameEmail) {
+        await RecordStore.writeText(accountBackupKey(owner[0]), null);
+      }
+      if (sameEmail || owner[0] == last) await p.remove(_backupOwnerKey);
+    }
     await p.remove(_lastUserKey);
     await p.remove(_lastEmailKey);
     await p.remove(AccountSwitch.pendingKey);
@@ -445,6 +491,8 @@ class SyncService implements SyncPort {
     _pendingUndeletes.clear();
     _pendingR2Deletes.clear();
     _echo.clear();
+    _tooLarge.clear();
+    tooLarge.value = 0;
     _keyMutations.clear();
     _dayOps.clear();
     _cursors.clear();
@@ -488,7 +536,7 @@ class SyncService implements SyncPort {
       );
     } catch (e) {
       // An older server without the function, or no network: no message.
-      _log('[SYNC QUOTA] $e');
+      ErrorLog.note('SYNC QUOTA', e);
     }
   }
 
@@ -587,31 +635,10 @@ class SyncService implements SyncPort {
           .timeout(const Duration(seconds: 8));
       lastError.value = null;
       return null;
-    } on TimeoutException {
-      lastError.value = tr(
-        'Сервер синхронізації не відповідає',
-        'The sync server does not answer',
-      );
-    } on PostgrestException catch (e) {
-      lastError.value = e.code == '42P01'
-          ? tr(
-              'На сервері немає таблиць синхронізації',
-              'The server has no sync tables',
-            )
-          : tr('Помилка сервера: ${e.message}', 'Server error: ${e.message}');
     } catch (e) {
-      final t = e.toString();
-      lastError.value =
-          t.contains('Failed host lookup') ||
-              t.contains('ClientException') ||
-              t.contains('SocketException')
-          ? tr(
-              'Сервер синхронізації недоступний',
-              'The sync server cannot be reached',
-            )
-          : tr('Помилка синхронізації', 'Sync error');
+      ErrorLog.note('SYNC CHECK', e);
+      lastError.value = SyncFailure.of(e).text;
     }
-    _log('[SYNC CHECK] ${lastError.value}');
     return lastError.value;
   }
 
@@ -641,7 +668,7 @@ class SyncService implements SyncPort {
         lastError.value = null;
       }
     }, onError: (Object e) {
-      _log('[SYNC AUTH] $e');
+      ErrorLog.note('SYNC AUTH', e);
       lastError.value = tr('Помилка авторизації', 'Auth error');
     });
   }
@@ -760,7 +787,7 @@ class SyncService implements SyncPort {
         return false;
       }
     } catch (e) {
-      _log('[SYNC ERROR] Initialization failed: $e');
+      ErrorLog.note('SYNC: Initialization failed', e);
       _isInitialized = false;
       // Try again later when a user is signed in (as after a failed
       // connection check), not only on the next resume.
@@ -827,7 +854,7 @@ class SyncService implements SyncPort {
           });
       _log('[SYNC] Subscribed to realtime channel: $channelName');
     } catch (e) {
-      _log('[SYNC REALTIME ERROR] $e');
+      ErrorLog.note('SYNC REALTIME', e);
     }
   }
 
@@ -866,7 +893,7 @@ class SyncService implements SyncPort {
         unawaited(_flushIncoming());
       });
     } catch (e) {
-      _log('[SYNC REMOTE $kind ERROR] $e');
+      ErrorLog.note('SYNC REMOTE $kind', e);
     }
   }
 
@@ -888,7 +915,7 @@ class SyncService implements SyncPort {
           _noteSynced('$kind:${e.key}', e.value);
         }
       } catch (e) {
-        _log('[SYNC APPLY $kind] $e');
+        ErrorLog.note('SYNC APPLY $kind', e);
       }
     }
     _saveSyncStateSoon();
@@ -935,7 +962,7 @@ class SyncService implements SyncPort {
     try {
       return f(row);
     } catch (e) {
-      _log('[SYNC $kind BAD ROW] $e');
+      ErrorLog.note('SYNC $kind BAD ROW', e);
       return null;
     }
   }
@@ -996,7 +1023,9 @@ class SyncService implements SyncPort {
           if (owner != _activePairKey) return;
           if (_pendingUndeletes.remove(key)) await _saveTombstones();
         }
-        if (!fitsServerLimit(kind, encoded)) {
+        final fits = fitsServerLimit(kind, encoded);
+        _noteSize(key, fits: fits);
+        if (!fits) {
           _log('[SYNC $kind] $id is too large for the cloud, kept local only');
           return;
         }
@@ -1032,11 +1061,11 @@ class SyncService implements SyncPort {
           unawaited(_checkQuota());
           return;
         }
-        _runErrors++;
-        _log('[SYNC PUSH $kind ERROR] $e');
+        _noteFailure(e);
+        ErrorLog.note('SYNC PUSH $kind', e);
       } catch (e) {
-        _runErrors++;
-        _log('[SYNC PUSH $kind ERROR] $e');
+        _noteFailure(e);
+        ErrorLog.note('SYNC PUSH $kind', e);
       }
     });
   }
@@ -1062,6 +1091,7 @@ class SyncService implements SyncPort {
     _keyMutations[key] = (_keyMutations[key] ?? 0) + 1;
     await _loadTombstones();
     _echo.rememberDelete(key);
+    _noteSize(key, fits: true);
     _tombstones[key] = ServerClock.now().millisecondsSinceEpoch;
     _pendingUndeletes.remove(key);
     _pendingDeletes.add(key);
@@ -1090,6 +1120,7 @@ class SyncService implements SyncPort {
     for (final id in list) {
       final key = '$kind:$id';
       _echo.rememberDelete(key);
+      _noteSize(key, fits: true);
       _tombstones[key] = now;
       _pendingUndeletes.remove(key);
       _pendingDeletes.add(key);
@@ -1160,7 +1191,7 @@ class SyncService implements SyncPort {
         _stateVersion++;
         sent = true;
       } catch (e) {
-        _runErrors++;
+        _noteFailure(e);
         _log('[SYNC DELETE $kind x${chunk.length} ERROR] $e');
       }
     }
@@ -1190,8 +1221,8 @@ class SyncService implements SyncPort {
       _hashes.remove(key);
       await _saveTombstones();
     } catch (e) {
-      _runErrors++;
-      _log('[SYNC DELETE $kind ERROR] $e');
+      _noteFailure(e);
+      ErrorLog.note('SYNC DELETE $kind', e);
     }
   }
 
@@ -1218,8 +1249,8 @@ class SyncService implements SyncPort {
             _pendingUndeletes.remove(key);
             await _saveTombstones();
           } catch (e) {
-            _runErrors++;
-            _log('[SYNC UNDELETE ERROR] $e');
+            _noteFailure(e);
+            ErrorLog.note('SYNC UNDELETE', e);
           }
         }),
       );
@@ -1300,7 +1331,7 @@ class SyncService implements SyncPort {
       if (_isDeleted(kind, id) || _pendingUndeletes.contains('$kind:$id')) {
         withMarker.add(
           _push(kind, id, data).catchError((Object e) {
-            _log('[SYNC PUSH $kind ERROR] $e');
+            ErrorLog.note('SYNC PUSH $kind', e);
           }),
         );
       } else {
@@ -1388,7 +1419,7 @@ class SyncService implements SyncPort {
         });
       }
     } catch (e) {
-      _log('[SYNC STATE LOAD ERROR] $e');
+      ErrorLog.note('SYNC STATE LOAD', e);
     }
     await _loadUnparsed();
   }();
@@ -1414,7 +1445,7 @@ class SyncService implements SyncPort {
         ]);
         _savedStateVersion = version;
       } catch (e) {
-        _log('[SYNC STATE SAVE ERROR] $e');
+        ErrorLog.note('SYNC STATE SAVE', e);
       }
     });
     _stateSaveQueue = run.catchError((_) {});
@@ -1644,7 +1675,7 @@ class SyncService implements SyncPort {
         jsonEncode({'build': _unparsedBuild, 'since': _unparsedSince}),
       );
     } catch (e) {
-      _log('[SYNC UNPARSED SAVE] $e');
+      ErrorLog.note('SYNC UNPARSED SAVE', e);
     }
   }
 
@@ -1672,7 +1703,7 @@ class SyncService implements SyncPort {
       });
       await RecordStore.writeText(_unparsedKey, '{}');
     } catch (e) {
-      _log('[SYNC UNPARSED LOAD] $e');
+      ErrorLog.note('SYNC UNPARSED LOAD', e);
     }
   }
 
@@ -1716,6 +1747,8 @@ class SyncService implements SyncPort {
     _pendingUndeletes.clear();
     _pendingR2Deletes.clear();
     _echo.clear();
+    _tooLarge.clear();
+    tooLarge.value = 0;
     _keyMutations.clear();
     _unparsedSince.clear();
     _lastR2PullAt = null;
@@ -1777,7 +1810,7 @@ class SyncService implements SyncPort {
           items.add(parse(data));
           seen.add((key, data));
         } catch (e) {
-          _log('[SYNC PULL $kind BAD ROW] $id: $e');
+          ErrorLog.note('SYNC PULL $kind BAD ROW', e);
           _noteUnparsed(kind, row['updated_at']);
         }
       }
@@ -1811,7 +1844,8 @@ class SyncService implements SyncPort {
           items.add(parse(data));
           seen.add((key, data));
         } catch (e) {
-          _log('[SYNC PULL $kind BAD ROW] $id: $e');
+          ErrorLog.note('SYNC PULL $kind BAD ROW', e);
+          _noteUnparsed(kind, held[id]!['updated_at']);
         }
       }
       final n = items.isEmpty ? 0 : await apply(items);
@@ -1824,8 +1858,8 @@ class SyncService implements SyncPort {
       if (!keepCursor) _commitCursor(kind, page.cursor);
       return n;
     } catch (e) {
-      _runErrors++;
-      _log('[SYNC PULL $kind ERROR] $e');
+      _noteFailure(e);
+      ErrorLog.note('SYNC PULL $kind', e);
       return 0;
     }
   }
@@ -1855,7 +1889,7 @@ class SyncService implements SyncPort {
         }
       }
     } catch (e) {
-      _log('[SYNC MARKER CHECK $kind] $e');
+      ErrorLog.note('SYNC MARKER CHECK $kind', e);
       return null;
     }
     final lifted = [
@@ -2046,7 +2080,9 @@ class SyncService implements SyncPort {
       if (!_needsPush(key, data, hash: hash)) continue;
       // The server refuses a record over its size limit, and in a batch
       // that one record would fail all the others. It stays on this device.
-      if (!fitsServerLimit(kind, encoded)) {
+      final fits = fitsServerLimit(kind, encoded);
+      _noteSize(key, fits: fits);
+      if (!fits) {
         _log('[SYNC $kind] $id is too large for the cloud, kept local only');
         continue;
       }
@@ -2091,8 +2127,8 @@ class SyncService implements SyncPort {
         }
       } catch (e) {
         if (owner != _activePairKey) return n;
-        _runErrors++;
-        _log('[SYNC BATCH $kind ERROR] $e');
+        _noteFailure(e);
+        ErrorLog.note('SYNC BATCH $kind', e);
         // No network, 5xx or 429: one by one would fail the same way. Stop;
         // the next sync sends these records again.
         if (e is! PostgrestException || isTransientServerError(e.code)) {
@@ -2120,12 +2156,12 @@ class SyncService implements SyncPort {
             }
             n++;
           } on PostgrestException catch (e) {
-            _log('[SYNC $kind ${rows[j]['id']}] $e');
+            ErrorLog.note('SYNC $kind', e);
             // The server got overloaded during the retries: stop.
             if (isTransientServerError(e.code)) return n;
           } catch (e) {
             // The connection broke during the retries: stop here too.
-            _log('[SYNC $kind ${rows[j]['id']}] $e');
+            ErrorLog.note('SYNC $kind', e);
             return n;
           }
         }
@@ -2210,7 +2246,7 @@ class SyncService implements SyncPort {
             if (!ok && _supabase?.auth.currentUser != null) _scheduleRetry();
           })
           .catchError((Object e) {
-            _log('[SYNC RETRY] $e');
+            ErrorLog.note('SYNC RETRY', e);
             _scheduleRetry();
           })
           .whenComplete(() => _retrying = false),
@@ -2234,7 +2270,7 @@ class SyncService implements SyncPort {
     final run = syncAll().then(
       (_) {},
       onError: (Object e) {
-        _log('[SYNC AUTO ERROR] $e');
+        ErrorLog.note('SYNC AUTO', e);
       },
     );
     _autoSyncRun = run;
@@ -2252,6 +2288,24 @@ class SyncService implements SyncPort {
 
   /// Errors seen during the current syncAll run (pull and push).
   int _runErrors = 0;
+
+  /// The first error of the run: later ones often follow from it.
+  SyncFailure? _runFailure;
+
+  void _noteFailure(Object e) {
+    _runErrors++;
+    _runFailure ??= SyncFailure.of(e);
+  }
+
+  /// Records over the server's size limit: they stay on this device.
+  static final ValueNotifier<int> tooLarge = ValueNotifier(0);
+  final Set<String> _tooLarge = {};
+
+  void _noteSize(String key, {required bool fits}) {
+    if (fits ? _tooLarge.remove(key) : _tooLarge.add(key)) {
+      tooLarge.value = _tooLarge.length;
+    }
+  }
 
   /// True when the last syncAll could not reach the cloud or a part of it
   /// failed: "nothing new" and "failed" must look different to the user.
@@ -2277,6 +2331,7 @@ class SyncService implements SyncPort {
       'subjects': 0,
     };
     _runErrors = 0;
+    _runFailure = null;
     _lastSyncFailed = false;
     if (!isConfigured) {
       // No pull inside initialize(): it runs below, once.
@@ -2342,6 +2397,7 @@ class SyncService implements SyncPort {
         'subjects': pulled['subjects']! + pushed[3],
       };
       _lastSyncFailed = _runErrors > 0;
+      lastError.value = _runFailure?.text;
       _log('[SYNC ALL COMPLETE] $counts errors=$_runErrors');
       final totalPushed = pushed.fold<int>(mergedLogs, (a, b) => a + b);
       if (totalPushed > 0 || cloudLimit.value != null) {
@@ -2350,7 +2406,8 @@ class SyncService implements SyncPort {
       return counts;
     } catch (e) {
       _lastSyncFailed = true;
-      _log('[SYNC ALL ERROR] $e');
+      lastError.value = SyncFailure.of(e).text;
+      ErrorLog.note('SYNC ALL', e);
       return none;
     }
   }

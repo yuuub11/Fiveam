@@ -56,6 +56,13 @@
       border-radius: 50%;
       animation: spin 0.9s linear infinite;
     }
+    #loading p {
+      max-width: 320px;
+      padding: 0 24px;
+      text-align: center;
+      font: 16px/1.5 system-ui, sans-serif;
+      color: #C9CEDA;
+    }
     @keyframes spin { to { transform: rotate(360deg); } }
     @media (prefers-reduced-motion: reduce) {
       #loading div { animation-duration: 3s; }
@@ -81,6 +88,28 @@
       var el = document.getElementById('loading');
       if (el) el.remove();
     });
+    // The app did not start (no network, an old browser): say so instead of
+    // a spinner that never ends.
+    (function () {
+      function fail() {
+        var el = document.getElementById('loading');
+        if (!el || el.dataset.failed) return;
+        el.dataset.failed = '1';
+        el.setAttribute('role', 'alert');
+        var uk = (navigator.language || 'uk').slice(0, 2) !== 'en';
+        el.innerHTML = '<p></p>';
+        el.firstChild.textContent = uk
+          ? 'Fiveam не запустився. Перевірте інтернет і оновіть сторінку.'
+          : 'Fiveam did not start. Check the internet and reload the page.';
+      }
+      window.addEventListener('error', function (e) {
+        // Only our own scripts: a browser extension also throws here.
+        var tag = e.target && e.target.tagName;
+        var src = e.filename || (tag === 'SCRIPT' ? e.target.src : '');
+        if (src.indexOf(location.origin) === 0) fail();
+      }, true);
+      setTimeout(fail, 60000);
+    })();
   </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>

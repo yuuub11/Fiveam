@@ -61,6 +61,8 @@ void main() {
             onConnectGoogle: ({bool chooseAccount = false}) async {},
             onDisconnectGoogle: () async {},
             onSyncGoogle: () async {},
+            beforeReplace: () {},
+            afterReplace: () async {},
           ),
         ),
       ),

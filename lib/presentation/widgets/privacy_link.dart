@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/config/app_config.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/error_log.dart';
 
 /// The policy page in the interface language (the page has a switcher).
 Uri privacyPolicyUri() => Uri.parse(AppConfig.privacyPolicyUrl)
@@ -22,7 +23,7 @@ Future<void> _open(Uri url) async {
   try {
     await launchUrl(url, mode: LaunchMode.externalApplication);
   } catch (e) {
-    debugPrint('[LINK] $e');
+    ErrorLog.note('LINK', e);
   }
 }
 

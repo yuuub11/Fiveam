@@ -20,6 +20,8 @@ import '../../core/localization/date_names.dart';
 import '../../core/utils/time_format.dart';
 import '../widgets/habit_look.dart';
 import 'settings/archived_habits_window.dart';
+import '../../core/utils/error_log.dart';
+import '../widgets/form_draft.dart';
 
 class HabitsScreen extends StatefulWidget {
   final VoidCallback? onOpenVoice;
@@ -144,15 +146,25 @@ class _HabitsScreenState extends State<HabitsScreen>
       await HabitsStorageService()
           .reorderHabits([for (final h in _habitsData) h.id]);
     } catch (e) {
-      debugPrint('[HABITS SAVE ERROR] $e');
+      ErrorLog.note('HABITS SAVE', e);
+      await _notSaved();
     }
+  }
+
+  /// The stored habits come back on the screen, with a message.
+  Future<void> _notSaved() async {
+    await HabitsStorageService().reloadFromStorage();
+    if (!mounted) return;
+    AppToast.showError(
+        context, tr('Не вдалося зберегти зміну', 'Could not save the change'));
   }
 
   Future<void> _saveHabit(StoredHabit habit) async {
     try {
       await HabitsStorageService().updateHabit(habit);
     } catch (e) {
-      debugPrint('[HABITS SAVE ERROR] $e');
+      ErrorLog.note('HABITS SAVE', e);
+      await _notSaved();
     }
   }
 
@@ -228,11 +240,11 @@ class _HabitsScreenState extends State<HabitsScreen>
     }
   }
 
-  Future<void> _toggleWeekDay(int habitIndex, int dayIndex) async {
+  Future<void> _toggleWeekDay(int habitIndex, DateTime day) async {
     if (habitIndex < 0 || habitIndex >= _habitsData.length) return;
     final h = _habitsData[habitIndex];
-    await HabitsStorageService()
-        .toggleHabitCompletionForWeekdayIndex(h.id, dayIndex);
+    await HabitsStorageService().toggleHabitCompletion(h.id,
+        timestamp: LogicalDateHelper.getDayStartTime(day));
     final active = HabitsStorageService().startedHabits;
     if (mounted) {
       setState(() {
@@ -376,7 +388,7 @@ class _HabitsScreenState extends State<HabitsScreen>
       }
     } catch (e) {
       if (mounted) {
-        debugPrint('[HABITS IMPORT] $e');
+        ErrorLog.note('HABITS IMPORT', e);
         AppToast.showError(
             context,
             tr('Файл не прочитано: це не список звичок у JSON',
@@ -878,20 +890,24 @@ class _HabitsScreenState extends State<HabitsScreen>
     // data stays Monday-based: column p shows weekday order[p].
     final order = UiPrefsService().weekOrder;
 
-    final monday = LogicalDateHelper.mondayOf(today);
+    // The shown week starts with its first column, also on Sunday.
+    final todayCol = order.indexOf(todayIdx);
+    final first = LogicalDateHelper.addDays(today, -todayCol);
     final weekKeys = [
       for (var d = 0; d < 7; d++)
-        LogicalDateHelper.formatKey(LogicalDateHelper.addDays(monday, d)),
+        LogicalDateHelper.formatKey(
+            LogicalDateHelper.addDays(first, order.indexOf(d))),
     ];
     Widget cells(int habitIdx, StoredHabit h) {
       // Days this week's plan already covers: semi-transparent, a tap
       // still ticks them for real.
       final covered = HabitsStorageService().coveredDateKeysView(h.id);
+      final done = HabitsStorageService().completedDateKeysView(h.id);
       return Row(
           children: List.generate(7, (p) {
             final dIdx = order[p];
-            final isFuture = dIdx > todayIdx;
-            final isDone = h.completedWeekDays.contains(dIdx);
+            final isFuture = p > todayCol;
+            final isDone = done.contains(weekKeys[dIdx]);
             final isCovered = !isDone && covered.contains(weekKeys[dIdx]);
             return Expanded(
               child: Padding(
@@ -914,7 +930,8 @@ class _HabitsScreenState extends State<HabitsScreen>
                         );
                         return;
                       }
-                      _toggleWeekDay(habitIdx, dIdx);
+                      _toggleWeekDay(
+                          habitIdx, LogicalDateHelper.addDays(first, p));
                     },
                     child: _WeekCell(
                       color: isDone
@@ -1439,6 +1456,7 @@ class _UpdateHabitScreenState extends State<UpdateHabitScreen> {
   late TextEditingController _titleController;
   final _titleShake = GlobalKey<DfShakeState>();
   late TextEditingController _descController;
+  FormDraft? _draft;
   late Color _selectedColor;
   late bool _repeatEnabled;
   late String _repeatType;
@@ -1453,6 +1471,10 @@ class _UpdateHabitScreenState extends State<UpdateHabitScreen> {
     super.initState();
     _titleController = TextEditingController(text: widget.habit.title);
     _descController = TextEditingController(text: widget.habit.description);
+    if (widget.isNew && widget.habit.title.isEmpty) {
+      _draft = FormDraft(
+          'habit', {'title': _titleController, 'desc': _descController});
+    }
     _selectedColor = widget.habit.accentColor;
     _repeatEnabled = widget.habit.repeatEnabled;
     _repeatType =
@@ -1475,6 +1497,7 @@ class _UpdateHabitScreenState extends State<UpdateHabitScreen> {
 
   @override
   void dispose() {
+    _draft?.close();
     _titleController.dispose();
     _descController.dispose();
     super.dispose();

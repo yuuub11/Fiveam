@@ -16,6 +16,7 @@ import 'google_mobile_sign_in.dart';
 import 'loopback_redirect.dart';
 import 'settings_service.dart';
 import 'web_google_token.dart';
+import '../../core/utils/error_log.dart';
 
 /// Result of an official Google Sign-In attempt
 class GoogleAuthResult {
@@ -136,7 +137,7 @@ class GoogleSignInFlow {
         accessToken: accessToken,
       );
     } catch (e) {
-      _log('[OFFICIAL GOOGLE SIGN-IN ERROR] $e');
+      ErrorLog.note('OFFICIAL GOOGLE SIGN-IN', e);
       return GoogleAuthResult.error(explainSignInError(e));
     }
   }
@@ -189,7 +190,7 @@ class GoogleSignInFlow {
       return GoogleAuthResult.success(
           email: email, displayName: name, accessToken: token);
     } catch (e) {
-      _log('[WEB GOOGLE SIGN-IN ERROR] $e');
+      ErrorLog.note('WEB GOOGLE SIGN-IN', e);
       return GoogleAuthResult.error(explainSignInError(e));
     }
   }
@@ -457,7 +458,7 @@ stroke="$accent" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="roun
           displayName = (profileJson['name'] as String?)?.trim() ?? '';
         }
       } catch (e) {
-        _log('[DESKTOP GOOGLE PROFILE ERROR] $e');
+        ErrorLog.note('DESKTOP GOOGLE PROFILE', e);
       }
 
       // Without a real email the account cannot be told apart from others.
@@ -501,7 +502,7 @@ stroke="$accent" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="roun
         refreshToken: refreshToken,
       );
     } catch (e) {
-      _log('[DESKTOP GOOGLE SIGN-IN EXCEPTION] $e');
+      ErrorLog.note('DESKTOP GOOGLE SIGN-IN EXCEPTION', e);
       // A short, translated reason, not the raw exception text.
       return GoogleAuthResult.error(explainSignInError(e));
     } finally {

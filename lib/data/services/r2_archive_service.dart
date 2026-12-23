@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../../core/config/app_config.dart';
+import '../../core/utils/error_log.dart';
 
 /// Client of the R2 archive Worker (`server/cloudflare/r2-archive-worker`), a
 /// second copy beside `study_os_archive`. Does nothing without
@@ -53,7 +54,7 @@ class R2ArchiveService {
       final manifestRes =
           await client.get(uri, headers: headers).timeout(_timeout);
       if (manifestRes.statusCode != 200) {
-        debugPrint('[R2 ARCHIVE] manifest HTTP ${manifestRes.statusCode}');
+        _noteStatus('manifest', manifestRes.statusCode);
         return (months: const <Map<String, dynamic>>[], cursor: null);
       }
       final manifestJson = jsonDecode(manifestRes.body);
@@ -104,10 +105,13 @@ class R2ArchiveService {
       }
       return (months: months, cursor: newest);
     } catch (e) {
-      debugPrint('[R2 ARCHIVE] pull error: $e');
+      ErrorLog.note('R2 ARCHIVE: pull error', e);
       return (months: const <Map<String, dynamic>>[], cursor: null);
     }
   }
+
+  static void _noteStatus(String what, int status) =>
+      ErrorLog.note('R2 ARCHIVE: $what $status', StateError('http'));
 
   /// One month. Not ok: read it again later. Ok without data: the month is
   /// gone (404) or unreadable, a retry gives the same.
@@ -121,16 +125,19 @@ class R2ArchiveService {
           .get(Uri.parse('$_baseUrl/archive/$id'), headers: headers)
           .timeout(_timeout);
       if (res.statusCode == 404) return (ok: true, data: null);
-      if (res.statusCode != 200) return (ok: false, data: null);
+      if (res.statusCode != 200) {
+        _noteStatus('month', res.statusCode);
+        return (ok: false, data: null);
+      }
       Object? decoded;
       try {
         decoded = jsonDecode(res.body);
-      } on FormatException {
-        debugPrint('[R2 ARCHIVE] unreadable $id');
+      } on FormatException catch (e) {
+        ErrorLog.note('R2 ARCHIVE: unreadable month', e);
       }
       return (ok: true, data: decoded is Map<String, dynamic> ? decoded : null);
     } catch (e) {
-      debugPrint('[R2 ARCHIVE] pull $id error: $e');
+      ErrorLog.note('R2 ARCHIVE: month', e);
       return (ok: false, data: null);
     }
   }
@@ -155,9 +162,10 @@ class R2ArchiveService {
             body: jsonEncode({'kind': kind, 'month': month, 'items': items}),
           )
           .timeout(_timeout);
+      if (res.statusCode != 200) _noteStatus('upload', res.statusCode);
       return res.statusCode == 200;
     } catch (e) {
-      debugPrint('[R2 ARCHIVE] upload error: $e');
+      ErrorLog.note('R2 ARCHIVE: upload error', e);
       return false;
     }
   }
@@ -199,7 +207,7 @@ class R2ArchiveService {
           .timeout(_timeout);
       return res.statusCode == 200;
     } catch (e) {
-      debugPrint('[R2 ARCHIVE] delete $path error: $e');
+      ErrorLog.note('R2 ARCHIVE: delete', e);
       return false;
     }
   }

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../db/record_store.dart';
@@ -46,4 +48,36 @@ Future<bool> keepCorruptCopy(
     // Storage error must not prevent the caller from continuing.
     return false;
   }
+}
+
+/// When each kept copy was first seen: {"key": ms}.
+const corruptSeenKey = 'corrupt_copies_seen_v1';
+
+final _copyKey = RegExp(r'_backup(_\d+)?$');
+
+/// Removes unreadable copies older than [keep]: by then nobody repairs them.
+Future<void> pruneCorruptCopies({
+  DateTime? now,
+  Duration keep = const Duration(days: 180),
+}) async {
+  final p = await SharedPreferences.getInstance();
+  final t = (now ?? DateTime.now()).millisecondsSinceEpoch;
+  Map<String, dynamic> seen;
+  try {
+    seen = Map<String, dynamic>.from(
+        jsonDecode(p.getString(corruptSeenKey) ?? '{}') as Map);
+  } catch (_) {
+    seen = {};
+  }
+  final still = <String, int>{};
+  await RecordStore.removeTexts((k) {
+    if (!_copyKey.hasMatch(k)) return false;
+    final at = seen[k] is int ? seen[k] as int : t;
+    if (t - at > keep.inMilliseconds) return true;
+    still[k] = at;
+    return false;
+  });
+  still.isEmpty
+      ? await p.remove(corruptSeenKey)
+      : await p.setString(corruptSeenKey, jsonEncode(still));
 }

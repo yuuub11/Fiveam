@@ -89,7 +89,7 @@ class _AiWindowState extends State<AiWindow> {
       message: tr('Голосовий запис перестане працювати.',
           'Voice recording will stop working.'),
     );
-    if (yes != true) return;
+    if (yes != true || !mounted) return;
     widget.cancelKeySave();
     widget.keyController.clear();
     await _settingsService.saveSettings(

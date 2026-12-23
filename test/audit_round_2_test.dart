@@ -303,7 +303,7 @@ void main() {
   group('AI', () {
     Future<int> calls(http.Response Function(String url) answer,
         {required String key, bool audio = false}) async {
-      SharedPreferences.setMockInitialValues({AiConsent.prefKey: true});
+      SharedPreferences.setMockInitialValues({...AiConsent.allForTest});
       var n = 0;
       GeminiVoiceService.httpForTest = MockClient((r) async {
         n++;

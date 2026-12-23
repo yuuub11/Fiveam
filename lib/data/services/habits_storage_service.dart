@@ -167,7 +167,7 @@ class HabitsStorageService extends ChangeNotifier {
       _recomputeDerived();
     } catch (e) {
       _loadFailed = true;
-      debugPrint('[HABITS STORAGE INIT ERROR] $e');
+      ErrorLog.note('HABITS STORAGE INIT', e);
     }
 
     _isInitialized = true;
@@ -232,7 +232,7 @@ class HabitsStorageService extends ChangeNotifier {
       await prefs.remove(_aliasesKey);
       await prefs.setBool(_cleanSlateKey, true);
     } catch (e) {
-      debugPrint('[HABITS CLEAR ERROR] $e');
+      ErrorLog.note('HABITS CLEAR', e);
     }
     notifyListeners();
   }
@@ -310,7 +310,7 @@ class HabitsStorageService extends ChangeNotifier {
       await RecordStore.writeList(_yearsKey, _allYearRows());
       await RecordStore.writeList(_logsKey, const []);
     } catch (e) {
-      debugPrint('[HABITS STORAGE] old day rows not moved yet: $e');
+      ErrorLog.note('HABITS STORAGE: old day rows not moved yet', e);
     }
   }
 
@@ -339,7 +339,7 @@ class HabitsStorageService extends ChangeNotifier {
         await RecordStore.writeList(_yearsKey, _allYearRows());
       }
     } catch (e) {
-      debugPrint('[HABITS STORAGE SAVE ERROR] $e');
+      ErrorLog.note('HABITS STORAGE SAVE', e);
       // RecordStore counted the failure (the app shows a message). Back to
       // the stored state.
       await reloadFromStorage();
@@ -374,7 +374,7 @@ class HabitsStorageService extends ChangeNotifier {
         all: _allYearRows,
       );
     } catch (e) {
-      debugPrint('[HABITS STORAGE SAVE ERROR] $e');
+      ErrorLog.note('HABITS STORAGE SAVE', e);
       await reloadFromStorage();
       throw StorageWriteException('habits', e);
     }
@@ -606,7 +606,7 @@ class HabitsStorageService extends ChangeNotifier {
       final p = await SharedPreferences.getInstance();
       await p.setString(_aliasesKey, jsonEncode(_aliases ?? const {}));
     } catch (e) {
-      debugPrint('[HABIT ALIASES SAVE] $e');
+      ErrorLog.note('HABIT ALIASES SAVE', e);
     }
   }
 
@@ -792,7 +792,7 @@ class HabitsStorageService extends ChangeNotifier {
             hour: hour.clamp(0, 23),
             minute: minute.clamp(0, 59),
           )
-          .catchError((Object e) => debugPrint('[HABIT REMINDER RESYNC] $e')),
+          .catchError((Object e) => ErrorLog.note('HABIT REMINDER RESYNC', e)),
     );
   }
 
@@ -802,7 +802,7 @@ class HabitsStorageService extends ChangeNotifier {
     unawaited(
       AlarmService()
           .cancelHabitReminder(stableHash32(id))
-          .catchError((Object e) => debugPrint('[HABIT REMINDER CANCEL] $e')),
+          .catchError((Object e) => ErrorLog.note('HABIT REMINDER CANCEL', e)),
     );
   }
 

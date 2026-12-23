@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// AI services whose keys the app can use.
@@ -9,16 +10,27 @@ enum AiKind { groq, gemini, openAi }
 class AiConsent {
   AiConsent._();
 
-  static const String prefKey = 'ai_data_consent_v1';
+  /// Prefix of the consent keys: one yes per service, because each gets the
+  /// data under its own terms.
+  static const String prefix = 'ai_data_consent_';
 
-  static Future<bool> isGiven() async {
+  static String prefKeyOf(String apiKey) =>
+      '${prefix}v2_${kindOf(apiKey)?.name ?? 'unknown'}';
+
+  @visibleForTesting
+  static final Map<String, Object> allForTest = {
+    for (final k in AiKind.values) '${prefix}v2_${k.name}': true,
+    '${prefix}v2_unknown': true,
+  };
+
+  static Future<bool> isGiven(String apiKey) async {
     final p = await SharedPreferences.getInstance();
-    return p.getBool(prefKey) ?? false;
+    return p.getBool(prefKeyOf(apiKey)) ?? false;
   }
 
-  static Future<void> give() async {
+  static Future<void> give(String apiKey) async {
     final p = await SharedPreferences.getInstance();
-    await p.setBool(prefKey, true);
+    await p.setBool(prefKeyOf(apiKey), true);
   }
 
   /// Google AI Studio gives `AIza…` keys and, since 2026, `AQ.…` ones.

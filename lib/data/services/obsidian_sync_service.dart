@@ -10,6 +10,7 @@ import '../../core/localization/date_names.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/utils/logical_date_helper.dart';
 import 'habits_storage_service.dart' show StoredHabit;
+import '../../core/utils/error_log.dart';
 
 /// Where a report went.
 enum ReportTarget { file, clipboard, failed }
@@ -32,8 +33,9 @@ class ObsidianSyncService {
     final dateFormat = LogicalDateHelper.formatKey(date);
     // The one copy of the names (same language switch as before).
     final weekdayName = DateNames.weekdayLong(date.weekday);
-    final displayDate =
-        '${pad2(date.day)}.${pad2(date.month)}.${date.year} ($weekdayName)';
+    final displayDate = tr(
+        '${pad2(date.day)}.${pad2(date.month)}.${date.year} ($weekdayName)',
+        '$weekdayName, ${DateNames.enMonths[date.month - 1]} ${date.day}, ${date.year}');
     final completedHabitIds = habitLogs.map((l) => l.habitId).toSet();
 
     final buffer = StringBuffer()
@@ -85,10 +87,9 @@ class ObsidianSyncService {
     final completedSessions = deepWorkSessions.where((s) {
       if (!s.isCompleted) return false;
       final ts = s.endedAt ?? s.startedAt;
-      final logical = ts.hour < dayStartHour
-          ? DateTime(ts.year, ts.month, ts.day - 1)
-          : DateTime(ts.year, ts.month, ts.day);
-      return LogicalDateHelper.formatKey(logical) == dateFormat;
+      return LogicalDateHelper.formatKey(
+              LogicalDateHelper.getLogicalDate(ts)) ==
+          dateFormat;
     }).toList();
     final totalFocusMinutes =
         completedSessions.fold<int>(0, (sum, s) => sum + s.durationMinutes);
@@ -160,7 +161,7 @@ class ObsidianSyncService {
         text: await _writeReport(targetDir, fileName, markdownContent),
       );
     } catch (e) {
-      debugPrint('[OBSIDIAN EXPORT FALLBACK] $e');
+      ErrorLog.note('OBSIDIAN EXPORT FALLBACK', e);
       try {
         final docDir = await getApplicationDocumentsDirectory();
         final fallbackDir = Directory('${docDir.path}${_sep}DailyTracker_Notes');
@@ -245,7 +246,7 @@ class ObsidianSyncService {
       await launchUrl(fallbackUri, mode: LaunchMode.externalApplication);
       return false;
     } catch (e) {
-      debugPrint('[OBSIDIAN DEEP LINK ERROR] $e');
+      ErrorLog.note('OBSIDIAN DEEP LINK', e);
       return false;
     }
   }

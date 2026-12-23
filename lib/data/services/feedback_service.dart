@@ -64,12 +64,13 @@ class FeedbackService {
   @visibleForTesting
   static bool? windowsLimitForTest;
 
-  static Uri _mail(String subject, String body) {
+  /// [tail] (errors, version, system) is kept whole; [body] is cut to fit.
+  static Uri _mail(String subject, String body, String tail) {
     // Uri(queryParameters:) encodes spaces as "+", which mail apps show
     // literally; encode the query by hand with %20.
     String build(String b) => 'mailto:$email?subject=${Uri.encodeComponent(subject)}'
         '&body=${Uri.encodeComponent(b)}';
-    var url = build(body);
+    var url = build('$body$tail');
     var windows = false;
     try {
       windows = windowsLimitForTest ?? (!kIsWeb && Platform.isWindows);
@@ -78,7 +79,13 @@ class FeedbackService {
       var keep = body.length;
       while (keep > 0 && url.length > windowsMaxUrl) {
         keep = (keep * 0.9).floor();
-        url = build('${body.substring(0, keep)}…');
+        url = build('${body.substring(0, keep)}…$tail');
+      }
+      // A very long tail alone: the first error lines matter most.
+      var left = tail.length;
+      while (left > 0 && url.length > windowsMaxUrl) {
+        left = (left * 0.9).floor();
+        url = build('…${tail.substring(0, left)}');
       }
     }
     return Uri.parse(url);
@@ -87,7 +94,7 @@ class FeedbackService {
   /// A letter to the author: subject "Fiveam: report", the app version and
   /// the system already filled in.
   static Uri contactUri({String? platform}) =>
-      _mail('Fiveam: report', _footer(platform));
+      _mail('Fiveam: report', '', _footer(platform));
 
   /// A mailto: link with the subject and the body. [text] is cut to
   /// [maxLength]; [rating] (1..10) is for 'rating'.
@@ -103,15 +110,20 @@ class FeedbackService {
       final r = (rating ?? 0).clamp(1, maxRating);
       final head = 'Rating: $r/$maxRating';
       return _mail('Fiveam: rating $r/$maxRating',
-          '${body.isEmpty ? head : '$head\n\n$body'}${_footer(platform)}');
+          body.isEmpty ? head : '$head\n\n$body', _footer(platform));
     }
     final subject = kind == 'bug' ? 'Fiveam: bug report' : 'Fiveam: suggestion';
-    // A bug report carries the last app errors (type and code line only,
-    // no user text): the user sees them in the mail before sending.
+    return _mail(subject, body, tailOf(kind, platform: platform));
+  }
+
+  /// What the app adds after the user's text. A bug report carries the last
+  /// app errors (type and code line only, no user text): the user sees them
+  /// before sending.
+  static String tailOf(String kind, {String? platform}) {
     final errors = kind == 'bug' && ErrorLog.entries.isNotEmpty
-        ? '\n\nErrors:\n${ErrorLog.entries.take(5).join('\n')}'
+        ? '\n\nErrors:\n${ErrorLog.forLetter(5).join('\n')}'
         : '';
-    return _mail(subject, '$body$errors${_footer(platform)}');
+    return '$errors${_footer(platform)}';
   }
 }
 

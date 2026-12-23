@@ -7,6 +7,7 @@ import 'tasks_storage_service.dart';
 import 'habits_storage_service.dart';
 import 'subject_tasks_service.dart';
 import 'settings_service.dart';
+import '../../core/utils/error_log.dart';
 
 class ShowcaseDataSeeder {
   /// Set after the first seed: a user who deleted everything (or cleared
@@ -219,7 +220,7 @@ class ShowcaseDataSeeder {
         }
       }
     } catch (e) {
-      debugPrint('[SHOWCASE SEED ERROR] $e');
+      ErrorLog.note('SHOWCASE SEED', e);
     }
   }
 }

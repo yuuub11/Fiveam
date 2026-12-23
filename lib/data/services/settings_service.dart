@@ -219,7 +219,11 @@ class SettingsService extends ChangeNotifier {
           'en' => 'en',
           _ => 'ui',
         },
-        notificationLanguage: _str(map, 'notification_language') ?? 'ui',
+        notificationLanguage: switch (_str(map, 'notification_language')) {
+          'uk' => 'uk',
+          'en' => 'en',
+          _ => 'ui',
+        },
         selectedCalendarId: _str(map, 'selected_calendar_id'),
         selectedCalendarName: _str(map, 'selected_calendar_name'),
         customAiModel: _str(map, 'custom_ai_model'),
@@ -277,6 +281,7 @@ class SettingsService extends ChangeNotifier {
         _secretCache = {for (final f in SecretStore.fields) f: stored[f]};
       }
       _cachedSettings = UserSettings(
+        language: systemLanguage(),
         googleCalendarAccessToken: stored?['google_calendar_access_token'],
         googleCalendarRefreshToken: stored?['google_calendar_refresh_token'],
         geminiApiKey: stored?['gemini_api_key'],

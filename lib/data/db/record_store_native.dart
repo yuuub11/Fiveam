@@ -242,6 +242,7 @@ void runSchemaMigrations(
     ErrorLog.record(
       StateError('database schema version $v is newer than $targetVersion'),
       StackTrace.current,
+      tag: 'DATABASE v$v IS NEWER THAN v$targetVersion',
     );
     return;
   }

@@ -27,6 +27,9 @@ import 'app_toast.dart';
 import 'category_picker.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/localization/date_names.dart';
+import '../../core/utils/error_log.dart';
+import 'form_draft.dart';
+import '../../core/utils/pending_saves.dart';
 
 class VoiceCommandSheet extends StatefulWidget {
   final Function(List<GeminiParsedItem> parsedItems) onApplyItems;
@@ -51,6 +54,9 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
       (SettingsService().cachedSettings.geminiApiKey ?? '').trim();
   final TextEditingController _inputController =
       TextEditingController(text: '');
+
+  /// Typed or recognized text survives if the system closes the app.
+  late final FormDraft _draft;
 
   bool _isLoading = false;
   bool _isStarting = false;
@@ -122,6 +128,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
   void initState() {
     super.initState();
     _life; // starts the late listener
+    _draft = FormDraft('voice', {'text': _inputController});
     unawaited(VoiceRecordings.cleanOld());
     unawaited(_loadSubjects());
     _audioRecorder = AudioRecorder();
@@ -182,6 +189,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
   @override
   void dispose() {
     _life.dispose();
+    _draft.close();
     // The answer has nowhere to go: no quota and no upload for nothing.
     GeminiVoiceService.cancelRequests();
     _ampSub?.cancel();
@@ -298,7 +306,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
         hasPermission = await _audioRecorder!.hasPermission();
       } catch (e) {
         // No microphone, or a page without HTTPS: not a refusal.
-        debugPrint('[VOICE MIC] $e');
+        ErrorLog.note('VOICE MIC', e);
         if (!mounted) return;
         setState(() => _errorMessage = tr('Мікрофон недоступний.',
             'The microphone is not available.'));
@@ -379,7 +387,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
           .listen((a) {
         final v = ((a.current + 50) / 42).clamp(0.0, 1.0);
         _level.value = v * v * (3 - 2 * v); // smooth: quiet stays low
-      }, onError: (Object e) => debugPrint('[VOICE LEVEL] $e'));
+      }, onError: (Object e) => ErrorLog.note('VOICE LEVEL', e));
 
       _recordTimer?.cancel();
       _recordTimer = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -406,7 +414,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
       setState(() {
         _isRecording = false;
         // The technical text goes to the log, not to the user.
-        debugPrint('[VOICE MIC] $e');
+        ErrorLog.note('VOICE MIC', e);
         _errorMessage = tr('Не вдалося запустити мікрофон. Спробуйте ще раз.',
             'Could not start the microphone. Try again.');
       });
@@ -429,6 +437,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
 
     Uint8List? audioBytes;
     File? recordedFile;
+    var readFailed = false;
     try {
       final path = await _audioRecorder!.stop();
       _recorderOn = false;
@@ -452,7 +461,8 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
         }
       }
     } catch (e) {
-      debugPrint('[VOICE FILE] $e');
+      readFailed = true;
+      ErrorLog.note('VOICE FILE', e);
     } finally {
       // The recording is not left in the cache.
       try {
@@ -463,7 +473,10 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     if (audioBytes == null || audioBytes.isEmpty) {
       setState(() {
         _isLoading = false;
-        _errorMessage = tr('Аудіозапис порожній', 'Audio recording is empty');
+        _errorMessage = readFailed
+            ? tr('Не вдалося прочитати запис. Спробуйте ще раз.',
+                'Could not read the recording. Try again.')
+            : tr('Аудіозапис порожній', 'Audio recording is empty');
       });
       return;
     }
@@ -511,7 +524,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
         });
       }
     } catch (e) {
-      debugPrint('[VOICE] $e');
+      ErrorLog.note('VOICE', e);
       String msg = tr('Не вдалося розпізнати голос. Спробуйте ще раз.',
           'Could not recognize the voice. Try again.');
       // The shared reasons (key, limit, network, timeout); an unknown error
@@ -605,14 +618,26 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
         });
       }
     } catch (e) {
-      debugPrint('[AI REFINEMENT FAILED, USING LOCAL ITEMS] $e');
+      ErrorLog.note('AI REFINEMENT FAILED, USING LOCAL ITEMS', e);
       if (mounted) {
+        AppToast.showInfo(
+            context,
+            tr('ШІ не відповів, текст розібрано на пристрої.',
+                'The AI did not answer; the text was parsed on the device.'));
         setState(() {
           _setExtractedItems(localItems());
           _isLoading = false;
         });
       }
     }
+  }
+
+  /// The sheet closes at once; an app that closes now waits for the save.
+  static void _finishBeforeExit(Object? saving) {
+    if (saving is! Future) return;
+    Future<void> job() => saving;
+    PendingSaves.add(job);
+    unawaited(saving.whenComplete(() => PendingSaves.remove(job)));
   }
 
   void _updateItem(int index, GeminiParsedItem updated) {
@@ -1157,7 +1182,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                                       description: notes,
                                     ));
                                   }
-                                  widget.onApplyItems(finalItems);
+                                  _finishBeforeExit(widget.onApplyItems(finalItems));
                                   Navigator.pop(context);
                                 },
                               ),

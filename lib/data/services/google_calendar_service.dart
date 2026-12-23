@@ -21,6 +21,7 @@ import 'google_sign_in_flow.dart';
 import 'google_token_manager.dart';
 import 'phone_calendar_service.dart';
 import 'phone_event_ids.dart';
+import '../../core/utils/error_log.dart';
 
 export 'device_calendar_gateway.dart' show DeviceCalendarInfo;
 export 'google_sign_in_flow.dart' show GoogleAuthResult;
@@ -54,7 +55,7 @@ class GoogleCalendarService {
   /// Check / request calendar permissions on Android / iOS
   Future<bool> hasCalendarPermissions() => _phone.hasCalendarPermissions();
 
-  static const String _prefRememberedAccounts =
+  static const String rememberedAccountsKey =
       'remembered_google_accounts_list';
 
   /// Loads cached remembered Google accounts from SharedPreferences.
@@ -62,7 +63,7 @@ class GoogleCalendarService {
   Future<List<GoogleAccountItem>> getRememberedGoogleAccounts() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_prefRememberedAccounts);
+      final raw = prefs.getString(rememberedAccountsKey);
       if (raw != null && raw.trim().isNotEmpty) {
         final decoded = jsonDecode(raw);
         // One bad entry is skipped; it no longer empties the whole list.
@@ -74,7 +75,7 @@ class GoogleCalendarService {
         if (list.isNotEmpty) return list;
       }
     } catch (e) {
-      debugPrint('[GET REMEMBERED GOOGLE ACCOUNTS ERROR] $e');
+      ErrorLog.note('GET REMEMBERED GOOGLE ACCOUNTS', e);
     }
 
     final currEmail = connectedEmail;
@@ -124,9 +125,9 @@ class GoogleCalendarService {
     try {
       final prefs = await SharedPreferences.getInstance();
       final encoded = jsonEncode(accounts.map((a) => a.toJson()).toList());
-      await prefs.setString(_prefRememberedAccounts, encoded);
+      await prefs.setString(rememberedAccountsKey, encoded);
     } catch (e) {
-      debugPrint('[SAVE REMEMBERED GOOGLE ACCOUNTS ERROR] $e');
+      ErrorLog.note('SAVE REMEMBERED GOOGLE ACCOUNTS', e);
     }
   }
 
@@ -161,7 +162,7 @@ class GoogleCalendarService {
       try {
         await GoogleMobileSignIn.signOut();
       } catch (e) {
-        debugPrint('[GOOGLE SIGN OUT ERROR] $e');
+        ErrorLog.note('GOOGLE SIGN OUT', e);
       }
     }
     await disconnectGoogleCalendar();
@@ -459,7 +460,7 @@ class GoogleCalendarService {
             await _deletePhoneCopy(oldId, slot.id, slot.logicalDate,
                 title: slot.title);
           } catch (e) {
-            debugPrint('[CALENDAR] Old phone copy not deleted: $e');
+            ErrorLog.note('CALENDAR: Old phone copy not deleted', e);
           }
         }
         return id;
@@ -512,7 +513,7 @@ class GoogleCalendarService {
       }
       return id;
     } catch (e) {
-      debugPrint('[CALENDAR SYNC SLOT ERROR] $e');
+      ErrorLog.note('CALENDAR SYNC SLOT', e);
       return null;
     }
   }
@@ -607,7 +608,7 @@ class GoogleCalendarService {
       if (!await hasCalendarPermissions()) return false;
       return await _deletePhoneCopy(id, slotId, day);
     } catch (e) {
-      debugPrint('[GOOGLE CALENDAR DELETE ERROR] $e');
+      ErrorLog.note('GOOGLE CALENDAR DELETE', e);
       return false;
     }
   }
@@ -694,7 +695,7 @@ class GoogleCalendarService {
         return newId;
       }
     } catch (e) {
-      debugPrint('[GOOGLE CALENDAR SYNC EXAM ERROR] $e');
+      ErrorLog.note('GOOGLE CALENDAR SYNC EXAM', e);
     }
     return null;
   }
@@ -728,7 +729,7 @@ class GoogleCalendarService {
       }
       await prefs.setString(_examEventIdsKey, jsonEncode(ids));
     } catch (e) {
-      debugPrint('[DELETE EXAM EVENT] $e');
+      ErrorLog.note('DELETE EXAM EVENT', e);
     }
   }
 
@@ -805,7 +806,7 @@ class GoogleCalendarService {
       await prefs.setStringList(
           pendingTagsKey, [for (final t in now) if (!done.contains(t)) t]);
     } catch (e) {
-      debugPrint('[DELETE HABIT EVENTS RETRY] $e');
+      ErrorLog.note('DELETE HABIT EVENTS RETRY', e);
     }
   }
 
@@ -831,7 +832,7 @@ class GoogleCalendarService {
         }
       }
     } catch (e) {
-      debugPrint('[DELETE HABIT EVENTS] $e');
+      ErrorLog.note('DELETE HABIT EVENTS', e);
     }
   }
 
@@ -1067,7 +1068,7 @@ class GoogleCalendarService {
               await prefs.setString(_habitEventIdsKey, jsonEncode(latest));
             }
           } catch (e) {
-            debugPrint('[CALENDAR] Old habit copy not deleted: $e');
+            ErrorLog.note('CALENDAR: Old habit copy not deleted', e);
           }
         }
         return id;
@@ -1105,7 +1106,7 @@ class GoogleCalendarService {
         return newId;
       }
     } catch (e) {
-      debugPrint('[CREATE HABIT EVENT DEVICE CAL ERROR] $e');
+      ErrorLog.note('CREATE HABIT EVENT DEVICE CAL', e);
     }
     return null;
   }

@@ -114,7 +114,7 @@ class RecordStore {
           return _SqliteBackend(db);
         }
       } catch (e) {
-        debugPrint('[RECORD STORE] SQLite not available: $e');
+        ErrorLog.note('RECORD STORE: SQLite not available', e);
         // The data is in the database already: the old prefs are empty, and an
         // empty list would be saved over it. Fail; the next call tries again.
         if (p.getBool(_onSqliteKey) ?? false) rethrow;
@@ -235,9 +235,10 @@ class RecordStore {
     try {
       _checkWrite();
       await (await _get()).writeList(collection, items);
-    } catch (_) {
+    } catch (e, st) {
       // The app shows a message (main.dart listens): a full disk must not
       // lose changes without a word.
+      ErrorLog.record(e, st, tag: 'SAVE $collection');
       saveFailures.value++;
       rethrow;
     }
@@ -255,7 +256,8 @@ class RecordStore {
       if (b is! _RowBackend) return false;
       await b.writeRows(collection, [row], const [], prepend: true);
       return true;
-    } catch (_) {
+    } catch (e, st) {
+      ErrorLog.record(e, st, tag: 'SAVE $collection');
       saveFailures.value++;
       rethrow;
     }
@@ -279,7 +281,8 @@ class RecordStore {
       } else {
         await b.writeList(collection, all());
       }
-    } catch (_) {
+    } catch (e, st) {
+      ErrorLog.record(e, st, tag: 'SAVE $collection');
       saveFailures.value++;
       rethrow;
     }

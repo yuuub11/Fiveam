@@ -38,6 +38,11 @@ jobs:
   gate:
     uses: ./.github/workflows/ci.yml
 
+  # Deep Work lock, alarms and widgets on an emulator.
+  android-smoke:
+    needs: gate
+    uses: ./.github/workflows/android-smoke.yml
+
   prepare:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -433,7 +438,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [prepare, build-android, build-windows, build-web]
+    needs: [prepare, android-smoke, build-android, build-windows, build-web]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

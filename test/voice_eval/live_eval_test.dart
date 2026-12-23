@@ -25,7 +25,7 @@ void main() {
   test(
     'model score on the phrase set',
     () async {
-      SharedPreferences.setMockInitialValues({AiConsent.prefKey: true});
+      SharedPreferences.setMockInitialValues({...AiConsent.allForTest});
       LogicalDateHelper.clock = () => set.now;
       addTearDown(() => LogicalDateHelper.clock = DateTime.now);
       final ai = GeminiVoiceService(apiKey: key);

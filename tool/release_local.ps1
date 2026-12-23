@@ -107,12 +107,14 @@ try {
   if ($WindowsArm64) {
     # With JAVA_HOME the jni plugin links a JVM into the build.
     Remove-Item Env:\JAVA_HOME -ErrorAction SilentlyContinue
+    # The build never removes the DLL of a plugin that is gone: start clean.
+    $rel = Join-Path $root 'build\windows\arm64\runner\Release'
+    if (Test-Path -LiteralPath $rel) { Remove-Item -LiteralPath $rel -Recurse -Force }
     Invoke-Checked "flutter build windows arm64 ($Version+$BuildNumber)" {
       flutter build windows --release "--build-name=$Version" `
         "--build-number=$BuildNumber" '--dart-define-from-file=config/secrets.json'
     }
     [Environment]::SetEnvironmentVariable('JAVA_HOME', $savedJavaHome, 'Process')
-    $rel = Join-Path $root 'build\windows\arm64\runner\Release'
     if (-not (Test-Path -LiteralPath (Join-Path $rel 'fiveam.exe'))) {
       throw "fiveam.exe not found in $rel."
     }

@@ -171,7 +171,7 @@ class TasksStorageService extends ChangeNotifier {
       ]).timeout(const Duration(seconds: 15));
       return results.where((ok) => ok).length;
     } catch (e) {
-      debugPrint('[RESET CALENDAR] $e');
+      ErrorLog.note('RESET CALENDAR', e);
       return 0;
     }
   }
@@ -291,13 +291,13 @@ class TasksStorageService extends ChangeNotifier {
         } on StorageWriteException catch (e) {
           // The lists were read fine; only the clean-up is not stored yet.
           // The next save writes it.
-          debugPrint('[TASKS STORAGE] clean-up not saved: $e');
+          ErrorLog.note('TASKS STORAGE: clean-up not saved', e);
         }
       }
       await _pruneTaskOrder(prefs);
     } catch (e) {
       _loadFailed = true;
-      debugPrint('[TASKS STORAGE INIT ERROR] $e');
+      ErrorLog.note('TASKS STORAGE INIT', e);
     }
 
     _isInitialized = true;
@@ -613,7 +613,7 @@ class TasksStorageService extends ChangeNotifier {
         ]);
       }
     } catch (e) {
-      debugPrint('[TASKS STORAGE SAVE ERROR] $e');
+      ErrorLog.note('TASKS STORAGE SAVE', e);
       // RecordStore counted the failure (the app shows a message). Back to
       // the stored state.
       if (restore) await reloadFromStorage();
@@ -749,6 +749,12 @@ class TasksStorageService extends ChangeNotifier {
     return compDate.compareTo(todayKey) < 0;
   }
 
+  /// A new logical day: old done tasks go, and the open screens redraw.
+  Future<void> startNewDay() async {
+    notifyListeners();
+    await checkAndPurgeCompletedPastTasks();
+  }
+
   Future<void> checkAndPurgeCompletedPastTasks() async {
     final didPurge =
         purgeCompletedTasksFromPastDays(unsent: await _unsentTasks());
@@ -757,7 +763,7 @@ class TasksStorageService extends ChangeNotifier {
         await _persist(slots: false);
       } on StorageWriteException catch (e) {
         // Runs from a timer: nobody waits for it. The app shows a message.
-        debugPrint('[TASKS STORAGE] day clean-up not saved: $e');
+        ErrorLog.note('TASKS STORAGE: day clean-up not saved', e);
       }
       await _pruneTaskOrder();
       notifyListeners();
@@ -1000,7 +1006,12 @@ class TasksStorageService extends ChangeNotifier {
     unawaited(
       AlarmService().scheduleKpiDeadlineReminder(
         taskId: stableHash32(t.id),
-        subjectName: t.category.isNotEmpty ? t.category : 'КПІ',
+        subjectName: t.category.isNotEmpty
+            ? t.category
+            : SettingsService().cachedSettings.resolvedNotificationLanguage ==
+                    'en'
+                ? 'KPI'
+                : 'КПІ',
         taskTitle: t.title,
         dueDate: t.deadline!,
       ),
@@ -1233,7 +1244,7 @@ class TasksStorageService extends ChangeNotifier {
         .then((_) => _writeSlotToCalendar(slotId))
         // A failed write must not leave a failed future in the queue: the
         // next write of this item would then be skipped.
-        .catchError((Object e) => debugPrint('[PLAN CALENDAR PUSH] $e'))
+        .catchError((Object e) => ErrorLog.note('PLAN CALENDAR PUSH', e))
         .whenComplete(() {
           if (identical(_calendarQueue[slotId], next)) {
             _calendarQueue.remove(slotId);
@@ -1267,7 +1278,7 @@ class TasksStorageService extends ChangeNotifier {
         leadMinutes: SettingsService().cachedSettings.alarmLeadMinutes,
       );
     } catch (e) {
-      debugPrint('[PLAN CALENDAR PUSH] $e');
+      ErrorLog.note('PLAN CALENDAR PUSH', e);
     }
     if (eventId == null || eventId.isEmpty) {
       _retrySlotToCalendar(slotId);
@@ -1303,7 +1314,7 @@ class TasksStorageService extends ChangeNotifier {
         await _persist(
             tasks: false, changedSlot: _slotsCache[now], restore: false);
       } on StorageWriteException catch (e) {
-        debugPrint('[PLAN CALENDAR PUSH] event id not saved: $e');
+        ErrorLog.note('PLAN CALENDAR PUSH: event id not saved', e);
       }
       unawaited(SyncPort.instance.pushSlot(_slotsCache[now]));
       notifyListeners();
@@ -1415,7 +1426,7 @@ class TasksStorageService extends ChangeNotifier {
                 LogicalDateHelper.currentLogicalDate(),
           );
         })
-        .catchError((Object e) => debugPrint('[PLAN CALENDAR DELETE] $e'))
+        .catchError((Object e) => ErrorLog.note('PLAN CALENDAR DELETE', e))
         .whenComplete(() {
           if (identical(_calendarQueue[slotId], next)) {
             _calendarQueue.remove(slotId);
@@ -1458,7 +1469,7 @@ class TasksStorageService extends ChangeNotifier {
     try {
       await _persist(tasks: false);
     } on StorageWriteException catch (e) {
-      debugPrint('[TASKS STORAGE] day start move not saved: $e');
+      ErrorLog.note('TASKS STORAGE: day start move not saved', e);
       return 0;
     }
     unawaited(SyncPort.instance.pushSlots(moved));

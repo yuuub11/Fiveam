@@ -85,7 +85,7 @@ class AppDataService {
         try {
           before = await exportFullBackupJson();
         } catch (e) {
-          debugPrint('[RESTORE BACKUP] could not snapshot current data: $e');
+          ErrorLog.note('RESTORE BACKUP: could not snapshot current data', e);
         }
       }
       writing = true;
@@ -272,7 +272,7 @@ class AppDataService {
       _s.notifyChanged();
       return true;
     } catch (e) {
-      debugPrint('[RESTORE BACKUP ERROR] $e');
+      ErrorLog.note('RESTORE BACKUP', e);
       if (writing && before != null) {
         final back = await _restore(
           before,
@@ -288,12 +288,15 @@ class AppDataService {
   /// Completely wipes all custom settings, tasks, habits, and schedules
   /// leaving the application in a pristine, brand-new state.
   /// Returns false when a step failed (the caller must not say "done").
-  Future<bool> resetAllDataToPristine() async {
+  /// [keepCalendarEvents]: the person signs out here and goes on elsewhere.
+  Future<bool> resetAllDataToPristine({bool keepCalendarEvents = false}) async {
     var secretsCleared = true;
     try {
       // Google Calendar: today's and later plan items go; past ones stay.
       // Before the clear: it needs the event ids and the Google sign-in.
-      await TasksStorageService().deleteUpcomingCalendarEvents();
+      if (!keepCalendarEvents) {
+        await TasksStorageService().deleteUpcomingCalendarEvents();
+      }
       // Cloud settings sync stops first: the cleared defaults must not be
       // sent over the settings of the user's other devices.
       await CloudKvService().stop();
@@ -348,7 +351,7 @@ class AppDataService {
       _s.notifyChanged();
       return secretsCleared && copiesDeleted;
     } catch (e) {
-      debugPrint('[RESET ALL DATA ERROR] $e');
+      ErrorLog.note('RESET ALL DATA', e);
       return false;
     }
   }
