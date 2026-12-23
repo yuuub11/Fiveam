@@ -400,6 +400,22 @@ void main() {
       });
     }
 
+    test('English days and "in a month"', () {
+      expect(parse('gym mon and wed at 6 pm').single.repeatDays, [1, 3]);
+      expect(parse('habit gym on monday and wednesday').single.repeatDays,
+          [1, 3]);
+      expect(parse('buy milk and sun cream').single.repeatDays, isNull);
+      final rent = parse('pay rent in a month').single;
+      expect(rent.title, 'Pay rent');
+      expect(rent.deadline, DateTime(2026, 12, 9, 23, 59));
+    });
+
+    test('Russian subjects', () {
+      expect(parse('сдать лабу по химии завтра').single.subjectName, 'Хімія');
+      expect(parse('лаба по программированию завтра').single.subjectName,
+          'Програмування');
+    });
+
     test('a timed item still gets its reminder', () {
       expect(parse('о 15:00 нарада').single.alarmRequired, isTrue);
     });

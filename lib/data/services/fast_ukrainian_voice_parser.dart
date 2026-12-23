@@ -649,6 +649,22 @@ class FastUkrainianVoiceParser {
       ' ', _ci(r'(о|об|в|у|на)\s+([01]?\d|2[0-3])\s+([0-5]\d)(?![:.\d])(?!\s*(?:січн|лютог|березн|квітн|травн|червн|липн|серпн|вересн|жовтн|листопад|грудн|хв|грн|грив|раз|шт|кг|км|люд|год|числ|відс|%|\p{L}+(?:ів|ок|ей|ць|их)(?!\p{L})))'),
       (m) => '${m[1]} ${m[2]}:${m[3]}',
     ),
+    // "mon and wed" -> "every monday and wednesday": two days are a routine.
+    (
+      ' and ', _ci('(?:(?:on|every)\\s+)?(?<!\\p{L})($_enDay)\\s+and\\s+($_enDay)(?!\\p{L})'),
+      (m) => 'every ${_fullEnDay(m[1]!)} and ${_fullEnDay(m[2]!)}',
+    ),
+    // "in a month", "in 2 weeks".
+    (
+      'in ', _ci(r'(?<!\p{L})in\s+(a|one|two|three|\d{1,2})\s+(week|month)s?(?!\p{L})'),
+      (m) {
+        final n = const {'a': 1, 'one': 1, 'two': 2, 'three': 3}[m[1]!.toLowerCase()] ??
+            int.parse(m[1]!);
+        final week = m[2]!.toLowerCase() == 'week';
+        return 'через ${n == 1 ? '' : '$n '}'
+            '${n == 1 ? (week ? 'тиждень' : 'місяць') : (week ? 'тижнів' : 'місяців')}';
+      },
+    ),
     // "deadline February 20" -> "by 20 ...".
     ('deadline', _ci('deadline\\s+(?:is\\s+|on\\s+)?(?=\\d{1,2}\\s+(?:$_months)|(?:mon|tues|wednes|thurs|fri|satur|sun)day)'), (m) => 'deadline by '),
     // "за п'ять шоста", "без п'ятнадцяти сьома" -> "о 5:55", "о 6:45".
@@ -836,7 +852,7 @@ class FastUkrainianVoiceParser {
 
   /// "наступного понеділка", "next Friday": that day of the next week.
   static final RegExp _inLong = _ci(
-      '(?:через|за)\\s+(?:($_numberWord)\\s+)?(тижні|тижнів|місяць|місяці|місяців)(?!\\s+до)');
+      '(?:через|за)\\s+(?:($_numberWord)\\s+)?(тиждень(?!\\s+(?:у|в|о|об)\\s)|тижні|тижнів|місяць|місяці|місяців)(?!\\s+до)');
   static final RegExp _monthDay = _ci(r'(\d{1,2})(?:-?го)?\s+числа');
 
   static final RegExp _nextWeekday = RegExp(
@@ -856,6 +872,19 @@ class FastUkrainianVoiceParser {
     if (d.isBefore(today)) d = DateTime(today.year + 1, month, day);
     return d.month == month && d.day == day ? d : null;
   }
+
+  static const _enDay =
+      '(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)|(?:mon|tues|wednes|thurs|fri|satur|sun)day';
+
+  static String _fullEnDay(String d) => const {
+        'mo': 'monday',
+        'tu': 'tuesday',
+        'we': 'wednesday',
+        'th': 'thursday',
+        'fr': 'friday',
+        'sa': 'saturday',
+        'su': 'sunday',
+      }[d.substring(0, 2).toLowerCase()]!;
 
   /// [n] months later; the 31st becomes the last day of a shorter month.
   static DateTime _addMonths(DateTime day, int n) {
@@ -3700,7 +3729,7 @@ final _re175 = RegExp(
   unicode: true,
 );
 final _re176 = RegExp(
-  FastUkrainianVoiceParser._wbStart + r'(?:хімі[яїюєю]|chemistry)' + FastUkrainianVoiceParser._wbEnd,
+  FastUkrainianVoiceParser._wbStart + r'(?:хімі[яїюєю]|хими[яиюей]|chemistry)' + FastUkrainianVoiceParser._wbEnd,
   caseSensitive: false,
   unicode: true,
 );
@@ -3767,7 +3796,7 @@ final _re180 = RegExp(
   unicode: true,
 );
 final _re181 = RegExp(
-  r'(програмуван|' +
+  r'(програмуван|программирован|' +
   FastUkrainianVoiceParser._wbStart +
   r'прог[ауи]' +
   FastUkrainianVoiceParser._wbEnd +
