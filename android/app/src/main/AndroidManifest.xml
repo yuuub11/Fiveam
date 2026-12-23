@@ -118,6 +118,15 @@
             </intent-filter>
         </receiver>
 
+        <!-- Reminders keep their clock time in a new time zone -->
+        <receiver
+            android:name=".TimeZoneReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Schedule AppWidget Receiver -->
         <receiver
             android:name=".ScheduleWidgetProvider"

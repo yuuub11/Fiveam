@@ -20,6 +20,7 @@ import 'google_mobile_sign_in.dart';
 import 'google_sign_in_flow.dart';
 import 'google_token_manager.dart';
 import 'phone_calendar_service.dart';
+import 'phone_event_ids.dart';
 
 export 'device_calendar_gateway.dart' show DeviceCalendarInfo;
 export 'google_sign_in_flow.dart' show GoogleAuthResult;
@@ -455,7 +456,8 @@ class GoogleCalendarService {
           // The phone copy made earlier without a token: Google has the
           // item now, so the copy goes.
           try {
-            await _gateway.deleteEvent(oldId);
+            await _deletePhoneCopy(oldId, slot.id, slot.logicalDate,
+                title: slot.title);
           } catch (e) {
             debugPrint('[CALENDAR] Old phone copy not deleted: $e');
           }
@@ -497,8 +499,18 @@ class GoogleCalendarService {
       );
       // A phone event made before is updated; one the user deleted is
       // made again.
-      return await _gateway.saveEvent(draft,
-          eventId: oldId.isNotEmpty && !oldIsGoogle ? oldId : null);
+      final old = await PhoneEventIds.shared.find(_gateway,
+          slotId: slot.id,
+          day: slot.logicalDate,
+          synced: oldId,
+          title: slot.title,
+          start: start);
+      if (!old.ok) return null;
+      final id = await _gateway.saveEvent(draft, eventId: old.id);
+      if (id != null) {
+        await PhoneEventIds.shared.put(slot.id, id, slot.logicalDate);
+      }
+      return id;
     } catch (e) {
       debugPrint('[CALENDAR SYNC SLOT ERROR] $e');
       return null;
@@ -558,9 +570,27 @@ class GoogleCalendarService {
     return PhoneCalendarService.supported;
   }
 
+  Future<bool> _deletePhoneCopy(String synced, String slotId, String day,
+      {String? title}) async {
+    final ids = PhoneEventIds.shared;
+    final found = await ids.find(_gateway,
+        slotId: slotId, day: day, synced: synced, title: title);
+    if (!found.ok) return false;
+    if (found.id case final id? when !await _gateway.deleteEvent(id)) {
+      return false;
+    }
+    await ids.remove(slotId);
+    return true;
+  }
+
   /// Deletes a slot event: a Google event over REST (Google mode only), a
-  /// phone event (a number) in the phone calendar.
-  Future<bool> deleteSlotEvent({required String? calendarEventId}) async {
+  /// phone event (a number) in the phone calendar. True also when this phone
+  /// has no event of the item.
+  Future<bool> deleteSlotEvent({
+    required String? calendarEventId,
+    required String slotId,
+    required String day,
+  }) async {
     final id = calendarEventId?.trim() ?? '';
     if (id.isEmpty) return false;
     if (GoogleCalendarRest.isGoogleEventId(id)) {
@@ -575,7 +605,7 @@ class GoogleCalendarService {
     if (!PhoneCalendarService.supported) return false;
     try {
       if (!await hasCalendarPermissions()) return false;
-      return await _gateway.deleteEvent(id);
+      return await _deletePhoneCopy(id, slotId, day);
     } catch (e) {
       debugPrint('[GOOGLE CALENDAR DELETE ERROR] $e');
       return false;

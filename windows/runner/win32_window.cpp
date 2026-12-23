@@ -296,7 +296,18 @@ void Win32Window::OnDestroy() {
   // No-op; provided for subclasses.
 }
 
+void Win32Window::SetDarkFrame(bool dark) {
+  dark_frame_ = dark;
+  if (window_handle_) UpdateTheme(window_handle_);
+}
+
 void Win32Window::UpdateTheme(HWND const window) {
+  if (dark_frame_) {
+    BOOL dark = *dark_frame_;
+    DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark,
+                          sizeof(dark));
+    return;
+  }
   DWORD light_mode;
   DWORD light_mode_size = sizeof(light_mode);
   LSTATUS result = RegGetValue(HKEY_CURRENT_USER, kGetPreferredBrightnessRegKey,

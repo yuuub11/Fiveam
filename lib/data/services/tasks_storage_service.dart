@@ -15,6 +15,8 @@ import 'alarm_service.dart';
 import 'calendar_outbox.dart';
 import 'external_calendar_service.dart';
 import 'google_calendar_service.dart';
+import 'phone_calendar_service.dart';
+import 'phone_event_ids.dart';
 import 'settings_service.dart';
 import 'sync_port.dart';
 import '../../domain/models/schedule_slot.dart';
@@ -157,14 +159,14 @@ class TasksStorageService extends ChangeNotifier {
       for (final s in _slotsCache)
         if ((s.calendarEventId ?? '').isNotEmpty &&
             s.logicalDate.compareTo(today) >= 0) // the past stays
-          s.calendarEventId!,
+          (s.calendarEventId!, s.id, s.logicalDate),
     ];
     if (ids.isEmpty) return 0;
     try {
       final results = await Future.wait([
-        for (final ev in ids)
+        for (final (ev, id, day) in ids)
           GoogleCalendarService()
-              .deleteSlotEvent(calendarEventId: ev)
+              .deleteSlotEvent(calendarEventId: ev, slotId: id, day: day)
               .catchError((_) => false),
       ]).timeout(const Duration(seconds: 15));
       return results.where((ok) => ok).length;
@@ -191,6 +193,7 @@ class TasksStorageService extends ChangeNotifier {
     _calendarRetryTimers.clear();
     _calendarRetries.clear();
     _outbox.clear();
+    await PhoneEventIds.shared.clear();
     _tasksCache = [];
     _slotsCache = [];
     _invalidateSlotIndexes();
@@ -262,6 +265,9 @@ class TasksStorageService extends ChangeNotifier {
       );
       final unsent = await _unsentTasks();
       await _outbox.load();
+      if (PhoneCalendarService.supported) {
+        await PhoneEventIds.shared.seed(slots);
+      }
       // Both lists change at once, after every await: a save between the
       // two reads (after a restore) would write the old plan items over
       // the restored ones.
@@ -1399,6 +1405,8 @@ class TasksStorageService extends ChangeNotifier {
           }
           final ok = await GoogleCalendarService().deleteSlotEvent(
             calendarEventId: eventId,
+            slotId: slotId,
+            day: logicalDate,
           );
           if (!ok) return; // waits in the outbox
           _outbox.doneDelete(eventId);

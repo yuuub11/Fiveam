@@ -7,6 +7,7 @@ import 'package:daily_tracker_app/data/services/google_calendar_service.dart';
 import 'package:daily_tracker_app/data/services/google_token_manager.dart';
 import 'package:daily_tracker_app/data/services/habits_storage_service.dart';
 import 'package:daily_tracker_app/data/services/phone_calendar_service.dart';
+import 'package:daily_tracker_app/data/services/phone_event_ids.dart';
 import 'package:daily_tracker_app/data/services/settings_service.dart';
 import 'package:daily_tracker_app/data/services/tasks_storage_service.dart';
 import 'package:daily_tracker_app/domain/models/planner_entities.dart';
@@ -48,7 +49,16 @@ class FakeGateway extends DeviceCalendarGateway {
   @override
   Future<List<DeviceEventInfo>?> events(
           List<String> calendarIds, DateTime from, DateTime to) async =>
-      const [];
+      [
+        for (final e in stored.entries)
+          DeviceEventInfo(
+              id: e.key,
+              calendarId: e.value.calendarId,
+              title: e.value.title,
+              description: e.value.description,
+              start: e.value.start,
+              end: e.value.end),
+      ];
   @override
   Future<String?> createEvent(DeviceEventDraft draft) async {
     final id = '${_next++}';
@@ -76,6 +86,8 @@ class FakeGateway extends DeviceCalendarGateway {
 }
 
 ScheduleSlotItem _slot({
+  String id = 'slot_1',
+  String title = 'Lab',
   String? calendarEventId,
   String? location,
   List<String> guests = const [],
@@ -85,11 +97,11 @@ ScheduleSlotItem _slot({
   String end = '11:00',
 }) =>
     ScheduleSlotItem(
-      id: 'slot_1',
+      id: id,
       logicalDate: '2026-10-21',
       startTime: start,
       endTime: end,
-      title: 'Lab',
+      title: title,
       category: 'Study',
       iconCodePoint: 0xe58b,
       colorHex: '#4F6BFF',
@@ -127,6 +139,7 @@ void main() {
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
+    PhoneEventIds.shared.forgetForTest();
     phone = FakeGateway();
     DeviceCalendarGateway.instance = phone;
     PhoneCalendarService.supportedForTest = true;
@@ -278,6 +291,7 @@ void main() {
           MockClient(
               (r) async => http.Response(jsonEncode({'id': 'fixed1'}), 200)),
           token: (_) async => 'tok');
+      await PhoneEventIds.shared.put(_slot().id, '42', _slot().logicalDate);
       final id = await GoogleCalendarService()
           .createOrUpdateSlotEvent(slot: _slot(calendarEventId: '42'));
       expect(id, 'fixed1');
@@ -376,10 +390,59 @@ void main() {
 
     test('deleting a phone event goes to the phone calendar', () async {
       await _target('device');
+      final id =
+          await GoogleCalendarService().createOrUpdateSlotEvent(slot: _slot());
       expect(
-          await GoogleCalendarService().deleteSlotEvent(calendarEventId: '7'),
+          await GoogleCalendarService().deleteSlotEvent(
+              calendarEventId: id,
+              slotId: _slot().id,
+              day: _slot().logicalDate),
           isTrue);
-      expect(phone.deleted, ['7']);
+      expect(phone.deleted, [id]);
+    });
+
+    test('the number of another phone never touches an event here', () async {
+      await _target('device');
+      final google = GoogleCalendarService();
+      final other = _slot(id: 'other', title: 'Other');
+      final here = await google.createOrUpdateSlotEvent(slot: other);
+      // The same number came with an item of the other phone.
+      final foreign = _slot(id: 'foreign', calendarEventId: here);
+      final made = await google.createOrUpdateSlotEvent(slot: foreign);
+      expect(made, isNot(here));
+      expect(phone.updated, isEmpty);
+      // The other phone writes its own number back: ours is still known.
+      expect(
+          await google.createOrUpdateSlotEvent(
+              slot: _slot(id: 'foreign', calendarEventId: '9999')),
+          made);
+      expect(phone.created, hasLength(2));
+
+      await google.deleteSlotEvent(
+          calendarEventId: here, slotId: 'third', day: other.logicalDate);
+      expect(phone.deleted, isEmpty);
+    });
+
+    test('after a new install the event is found again by its look', () async {
+      await _target('device');
+      final google = GoogleCalendarService();
+      final id = await google.createOrUpdateSlotEvent(slot: _slot());
+      await PhoneEventIds.shared.clear();
+      expect(
+          await google.createOrUpdateSlotEvent(
+              slot: _slot(calendarEventId: id)),
+          id);
+      expect(phone.created, hasLength(1));
+
+      // An event the user made is not ours.
+      await PhoneEventIds.shared.clear();
+      phone.stored['7'] = DeviceEventDraft(
+          calendarId: '1',
+          title: _slot().title,
+          start: phone.stored[id]!.start,
+          end: phone.stored[id]!.end);
+      await google.createOrUpdateSlotEvent(slot: _slot(calendarEventId: '7'));
+      expect(phone.updated, isNot(contains('7')));
     });
   });
 

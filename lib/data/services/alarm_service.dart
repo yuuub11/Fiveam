@@ -1,6 +1,7 @@
 import 'ui_prefs_service.dart';
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show PluginUtilities;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -80,6 +81,74 @@ Future<bool> fiveamQuietNow([DateTime? at, SharedPreferences? prefs]) async {
 /// Plans one plain (inexact) reminder. allowWhileIdle: without it a phone
 /// asleep at night (Doze) holds the reminder back for hours. It needs no
 /// exact-alarm permission.
+/// Clock time of a reminder: it stays the same in another time zone.
+String alarmWallKey(Object id) => 'alarm_wall_$id';
+
+String _wall(DateTime at) => at.toLocal().toIso8601String();
+
+/// Moves every saved reminder to its clock time in the zone of the phone now.
+/// One whose time is already over here is dropped, a daily one goes to the
+/// next day.
+Future<void> moveAlarmsToZone(
+  SharedPreferences p, {
+  required DateTime now,
+  required Future<bool> Function(DateTime at, int id) plan,
+  required Future<void> Function(int id) cancel,
+}) async {
+  for (final key in p.getKeys().toList()) {
+    if (!key.startsWith('alarm_at_')) continue;
+    final id = int.tryParse(key.substring('alarm_at_'.length));
+    final wall = DateTime.tryParse(p.getString(alarmWallKey(id ?? '')) ?? '');
+    if (id == null || wall == null) continue;
+    if (wall.millisecondsSinceEpoch == p.getInt(key)) continue;
+    try {
+      var next = wall;
+      if (!next.isAfter(now)) {
+        if (!(p.getBool('alarm_is_habit_$id') ?? false)) {
+          await cancel(id);
+          continue;
+        }
+        next = nextHabitReminder(wall, now,
+            p.getInt('alarm_hm_$id') ?? wall.hour * 60 + wall.minute);
+      }
+      if (!await plan(next, id)) continue;
+      await p.setInt(key, next.millisecondsSinceEpoch);
+      await p.setString(alarmWallKey(id), _wall(next));
+    } catch (e) {
+      debugPrint('[TIME ZONE ALARM] $e');
+    }
+  }
+}
+
+/// Runs in the background after a time zone change (TimeZoneReceiver.kt).
+@pragma('vm:entry-point')
+Future<void> timeZoneCallback() async {
+  if (kReleaseMode) debugPrint = (String? message, {int? wrapWidth}) {};
+  final p = await SharedPreferences.getInstance();
+  await p.reload();
+  await moveAlarmsToZone(p,
+      now: DateTime.now(), plan: planAndroidAlarm, cancel: _dropAlarm);
+}
+
+/// Removes a reminder with its saved data.
+Future<void> _dropAlarm(int id) async {
+  await AndroidAlarmManager.cancel(id);
+  final p = await SharedPreferences.getInstance();
+  for (final k in _alarmKeys(id)) {
+    await p.remove(k);
+  }
+}
+
+List<String> _alarmKeys(Object id) => [
+      'alarm_title_$id',
+      'alarm_body_$id',
+      'alarm_is_habit_$id',
+      'alarm_at_$id',
+      'alarm_hm_$id',
+      'alarm_kind_$id',
+      alarmWallKey(id),
+    ];
+
 @visibleForTesting
 Future<bool> planAndroidAlarm(DateTime at, int id) =>
     AndroidAlarmManager.oneShotAt(
@@ -161,6 +230,7 @@ Future<void> alarmCallback(int id) async {
       final next = nextHabitReminder(
           base, now, p.getInt('alarm_hm_$id') ?? base.hour * 60 + base.minute);
       await p.setInt('alarm_at_$id', next.millisecondsSinceEpoch);
+      await p.setString(alarmWallKey(id), _wall(next));
       // A lost link breaks the daily chain until the app is opened again,
       // so try a few times. A plain (inexact) alarm: the app asks for no
       // exact-alarm permission, a few minutes late is fine for a reminder.
@@ -206,14 +276,7 @@ Future<void> alarmCallback(int id) async {
     if (!isHabit) {
       try {
         final p = prefs ?? await SharedPreferences.getInstance();
-        await Future.wait([
-          p.remove('alarm_title_$id'),
-          p.remove('alarm_body_$id'),
-          p.remove('alarm_is_habit_$id'),
-          p.remove('alarm_at_$id'),
-          p.remove('alarm_hm_$id'),
-          p.remove('alarm_kind_$id'),
-        ]);
+        await Future.wait([for (final k in _alarmKeys(id)) p.remove(k)]);
       } catch (_) {}
       if (!kIsWeb && Platform.isAndroid) {
         try {
@@ -288,6 +351,12 @@ class AlarmService {
     if (!kIsWeb && Platform.isAndroid) {
       try {
         await AndroidAlarmManager.initialize();
+        // For TimeZoneReceiver.kt: it runs this function without the app.
+        final handle = PluginUtilities.getCallbackHandle(timeZoneCallback);
+        if (handle != null) {
+          final p = await SharedPreferences.getInstance();
+          await p.setInt('tz_callback_handle', handle.toRawHandle());
+        }
         unawaited(
           const MethodChannel('com.dailytracker/deep_work')
               .invokeMethod<Object?>('pruneStaleAndroidAlarms')
@@ -369,14 +438,7 @@ class AlarmService {
       final expiredIds = <int>{};
 
       void markExpiredId(String idStr) {
-        toRemove.addAll([
-          'alarm_title_$idStr',
-          'alarm_body_$idStr',
-          'alarm_is_habit_$idStr',
-          'alarm_at_$idStr',
-          'alarm_hm_$idStr',
-          'alarm_kind_$idStr',
-        ]);
+        toRemove.addAll(_alarmKeys(idStr));
         final parsed = int.tryParse(idStr);
         if (parsed != null) expiredIds.add(parsed);
       }
@@ -409,6 +471,7 @@ class AlarmService {
         'alarm_is_habit_',
         'alarm_hm_',
         'alarm_kind_',
+        'alarm_wall_',
       ];
       for (final k in keys) {
         for (final prefix in orphanPrefixes) {
@@ -642,6 +705,7 @@ class AlarmService {
       await prefs.setString('alarm_body_$alarmId', resolvedBody);
       await prefs.setBool('alarm_is_habit_$alarmId', isHabit);
       await prefs.setInt('alarm_at_$alarmId', targetMs);
+      await prefs.setString(alarmWallKey(alarmId), _wall(scheduledTime));
       if (isHabit) {
         await prefs.setInt('alarm_hm_$alarmId',
             clockMinutes ?? scheduledTime.hour * 60 + scheduledTime.minute);
@@ -856,14 +920,8 @@ class AlarmService {
     _activeTimers.remove(alarmId);
     try {
       final prefs = await SharedPreferences.getInstance();
-      await Future.wait([
-        prefs.remove('alarm_title_$alarmId'),
-        prefs.remove('alarm_body_$alarmId'),
-        prefs.remove('alarm_is_habit_$alarmId'),
-        prefs.remove('alarm_at_$alarmId'),
-        prefs.remove('alarm_hm_$alarmId'),
-        prefs.remove('alarm_kind_$alarmId'),
-      ]);
+      await Future.wait(
+          [for (final k in _alarmKeys(alarmId)) prefs.remove(k)]);
     } catch (_) {}
     // Callers do not await this: a plugin error must not escape.
     try {
