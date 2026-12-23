@@ -91,6 +91,15 @@ def notified(title):
     return title in sh("dumpsys notification --noredact")
 
 
+def alarms(name):
+    """The planned alarms, to read after a failed run."""
+    text = "\n".join(line for line in sh("dumpsys alarm").splitlines() if APP in line or "fluttercommunity" in line)
+    text += "\n" + sh(f"cat /data/data/{APP}/shared_prefs/*alarm_manager*.xml")
+    text += "\n" + sh(f"am get-standby-bucket {APP}")
+    (out / f"alarms_{name}.txt").write_text(text, encoding="utf-8")
+    return text
+
+
 def widgets(text, seconds=40):
     sh(f"am start -W -n {HOST}")
     return wait(lambda: text in ui(), seconds)
@@ -182,8 +191,8 @@ sh(f"am kill {APP}")
 if sh(f"pidof {APP}").strip():
     sh(f"kill -9 $(pidof {APP})")
 time.sleep(2)
-check("reminders are planned", APP in sh("dumpsys alarm") and not notified("Smoke alarm"))
-set_clock(start + 3 * 3600)
+check("reminders are planned", "990001" in alarms("1_closed") and not notified("Smoke alarm"))
+set_clock(start + 4 * 3600)
 check("reminder rings with the app closed", wait(lambda: notified("Smoke alarm closed"), 180, 5))
 sh("cmd statusbar expand-notifications")
 time.sleep(2)
@@ -196,8 +205,10 @@ check("the later reminder waits", not notified("Smoke alarm reboot"))
 adb("reboot")
 time.sleep(15)
 booted()
-set_clock(start + 8 * 3600)
+alarms("2_after_boot")
+set_clock(start + 9 * 3600)
 check("reminder rings after a reboot", wait(lambda: notified("Smoke alarm reboot"), 180, 5))
+alarms("3_end")
 set_clock(start + 24 * 3600)
 check("widget moves to the next day", widgets("Smoke tomorrow", 60) and "Smoke today" not in ui())
 shot("6_widgets_next_day")
