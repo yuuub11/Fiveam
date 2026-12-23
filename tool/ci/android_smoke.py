@@ -3,6 +3,7 @@
 Usage: python tool/ci/android_smoke.py <debug.apk> <output folder>
 The APK is built from tool/android_smoke.dart. Needs a rootable image.
 """
+import atexit
 import datetime
 import pathlib
 import re
@@ -94,6 +95,15 @@ def widgets(text, seconds=40):
     sh(f"am start -W -n {HOST}")
     return wait(lambda: text in ui(), seconds)
 
+
+def summary():
+    """Also after a crash of this script: what was checked so far."""
+    lines = ["| Check | Result | Note |", "|---|---|---|"]
+    lines += [f"| {n} | {'pass' if ok else '**FAIL**'} | {note} |" for n, ok, note in results]
+    (out / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+atexit.register(summary)
 
 booted()
 sh("settings put global auto_time 0; settings put global auto_time_zone 0")
@@ -199,7 +209,4 @@ crashes = [line for line in log.splitlines()
            if "[UNCAUGHT]" in line or f"Process: {APP}" in line or f"ANR in {APP}" in line]
 check("no crashes", not crashes, "; ".join(crashes[:3]))
 
-lines = ["| Check | Result | Note |", "|---|---|---|"]
-lines += [f"| {n} | {'pass' if ok else '**FAIL**'} | {note} |" for n, ok, note in results]
-(out / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 sys.exit(0 if all(ok for _, ok, _ in results) else 1)
