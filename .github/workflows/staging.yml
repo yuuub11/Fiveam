@@ -350,7 +350,7 @@ jobs:
           $iscc = Find-Iscc
           # The ARM64 runner image may not have Inno Setup.
           if (-not $iscc) {
-            Invoke-Checked 'choco install innosetup' { choco install innosetup --no-progress -y }
+            Invoke-Checked 'choco install innosetup' { choco install innosetup --version=6.7.1 --no-progress -y }
             $iscc = Find-Iscc
           }
           if (-not $iscc) { throw 'Inno Setup (ISCC.exe) not found on the runner.' }

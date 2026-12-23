@@ -16,6 +16,7 @@ import '../../core/utils/color_hex.dart';
 import '../../core/utils/json_list.dart';
 import '../../core/utils/lru_cache.dart';
 import 'corrupt_copy.dart';
+import 'secret_store.dart';
 import 'xp_ledger.dart';
 
 class DeepWorkService {
@@ -66,13 +67,36 @@ class DeepWorkService {
     await p.setInt(xpKey, l.total);
   }
 
-  static String deviceId(SharedPreferences p) {
-    var id = p.getString(deviceIdKey);
-    if (id == null || id.isEmpty) {
-      id = 'd${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
-      p.setString(deviceIdKey, id);
+  static String _newDeviceId() =>
+      'd${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
+
+  static Future<String> deviceId(SharedPreferences p) async {
+    // Android copies the prefs to a new phone: the id lives in the key store.
+    // An old id in the prefs may be another phone's, so it is not reused (its
+    // XP stays in the ledger).
+    if (!kIsWeb && Platform.isAndroid) {
+      final id = await SecretStore.deviceId(_newDeviceId);
+      if (id != null) {
+        await p.remove(deviceIdKey);
+        return id;
+      }
     }
+    final old = p.getString(deviceIdKey);
+    if (old != null && old.isNotEmpty) return old;
+    final id = _newDeviceId();
+    await p.setString(deviceIdKey, id);
     return id;
+  }
+
+  /// Keeps a ledger that cannot be read: the next write replaces it.
+  static Future<void> _keepBrokenLedger(SharedPreferences p) async {
+    final raw = p.getString(xpLedgerKey);
+    if (raw == null) return;
+    try {
+      jsonDecode(raw);
+    } catch (_) {
+      await keepCorruptCopy(p, xpLedgerKey, '$raw|xp=${p.getInt(xpKey) ?? 0}');
+    }
   }
 
   /// The last session that got its XP.
@@ -87,11 +111,14 @@ class DeepWorkService {
   /// new total.
   Future<int> addXp(int xp, {String? sessionId}) async {
     final p = await SharedPreferences.getInstance();
+    final device = await deviceId(p);
+    await _keepBrokenLedger(p);
+    // No await from here to the write: two calls at once cannot lose XP.
     final l = readLedger(p);
     if (sessionId != null && p.getString(_xpSessionKey) == sessionId) {
       return l.total;
     }
-    final next = l.add(deviceId(p), xp);
+    final next = l.add(device, xp);
     await Future.wait([
       writeLedger(p, next),
       if (sessionId != null) p.setString(_xpSessionKey, sessionId),
@@ -278,7 +305,8 @@ class DeepWorkService {
             'text': colorToHex(AppTheme.text),
             'text2': colorToHex(AppTheme.text2),
             'surface': colorToHex(AppTheme.surface2),
-            'line': colorToHex(AppTheme.line),
+            // With its alpha: a thin see-through border, as in the app.
+            'line': '#${AppTheme.line.toARGB32().toRadixString(16).padLeft(8, '0')}',
             'accent': colorToHex(AppTheme.accentFill),
             'accentFg': colorToHex(AppTheme.accentFg),
           },
@@ -288,6 +316,9 @@ class DeepWorkService {
                 'The phone is locked until the session ends.'),
             'back': tr('Повернутися до фокусу', 'Back to focus'),
             'apps': tr('Дозволені додатки', 'Allowed apps'),
+            'needUsage': tr(
+                'Щоб відкрити додаток, дайте Fiveam доступ до статистики використання',
+                'To open an app, give Fiveam usage access'),
             'min': tr('хв', 'min'),
           },
         });
@@ -329,10 +360,14 @@ class DeepWorkService {
     }
   }
 
-  Future<void> stopLockOverlay() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_activeEndEpochKey);
-    await prefs.remove(_activeDurationMinsKey);
+  /// [keepSession]: the finished session was not saved; the next start tries
+  /// again.
+  Future<void> stopLockOverlay({bool keepSession = false}) async {
+    if (!keepSession) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_activeEndEpochKey);
+      await prefs.remove(_activeDurationMinsKey);
+    }
 
     if (kIsWeb) return;
     if (Platform.isAndroid) {

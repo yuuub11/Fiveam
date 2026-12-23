@@ -21,6 +21,9 @@ import '../../core/utils/server_clock.dart';
 export '../../domain/models/habit.dart';
 
 
+/// What [HabitsStorageService.addHabit] did.
+enum HabitAdd { created, restored, existing }
+
 class HabitsStorageService extends ChangeNotifier {
   // Collections in RecordStore (SQLite on Android and Windows).
   static const String _storageKey = RecordStore.habits;
@@ -212,6 +215,9 @@ class HabitsStorageService extends ChangeNotifier {
   Future<void> clearAllHabitsData() async {
     // An explicit reset: the user wants the store empty, read or not.
     _loadFailed = false;
+    for (final h in _habitsCache) {
+      _cancelReminder(h.id);
+    }
     _habitsCache.clear();
     _doneDays = {};
     _logsChanged();
@@ -421,11 +427,12 @@ class HabitsStorageService extends ChangeNotifier {
     return v1[b.length];
   }
 
-  StoredHabit? findDuplicate(String newTitle) {
+  StoredHabit? findDuplicate(String newTitle, {bool activeOnly = false}) {
     final normNew = normalizeTitle(newTitle);
     if (normNew.isEmpty) return null;
 
     for (final h in _habitsCache) {
+      if (activeOnly && h.isArchived) continue;
       final normExisting = normalizeTitle(h.title);
       if (normExisting == normNew) return h;
 
@@ -451,11 +458,9 @@ class HabitsStorageService extends ChangeNotifier {
     final existing = findDuplicate(habit.title);
     if (existing != null) {
       if (existing.isArchived) {
-        final unarchived = existing.copyWith(
-          isArchived: false,
-          clearArchivedOn: true,
-          updatedAt: ServerClock.now(),
-        );
+        final unarchived = existing
+            .restored(LogicalDateHelper.currentLogicalDate())
+            .copyWith(updatedAt: ServerClock.now());
         final idx = _habitsCache.indexWhere((h) => h.id == existing.id);
         _habitsCache[idx] = unarchived;
         await _persistHabits();
@@ -467,7 +472,49 @@ class HabitsStorageService extends ChangeNotifier {
       }
       return existing;
     }
+    return _insertHabit(habit);
+  }
 
+  /// Adds a habit the user made by hand or by voice. An archived habit of the
+  /// same title comes back with the new settings and its old marks; an active
+  /// one stays as it is. [fuzzy]: a similar active title counts as the same.
+  Future<({StoredHabit habit, HabitAdd result})> addHabit(
+    StoredHabit habit, {
+    bool fuzzy = false,
+  }) async {
+    if (!_isInitialized) await init();
+    final title = normalizeTitle(habit.title);
+    final same = title.isEmpty
+        ? const <StoredHabit>[]
+        : _habitsCache.where((h) => normalizeTitle(h.title) == title).toList();
+    var active = same.where((h) => !h.isArchived).firstOrNull;
+    if (active == null && fuzzy && same.isEmpty) {
+      final like = findDuplicate(habit.title, activeOnly: true);
+      if (like != null) active = like;
+    }
+    if (active != null) return (habit: active, result: HabitAdd.existing);
+    final old = same.firstOrNull;
+    if (old == null) {
+      return (habit: await _insertHabit(habit), result: HabitAdd.created);
+    }
+    final back = habit.copyWith(
+      id: old.id,
+      createdAt: old.createdAt,
+      isArchived: false,
+      clearArchivedOn: true,
+      pauses: old.restored(LogicalDateHelper.currentLogicalDate()).pauses,
+      updatedAt: ServerClock.now(),
+    );
+    _habitsCache[_habitsCache.indexWhere((h) => h.id == old.id)] = back;
+    _refreshDerived(back.id);
+    await _persistHabits();
+    notifyListeners();
+    _syncReminder(back);
+    unawaited(SyncPort.instance.pushHabit(back));
+    return (habit: back, result: HabitAdd.restored);
+  }
+
+  Future<StoredHabit> _insertHabit(StoredHabit habit) async {
     habit = habit.copyWith(updatedAt: ServerClock.now());
     final idx = _habitsCache.indexWhere((h) => h.id == habit.id);
     if (idx != -1) {
@@ -699,6 +746,23 @@ class HabitsStorageService extends ChangeNotifier {
     }
   }
 
+  /// Saves an edit of one habit; the others stay as the store has them. A
+  /// habit deleted meanwhile does not come back.
+  Future<void> updateHabit(StoredHabit habit) async {
+    if (!_isInitialized) await init();
+    if (!_habitsCache.any((h) => h.id == habit.id)) return;
+    await saveAllHabits(
+        [for (final h in _habitsCache) h.id == habit.id ? habit : h]);
+  }
+
+  /// Puts the habits in the order of [ids]; habits not in it go after them.
+  Future<void> reorderHabits(List<String> ids) async {
+    if (!_isInitialized) await init();
+    final byId = {for (final h in _habitsCache) h.id: h};
+    final first = [for (final id in ids) ?byId.remove(id)];
+    await saveAllHabits([...first, ...byId.values]);
+  }
+
   /// Re-plans the reminder of every habit. Called after a change of the
   /// notification switches or quiet hours: reminders already planned must
   /// follow the new settings (scheduleAlarm checks both).
@@ -751,14 +815,14 @@ class HabitsStorageService extends ChangeNotifier {
       final today = LogicalDateHelper.formatKey(
         LogicalDateHelper.currentLogicalDate(),
       );
-      _habitsCache[idx] = _habitsCache[idx].copyWith(
-        isArchived: archive,
-        // Archived today: today and later are not expected. Back from the
-        // archive: expected again from now on.
-        archivedOn: archive ? today : null,
-        clearArchivedOn: !archive,
-        updatedAt: ServerClock.now(),
-      );
+      final h = _habitsCache[idx];
+      // Archived today: today and later are not expected. Back from the
+      // archive: expected again from now on, the gap is a pause.
+      _habitsCache[idx] = (archive
+              ? h.copyWith(isArchived: true, archivedOn: today)
+              : h.restored(LogicalDateHelper.currentLogicalDate()))
+          .copyWith(updatedAt: ServerClock.now());
+      _refreshDerived(id);
       await _persistHabits();
       notifyListeners();
       unawaited(SyncPort.instance.pushHabit(_habitsCache[idx]));
@@ -901,12 +965,15 @@ class HabitsStorageService extends ChangeNotifier {
     return count;
   }
 
-  bool isCompletedToday(String habitId) {
-    if (isExplicitlyCompletedToday(habitId)) return true;
+  /// Today has a mark. A met weekly or monthly goal is [isGoalMet].
+  bool isCompletedToday(String habitId) => isExplicitlyCompletedToday(habitId);
+
+  /// The weekly or monthly goal is met: nothing more is expected in it.
+  bool isGoalMet(String habitId) {
     final idx = _habitsCache.indexWhere((h) => h.id == habitId);
     if (idx == -1) return false;
     final habit = _habitsCache[idx];
-    final type = habit.repeatType.toLowerCase();
+    final type = habit.planType.toLowerCase();
     if (type == 'weekly') {
       return isWeeklyGoalSatisfied(habitId);
     }
@@ -1019,7 +1086,7 @@ class HabitsStorageService extends ChangeNotifier {
     // day is kept, however old (the user's decision: no history is lost).
     final added = <HabitLogRecord>[];
     for (final r in records) {
-      if (r.habitId.isEmpty || r.logicalDate.isEmpty) continue;
+      if (r.habitId.isEmpty || !_isDayKey(r.logicalDate)) continue;
       if (_doneDaysFor(r.habitId).contains(r.logicalDate)) continue;
       _dayChanged(r.habitId, r.logicalDate, done: true);
       added.add(r);
@@ -1176,7 +1243,8 @@ class HabitsStorageService extends ChangeNotifier {
   /// The key of a cached streak: the habit, what the rule reads from it,
   /// and today (an undone today does not break the streak).
   String _streakKey(StoredHabit h, String kind) =>
-      '${h.id}|$kind|${h.activeDays.join()}|${h.repeatType}|${h.frequency}|'
+      '${h.id}|$kind|${h.plannedDays.join()}|${h.planType}|${h.frequency}|'
+      '${h.pauses.join()}|'
       '${h.createdAt.millisecondsSinceEpoch}|'
       '${LogicalDateHelper.formatKey(LogicalDateHelper.currentLogicalDate())}';
 
@@ -1226,6 +1294,18 @@ class HabitsStorageService extends ChangeNotifier {
         ...coveredDateKeysView(habitId),
       };
 
+  /// Days that are not misses: covered by a met plan or spent in the archive.
+  Set<String> freeDateKeys(String habitId) {
+    final h = _habitsCache.where((h) => h.id == habitId).firstOrNull;
+    return {
+      ...coveredDateKeysView(habitId),
+      if (h != null)
+        for (final (from, to) in h.pauseRanges)
+          for (var d = _utcDay(from); d.isBefore(_utcDay(to)); d = d.add(_oneDay))
+            LogicalDateHelper.formatKey(d),
+    };
+  }
+
   /// [getCompletedDateKeys] without the copy, for drawing (read only).
   Set<String> completedDateKeysView(String habitId) =>
       UnmodifiableSetView(_doneDaysFor(habitId));
@@ -1235,7 +1315,7 @@ class HabitsStorageService extends ChangeNotifier {
     final i = _habitsCache.indexWhere((h) => h.id == habitId);
     if (i == -1) return const <String>{};
     final h = _habitsCache[i];
-    if (h.repeatType != 'Weekly' && h.repeatType != 'Monthly') {
+    if (h.planType != 'Weekly' && h.planType != 'Monthly') {
       return const <String>{};
     }
     final cached = _coveredCache['$habitId|${h.repeatType}|${h.frequency}'] ??=
@@ -1340,12 +1420,14 @@ class HabitsStorageService extends ChangeNotifier {
 
   int _computeBestStreak(int i) {
     final habitId = _habitsCache[i].id;
+    // No schedule: nothing can be missed, every mark adds.
+    if (!_habitsCache[i].repeatEnabled) return _doneDaysFor(habitId).length;
     // The read-only index: no copy of the set for each count.
     return bestStreakOf(
       _doneDaysFor(habitId),
       _habitsCache[i].activeDays,
       LogicalDateHelper.currentLogicalDate(),
-      covered: coveredDateKeysView(habitId),
+      covered: freeDateKeys(habitId),
     );
   }
 
@@ -1408,7 +1490,6 @@ class HabitsStorageService extends ChangeNotifier {
   static int weekdayOfDayNumber(int n) => (n + 3) % 7 + 1;
 
   /// The day number of a 'yyyy-MM-dd' key; null when it is not one.
-  @visibleForTesting
   static int? dayNumberOfKey(String k) {
     if (k.length != 10 || k.codeUnitAt(4) != 45 || k.codeUnitAt(7) != 45) {
       return null;
@@ -1443,6 +1524,7 @@ class HabitsStorageService extends ChangeNotifier {
     final habitId = habit.id;
 
     final completedDates = _doneDaysFor(habitId);
+    if (!habit.repeatEnabled) return completedDates.length;
     final done = <int>{};
     var earliest = 0x7fffffff;
     for (final k in completedDates) {
@@ -1465,7 +1547,7 @@ class HabitsStorageService extends ChangeNotifier {
     if (earliest < stop) stop = earliest;
     if (stop < _year2000) stop = _year2000;
     // Days the weekly plan already covers neither count nor break it.
-    final covered = coveredDateKeysView(habitId);
+    final covered = freeDateKeys(habitId);
     final skip = <int>{
       for (final k in covered) ?dayNumberOfKey(k),
     };

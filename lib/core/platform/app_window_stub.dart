@@ -1,7 +1,7 @@
 // Web stand-in for the parts of `package:window_manager/legacy.dart` that
 // the app uses (see app_window.dart). Web has no desktop window, so every
 // call does nothing.
-import 'dart:ui' show Color, Size;
+import 'dart:ui' show Brightness, Color, Size;
 
 class WindowOptions {
   const WindowOptions({
@@ -30,6 +30,7 @@ class _NoWindow {
   Future<void> setAlwaysOnTop(bool isAlwaysOnTop) async {}
   Future<void> setTitle(String title) async {}
   Future<void> setIcon(String iconPath) async {}
+  Future<void> setBrightness(Brightness brightness) async {}
 }
 
 final windowManager = _NoWindow();

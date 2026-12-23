@@ -27,6 +27,9 @@ abstract interface class SyncPort {
   Future<void> pushHabitLog(HabitLogRecord record);
   Future<void> deleteHabitLog(String habitId, String logicalDate);
 
+  /// Merges every local habit day into the cloud (after a backup restore).
+  Future<void> pushHabitYears();
+
   Future<void> pushSubjectTask(SubjectTask task);
   Future<void> pushSubjectTasks(List<SubjectTask> tasks);
   Future<void> deleteSubjectTask(String id);

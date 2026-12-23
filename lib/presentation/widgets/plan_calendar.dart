@@ -1,4 +1,5 @@
 import '../../data/services/settings_service.dart';
+import '../../data/services/tasks_storage_service.dart';
 import '../../data/services/ui_prefs_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -799,7 +800,14 @@ class _EventEditorState extends State<_EventEditor> {
   bool _busy = false;
 
   GoogleCalendarEventItem? get _e => widget.event;
-  bool get _readOnly => _e?.readOnly ?? false;
+  bool get _readOnly => (_e?.readOnly ?? false) || _fromPlan;
+
+  /// An event made from a plan item: an edit here would not reach the plan,
+  /// its reminder and the widget.
+  late final bool _fromPlan;
+
+  /// The end went past midnight by itself (not a picked end date).
+  bool _endWrapped = false;
   bool get _google => ExternalCalendarService().source == CalendarSource.google;
   bool get _instance => _e?.recurringEventId != null;
 
@@ -807,6 +815,8 @@ class _EventEditorState extends State<_EventEditor> {
   void initState() {
     super.initState();
     final e = _e;
+    _fromPlan = e != null &&
+        TasksStorageService().allSlots.any((s) => s.calendarEventId == e.id);
     _title = TextEditingController(text: e?.summary ?? '');
     _place = TextEditingController(text: e?.location ?? '');
     _notes = TextEditingController(text: e?.description ?? '');
@@ -832,16 +842,19 @@ class _EventEditorState extends State<_EventEditor> {
       _end = TimeOfDay.fromDateTime(end);
     } else {
       _startDate = _dateOnly(widget.day);
-      final now = TimeOfDay.now();
+      final clock = LogicalDateHelper.clock();
+      final now = TimeOfDay.fromDateTime(clock);
       _start = CupertinoWheelTimePicker.snapToNextHour(now);
-      // After 23:00 the next full hour is 00:00 of the next day.
-      if (_start.hour * 60 + _start.minute < now.hour * 60 + now.minute) {
+      // Today after 23:00 the next full hour is 00:00 of the next day.
+      if (_sameDay(widget.day, clock) &&
+          _start.hour * 60 + _start.minute < now.hour * 60 + now.minute) {
         _startDate = LogicalDateHelper.addDays(_startDate, 1);
       }
       _endDate = _startDate;
       _end = CupertinoWheelTimePicker.addOneHour(_start);
       if (_end.hour < _start.hour) {
         _endDate = LogicalDateHelper.addDays(_endDate, 1);
+        _endWrapped = true;
       }
     }
   }
@@ -901,7 +914,10 @@ class _EventEditorState extends State<_EventEditor> {
   Future<void> _pickEndDate() async {
     final d = await _pickDate(_endDate);
     if (d == null || !mounted) return;
-    setState(() => _endDate = d.isBefore(_startDate) ? _startDate : d);
+    setState(() {
+      _endDate = d.isBefore(_startDate) ? _startDate : d;
+      _endWrapped = false;
+    });
   }
 
   Future<void> _pickTime(bool start) async {
@@ -922,9 +938,14 @@ class _EventEditorState extends State<_EventEditor> {
         _end = TimeOfDay.fromDateTime(newEnd);
       } else {
         _end = t;
+        if (_endWrapped) {
+          _endDate = _startDate;
+          _endWrapped = false;
+        }
         if (!_endDt.isAfter(_startDt)) {
           // Ends after midnight.
           _endDate = LogicalDateHelper.addDays(_startDate, 1);
+          _endWrapped = true;
         }
       }
     });
@@ -1385,7 +1406,10 @@ class _EventEditorState extends State<_EventEditor> {
       title: _e == null
           ? tr('Нова подія', 'New event')
           : tr('Подія', 'Event'),
-      subtitle: _readOnly
+      subtitle: _fromPlan
+          ? tr('Це пункт плану. Змініть його в розкладі дня.',
+              'This is a plan item. Edit it in the day plan.')
+          : _readOnly
           ? tr('Цей календар лише для перегляду', 'This calendar is read only')
           : null,
       showClose: true,

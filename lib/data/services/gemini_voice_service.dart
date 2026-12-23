@@ -16,8 +16,27 @@ export 'parsed_voice_item.dart';
 
 class GeminiVoiceService {
   /// One client for all AI requests (model fallbacks reuse the connection).
-  static final http.Client _defaultHttp = http.Client();
+  static http.Client _defaultHttp = http.Client();
   static http.Client get _http => httpForTest ?? _defaultHttp;
+
+  /// Stops every request that still runs (the quick-add sheet closed).
+  static void cancelRequests() {
+    if (_running == 0) return;
+    _defaultHttp.close();
+    _defaultHttp = http.Client();
+  }
+
+  /// Requests in progress.
+  static int _running = 0;
+
+  static Future<T> _tracked<T>(Future<T> Function() op) async {
+    _running++;
+    try {
+      return await op();
+    } finally {
+      _running--;
+    }
+  }
 
   /// Tests: a fake HTTP client for AI requests.
   @visibleForTesting
@@ -25,9 +44,10 @@ class GeminiVoiceService {
 
   final String apiKey;
   static String? _cachedWorkingModel;
-  static String? _cachedWorkingGroqModel;
   static DateTime? _cachedModelAt;
-  static DateTime? _cachedGroqModelAt;
+
+  /// The working chat model of Groq and of OpenAI, each on its own.
+  static final Map<AiKind?, (String, DateTime)> _workingChatModel = {};
 
   /// A fallback model that worked once (for example after a 429 on the
   /// main one) is tried first for 30 minutes only: then the main model gets
@@ -40,11 +60,13 @@ class GeminiVoiceService {
       ? _cachedWorkingModel
       : null;
 
-  static String? get _freshGroqModel =>
-      _cachedGroqModelAt != null &&
-          DateTime.now().difference(_cachedGroqModelAt!) < _modelCacheTtl
-      ? _cachedWorkingGroqModel
-      : null;
+  String? get _freshChatModel {
+    final known = _workingChatModel[AiConsent.kindOf(apiKey)];
+    return known != null &&
+            DateTime.now().difference(known.$2) < _modelCacheTtl
+        ? known.$1
+        : null;
+  }
 
   /// How long one Gemini answer may take before the next step.
   static const _geminiTimeout = Duration(seconds: 45);
@@ -61,11 +83,34 @@ class GeminiVoiceService {
   static final Map<(String, String), DateTime> _limitedUntil = {};
   static final _retryDelay = RegExp(r'"retryDelay":\s*"(\d+)');
 
-  void _noteLimit(String model, Object error) {
-    final m = _retryDelay.firstMatch(error.toString());
-    if (m == null || !error.toString().contains(' 429 ')) return;
-    _limitedUntil[(apiKey, model)] =
-        DateTime.now().add(Duration(seconds: int.parse(m[1]!)));
+  /// Groq and OpenAI: "Please try again in 1m7.5s".
+  static final _tryAgainIn =
+      RegExp(r'try again in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)(ms|s))?');
+
+  /// [retryAfter]: the Retry-After header, in seconds.
+  void _noteLimit(String model, Object error, {String? retryAfter}) {
+    final text = error.toString();
+    if (!text.contains(' 429 ')) return;
+    final wait = retryWait(text, retryAfter: retryAfter);
+    if (wait != null) _limitedUntil[(apiKey, model)] = DateTime.now().add(wait);
+  }
+
+  /// How long a 429 answer asks to wait, or null when it does not say.
+  @visibleForTesting
+  static Duration? retryWait(String text, {String? retryAfter}) {
+    final header = num.tryParse(retryAfter?.trim() ?? '');
+    if (header != null) return Duration(seconds: header.ceil());
+    final g = _retryDelay.firstMatch(text);
+    if (g != null) return Duration(seconds: int.parse(g[1]!));
+    final m = _tryAgainIn.firstMatch(text);
+    if (m == null) return null;
+    final last = double.tryParse(m[3] ?? '') ?? 0;
+    final wait = Duration(
+      hours: int.tryParse(m[1] ?? '') ?? 0,
+      minutes: int.tryParse(m[2] ?? '') ?? 0,
+      milliseconds: (m[4] == 'ms' ? last : last * 1000).ceil(),
+    );
+    return wait == Duration.zero ? null : wait;
   }
 
   /// [models] without the ones over their limit (all of them when each is).
@@ -87,10 +132,13 @@ class GeminiVoiceService {
     return t.contains('API_KEY_INVALID') ||
         t.contains('API key not valid') ||
         t.contains('PERMISSION_DENIED') ||
+        _badKeyStatus.hasMatch(t) ||
         t.contains('SocketException') ||
         t.contains('Failed host lookup') ||
         t.contains('ClientException');
   }
+
+  static final _badKeyStatus = RegExp(r'^Exception: \S+ (?:API|speech HTTP) 40[13] ');
 
   /// Builds an ordered, deduplicated model candidate list: optional user
   /// [override] first, then [cached] (if in defaults), then [defaults].
@@ -382,7 +430,7 @@ class GeminiVoiceService {
     final detected = detectAudioFormat(audioBytes, fallbackMimeType: mimeType);
     Object? lastError;
 
-    for (final modelName in models) {
+    for (final modelName in _withinLimit(models)) {
       final request =
           http.MultipartRequest(
               'POST',
@@ -406,9 +454,9 @@ class GeminiVoiceService {
       try {
         // The send covers the upload: a long recording on a slow uplink needs
         // more than 20 s.
-        final streamed = await _http
+        final streamed = await _tracked(() => _http
             .send(request)
-            .timeout(uploadTimeout(audioBytes.length, const Duration(seconds: 20)));
+            .timeout(uploadTimeout(audioBytes.length, const Duration(seconds: 20))));
         // The body can stall too (connection lost while it arrives).
         final response = await http.Response.fromStream(
           streamed,
@@ -420,6 +468,8 @@ class GeminiVoiceService {
         lastError = Exception(
           '$_serviceName speech HTTP ${response.statusCode} ($modelName): ${response.body}',
         );
+        _noteLimit(modelName, lastError,
+            retryAfter: response.headers['retry-after']);
         if (response.statusCode != 404 &&
             response.statusCode != 429 &&
             response.statusCode < 500) {
@@ -427,6 +477,9 @@ class GeminiVoiceService {
         }
       } catch (e) {
         lastError = e is Exception ? e : Exception('$e');
+        // No network or no answer: the next model would get the whole
+        // recording again and fail the same way.
+        if (_stopsAllModels(e)) break;
       }
     }
     throw lastError ?? Exception('$_serviceName transcription failed');
@@ -462,11 +515,11 @@ class GeminiVoiceService {
       },
     ];
 
-    final modelsToTry = resolvedModels(
+    final modelsToTry = _withinLimit(resolvedModels(
       _candidateModels,
       cached: _freshModel,
       override: SettingsService().cachedSettings.customAiModel,
-    );
+    ));
 
     dynamic lastError;
     // One time budget for all models, as in _generateWithFallback: the same
@@ -484,6 +537,7 @@ class GeminiVoiceService {
           }
         } catch (e) {
           lastError = e;
+          _noteLimit(modelName, e);
           if (_stopsAllModels(e)) break;
           // The error holds the answer body: debug builds only.
           if (kDebugMode) {
@@ -562,7 +616,7 @@ class GeminiVoiceService {
         .join();
   }
 
-  (List<Map<String, dynamic>>, bool, int?)? _lastBodySig;
+  (List<Map<String, dynamic>>, bool, int?, Map<String, dynamic>?)? _lastBodySig;
   String? _lastBody;
 
   /// Drops the encoded request (it can hold a whole recording).
@@ -585,11 +639,12 @@ class GeminiVoiceService {
     // The same parts go to every model in turn: the body (with the audio
     // as base64, ~19 MB for a long recording) is encoded once, not again
     // for each model.
-    final sig = (parts, json, maxOutputTokens);
+    final sig = (parts, json, maxOutputTokens, schema);
     final body = _lastBodySig != null &&
             identical(_lastBodySig!.$1, parts) &&
             _lastBodySig!.$2 == json &&
-            _lastBodySig!.$3 == maxOutputTokens
+            _lastBodySig!.$3 == maxOutputTokens &&
+            identical(_lastBodySig!.$4, schema)
         ? _lastBody!
         : jsonEncode(
             buildGeminiRequest(
@@ -601,7 +656,7 @@ class GeminiVoiceService {
           );
     _lastBodySig = sig;
     _lastBody = body;
-    final response = await _http
+    final response = await _tracked(() => _http
         .post(
           Uri.parse('$geminiEndpoint/$modelName:generateContent'),
           headers: {
@@ -610,7 +665,7 @@ class GeminiVoiceService {
           },
           body: body,
         )
-        .timeout(timeout ?? uploadTimeout(body.length, _geminiTimeout));
+        .timeout(timeout ?? uploadTimeout(body.length, _geminiTimeout)));
     final text = utf8.decode(response.bodyBytes);
     if (response.statusCode != 200) {
       throw Exception('Gemini API ${response.statusCode} ($modelName): $text');
@@ -679,11 +734,11 @@ class GeminiVoiceService {
     String systemPrompt,
     String userMessage,
   ) async {
-    final modelsToTry = resolvedModels(
+    final modelsToTry = _withinLimit(resolvedModels(
       _isOpenAiKey ? _openAiCandidateModels : _groqCandidateModels,
-      cached: _freshGroqModel,
+      cached: _freshChatModel,
       override: SettingsService().cachedSettings.customAiModel,
-    );
+    ));
 
     dynamic lastError;
     var fatal = false;
@@ -715,7 +770,7 @@ class GeminiVoiceService {
           final rf = groqResponseFormat(format);
           if (rf != null) bodyMap['response_format'] = rf;
 
-          final response = await _http
+          final response = await _tracked(() => _http
               .post(
                 Uri.parse(_isOpenAiKey
                     ? openAiChatEndpoint
@@ -728,7 +783,7 @@ class GeminiVoiceService {
               )
               .timeout(left < const Duration(seconds: 15)
                   ? left
-                  : const Duration(seconds: 15));
+                  : const Duration(seconds: 15)));
 
           if (response.statusCode >= 200 && response.statusCode < 300) {
             final decoded =
@@ -746,11 +801,20 @@ class GeminiVoiceService {
             if (choices != null && choices.isNotEmpty) {
               final content = choices.first['message']?['content'] as String?;
               if (content != null && content.trim().isNotEmpty) {
-                _cachedWorkingGroqModel = modelName;
-                _cachedGroqModelAt = DateTime.now();
+                _workingChatModel[AiConsent.kindOf(apiKey)] =
+                    (modelName, DateTime.now());
                 return content.trim();
               }
             }
+            Object? refusal;
+            if (choices != null && choices.isNotEmpty) {
+              final message = choices.first['message'];
+              if (message is Map) refusal = message['refusal'];
+            }
+            lastError = Exception(refusal is String && refusal.isNotEmpty
+                ? '$_serviceName refused ($modelName): $refusal'
+                : '$_serviceName gave an empty answer ($modelName)');
+            break;
           }
 
           // If model_not_found (404) or decommissioned, skip directly to next model
@@ -761,13 +825,18 @@ class GeminiVoiceService {
             );
             break;
           }
-          // 400: this format is not supported by the model; try the next one.
-          if (response.statusCode == 400 && format != groqFormats.last) {
-            continue;
-          }
           lastError = Exception(
             '$_serviceName API error ${response.statusCode} ($modelName): ${response.body}',
           );
+          // 400 about the answer format: the model does not support it, try
+          // the next one. Another 400 is the same with every format.
+          if (response.statusCode == 400 &&
+              format != groqFormats.last &&
+              _formatError.hasMatch(response.body)) {
+            continue;
+          }
+          _noteLimit(modelName, lastError,
+              retryAfter: response.headers['retry-after']);
           // A bad key fails for every model; a 429 limit is per model.
           if (response.statusCode == 401 || response.statusCode == 403) {
             fatal = true;
@@ -789,6 +858,10 @@ class GeminiVoiceService {
     }
     throw lastError ?? Exception('All $_serviceName models failed');
   }
+
+  static final _formatError = RegExp(
+      r'response_format|json_schema|json_object|json_validate|structured|schema',
+      caseSensitive: false);
 
   /// Groq answer formats, strictest first.
   static const groqFormats = ['schema', 'object', 'none'];

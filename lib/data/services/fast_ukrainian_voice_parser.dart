@@ -272,6 +272,7 @@ class FastUkrainianVoiceParser {
       (r'потом', 'потім'),
       (r'в\s+час\s+дня', 'о 13:00'),
       (r'в\s+час\s+ночи', 'о 01:00'),
+      (r'ночи', 'ночі'),
       (r'пятнадцать(?=\s+минут)', '15'),
       (r'двадцать(?=\s+минут)', '20'),
       (r'тридцать(?=\s+минут)', '30'),
@@ -375,7 +376,8 @@ class FastUkrainianVoiceParser {
   /// Letters of the words in [_ruWords]: without them the table is skipped.
   static final RegExp _ruHint = RegExp(
     r'завтра|сегод|кажд|часа|утр|вечер|ежедн|недел|будн|выход|втор|сред|четверг|пятниц|'
-    r'суббот|воскр|следующ|выходн|потом|января|февраля|марта|апреля|мая|июня|июля|августа|бря|пол|noon|midnight|опів|напомн|минут|(?:^|\s)к\s',
+    r'суббот|воскр|следующ|выходн|потом|января|февраля|марта|апреля|мая|июня|июля|августа|бря|пол|noon|midnight|опів|напомн|минут|месяц|ночи(?![а-яіїєґ])|(?:^|\s)к\s|'
+    r'(?:^|\s)в\s+(?:час|два|три|четыре|пять|шесть|семь|восемь|девять|десять|одиннадцать|двенадцать)(?![а-яёіїєґ])',
     caseSensitive: false,
   );
 
@@ -647,6 +649,22 @@ class FastUkrainianVoiceParser {
       ' ', _ci(r'(о|об|в|у|на)\s+([01]?\d|2[0-3])\s+([0-5]\d)(?![:.\d])(?!\s*(?:січн|лютог|березн|квітн|травн|червн|липн|серпн|вересн|жовтн|листопад|грудн|хв|грн|грив|раз|шт|кг|км|люд|год|числ|відс|%|\p{L}+(?:ів|ок|ей|ць|их)(?!\p{L})))'),
       (m) => '${m[1]} ${m[2]}:${m[3]}',
     ),
+    // "mon and wed" -> "every monday and wednesday": two days are a routine.
+    (
+      ' and ', _ci('(?:(?:on|every)\\s+)?(?<!\\p{L})($_enDay)\\s+and\\s+($_enDay)(?!\\p{L})'),
+      (m) => 'every ${_fullEnDay(m[1]!)} and ${_fullEnDay(m[2]!)}',
+    ),
+    // "in a month", "in 2 weeks".
+    (
+      'in ', _ci(r'(?<!\p{L})in\s+(a|one|two|three|\d{1,2})\s+(week|month)s?(?!\p{L})'),
+      (m) {
+        final n = const {'a': 1, 'one': 1, 'two': 2, 'three': 3}[m[1]!.toLowerCase()] ??
+            int.parse(m[1]!);
+        final week = m[2]!.toLowerCase() == 'week';
+        return 'через ${n == 1 ? '' : '$n '}'
+            '${n == 1 ? (week ? 'тиждень' : 'місяць') : (week ? 'тижнів' : 'місяців')}';
+      },
+    ),
     // "deadline February 20" -> "by 20 ...".
     ('deadline', _ci('deadline\\s+(?:is\\s+|on\\s+)?(?=\\d{1,2}\\s+(?:$_months)|(?:mon|tues|wednes|thurs|fri|satur|sun)day)'), (m) => 'deadline by '),
     // "за п'ять шоста", "без п'ятнадцяти сьома" -> "о 5:55", "о 6:45".
@@ -834,7 +852,7 @@ class FastUkrainianVoiceParser {
 
   /// "наступного понеділка", "next Friday": that day of the next week.
   static final RegExp _inLong = _ci(
-      '(?:через|за)\\s+(?:($_numberWord)\\s+)?(тижні|тижнів|місяць|місяці|місяців)(?!\\s+до)');
+      '(?:через|за)\\s+(?:($_numberWord)\\s+)?(тиждень(?!\\s+(?:у|в|о|об)\\s)|тижні|тижнів|місяць|місяці|місяців)(?!\\s+до)');
   static final RegExp _monthDay = _ci(r'(\d{1,2})(?:-?го)?\s+числа');
 
   static final RegExp _nextWeekday = RegExp(
@@ -855,6 +873,25 @@ class FastUkrainianVoiceParser {
     return d.month == month && d.day == day ? d : null;
   }
 
+  static const _enDay =
+      '(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)|(?:mon|tues|wednes|thurs|fri|satur|sun)day';
+
+  static String _fullEnDay(String d) => const {
+        'mo': 'monday',
+        'tu': 'tuesday',
+        'we': 'wednesday',
+        'th': 'thursday',
+        'fr': 'friday',
+        'sa': 'saturday',
+        'su': 'sunday',
+      }[d.substring(0, 2).toLowerCase()]!;
+
+  /// [n] months later; the 31st becomes the last day of a shorter month.
+  static DateTime _addMonths(DateTime day, int n) {
+    final last = DateTime(day.year, day.month + n + 1, 0).day;
+    return DateTime(day.year, day.month + n, day.day < last ? day.day : last);
+  }
+
   /// The exact date said in [text] ("25 грудня", "next Friday"), or null.
   static DateTime? _exactDate(String text, DateTime today) {
     final m = _monthDate.firstMatch(text);
@@ -865,7 +902,7 @@ class FastUkrainianVoiceParser {
       final n = far[1] == null ? 1 : smallNumber(far[1]) ?? 1;
       return far[2]!.startsWith('т')
           ? LogicalDateHelper.addDays(today, n * 7)
-          : DateTime(today.year, today.month + n, today.day);
+          : _addMonths(today, n);
     }
     // "10-го числа": this month, or the next one when it has passed.
     final n = int.tryParse(_monthDay.firstMatch(text)?[1] ?? '');
@@ -1974,8 +2011,11 @@ class FastUkrainianVoiceParser {
     if (t == null || LogicalDateHelper.isBeforeDayStart(t.hour, t.minute)) {
       return false;
     }
+    // Minutes since the day start: at 04:59 every daytime hour has passed.
     final now = LogicalDateHelper.clock();
-    return t.hour * 60 + t.minute < now.hour * 60 + now.minute;
+    return LogicalDateHelper.compareTimes(
+            hhmm(t.hour, t.minute), hhmm(now.hour, now.minute)) <
+        0;
   }
 
   static GeminiParsedItem? _parseSingle(
@@ -2046,7 +2086,7 @@ class FastUkrainianVoiceParser {
     }
 
     // 4. Detect alarm requirement (default ON unless explicitly disabled)
-    final noAlarm = _re20.hasMatch(lower);
+    final noAlarm = VoiceRules.noAlarmWords.hasMatch(lower);
     final alarmRequired = !noAlarm;
 
     // 5. Extract time / range
@@ -2177,6 +2217,7 @@ class FastUkrainianVoiceParser {
       alarmRequired: (itemType == 'scheduled_event' ||
               isKpiTask && scheduledDateTime != null) &&
           alarmRequired,
+      noAlarm: noAlarm,
       category: category,
       logicalDate: targetDate,
       priority: priority,
@@ -3513,7 +3554,7 @@ final _re17 = RegExp(
   unicode: true,
 );
 final _re18 = RegExp(
-  r'(термінов|негайн|висок' +
+  r'(термінов|негайн|срочн|висок' +
   FastUkrainianVoiceParser._w +
   r'*\s+пріоритет|дуже\s+важлив|\burgent\b|\bhigh\s+priority\b|\basap\b)',
   caseSensitive: false,
@@ -3528,11 +3569,7 @@ final _re19 = RegExp(
   caseSensitive: false,
   unicode: true,
 );
-final _re20 = RegExp(
-  r'(без\s+будильник|без\s+нагадуван|no\s+alarm|without\s+alarm)',
-  caseSensitive: false,
-  unicode: true,
-);
+
 final _re21 = RegExp(
   r'(звичк|\bhabit\b|\bhabits\b)',
   caseSensitive: false,
@@ -3687,12 +3724,12 @@ final _re174 = RegExp(
 final _re175 = RegExp(
   r'(загальн' +
   FastUkrainianVoiceParser._w +
-  r'*\s+фізик|' + FastUkrainianVoiceParser._wbStart + r'фізик|\bphysics\b)',
+  r'*\s+фізик|' + FastUkrainianVoiceParser._wbStart + r'ф[іи]зик|\bphysics\b)',
   caseSensitive: false,
   unicode: true,
 );
 final _re176 = RegExp(
-  FastUkrainianVoiceParser._wbStart + r'(?:хімі[яїюєю]|chemistry)' + FastUkrainianVoiceParser._wbEnd,
+  FastUkrainianVoiceParser._wbStart + r'(?:хімі[яїюєю]|хими[яиюей]|chemistry)' + FastUkrainianVoiceParser._wbEnd,
   caseSensitive: false,
   unicode: true,
 );
@@ -3759,7 +3796,7 @@ final _re180 = RegExp(
   unicode: true,
 );
 final _re181 = RegExp(
-  r'(програмуван|' +
+  r'(програмуван|программирован|' +
   FastUkrainianVoiceParser._wbStart +
   r'прог[ауи]' +
   FastUkrainianVoiceParser._wbEnd +

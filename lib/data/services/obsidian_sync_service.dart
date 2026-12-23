@@ -11,7 +11,12 @@ import '../../core/utils/time_format.dart';
 import '../../core/utils/logical_date_helper.dart';
 import 'habits_storage_service.dart' show StoredHabit;
 
+/// Where a report went.
+enum ReportTarget { file, clipboard, failed }
+
 class ObsidianSyncService {
+  static final String _sep = kIsWeb ? '/' : Platform.pathSeparator;
+
   // [lessons] and [tasks] are passed by Settings and tests: kept.
   String generateDailyReportMarkdown({
     required DateTime date,
@@ -114,7 +119,8 @@ class ObsidianSyncService {
     return buffer.toString();
   }
 
-  Future<String> exportReportToFile({
+  /// Where the report went and the text for the user (a path for a file).
+  Future<({ReportTarget target, String text})> exportReport({
     String? customVaultPath,
     required String markdownContent,
     required DateTime date,
@@ -124,12 +130,18 @@ class ObsidianSyncService {
     // clipboard is not replaced on a normal export.
     if (kIsWeb) {
       if (await _copy(markdownContent)) {
-        return tr(
-          'Скопійовано в буфер обміну (Web): вставте в Obsidian ($fileName)',
-          'Copied to clipboard (Web): paste into Obsidian ($fileName)',
+        return (
+          target: ReportTarget.clipboard,
+          text: tr(
+            'Скопійовано в буфер обміну: вставте в Obsidian ($fileName)',
+            'Copied to clipboard: paste into Obsidian ($fileName)',
+          ),
         );
       }
-      return tr('Не вдалося скопіювати звіт', 'Could not copy the report');
+      return (
+        target: ReportTarget.failed,
+        text: tr('Не вдалося скопіювати звіт', 'Could not copy the report'),
+      );
     }
 
     try {
@@ -138,29 +150,41 @@ class ObsidianSyncService {
         targetDir = Directory(customVaultPath.trim());
       } else {
         final docDir = await getApplicationDocumentsDirectory();
-        targetDir = Directory('${docDir.path}/Obsidian_Daily_Tracker');
+        targetDir = Directory('${docDir.path}${_sep}Obsidian_Daily_Tracker');
       }
       if (!await targetDir.exists()) {
         await targetDir.create(recursive: true);
       }
-      return await _writeReport(targetDir, fileName, markdownContent);
+      return (
+        target: ReportTarget.file,
+        text: await _writeReport(targetDir, fileName, markdownContent),
+      );
     } catch (e) {
       debugPrint('[OBSIDIAN EXPORT FALLBACK] $e');
       try {
         final docDir = await getApplicationDocumentsDirectory();
-        final fallbackDir = Directory('${docDir.path}/DailyTracker_Notes');
+        final fallbackDir = Directory('${docDir.path}${_sep}DailyTracker_Notes');
         if (!await fallbackDir.exists()) {
           await fallbackDir.create(recursive: true);
         }
-        return await _writeReport(fallbackDir, fileName, markdownContent);
+        return (
+          target: ReportTarget.file,
+          text: await _writeReport(fallbackDir, fileName, markdownContent),
+        );
       } catch (_) {
         if (await _copy(markdownContent)) {
-          return tr(
-            'Скопійовано в буфер обміну (шлях недоступний)',
-            'Copied to clipboard (vault path unavailable)',
+          return (
+            target: ReportTarget.clipboard,
+            text: tr(
+              'Скопійовано в буфер обміну (шлях недоступний)',
+              'Copied to clipboard (vault path unavailable)',
+            ),
           );
         }
-        return tr('Не вдалося зберегти звіт', 'Could not save the report');
+        return (
+          target: ReportTarget.failed,
+          text: tr('Не вдалося зберегти звіт', 'Could not save the report'),
+        );
       }
     }
   }
@@ -248,7 +272,7 @@ class ObsidianSyncService {
         : fileName;
     for (var i = 0;; i++) {
       final suffix = switch (i) { 0 => '', 1 => ' (Fiveam)', _ => ' (Fiveam $i)' };
-      final file = File('${dir.path}/$base$suffix.md');
+      final file = File('${dir.path}$_sep$base$suffix.md');
       var text = report;
       if (await file.exists()) {
         String? old;

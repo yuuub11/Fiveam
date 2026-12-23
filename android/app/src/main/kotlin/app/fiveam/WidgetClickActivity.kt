@@ -1,6 +1,7 @@
 package app.fiveam
 
 import android.app.Activity
+import android.widget.Toast
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -36,6 +37,12 @@ class WidgetClickActivity : Activity() {
                     Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
             } catch (_: Exception) {
+                // No app for the link (Zoom is not installed).
+                Toast.makeText(
+                    this,
+                    FiveamWidgets.label(this, "widgetNoApp", R.string.widget_no_app),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         } else {
             val open = intent.getStringExtra(FiveamWidgets.EXTRA_OPEN) ?: FiveamWidgets.KIND_KPI

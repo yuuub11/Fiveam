@@ -75,6 +75,24 @@ class SecretStore {
     }
   }
 
+  static const _deviceIdKey = '${_prefix}device_id';
+
+  /// This install's id. Here and not in the prefs: Android copies the prefs
+  /// to a new phone, and two phones must not share one id. Null when the key
+  /// store does not work.
+  static Future<String?> deviceId(String Function() make) async {
+    try {
+      final old = await _storage.read(key: _deviceIdKey);
+      if (old != null && old.isNotEmpty) return old;
+      final id = make();
+      await _storage.write(key: _deviceIdKey, value: id);
+      return id;
+    } catch (e) {
+      debugPrint('[SECRET STORE DEVICE ID] $e');
+      return null;
+    }
+  }
+
   /// Full reset: removes every secret. False when the key store failed (the
   /// keys would come back). No plugin: nothing was stored there.
   static Future<bool> clear() async {
@@ -82,6 +100,7 @@ class SecretStore {
       await Future.wait([
         for (final f in {...fields, ..._legacyFields})
           _storage.delete(key: '$_prefix$f'),
+        _storage.delete(key: _deviceIdKey),
       ]);
       return true;
     } on MissingPluginException {

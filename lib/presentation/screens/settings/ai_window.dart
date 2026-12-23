@@ -176,13 +176,13 @@ class _AiWindowState extends State<AiWindow> {
           Text(
             key.isEmpty
                 ? tr(
-                    'Підходять ключі Groq, Gemini, Vertex і OpenAI. Провайдер визначається за ключем. Без ключа голосовий запис не працює.',
-                    'Groq, Gemini, Vertex and OpenAI keys work. The provider is found from the key. Voice recording needs a key.',
+                    'Підходять ключі Groq, Gemini і OpenAI. Провайдер визначається за ключем. Без ключа голосовий запис не працює.',
+                    'Groq, Gemini and OpenAI keys work. The provider is found from the key. Voice recording needs a key.',
                   )
                 : kind == null
                 ? tr(
-                    'Такий ключ не підходить. Потрібен ключ Groq, Gemini, Vertex або OpenAI.',
-                    'This key does not work here. Use a Groq, Gemini, Vertex or OpenAI key.',
+                    'Такий ключ не підходить. Потрібен ключ Groq, Gemini або OpenAI.',
+                    'This key does not work here. Use a Groq, Gemini or OpenAI key.',
                   )
                 : tr(
                     'Ключ ${AiConsent.providerOf(key)}',

@@ -597,15 +597,20 @@ class ScheduleScreenState extends State<ScheduleScreen>
       var value = url;
       if (url.isEmpty) {
         final existing = await _scheduleService.getZoomLinks();
-        final dayKey = KpiScheduleService.buildLessonKey(
-          week: lesson.week,
-          day: lesson.day,
-          type: lesson.type,
-          name: lesson.name,
-        );
+        final left = {...existing}
+          ..remove(exact(lesson.time))
+          ..removeWhere((k, _) => updates.containsKey(k));
         // A broader link, or the own link of an added class, must not come back.
         if (lesson.id.startsWith('custom_') ||
-            [name, typeKey, weekTypeKey, dayKey].any(existing.containsKey)) {
+            KpiScheduleService.resolveZoomLink(
+                  left,
+                  week: lesson.week,
+                  day: lesson.day,
+                  time: lesson.time,
+                  type: lesson.type,
+                  name: lesson.name,
+                ) !=
+                null) {
           value = '__NONE__';
         }
       }
@@ -624,7 +629,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
     final weekLessons = _getWeekLessons();
     final dayLessons = weekLessons[_selectedDayIndex];
     final overlappingTimes = _overlappingTimesInDay(dayLessons);
-    final now = DateTime.now();
+    final now = LogicalDateHelper.clock();
     final groupCode = SettingsService().cachedSettings.groupCode;
     final dayLabels = AppStrings.kpiDaysUpper;
     final weekDates = _computeWeekDates();
@@ -824,6 +829,15 @@ class ScheduleScreenState extends State<ScheduleScreen>
   static final RegExp _apiNameRe = RegExp(r'name:\s*([^,}]+)');
 
   void showAddExamDialog() {
+    // Own exams are stored per group: without one there is nowhere to save.
+    if (SettingsService().cachedSettings.groupId.trim().isEmpty) {
+      AppToast.showError(
+        context,
+        tr('Спершу оберіть групу КПІ в налаштуваннях',
+            'Choose your KPI group in Settings first'),
+      );
+      return;
+    }
     // A second tap on Save while it runs must not add the exam twice.
     var saving = false;
     final subjectCtrl = TextEditingController();
@@ -985,7 +999,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
     }
 
     final sortedExams = List<KpiExam>.from(_exams)
-      ..sort((a, b) => a.date.compareTo(b.date));
+      ..sort(KpiScheduleService.compareExams);
     final now = LogicalDateHelper.currentCalendarDate();
     final today = DateTime(now.year, now.month, now.day);
 
@@ -1145,8 +1159,10 @@ class ScheduleScreenState extends State<ScheduleScreen>
             tr('У календар', 'To calendar'),
             svg: StudyOsSvgIcons.calendarSvg,
             onTap: () async {
-              final count = await GoogleCalendarService()
-                  .syncAllExams(exams: sortedExams);
+              final count = await GoogleCalendarService().syncAllExams(
+                  exams: sortedExams,
+                  leadMinutes:
+                      SettingsService().cachedSettings.alarmLeadMinutes);
               if (!mounted) return;
               if (count > 0) {
                 AppToast.showSuccess(
@@ -1157,12 +1173,11 @@ class ScheduleScreenState extends State<ScheduleScreen>
                       'Synced $count ${enPlural(count, 'exam', 'exams')} to calendar'),
                 );
               } else {
-                // Nothing was written: no phone calendar here (Windows,
-                // web) or no calendar permission.
+                // Nothing was written: no calendar connected or no access.
                 AppToast.showError(
                   context,
-                  tr('Іспити не додано в календар. Потрібен календар телефону і дозвіл на доступ до нього.',
-                      'No exams were added. A phone calendar and access to it are needed.'),
+                  tr('Іспити не додано. Підключіть календар у налаштуваннях і дайте доступ до нього.',
+                      'No exams were added. Connect a calendar in Settings and allow access to it.'),
                 );
               }
             },
@@ -1184,7 +1199,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
     final hasZoom = lesson.zoomUrl != null && lesson.zoomUrl!.isNotEmpty;
     final showLink = UiPrefsService().lessonLinkVisible(lesson.id, lesson.type);
     final from = parseHhmm(startTime), to = parseHhmm(endTime);
-    final now = DateTime.now();
+    final now = LogicalDateHelper.clock();
     final nowMin = now.hour * 60 + now.minute;
     final pair = tr('$slotNumber пара', 'Class $slotNumber');
     // Personalization → KPI classes: teacher and room can be hidden.

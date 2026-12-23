@@ -49,7 +49,7 @@ class BrowserIdbDriver implements IdbDriver {
       final ch = web.BroadcastChannel(_channelName);
       ch.onmessage = ((web.MessageEvent event) {
         final raw = event.data;
-        if (raw == null) return;
+        if (raw == null || !raw.isA<JSObject>()) return;
         final obj = raw as JSObject;
         final sender = (obj['sender'] as JSString?)?.toDart;
         if (sender == null || sender == _tabId) return;
@@ -122,6 +122,11 @@ class BrowserIdbDriver implements IdbDriver {
       final db = req.result as web.IDBDatabase;
       db.onversionchange = ((web.IDBVersionChangeEvent _) {
         db.close();
+        if (identical(_db, db)) _db = null;
+      }).toJS;
+      // The browser closed it (site data cleared): the next call opens it
+      // again.
+      db.onclose = ((web.Event _) {
         if (identical(_db, db)) _db = null;
       }).toJS;
       if (!c.isCompleted) c.complete(db);

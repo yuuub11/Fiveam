@@ -389,9 +389,14 @@ class _ZoomWindowState extends State<ZoomWindow> {
     // The key and its lesson-id copies: one
     // write for all of them.
     final removed = <String, String>{rawKey: ''};
+    // Only of the same subject: other classes may share the address.
+    final subject = rawKey.split('_').last.trim();
     for (final entry in _zoomLinks.entries) {
       if (entry.value.trim() == link.trim() &&
-          entry.key.startsWith('id_')) {
+          subject.isNotEmpty &&
+          !rawKey.startsWith('id_') &&
+          entry.key.startsWith('id_') &&
+          entry.key.contains(subject)) {
         removed[entry.key] = '';
       }
     }

@@ -115,7 +115,12 @@ class AndroidWidgetService {
       UiPrefsService().addListener(later);
       later();
     }));
-    _life = AppLifecycleListener(onResume: () => unawaited(applyWidgetDone()));
+    _life = AppLifecycleListener(onResume: () {
+      unawaited(applyWidgetDone().whenComplete(() {
+        // A widget placed while the app was open has no data yet.
+        if (_lastSent == null) later();
+      }));
+    });
   }
 
   // Held so the listener lives as long as the service.
@@ -129,6 +134,13 @@ class AndroidWidgetService {
   /// while one runs are merged into one more run.
   Future<bool> updateScheduleWidget({DateTime? targetDate}) async {
     if (!_android) return false;
+    // Taps made in the widget go into the plan first, or this update would
+    // show them undone.
+    await _applyDoneRun;
+    return _update(targetDate);
+  }
+
+  Future<bool> _update([DateTime? targetDate]) async {
     if (_running) {
       _again = true;
       return true;
@@ -151,9 +163,10 @@ class AndroidWidgetService {
   Future<void> _send(DateTime? targetDate) async {
     final has = await _channel.invokeMethod<bool>('hasWidgets') ?? true;
     if (!has) return;
-    final now = DateTime.now();
+    // An unread plan would empty the widget.
+    if (TasksStorageService().loadFailed) return;
     // Classes follow the calendar day (they change at 00:00).
-    final today = targetDate ?? DateTime(now.year, now.month, now.day);
+    final today = targetDate ?? LogicalDateHelper.currentCalendarDate();
     final schedule = KpiScheduleService();
     final hasGroup =
         SettingsService().cachedSettings.groupId.trim().isNotEmpty;
@@ -220,6 +233,11 @@ class AndroidWidgetService {
       'kpiLecture': tr('ЛЕКЦІЯ', 'LECTURE'),
       'kpiLab': tr('ЛАБОРАТОРНА', 'LAB'),
       'kpiPractice': tr('ПРАКТИКА', 'PRACTICE'),
+      'widgetOpenLink': tr('Відкрити посилання', 'Open link'),
+      'widgetMarkDone': tr('Позначити виконаним', 'Mark done'),
+      'widgetMarkUndone': tr('Зняти позначку', 'Mark not done'),
+      'widgetNoApp': tr('Немає додатка для цього посилання',
+          'No app can open this link'),
     };
     // The same data as last time: the widget already shows it. Most
     // listener calls (a synced setting, a prefs change) change nothing here.
@@ -274,11 +292,11 @@ class AndroidWidgetService {
         if (i < 0) continue;
         final done = e['done'] == true;
         if (slots[i].isDone != done) {
-          await store.updateScheduleSlot(slots[i].copyWith(isDone: done));
+          await store.toggleScheduleSlot(id);
         }
       }
       await _channel.invokeMethod('clearPendingDone', {'count': list.length});
-      await updateScheduleWidget();
+      await _update();
     } catch (e) {
       debugPrint('[WIDGET DONE] $e');
     }

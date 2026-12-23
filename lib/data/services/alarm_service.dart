@@ -798,9 +798,10 @@ class AlarmService {
     if (kIsWeb || Platform.isWindows) return;
     if (scheduledTime.isBefore(DateTime.now())) {
       // If 10:00 AM passed today, check if due tomorrow and notify
-      // Minutes count too: 45 minutes left is 0 whole hours.
-      final remaining = dueDate.difference(DateTime.now());
-      if (remaining > Duration.zero && remaining <= const Duration(hours: 30)) {
+      // Calendar days: due tomorrow at 23:59 is more than 30 hours away.
+      final now = DateTime.now();
+      if (dueDate.isAfter(now) &&
+          LogicalDateHelper.daysBetween(now, dueDate) <= 1) {
         await _serial(reminderId, () async {
           final prefs = await SharedPreferences.getInstance();
           final shownKey = 'kpi_deadline_shown_$reminderId';

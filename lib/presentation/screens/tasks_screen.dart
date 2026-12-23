@@ -561,8 +561,8 @@ class TasksScreenState extends State<TasksScreen>
                       // must still open: the range covers its date,
                       // or the picker fails its own check.
                       final now = LogicalDateHelper.currentLogicalDate();
-                      final yearAgo = now.subtract(const Duration(days: 365));
-                      final yearOn = now.add(const Duration(days: 365));
+                      final yearAgo = LogicalDateHelper.addDays(now, -365);
+                      final yearOn = LogicalDateHelper.addDays(now, 365);
                       final picked = await pickDateSheet(
                         ctx,
                         initialDate: selectedDate,

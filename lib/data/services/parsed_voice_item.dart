@@ -13,6 +13,9 @@ class GeminiParsedItem {
   final DateTime? deadline;
   final int durationMinutes;
   final bool alarmRequired;
+
+  /// The user said "без будильника" / "no alarm": no reminder.
+  final bool noAlarm;
   final String category;
   final String logicalDate;
   final PriorityLevel priority;
@@ -38,6 +41,7 @@ class GeminiParsedItem {
     this.deadline,
     this.durationMinutes = 30,
     this.alarmRequired = false,
+    this.noAlarm = false,
     this.category = 'General',
     required this.logicalDate,
     this.priority = PriorityLevel.low,
@@ -61,6 +65,7 @@ class GeminiParsedItem {
     DateTime? deadline,
     int? durationMinutes,
     bool? alarmRequired,
+    bool? noAlarm,
     String? category,
     String? logicalDate,
     PriorityLevel? priority,
@@ -85,6 +90,7 @@ class GeminiParsedItem {
       deadline: deadline ?? this.deadline,
       durationMinutes: durationMinutes ?? this.durationMinutes,
       alarmRequired: alarmRequired ?? this.alarmRequired,
+      noAlarm: noAlarm ?? this.noAlarm,
       category: category ?? this.category,
       logicalDate: logicalDate ?? this.logicalDate,
       priority: priority ?? this.priority,
@@ -181,8 +187,8 @@ class GeminiParsedItem {
       // A time with an offset ("+02:00", "Z") parses as UTC: read it in
       // the phone's zone, as the plan does.
       scheduledTime:
-          DateTime.tryParse(_str(json['scheduled_time']) ?? '')?.toLocal(),
-      deadline: DateTime.tryParse(_str(json['deadline']) ?? '')?.toLocal(),
+          LogicalDateHelper.parseStrict(_str(json['scheduled_time']))?.toLocal(),
+      deadline: LogicalDateHelper.parseStrict(_str(json['deadline']))?.toLocal(),
       durationMinutes: duration,
       alarmRequired: (json['alarm_required'] == true),
       category: _str(json['category']) ?? 'General',

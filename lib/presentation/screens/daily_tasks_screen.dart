@@ -444,7 +444,8 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
   Future<void> _toggleSlotStore(_ScheduleSlotModel slot) async {
     if (_isCalendarRow(slot)) {
       await ExternalCalendarService().toggleDone(
-        _activeDate,
+        // The day on the screen: _activeDate moves on at 05:00.
+        _loadedSlotsDate.isNotEmpty ? _loadedSlotsDate : _activeDate,
         slot.id.substring(_calPrefix.length),
       );
       return;
@@ -592,10 +593,50 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     }
   }
 
+  /// The deadline of a general task (add and edit forms). A picked day ends
+  /// at 23:59.
+  Widget _deadlineRow(
+    BuildContext ctx,
+    DateTime? value,
+    ValueChanged<DateTime> onPicked,
+  ) => DfCard(
+    child: DfRow(
+      onTap: () async {
+        final today = LogicalDateHelper.currentLogicalDate();
+        final initial = value ?? LogicalDateHelper.addDays(today, 7);
+        final picked = await pickDateSheet(
+          ctx,
+          initialDate: initial,
+          // An overdue task must still open.
+          firstDate: initial.isBefore(today) ? initial : today,
+          lastDate: DateTime(today.year + 10),
+        );
+        if (!ctx.mounted || picked == null) return;
+        onPicked(DateTime(picked.year, picked.month, picked.day, 23, 59));
+      },
+      leading: StudyOsSvgIcons.icon(
+        StudyOsSvgIcons.calendarSvg,
+        size: 18,
+        color: AppTheme.text2,
+      ),
+      body: DfRowText(
+        title: tr('Дедлайн', 'Deadline'),
+        titleLines: 1,
+        subtitle: value == null
+            ? tr('Через тиждень (за замовчуванням)', 'In a week (default)')
+            : formatShortDate(value),
+      ),
+    ),
+  );
+
   Future<void> _showScheduleSlotModal({
     _ScheduleSlotModel? existingSlot,
     int? index,
   }) async {
+    // The day the form was opened for: it can stay open past 05:00.
+    final curLogDate = existingSlot != null && _loadedSlotsDate.isNotEmpty
+        ? _loadedSlotsDate
+        : _activeDate;
     final draft = await showDfSheet<_SlotDraft>(
       context,
       builder: (_) => _SlotEditor(
@@ -611,7 +652,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     if (draft.switchKind == 1) return _showCreateTaskDialog();
     if (draft.switchKind == 2) return openNewHabitEditor(context);
 
-    final curLogDate = _activeDate;
     if (draft.delete && existingSlot != null) {
       // deleteScheduleSlot cancels the reminder itself (when alarms work).
       if (!await _saved(
@@ -650,10 +690,15 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
         existingSlot.location = draft.location;
         existingSlot.guests = draft.guests;
         existingSlot.addMeet = draft.addMeet;
+        final hadColor = existingSlot.colorId != null;
         existingSlot.colorId = draft.colorId;
         // The app shows the same colour as Google Calendar.
         final g = GoogleCalendarEventItem.planColorValue(draft.colorId);
-        if (g != null) existingSlot.color = Color(g);
+        if (g != null) {
+          existingSlot.color = Color(g);
+        } else if (hadColor) {
+          existingSlot.color = AppTheme.primaryAccent;
+        }
       });
       if (!await _saved(
         () => TasksStorageService().updateScheduleSlot(
@@ -884,41 +929,10 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                 DfSeg(2, tr('Загалом', 'General')),
               ],
             ),
-            if (selectedMode == 2) ...[
-              DfCard(
-                child: DfRow(
-                  onTap: () async {
-                    final today = LogicalDateHelper.currentLogicalDate();
-                    final picked = await pickDateSheet(
-                      ctx,
-                      initialDate:
-                          pickedDeadline ?? LogicalDateHelper.addDays(today, 7),
-                      firstDate: today,
-                      lastDate: DateTime(today.year + 10),
-                    );
-                    if (!ctx.mounted) return;
-                    if (picked != null) {
-                      setModalState(() => pickedDeadline = picked);
-                    }
-                  },
-                  leading: StudyOsSvgIcons.icon(
-                    StudyOsSvgIcons.calendarSvg,
-                    size: 18,
-                    color: AppTheme.text2,
-                  ),
-                  body: DfRowText(
-                    title: tr('Дедлайн', 'Deadline'),
-                    titleLines: 1,
-                    subtitle: pickedDeadline == null
-                        ? tr(
-                            'Через тиждень (за замовчуванням)',
-                            'In a week (default)',
-                          )
-                        : formatShortDate(pickedDeadline!),
-                  ),
-                ),
-              ),
-            ],
+            if (selectedMode == 2)
+              _deadlineRow(ctx, pickedDeadline, (d) {
+                setModalState(() => pickedDeadline = d);
+              }),
             DfShake(
               key: titleShakeKey,
               controller: titleController,
@@ -973,15 +987,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                   isCompleted: false,
                   isWeeklyTask: isWeekly,
                   deadline: isWeekly
-                      ? (pickedDeadline != null
-                            ? DateTime(
-                                pickedDeadline!.year,
-                                pickedDeadline!.month,
-                                pickedDeadline!.day,
-                                23,
-                                59,
-                              )
-                            : _defaultWeeklyDeadline())
+                      ? (pickedDeadline ?? _defaultWeeklyDeadline())
                       : null,
                   logicalDate: targetDate,
                 );
@@ -1067,6 +1073,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
       if (parsed != null) customDate = parsed;
     }
 
+    DateTime? deadline = task.deadline;
     bool moveToSchedule = false;
     TimeOfDay startTime = const TimeOfDay(hour: 9, minute: 0);
     TimeOfDay endTime = const TimeOfDay(hour: 10, minute: 0);
@@ -1138,6 +1145,10 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                 }
               },
             ),
+            if (selectedMode == 2 && !moveToSchedule)
+              _deadlineRow(ctx, deadline, (d) {
+                setModalState(() => deadline = d);
+              }),
             // Title
             DfShake(
               key: editShakeKey,
@@ -1269,7 +1280,13 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                 } else if (selectedMode == 1) {
                   targetDate = tomorrowKey;
                 } else if (selectedMode == 2) {
-                  targetDate = todayKey;
+                  // A general task keeps the day it was made.
+                  targetDate =
+                      task.isWeeklyTask &&
+                          !moveToSchedule &&
+                          task.logicalDate.isNotEmpty
+                      ? task.logicalDate
+                      : todayKey;
                 } else {
                   targetDate = LogicalDateHelper.formatKey(customDate);
                 }
@@ -1299,7 +1316,12 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                     iconCodePoint: 0xe84f,
                     colorHex: '#8EA2F7',
                     alarmEnabled: true,
-                    isDone: task.isCompleted,
+                    // Current state: sync may have completed it meanwhile.
+                    isDone: TasksStorageService().allTasks
+                        .where((t) => t.id == task.id)
+                        .map((t) => t.isCompleted)
+                        .followedBy([task.isCompleted])
+                        .first,
                     // The task is deleted below: its note moves along.
                     description: descController.text.trim().isNotEmpty
                         ? descController.text.trim()
@@ -1374,8 +1396,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                         .followedBy([null])
                         .first,
                     deadline: isWeekly
-                        // Keep the deadline the task already has.
-                        ? (task.deadline ?? _defaultWeeklyDeadline())
+                        ? (deadline ?? _defaultWeeklyDeadline())
                         : null,
                     updatedAt: ServerClock.now(),
                   );
@@ -2222,7 +2243,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     final a = parseHhmm(_formatTimeDisplay(slot.startTime));
     final b = parseHhmm(_formatTimeDisplay(slot.endTime));
     if (a == null || b == null) return null;
-    final now = DateTime.now();
+    final now = LogicalDateHelper.clock();
     final nowMin = now.hour * 60 + now.minute;
     if (!isNowInSlot(nowMin, a, b)) return null;
     // Wraps past midnight: 23:00-01:00 at 23:30 has 1 h 30 left.
@@ -2256,8 +2277,10 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     final live = _liveOf(slot);
     final calendarRow = _isCalendarRow(slot);
     String meta = ItemCategories.label(slot.category);
-    if (a != null && b != null && b > a) {
-      final d = AppStrings.formatDuration((b - a) ~/ 60, (b - a) % 60);
+    // Wraps past midnight: 23:00-01:00 is 2 h.
+    final mins = a == null || b == null ? 0 : (b - a + 1440) % 1440;
+    if (mins > 0) {
+      final d = AppStrings.formatDuration(mins ~/ 60, mins % 60);
       meta = meta.isEmpty ? d : '$meta · $d';
     }
     if (calendarRow) {
@@ -2420,8 +2443,10 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
           matchesMode = t.logicalDate == todayKey ||
               t.logicalDate.compareTo(todayKey) < 0;
         } else {
+          // A later task done today shows as done on its own tab only.
           final compDate = t.completedAtDate ?? t.logicalDate;
-          matchesMode = compDate == todayKey || t.logicalDate == todayKey;
+          matchesMode = t.logicalDate == todayKey ||
+              (compDate == todayKey && t.logicalDate.compareTo(todayKey) < 0);
         }
       } else if (_tasksSubMode == 1) {
         matchesMode = !t.isWeeklyTask && t.logicalDate == tomorrowKey;

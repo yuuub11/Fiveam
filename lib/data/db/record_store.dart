@@ -1266,11 +1266,16 @@ class _IdbBackend extends _RowBackend {
     final have = await driver.readText(key);
     if (have != null) return have;
     final p = await SharedPreferences.getInstance();
-    final old = p.getString(key);
-    if (old == null) return null;
-    await driver.writeText(key, old);
-    await p.remove(key);
-    return old;
+    if (p.getString(key) == null) return null;
+    // In the write queue: a newer write must not be replaced by the old text.
+    return _serial(() async {
+      final newer = await driver.readText(key);
+      final old = p.getString(key);
+      if (newer != null || old == null) return newer;
+      await driver.writeText(key, old);
+      await p.remove(key);
+      return old;
+    });
   }
 
   @override

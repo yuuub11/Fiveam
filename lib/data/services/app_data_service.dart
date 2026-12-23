@@ -23,6 +23,7 @@ import 'kpi_schedule_service.dart';
 import 'secret_store.dart';
 import 'settings_service.dart';
 import 'subject_tasks_service.dart';
+import 'sync_port.dart';
 import 'sync_service.dart';
 import 'tasks_storage_service.dart';
 import 'ui_prefs_service.dart';
@@ -123,7 +124,8 @@ class AppDataService {
         }
         await RecordStore.restoreCollections(collectionPrefs);
         _s.forgetCache();
-        await _s.getSettings();
+        // Also updates the flat keys the background notifications read.
+        await _s.reloadFromStorage();
         await UiPrefsService().init();
         await SubjectTasksService().init();
         if (restampAndPush) {
@@ -240,6 +242,9 @@ class AppDataService {
             pushToCloud: true,
           );
         }
+        // Restored days are merged into the cloud before the next pull can
+        // take them away.
+        unawaited(SyncPort.instance.pushHabitYears());
         if (tasksService.allTasks.isNotEmpty) {
           await tasksService.saveTasks(
             tasksService.allTasks.toList(),
@@ -256,6 +261,8 @@ class AppDataService {
 
       // Reminders follow the restored items and notification settings.
       if (AlarmService.isReady) {
+        // Reminders of items that are not in the backup go first.
+        await AlarmService().cancelAllScheduledAlarms();
         tasksService.resyncAlarms();
         habitsService.resyncReminders();
         unawaited(SubjectTasksService().resyncAlarms());
@@ -330,6 +337,7 @@ class AppDataService {
       ItemCategories.icons.clear();
       ItemCategories.changed.value++;
       await DeepWorkService().abortActiveSession();
+      CloudKvService.deepWorkChanged.value++;
 
       AppTheme.applySettings(
         palette: fresh.colorPaletteId,

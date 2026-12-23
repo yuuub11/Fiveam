@@ -129,7 +129,8 @@ SWITCH = (
 # One language at a time; without script both stay visible.
 SCRIPT = """<script>
 (function(){
-  var l=new URLSearchParams(location.search).get('lang')==='en'?'en':'uk';
+  var q=new URLSearchParams(location.search).get('lang');
+  var l=q==='en'||q==='uk'?q:(/^(uk|ru)/i.test(navigator.language||'uk')?'uk':'en');
   document.documentElement.lang=l;
   document.querySelectorAll('section[data-lang]').forEach(function(s){
     s.hidden=s.getAttribute('data-lang')!==l;

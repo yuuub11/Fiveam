@@ -7,6 +7,17 @@ import 'package:google_identity_services_web/oauth2.dart';
 /// tries again.
 Future<void>? _sdkLoading;
 
+Future<void> _loadSdk() =>
+    gis.loadWebSdk().timeout(const Duration(seconds: 20));
+
+/// Loads the Google script before the tap: Safari and Firefox block the popup
+/// when it opens too long after the tap.
+void preloadWebGoogleSdk() {
+  if (_sdkLoading != null) return;
+  final run = _sdkLoading = _loadSdk();
+  run.then((_) {}, onError: (Object _) => _sdkLoading = null);
+}
+
 /// Opens the Google consent popup and returns an access token, or null when
 /// the user closes it. Throws on other errors. Uses GIS directly: the
 /// google_sign_in web plugin needs the People API.
@@ -22,8 +33,7 @@ Future<String?> requestWebGoogleToken({
     throw StateError('google_web_client_id_missing');
   }
   try {
-    await (_sdkLoading ??=
-        gis.loadWebSdk().timeout(const Duration(seconds: 20)));
+    await (_sdkLoading ??= _loadSdk());
   } catch (_) {
     _sdkLoading = null;
     rethrow;

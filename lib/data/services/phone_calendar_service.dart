@@ -119,11 +119,8 @@ class PhoneCalendarService {
       final pool = all.where((c) => !isHolidayOrFeedCalendar(c)).toList();
       final candidates = pool.isNotEmpty ? pool : all;
 
-      bool isGoogle(DeviceCalendarInfo c) {
-        final accType = (c.accountType ?? '').toLowerCase();
-        final accName = (c.accountName ?? '').toLowerCase();
-        return accType.contains('google') || accName.endsWith('@gmail.com');
-      }
+      // A Samsung account can have a gmail address: not Google then.
+      const isGoogle = isGoogleCalendar;
 
       // 1. The calendar the user chose before (only when already in device mode and non-Google).
       final curSettings = SettingsService().cachedSettings;

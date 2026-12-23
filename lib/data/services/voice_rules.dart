@@ -268,12 +268,33 @@ class VoiceRules {
   static DateTime _plusDay(DateTime t) =>
       DateTime(t.year, t.month, t.day + 1, t.hour, t.minute);
 
+  static final _blanks = RegExp(r'\s+');
+
+  /// "без будильника", "without a reminder".
+  static final noAlarmWords = RegExp(
+    r'(?<!\p{L})(?:без\s+(?:будильник|нагадуван|напоминан)\p{L}*|'
+    r'(?:no|without)\s+(?:an?\s+)?(?:alarm|reminder)s?)(?!\p{L})',
+    caseSensitive: false,
+    unicode: true,
+  );
+
   /// Enforces rules 1, 5, 6 and 7 on one parsed item.
   static GeminiParsedItem normalize(
     GeminiParsedItem item, {
     required String transcript,
     DateTime? now,
   }) {
+    // One item: the words are about it. In a list the parser marks its own.
+    if (!item.noAlarm &&
+        noAlarmWords.hasMatch(transcript) &&
+        !hasSeveralActions(transcript)) {
+      item = item.copyWith(noAlarm: true);
+    }
+    final bare =
+        item.title.replaceAll(noAlarmWords, ' ').replaceAll(_blanks, ' ').trim();
+    if (bare.isNotEmpty && bare != item.title) {
+      item = item.copyWith(title: bare);
+    }
     final at = now ?? LogicalDateHelper.clock();
     final today = LogicalDateHelper.getLogicalDate(at);
     final todayKey = LogicalDateHelper.formatKey(today);
@@ -389,12 +410,15 @@ class VoiceRules {
 
   /// Rules text for the model prompts (Ukrainian; dates filled in).
   /// Items as the review sheet shows them: no category (the user picks it;
-  /// user's rule 2026-12-21), timed items are plan items with a reminder.
+  /// user's rule 2026-12-21), timed items are plan items with a reminder
+  /// (unless the user said "no alarm").
   static List<GeminiParsedItem> forReview(List<GeminiParsedItem> items) => [
         for (final i in items)
           i.type == 'scheduled_event' || i.type == 'calendar_event'
               ? i.copyWith(
-                  type: 'scheduled_event', alarmRequired: true, category: '')
+                  type: 'scheduled_event',
+                  alarmRequired: !i.noAlarm,
+                  category: '')
               : i.copyWith(category: ''),
       ];
 

@@ -148,10 +148,8 @@ class _SlotEditorState extends State<_SlotEditor> {
 
   /// Start + the default item length (Settings → Personalization).
   static TimeOfDay _plusDefault(TimeOfDay t) {
-    final m = (t.hour * 60 + t.minute + UiPrefsService().defaultDuration).clamp(
-      0,
-      23 * 60 + 59,
-    );
+    final m =
+        (t.hour * 60 + t.minute + UiPrefsService().defaultDuration) % 1440;
     return TimeOfDay(hour: m ~/ 60, minute: m % 60);
   }
 
@@ -167,7 +165,8 @@ class _SlotEditorState extends State<_SlotEditor> {
   @override
   void initState() {
     super.initState();
-    final snapped = CupertinoWheelTimePicker.snapToNextHour(TimeOfDay.now());
+    final snapped = CupertinoWheelTimePicker.snapToNextHour(
+        TimeOfDay.fromDateTime(LogicalDateHelper.clock()));
     _start = _parse(widget.slot?.startTime, snapped);
     _end = _parse(widget.slot?.endTime, _plusDefault(_start));
     if (!_isEdit) {

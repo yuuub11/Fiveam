@@ -185,9 +185,7 @@ class _StatisticsScreenState extends State<StatisticsScreen>
     // Started habits only, as on the Habits tab (a future start is not 0/0).
     final habits = HabitsStorageService().startedHabits;
     if (_habitId != null && !habits.any((h) => h.id == _habitId)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) setState(() => _filter = 'all');
-      });
+      _filter = 'all';
     }
     final stats = _monthStats(_month, habitId: _habitId);
     final prev = _monthStats(
@@ -538,15 +536,15 @@ class _StatisticsScreenState extends State<StatisticsScreen>
   String _compareText(MonthStats s, MonthStats prev) {
     final pct = (s.habitRate * 100).round();
     if (prev.habitPossible == 0) return tr('Виконано $pct%', '$pct% done');
-    final d = pct - (prev.habitRate * 100).round();
+    final d = ((s.habitRate - prev.habitRate) * 100).round();
     final m = prev.month.month;
     final loc = _ukMonthsLoc[m - 1], en = DateNames.enMonths[m - 1];
     if (d == 0) {
       return tr('Виконано $pct%, як у $loc', '$pct% done, same as in $en');
     }
     return tr(
-      'Виконано $pct%, на ${d.abs()} ${d > 0 ? 'більше' : 'менше'}, ніж у $loc',
-      '$pct% done, ${d.abs()} ${d > 0 ? 'more' : 'less'} than in $en',
+      'Виконано $pct%, на ${d.abs()} в. п. ${d > 0 ? 'більше' : 'менше'}, ніж у $loc',
+      '$pct% done, ${d.abs()} pp ${d > 0 ? 'more' : 'less'} than in $en',
     );
   }
 
@@ -608,8 +606,9 @@ class _StatisticsScreenState extends State<StatisticsScreen>
       _number(
         '${s.habitDone}',
         tr(
-          ukPlural(s.habitDone, 'відмітка', 'відмітки', 'відміток'),
-          s.habitDone == 1 ? 'check-in' : 'check-ins',
+          ukPlural(s.habitDone, 'зарахована відмітка', 'зараховані відмітки',
+              'зарахованих відміток'),
+          s.habitDone == 1 ? 'counted check-in' : 'counted check-ins',
         ),
       ),
     ],

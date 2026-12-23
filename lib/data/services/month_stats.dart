@@ -75,7 +75,7 @@ class MonthStats {
         h.id: ?h.archivedFrom(today),
     };
     bool perPeriod(StoredHabit h) =>
-        h.repeatType == 'Weekly' || h.repeatType == 'Monthly';
+        h.planType == 'Weekly' || h.planType == 'Monthly';
 
     // The totals: each habit by its own rule (HabitScore). Weekly and
     // monthly habits count per period, min(marks, N) of N.
@@ -84,15 +84,16 @@ class MonthStats {
     final toDay = DateTime(month.year, month.month, days);
     for (final h in habits) {
       final score = HabitScore.of(
-        repeatType: h.repeatType,
+        repeatType: h.planType,
         frequency: h.frequency,
-        activeDays: h.activeDays,
+        activeDays: h.plannedDays,
         doneKeys: doneKeys[h.id]!,
         from: month,
         to: toDay,
         today: today,
         created: LogicalDateHelper.getLogicalDate(h.createdAt),
         archivedFrom: archivedFrom[h.id],
+        pauses: h.pauseRanges,
       );
       scores[h.id] = score;
       total += score;
@@ -115,11 +116,16 @@ class MonthStats {
     final offDay = <String, DateTime>{
       for (final e in archivedFrom.entries) e.key: utc(e.value),
     };
+    final gaps = <String, List<(DateTime, DateTime)>>{
+      for (final h in habits)
+        if (h.pauses.isNotEmpty)
+          h.id: [for (final (a, b) in h.pauseRanges) (utc(a), utc(b))],
+    };
     final activeMap = <String, List<bool>>{
       for (final h in habits)
         h.id: () {
           final a = List<bool>.filled(8, false);
-          for (final w in h.activeDays) {
+          for (final w in h.plannedDays) {
             if (w >= 1 && w <= 7) a[w] = true;
           }
           return a;
@@ -146,6 +152,12 @@ class MonthStats {
         // Archived: from that day on it is not expected any more.
         final off = offDay[h.id];
         if (off != null && !day.isBefore(off) && !isDone) continue;
+        if (!isDone &&
+            (gaps[h.id]?.any(
+                    (g) => !day.isBefore(g.$1) && day.isBefore(g.$2)) ??
+                false)) {
+          continue;
+        }
         if (perPeriod(h) && !isDone) {
           // Reset run on uncovered misses without penalizing daily rate denominator.
           if (!habitsSvc.coveredDateKeysView(h.id).contains(key)) {
@@ -181,7 +193,10 @@ class MonthStats {
     var planTotal = 0;
     var planDone = 0;
     if (withPlan) {
+      // Up to today, like the habits: later items are not missed yet.
+      final todayKey = LogicalDateHelper.formatKey(today);
       for (final s in tasksSvc.slotsInMonth(month.year, month.month)) {
+        if (s.logicalDate.compareTo(todayKey) > 0 && !s.isDone) continue;
         planTotal++;
         if (s.isDone) planDone++;
       }
