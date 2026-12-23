@@ -170,12 +170,6 @@ Color _accentColor(String id) {
   return AppTheme.primaryAccent;
 }
 
-const _emojis = [
-  '📚', '💼', '🏃', '💪', '🧘', '🍎', '💧', '😴', //
-  '🎯', '💻', '🎨', '🎵', '🏠', '🛒', '💰', '✈️', //
-  '❤️', '👥', '📞', '📝', '🔬', '🌱', '⭐', '🔥', //
-];
-
 /// Extra personal options under the theme picker. Every group is folded.
 class PersonalizationPanel extends StatefulWidget {
   const PersonalizationPanel({super.key});
@@ -1298,38 +1292,25 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
             ),
           ),
         for (final c in _categories)
-          DfPressable(
-            onTap: () => _pickEmoji(c),
-            borderRadius: BorderRadius.circular(10),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 28,
-                    child: Text(
-                      ItemCategories.icons[c] ?? '·',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 17, color: AppTheme.text3),
-                    ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    c,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 16, color: AppTheme.text),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      c,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 16, color: AppTheme.text),
-                    ),
-                  ),
-                  DfIconButton(
-                    svg: StudyOsSvgIcons.trashSvg,
-                    small: true,
-                    tooltip: tr('Видалити категорію', 'Delete category'),
-                    onTap: () => _deleteCategory(c),
-                  ),
-                ],
-              ),
+                ),
+                DfIconButton(
+                  svg: StudyOsSvgIcons.trashSvg,
+                  small: true,
+                  tooltip: tr('Видалити категорію', 'Delete category'),
+                  onTap: () => _deleteCategory(c),
+                ),
+              ],
             ),
           ),
         const SizedBox(height: 6),
@@ -1359,49 +1340,6 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
         ),
       ],
     );
-  }
-
-  Future<void> _pickEmoji(String category) async {
-    final picked = await showDfSheet<String>(
-      context,
-      builder: (ctx) => DfSheetBody(
-        title: category,
-        children: [
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final e in _emojis)
-                DfPressable(
-                  onTap: () => Navigator.pop(ctx, e),
-                  borderRadius: BorderRadius.circular(10),
-                  child: Container(
-                    width: 44,
-                    height: 44,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: ItemCategories.icons[category] == e
-                          ? AppTheme.accentSoft
-                          : AppTheme.field,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(e, style: const TextStyle(fontSize: 21)),
-                  ),
-                ),
-            ],
-          ),
-          DfButton(
-            label: tr('Без значка', 'No icon'),
-            kind: DfButtonKind.secondary,
-            expand: true,
-            onTap: () => Navigator.pop(ctx, ''),
-          ),
-        ],
-      ),
-    );
-    if (picked == null) return;
-    await ItemCategories.setIcon(category, picked);
-    if (mounted) setState(() {});
   }
 
   String _classViewShort(UiPrefsService ui) {

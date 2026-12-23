@@ -345,7 +345,8 @@ begin
 exception when others then
   return null;
 end $$;
-revoke all on function public.study_os_try_date(text) from public, anon, authenticated;
+revoke all on function public.study_os_try_date(text) from public, anon;
+grant execute on function public.study_os_try_date(text) to authenticated;
 
 create or replace function public.study_os_upsert_archive_chunk(
   p_user text,
