@@ -124,7 +124,7 @@ class _SlotEditorState extends State<_SlotEditor> {
       context: context,
       initialDate: _until ?? LogicalDateHelper.addDays(first, 28),
       firstDate: first,
-      lastDate: first.add(const Duration(days: 366)),
+      lastDate: LogicalDateHelper.addDays(first, 366),
     );
     if (d != null && mounted) setState(() => _until = d);
   }

@@ -541,7 +541,10 @@ class SyncService implements SyncPort {
   /// Returns 0 if allowed, or the remaining seconds until allowed.
   int checkSyncRateLimitSeconds() {
     final now = DateTime.now();
-    _syncHistory.removeWhere((t) => now.difference(t).inSeconds >= 60);
+    _syncHistory.removeWhere((t) {
+      final age = now.difference(t);
+      return age.isNegative || age.inSeconds >= 60;
+    });
     if (_syncHistory.length >= 2) {
       final oldestInWindow = _syncHistory.first;
       final remaining = 60 - now.difference(oldestInWindow).inSeconds;
@@ -553,7 +556,10 @@ class SyncService implements SyncPort {
   /// Records a manual sync timestamp for rate limiting.
   void recordSyncAttempt() {
     final now = DateTime.now();
-    _syncHistory.removeWhere((t) => now.difference(t).inSeconds >= 60);
+    _syncHistory.removeWhere((t) {
+      final age = now.difference(t);
+      return age.isNegative || age.inSeconds >= 60;
+    });
     _syncHistory.add(now);
   }
 
@@ -1145,6 +1151,7 @@ class SyncService implements SyncPort {
               .inFilter('id', chunk)
               .timeout(_requestTimeout),
         ]);
+        if (owner != _activePairKey) return;
         for (final id in chunk) {
           final key = '$kind:$id';
           _pendingDeletes.remove(key);
@@ -1153,10 +1160,11 @@ class SyncService implements SyncPort {
         _stateVersion++;
         sent = true;
       } catch (e) {
+        _runErrors++;
         _log('[SYNC DELETE $kind x${chunk.length} ERROR] $e');
       }
     }
-    if (sent) await _saveTombstones();
+    if (sent && owner == _activePairKey) await _saveTombstones();
   }
 
   Future<void> _uploadDelete(String kind, String id, String owner) async {
@@ -1176,11 +1184,13 @@ class SyncService implements SyncPort {
             .match({'id': id, 'sync_user_id': owner})
             .timeout(_requestTimeout),
       ]);
+      if (owner != _activePairKey) return;
       _pendingDeletes.remove(key);
       _stateVersion++;
       _hashes.remove(key);
       await _saveTombstones();
     } catch (e) {
+      _runErrors++;
       _log('[SYNC DELETE $kind ERROR] $e');
     }
   }
@@ -1204,9 +1214,11 @@ class SyncService implements SyncPort {
                 .delete()
                 .match({'sync_user_id': owner, 'kind': kind, 'id': id})
                 .timeout(_requestTimeout);
+            if (owner != _activePairKey) return;
             _pendingUndeletes.remove(key);
             await _saveTombstones();
           } catch (e) {
+            _runErrors++;
             _log('[SYNC UNDELETE ERROR] $e');
           }
         }),
@@ -1522,6 +1534,8 @@ class SyncService implements SyncPort {
     final byId = <String, dynamic>{};
     String? lastTime = since;
     String? lastId;
+    String? lastKind;
+    final isDeleted = table == _deletedTable;
     for (;;) {
       var q = _supabase!
           .from(table)
@@ -1529,14 +1543,25 @@ class SyncService implements SyncPort {
           .eq('sync_user_id', _activePairKey);
       if (lastTime != null) {
         if (lastId != null) {
-          q = q.or('$timeColumn.gt.$lastTime,and($timeColumn.eq.$lastTime,id.gt.$lastId)');
+          if (isDeleted && lastKind != null) {
+            q = q.or(
+              '$timeColumn.gt.$lastTime,'
+              'and($timeColumn.eq.$lastTime,id.gt.$lastId),'
+              'and($timeColumn.eq.$lastTime,id.eq.$lastId,kind.gt.$lastKind)',
+            );
+          } else {
+            q = q.or(
+                '$timeColumn.gt.$lastTime,and($timeColumn.eq.$lastTime,id.gt.$lastId)');
+          }
         } else {
           q = q.gte(timeColumn, lastTime);
         }
       }
-      final List page = await q
+      var ordered = q
           .order(timeColumn, ascending: true)
-          .order('id', ascending: true)
+          .order('id', ascending: true);
+      if (isDeleted) ordered = ordered.order('kind', ascending: true);
+      final List page = await ordered
           .limit(pageSize)
           .timeout(_requestTimeout);
       for (final r in page) {
@@ -1549,11 +1574,17 @@ class SyncService implements SyncPort {
       final tail = page.last as Map;
       final nextTime = tail[timeColumn]?.toString();
       final nextId = tail['id']?.toString();
-      if (nextTime == null || nextId == null || (nextTime == lastTime && nextId == lastId)) {
+      final nextKind = isDeleted ? tail['kind']?.toString() : null;
+      if (nextTime == null ||
+          nextId == null ||
+          (nextTime == lastTime &&
+              nextId == lastId &&
+              (!isDeleted || nextKind == lastKind))) {
         break;
       }
       lastTime = nextTime;
       lastId = nextId;
+      lastKind = nextKind;
     }
     final rows = byId.values.toList();
     DateTime? newest;

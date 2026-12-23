@@ -83,12 +83,16 @@ extension SyncHabitDays on SyncService {
             },
           )
           .timeout(SyncService._requestTimeout);
+      if (owner != _activePairKey) return;
       if (res == false || res == 0) {
         unawaited(_checkQuota());
-      } else if (res is int && res > 0) {
+      } else if (res is int && res == pending.length) {
         for (final op in pending) {
           if (_dayOps[op.key] == op.done) _dayOps.remove(op.key);
         }
+      } else if (res is int && res > 0 && res < pending.length) {
+        unawaited(_checkQuota());
+        useFallback = true;
       } else {
         useFallback = true;
       }

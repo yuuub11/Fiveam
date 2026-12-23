@@ -44,7 +44,7 @@ Future<String> exportBackupJson() async {
     // 3.1 compact format: "collections" holds RecordStore collections as native
     // JSON arrays (no double-escaped strings); "prefs" holds SharedPreferences.
     'version': '3.1',
-    'exported_at': DateTime.now().toIso8601String(),
+    'exported_at': DateTime.now().toUtc().toIso8601String(),
     'settings': {
       'day_start_hour': curSettings.dayStartHour,
       'day_start_minute': curSettings.dayStartMinute,

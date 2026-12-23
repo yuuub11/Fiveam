@@ -831,7 +831,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
     var time = const TimeOfDay(hour: 10, minute: 0);
     final shake = GlobalKey<DfShakeState>();
     DateTime selectedDate = LogicalDateHelper.addDays(
-        LogicalDateHelper.currentLogicalDate(), 7);
+        LogicalDateHelper.currentCalendarDate(), 7);
     String selectedType = 'Екзамен';
 
     showDfSheet<void>(
@@ -868,7 +868,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
                     value:
                         '${pad2(selectedDate.day)}.${pad2(selectedDate.month)}.${selectedDate.year}',
                     onTap: () async {
-                      final year = LogicalDateHelper.currentLogicalDate().year;
+                      final year = LogicalDateHelper.currentCalendarDate().year;
                       final picked = await showDatePicker(
                         context: ctx,
                         initialDate: selectedDate,
@@ -985,7 +985,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
 
     final sortedExams = List<KpiExam>.from(_exams)
       ..sort((a, b) => a.date.compareTo(b.date));
-    final now = LogicalDateHelper.currentLogicalDate();
+    final now = LogicalDateHelper.currentCalendarDate();
     final today = DateTime(now.year, now.month, now.day);
 
     String examType(String raw) {

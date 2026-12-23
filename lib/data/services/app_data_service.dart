@@ -117,7 +117,9 @@ class AppDataService {
           }
         }
         final written = await BackupService.restore(prefs, otherPrefs);
-        if (written == 0 && collectionPrefs.isEmpty) return false;
+        if (written == 0 && (collectionPrefs.isEmpty || otherPrefs.isNotEmpty)) {
+          return false;
+        }
         await RecordStore.restoreCollections(collectionPrefs);
         _s.forgetCache();
         await _s.getSettings();

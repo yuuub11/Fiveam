@@ -250,8 +250,8 @@ class UiPrefsService extends ChangeNotifier {
       _vibrate[k] = sp.getBool('$vibratePrefix${k.name}') ?? true;
     }
     quietOn = sp.getBool(quietOnKey) ?? false;
-    quietFrom = sp.getInt(quietFromKey) ?? 23 * 60;
-    quietTo = sp.getInt(quietToKey) ?? 7 * 60;
+    quietFrom = (sp.getInt(quietFromKey) ?? 23 * 60).clamp(0, 1439);
+    quietTo = (sp.getInt(quietToKey) ?? 7 * 60).clamp(0, 1439);
     final order = sp
         .getStringList(_tabOrderKey)
         ?.map(int.tryParse)

@@ -944,8 +944,11 @@ grant select, insert on public.study_os_signups to supabase_auth_admin;
 grant select, insert on public.study_os_blocked to supabase_auth_admin;
 grant usage on sequence public.study_os_blocked_id_seq to supabase_auth_admin;
 grant select on public.study_os_limits to supabase_auth_admin;
+drop policy if exists "auth admin" on public.study_os_signups;
 create policy "auth admin" on public.study_os_signups to supabase_auth_admin using (true) with check (true);
+drop policy if exists "auth admin" on public.study_os_blocked;
 create policy "auth admin" on public.study_os_blocked to supabase_auth_admin using (true) with check (true);
+drop policy if exists "auth admin" on public.study_os_limits;
 create policy "auth admin" on public.study_os_limits for select to supabase_auth_admin using (true);
 
 -- ── Jobs ───────────────────────────────────────────────────────────────
