@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="https://appfiveam.pages.dev/download"><img src="docs/images/button-download-uk.svg" width="340" alt="Завантажити"></a><br><br>
+  <a href="https://github.com/yuuub11/Fiveam/releases/latest"><img src="docs/images/button-download-uk.svg" width="340" alt="Завантажити"></a><br>
   <a href="https://appfiveam.pages.dev"><img src="docs/images/button-web-uk.svg" width="340" alt="Відкрити в браузері"></a>
 </p>
 
@@ -27,7 +27,7 @@
 
 ## Завантажити
 
-Вперше на GitHub? Тут лежить код програми, він тобі не потрібен. Натисни синю кнопку вгорі: відкриється сторінка, яка сама зрозуміє, телефон у тебе чи комп'ютер, і дасть потрібний файл. Реєструватися не треба.
+Вперше на GitHub? Тут лежить код програми, він тобі не потрібен. Готові файли лежать за синьою кнопкою вгорі: для телефона бери той, що закінчується на `android.apk`, для Windows `windows-x64-setup.exe`. Або відкрий свій пристрій нижче, там є пряме посилання й кроки. Реєструватися не треба.
 
 Телефон або Windows можуть налякати попередженням. Це тому, що Fiveam ще немає в Google Play, а сертифікат для Windows платний. Що натискати, розписано по кроках.
 

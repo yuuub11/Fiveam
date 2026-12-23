@@ -880,14 +880,11 @@ class TasksScreenState extends State<TasksScreen>
               onTap: () => _toggleTaskCompletion(task),
             ),
       body: DfRowText(
+        overline: task.subjectName.trim(),
+        overlineColor: AppTheme.violet,
         title: task.title,
         done: isDone,
-        subtitle: [
-          if (task.subjectName.trim().isNotEmpty) task.subjectName.trim(),
-          if (task.description?.trim().isNotEmpty ?? false)
-            task.description!.trim(),
-        ].join('\n'),
-        subtitleLines: 3,
+        subtitle: task.description?.trim(),
       ),
       trailing: Column(
           crossAxisAlignment: CrossAxisAlignment.end,

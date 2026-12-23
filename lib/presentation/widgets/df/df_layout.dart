@@ -157,6 +157,9 @@ class DfRow extends StatelessWidget {
 
 /// Title + optional secondary line. Strikes through and dims when [done].
 class DfRowText extends StatelessWidget {
+  /// Small colored line above the title.
+  final String? overline;
+  final Color? overlineColor;
   final String title;
   final String? subtitle;
   final Widget? subtitleWidget;
@@ -168,6 +171,8 @@ class DfRowText extends StatelessWidget {
 
   const DfRowText({
     super.key,
+    this.overline,
+    this.overlineColor,
     required this.title,
     this.subtitle,
     this.subtitleWidget,
@@ -184,6 +189,21 @@ class DfRowText extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (overline != null && overline!.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: Text(
+              overline!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color:
+                    done ? AppTheme.text3 : (overlineColor ?? AppTheme.text2),
+              ),
+            ),
+          ),
         AnimatedDefaultTextStyle(
           duration: AppMotion.of(context, AppMotion.base),
           style: TextStyle(

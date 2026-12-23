@@ -170,6 +170,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       openPrivacyPolicy();
       return;
     }
+    if (windowKey == 'download') {
+      openLatestRelease();
+      return;
+    }
     if (_activeWindow == windowKey) return;
     setState(() {
       _navBack = windowKey == null;
@@ -880,6 +884,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           current: current,
           title: tr('Підтримка', 'Support'),
           items: [
+            // Only the web: elsewhere the app is already installed.
+            if (kIsWeb)
+              (
+                key: 'download',
+                title: tr('Завантажити застосунок', 'Download the app'),
+                svg: StudyOsSvgIcons.downloadTraySvg
+              ),
             (
               key: 'feedback',
               title: tr('Звʼязок', 'Contact'),
