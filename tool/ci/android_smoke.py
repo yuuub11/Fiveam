@@ -78,6 +78,9 @@ def booted():
     assert wait(lambda: sh("getprop sys.boot_completed").strip() == "1", 300), "no boot"
     time.sleep(10)
     root()
+    # "System UI isn't responding" on a slow runner covers the screen. An ANR
+    # of the app itself is still found in the log.
+    sh("settings put global hide_error_dialogs 1; am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
     sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; settings put system screen_off_timeout 1800000")
 
 
