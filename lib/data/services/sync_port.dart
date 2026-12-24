@@ -30,6 +30,10 @@ abstract interface class SyncPort {
   /// Merges every local habit day into the cloud (after a backup restore).
   Future<void> pushHabitYears();
 
+  /// After a backup restore: reads the whole cloud again, so records made
+  /// after the backup come back and all devices stay the same.
+  Future<void> resyncAfterRestore();
+
   Future<void> pushSubjectTask(SubjectTask task);
   Future<void> pushSubjectTasks(List<SubjectTask> tasks);
   Future<void> deleteSubjectTask(String id);

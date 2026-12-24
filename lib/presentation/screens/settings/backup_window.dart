@@ -422,8 +422,8 @@ class _BackupWindowState extends State<BackupWindow> {
                 title: tr('Замінити всі дані копією?',
                     'Replace all data with the backup?'),
                 message: tr(
-                    'Поточні звички, план, задачі й налаштування на цьому пристрої буде замінено даними з копії.',
-                    'Current habits, plan, tasks and settings on this device will be replaced with the backup.'),
+                    'Поточні звички, план, задачі й налаштування на цьому пристрої буде замінено даними з копії. Якщо ви увійшли в акаунт, новіші записи з хмари повернуться після синхронізації.',
+                    'Current habits, plan, tasks and settings on this device will be replaced with the backup. If you are signed in, newer records come back from the cloud after a sync.'),
                 confirmLabel: tr('Відновити', 'Restore'),
               );
               if (!sure || !ctx.mounted) {

@@ -51,7 +51,7 @@ void main() {
     expect(sorted(store.allSlots), isTrue);
   });
 
-  test('a new plan item still takes over a task of the same day and title',
+  test('a new plan item keeps a task of the same title, not a linked one',
       () async {
     final store = TasksStorageService();
     await store.init();
@@ -64,6 +64,8 @@ void main() {
     ));
     expect(store.allTasks.any((t) => t.id == 'gym_task'), isTrue);
     await store.addScheduleSlot(_slot('gym_slot', '18:00', title: ' gym '));
+    expect(store.allTasks.any((t) => t.id == 'gym_task'), isTrue);
+    await store.addScheduleSlot(_slot('slot_gym_task', '20:00', title: 'Gym'));
     expect(store.allTasks.any((t) => t.id == 'gym_task'), isFalse);
     // Another day's task with the same title stays.
     await store.addTask(TaskItem(

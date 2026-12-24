@@ -48,8 +48,16 @@ class AppDataService {
   Future<bool> restoreFullBackupJson(
     String jsonStr, {
     bool restampAndPush = true,
-  }) =>
-      _restore(jsonStr, rollback: true, restampAndPush: restampAndPush);
+  }) async {
+    final ok =
+        await _restore(jsonStr, rollback: true, restampAndPush: restampAndPush);
+    if (ok) {
+      unawaited(SyncPort.instance
+          .resyncAfterRestore()
+          .catchError((Object e) => ErrorLog.note('RESTORE RESYNC', e)));
+    }
+    return ok;
+  }
 
   Future<bool> _restore(
     String jsonStr, {

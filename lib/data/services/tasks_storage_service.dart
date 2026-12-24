@@ -308,35 +308,17 @@ class TasksStorageService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// True when a plan item stands for [task]: linked, made from it, or the
-  /// same title on the same day. Then only the plan item is shown and kept.
-  bool isShadowedBySlot(TaskItem task) {
-    final title = task.title.trim().toLowerCase();
-    return _slotsCache.any(
-      (s) =>
-          s.linkedTaskId == task.id ||
-          s.id == 'slot_${task.id}' ||
-          // Same title on the same day only: a task "Gym" must not be
-          // hidden because some old day had a "Gym" plan item.
-          (s.logicalDate == task.logicalDate &&
-              s.title.trim().toLowerCase() == title),
-    );
-  }
+  /// True when a plan item stands for [task]: linked or made from it. The
+  /// same title is not enough: that deleted the user's own task.
+  bool isShadowedBySlot(TaskItem task) => _slotsCache.any(
+        (s) => s.linkedTaskId == task.id || s.id == 'slot_${task.id}',
+      );
 
   /// The same test as [isShadowedBySlot] for a whole task list: the slot
   /// index is built once, so a list costs O(tasks + slots) instead of
   /// O(tasks x slots). Use it only while the slots do not change.
   bool Function(TaskItem) shadowedBySlotTest() {
-    // Indexed by the few tasks, not the many plan items: years of plan
-    // items made one lowercase "day|title" string each on every plan
-    // screen reload. A slot's title is read only on a day that has tasks.
     final byId = {for (final t in _tasksCache) t.id: t};
-    final titlesByDay = <String, Map<String, List<String>>>{};
-    for (final t in _tasksCache) {
-      (titlesByDay[t.logicalDate] ??= {})
-          .putIfAbsent(t.title.trim().toLowerCase(), () => [])
-          .add(t.id);
-    }
     final shadowed = <String>{};
     for (final s in _slotsCache) {
       final linked = s.linkedTaskId;
@@ -344,11 +326,6 @@ class TasksStorageService extends ChangeNotifier {
       if (s.id.startsWith('slot_')) {
         final id = s.id.substring(5);
         if (byId.containsKey(id)) shadowed.add(id);
-      }
-      final titles = titlesByDay[s.logicalDate];
-      if (titles != null) {
-        final ids = titles[s.title.trim().toLowerCase()];
-        if (ids != null) shadowed.addAll(ids);
       }
     }
     // A task that is not the stored one (another copy): the full test.
@@ -363,20 +340,14 @@ class TasksStorageService extends ChangeNotifier {
   bool _anyTaskToMigrate() {
     if (_tasksCache.isEmpty) return false;
     final ids = <String>{};
-    final titlesByDay = <String, Set<String>>{};
     for (final t in _tasksCache) {
       if (t.scheduledTime != null) return true;
       ids.add(t.id);
-      (titlesByDay[t.logicalDate] ??= {}).add(t.title.trim().toLowerCase());
     }
     for (final s in _slotsCache) {
       final linked = s.linkedTaskId;
       if (linked != null && ids.contains(linked)) return true;
       if (s.id.startsWith('slot_') && ids.contains(s.id.substring(5))) {
-        return true;
-      }
-      final titles = titlesByDay[s.logicalDate];
-      if (titles != null && titles.contains(s.title.trim().toLowerCase())) {
         return true;
       }
     }
@@ -391,14 +362,13 @@ class TasksStorageService extends ChangeNotifier {
     // per task. Kept up to date below when a slot is added, so the result
     // is the same as the old per-task scans.
     final linkedIds = <String>{};
-    final sameDay = <String>{};
     final atTime = <String>{};
     void index(ScheduleSlotItem s) {
       final linked = s.linkedTaskId;
       if (linked != null) linkedIds.add(linked);
       if (s.id.startsWith('slot_')) linkedIds.add(s.id.substring(5));
-      sameDay.add('${s.logicalDate}|${s.title.trim().toLowerCase()}');
-      atTime.add('${s.logicalDate}|${s.startTime}|${s.title.toLowerCase()}');
+      atTime.add(
+          '${s.logicalDate}|${s.startTime}|${s.title.trim().toLowerCase()}');
     }
 
     for (final s in _slotsCache) {
@@ -407,19 +377,10 @@ class TasksStorageService extends ChangeNotifier {
 
     for (final task in _tasksCache) {
       final normTaskTitle = task.title.trim().toLowerCase();
-      // A task due on another day is its own task, not the plan item of the
-      // day it was made.
-      final due = task.deadline;
-      final dueElsewhere = due != null &&
-          LogicalDateHelper.formatKey(LogicalDateHelper.getLogicalDate(due)) !=
-              task.logicalDate;
-      final isLinkedOrDuplicateSlot =
-          linkedIds.contains(task.id) ||
-          (!dueElsewhere &&
-              sameDay.contains('${task.logicalDate}|$normTaskTitle'));
-      if (task.scheduledTime != null || isLinkedOrDuplicateSlot) {
+      final isLinked = linkedIds.contains(task.id);
+      if (task.scheduledTime != null || isLinked) {
         changed = true;
-        if (!isLinkedOrDuplicateSlot && task.scheduledTime != null) {
+        if (!isLinked && task.scheduledTime != null) {
           final timeStr = hhmm(
             task.scheduledTime!.hour,
             task.scheduledTime!.minute,
