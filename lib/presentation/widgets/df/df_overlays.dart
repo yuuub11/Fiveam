@@ -265,7 +265,11 @@ class DfDialog extends StatelessWidget {
                 const SizedBox(height: 20),
                 // Long labels do not fit side by side: main action first.
                 if (actions.length > 1 &&
-                    actions.any((a) => a is DfButton && a.label.length > 13))
+                    actions.any((a) =>
+                        a is DfButton &&
+                        MediaQuery.textScalerOf(context)
+                                .scale(a.label.length.toDouble()) >
+                            13))
                   for (final (i, a) in actions.reversed.indexed) ...[
                     if (i > 0) const SizedBox(height: 8),
                     a,

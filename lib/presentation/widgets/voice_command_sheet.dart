@@ -1311,7 +1311,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
               if (plan && item.scheduledTime != null) ...[
                 _metaChip(
                   StudyOsSvgIcons.clockHourSvg,
-                  '${hhmmOf(item.scheduledTime!)}–${item.endTimeStr ?? hhmmOf(item.scheduledTime!.add(Duration(minutes: item.durationMinutes)))}',
+                  '${hhmmOf(item.scheduledTime!)}–${normalizeHhmm(item.endTimeStr, empty: hhmmOf(item.scheduledTime!.add(Duration(minutes: item.durationMinutes))))}',
                   () => _pickTimeForItem(index),
                 ),
                 if (_voiceField('duration', item))

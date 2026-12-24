@@ -470,11 +470,134 @@ class FastUkrainianVoiceParser {
         return _enMonths.split('|').firstWhere((x) => x.startsWith(short));
       });
 
+  /// "в три часа ночи" -> "о 3 ночі", "в 3 часа" -> "о 3:00".
+  static final RegExp _ruHourWord = _ci(
+      '(?:в|к)\\s+(?:(${_ruHours.join('|')}|\\d{1,2})\\s+час(?:а|ов)\\s+'
+      '(ночи|утра|дня|вечера)|(\\d{1,2})\\s+час(?:а|ов))');
+  static const _ruPartsUk = {
+    'ночи': 'ночі', 'утра': 'ранку', 'дня': 'дня', 'вечера': 'вечора', //
+  };
+
+  /// "без пятнадцати три" -> "о 2:45".
+  static const _ruBefore = {
+    'пяти': 5, 'десяти': 10, 'пятнадцати': 15, 'четверти': 15,
+    'двадцати': 20, 'двадцати\\s+пяти': 25, //
+  };
+  static final RegExp _ruBeforeHour = _ci(
+      'без\\s+(двадцати\\s+пяти|${_ruBefore.keys.take(5).join('|')})\\s+'
+      '(${_ruHours.sublist(0, 11).join('|')})');
+
+  /// A bare day before a time: "пятница в 10" reads as "в пятницу в 10".
+  static final RegExp _dayBeforeTime = RegExp(
+    '(^|[,.;]\\s*)(понеділок|вівторок|середа|четвер|п.ятниця|субота|неділя)'
+    r'(?=\s+(?:о|об|в|у)\s+\d)',
+    caseSensitive: false,
+    unicode: true,
+  );
+  static final RegExp _dayHint =
+      RegExp('ділок|вівтор|серед|четвер|ятниц|субот|неділ', caseSensitive: false);
+  static const _dayAsWhen = {
+    'сер': 'середу', 'суб': 'суботу', 'нед': 'неділю', //
+  };
+
+  /// "from 2pm to 4pm", "2-4pm", "from 14:00 to 16:00".
+  static final RegExp _enRange = RegExp(
+    r'(?<![\p{L}\d:.])(?:(from|between)\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?'
+    r'\s*(to|till|until|and|-|–|—)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?![\p{L}\d:])',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  static String _enRangeAs24(Match m) {
+    final opener = m[1]?.toLowerCase();
+    if ((m[5]!.toLowerCase() == 'and') != (opener == 'between')) return m[0]!;
+    final mer1 = m[4]?.toLowerCase(), mer2 = m[8]?.toLowerCase();
+    final clock = opener != null && m[3] != null && m[7] != null;
+    if (mer1 == null && mer2 == null && !clock) return m[0]!;
+    var a = int.parse(m[2]!), b = int.parse(m[6]!);
+    // "11-1pm" starts in the morning.
+    final first =
+        mer1 ?? (mer2 == 'pm' && a != 12 && (a > b || b == 12) ? 'am' : mer2);
+    a = _applyMeridiem(a, first);
+    b = _applyMeridiem(b, mer2 ?? mer1);
+    if (a > 23 || b > 23) return m[0]!;
+    return 'з ${pad2(a)}:${m[3] ?? '00'} до ${pad2(b)}:${m[7] ?? '00'}';
+  }
+
+  /// "tonight at 9", "at 9 tonight" -> 21:00.
+  static final RegExp _tonight = _ci(
+      r'(?:tonight\s+at\s+(\d{1,2})(?::(\d{2}))?|at\s+(\d{1,2})(?::(\d{2}))?\s+tonight)(?!\s*(?:am|pm|a\.m|p\.m|[:\d]))');
+
+  static String _tonightAs24(Match m) {
+    final h = int.parse(m[1] ?? m[3]!);
+    final min = m[2] ?? m[4] ?? '00';
+    return h >= 5 && h <= 11 ? 'today at ${h + 12}:$min' : m[0]!;
+  }
+
+  /// Phrases put into the forms that the rules below already read.
+  static String _plainTimes(String s) {
+    final low = s.toLowerCase();
+    if (low.contains('час')) {
+      s = s.replaceAllMapped(_ruHourWord, (m) {
+        if (m[3] != null) return 'о ${m[3]}:00';
+        final h = int.tryParse(m[1]!) ?? _ruHourOf(m[1]!);
+        return 'о $h ${_ruPartsUk[m[2]!.toLowerCase()]}';
+      });
+    }
+    if (low.contains('без ')) {
+      s = s.replaceAllMapped(_ruBeforeHour, (m) {
+        final min = _ruBefore.entries.firstWhere((e) => _full(e.key, m[1]!));
+        final h = _ruHourOf(m[2]!) - 1;
+        return 'о $h:${60 - min.value}';
+      });
+    }
+    if (low.contains('половине')) {
+      s = s.replaceAll(_ruHalf, 'пол');
+    }
+    if (low.contains('годину')) {
+      s = s
+          .replaceAll(_oneAtNight, 'о 01:00')
+          .replaceAll(_oneByDay, 'о 13:00');
+    }
+    // Each pattern runs only when its key word is there.
+    if (_rangeHint.hasMatch(low)) {
+      s = s.replaceAllMapped(_enRange, _enRangeAs24);
+    }
+    if (low.contains('tonight')) {
+      s = s
+          .replaceAllMapped(_tonight, _tonightAs24)
+          .replaceAll(_tonightAtTime, 'today');
+    }
+    if (low.contains('day after')) {
+      s = s.replaceAll(_dayAfterTomorrow, 'післязавтра');
+    }
+    if (low.contains('hour and')) {
+      s = s.replaceAll(_hourAndHalfEn, 'через 90 хвилин');
+    }
+    if (low.contains('on ')) {
+      s = s.replaceAllMapped(_onThe, (m) => '${m[1]} числа');
+    }
+    return s;
+  }
+
+  static final RegExp _rangeHint = RegExp(r'\d\s*[ap]m|(?:from|between)\s+\d');
+  static final RegExp _ruHalf = _ci(r'в\s+половине(?=\s+\p{L}+[ое]го)');
+  static final RegExp _oneAtNight = _ci(r'(?:в|у|о)\s+(?:першу\s+)?годину\s+ночі');
+  static final RegExp _oneByDay = _ci(r'(?:в|у|о)\s+(?:першу\s+)?годину\s+дня');
+  static final RegExp _tonightAtTime = _ci(r'tonight(?=\s+at\s+\d)');
+  static final RegExp _dayAfterTomorrow = _ci(r'(?:the\s+)?day\s+after\s+tomorrow');
+  static final RegExp _hourAndHalfEn = _ci(r'in\s+an\s+hour\s+and\s+a\s+half');
+
+  /// "on the 25th", but not "on the 2nd floor".
+  static final RegExp _onThe = _ci(
+      r'on\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)(?=\s+at\s+\d|\s*[,.]|\s*$)');
+
   static String _canonical(String text) {
     var t = _enShort(composeLetters(text))
         .replaceAll(_hum, ' ')
         .replaceAll(_fillers, ' ')
         .trim();
+    t = _plainTimes(t);
     if (_ruPart.hasMatch(t)) {
       t = t.replaceAllMapped(_ruHour, (m) => 'о ${_ruHourOf(m[1]!)}');
     }
@@ -495,6 +618,15 @@ class FastUkrainianVoiceParser {
       for (final (re, to) in _ruWords) {
         t = t.replaceAll(re, to);
       }
+    }
+    if (_dayHint.hasMatch(t)) {
+      t = t.replaceAllMapped(_dayBeforeTime, (m) {
+        final day = m[2]!.toLowerCase();
+        final when = day.startsWith('п') && day.endsWith('я')
+            ? 'пʼятницю'
+            : _dayAsWhen[day.substring(0, 3)] ?? day;
+        return '${m[1]}у $when';
+      });
     }
     t = _wordDates(t);
     final low = t.toLowerCase();

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/services/item_categories.dart';
+import 'app_confirm_dialog.dart';
 import 'df_ui.dart';
 import 'study_os_svg_icons.dart';
 
@@ -82,7 +83,15 @@ Future<String?> _pickItemCategory(BuildContext context, String current) async {
                           svg: StudyOsSvgIcons.trashSvg,
                           small: true,
                           tooltip: tr('Видалити категорію', 'Delete category'),
-                          onTap: () {
+                          onTap: () async {
+                            if (!await AppConfirmDialog.show(
+                                  ctx,
+                                  title: tr('Видалити категорію?',
+                                      'Delete the category?'),
+                                ) ||
+                                !ctx.mounted) {
+                              return;
+                            }
                             setSheet(() => types.remove(t));
                             unawaited(ItemCategories.save(types));
                             // Its emoji goes with it.

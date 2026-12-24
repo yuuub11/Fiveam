@@ -33,12 +33,16 @@ Future<DateTime?> pickDateSheet(
             child: Localizations.override(
               context: ctx,
               delegates: const [_CalendarTextDelegate()],
-              child: CalendarDatePicker(
-                initialDate: initialDate,
-                firstDate: firstDate,
-                lastDate: lastDate,
-                currentDate: LogicalDateHelper.currentLogicalDate(),
-                onDateChanged: (d) => picked = d,
+              // Larger text cuts the day numbers: 21 reads as 2.
+              child: MediaQuery.withClampedTextScaling(
+                maxScaleFactor: 1.3,
+                child: CalendarDatePicker(
+                  initialDate: initialDate,
+                  firstDate: firstDate,
+                  lastDate: lastDate,
+                  currentDate: LogicalDateHelper.currentLogicalDate(),
+                  onDateChanged: (d) => picked = d,
+                ),
               ),
             ),
           ),

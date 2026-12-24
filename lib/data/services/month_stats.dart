@@ -188,7 +188,6 @@ class MonthStats {
       }
     }
 
-    final prefix = '${month.year}-${pad2(month.month)}-';
     final tasksSvc = TasksStorageService();
     var planTotal = 0;
     var planDone = 0;
@@ -202,11 +201,7 @@ class MonthStats {
       }
     }
     final tasksDone = withPlan
-        ? tasksSvc.allTasks
-            .where((t) =>
-                t.isCompleted &&
-                (t.completedAtDate ?? t.logicalDate).startsWith(prefix))
-            .length
+        ? tasksSvc.doneInMonth('${month.year}-${pad2(month.month)}')
         : 0;
 
     final byHabit = <String, HabitMonthSummary>{

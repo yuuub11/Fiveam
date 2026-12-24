@@ -331,8 +331,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         AppToast.showSuccess(
           context,
           tr(
-            'Групу збережено: ${resolved.groupCode} (${lessons.length} пар у розкладі)',
-            'Group saved: ${resolved.groupCode} (${lessons.length} classes in schedule)',
+            'Групу збережено: ${resolved.groupCode} (${lessons.length} ${ukPlural(lessons.length, 'пара', 'пари', 'пар')} у розкладі)',
+            'Group saved: ${resolved.groupCode} (${lessons.length} ${enPlural(lessons.length, 'class', 'classes')} in schedule)',
           ),
         );
       }

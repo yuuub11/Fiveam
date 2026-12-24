@@ -1379,9 +1379,12 @@ begin
     u.day := current_date;
     u.day_bytes := 0;
   end if;
-  if me is not null and delta > 0 then
+  -- Reject deleted accounts for all authenticated writes/deletes, not only delta > 0.
+  if me is not null then
     select created_at, email into made, mail from auth.users where id = me;
     if not found then raise exception 'account deleted' using errcode = '42501'; end if;
+  end if;
+  if me is not null and delta > 0 then
     select
       max(case when key = 'account_bytes' then value end),
       max(case when key = 'day_bytes' then value end),

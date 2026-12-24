@@ -264,10 +264,12 @@ class DfFormRow extends StatelessWidget {
       ),
     );
     // The card paints over the sheet, so the ripple needs its own Material.
-    return Material(
+    final row = Material(
       type: MaterialType.transparency,
       child: onTap == null ? body : InkWell(onTap: onTap, child: body),
     );
+    // A screen reader says the row's name with the state of its switch.
+    return trailing is DfSwitch ? MergeSemantics(child: row) : row;
   }
 }
 
