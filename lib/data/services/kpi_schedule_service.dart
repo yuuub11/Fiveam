@@ -547,6 +547,7 @@ class KpiScheduleService extends ChangeNotifier {
         try {
           final parsed = _parseGroupsListJson(jsonDecode(cachedStr));
           if (parsed.isNotEmpty) {
+            _groupsFailed = false;
             _cachedDirectoryGroups = _mergeWithBuiltInGroups(parsed);
             return _cachedDirectoryGroups!;
           }
@@ -565,6 +566,7 @@ class KpiScheduleService extends ChangeNotifier {
         final decoded = jsonDecode(bodyStr);
         final parsed = _parseGroupsListJson(decoded);
         if (parsed.isNotEmpty) {
+          _groupsFailed = false;
           await RecordStore.writeText(_groupsCacheKey, bodyStr);
           _cachedDirectoryGroups = _mergeWithBuiltInGroups(parsed);
           return _cachedDirectoryGroups!;
@@ -572,6 +574,7 @@ class KpiScheduleService extends ChangeNotifier {
       }
     } catch (_) {}
 
+    _groupsFailed = true;
     // Fallback only for this call: not cached, so the next call asks the
     // server again (a failed request must not hide the full list for good).
     return builtInGroups.values.toList();
@@ -676,6 +679,40 @@ class KpiScheduleService extends ChangeNotifier {
   /// When a fetch of a group last failed. In memory only: a restart tries
   /// again.
   final Map<String, DateTime> _failedFetchAt = {};
+
+  /// Cache keys whose last request got no usable answer.
+  final Set<String> _serverFailed = {};
+
+  /// Cache keys with no answer and no saved copy: "empty" is not known.
+  final Set<String> _missing = {};
+
+  /// The last schedule request of [groupId] failed.
+  bool scheduleRequestFailed(String groupId) =>
+      _serverFailed.contains(cacheKeyForGroup(groupId.trim()));
+
+  /// The schedule of [groupId] could not load and no copy is saved.
+  bool scheduleMissing(String groupId) =>
+      _missing.contains(cacheKeyForGroup(groupId.trim()));
+
+  /// The same for the exams of [groupId].
+  bool examsMissing(String groupId) =>
+      _missing.contains(examsCacheKey(groupId.trim()));
+
+  /// The last group list request failed: a group may exist but not be found.
+  bool get groupsRequestFailed => _groupsFailed;
+  bool _groupsFailed = false;
+
+  void _setAnswered(String cacheKey) {
+    _serverFailed.remove(cacheKey);
+    _missing.remove(cacheKey);
+  }
+
+  /// A schedule body, not an error object sent with status 200.
+  static bool _isScheduleBody(dynamic decoded) =>
+      decoded is List ||
+      (decoded is Map &&
+          (decoded['data'] is Map || decoded.values.any((v) => v is List)));
+
   static const _retryFailedFetchAfter = Duration(minutes: 10);
 
   Future<List<KpiLesson>> fetchSchedule({
@@ -725,6 +762,7 @@ class KpiScheduleService extends ChangeNotifier {
         failedAt != null &&
         !olderThan(failedAt, _retryFailedFetchAfter);
     if (!recentlyFailed) {
+      var answered = false;
       try {
         final response = await _sharedGet(
           Uri.parse(
@@ -737,7 +775,9 @@ class KpiScheduleService extends ChangeNotifier {
           final bodyStr = utf8.decode(response.bodyBytes);
           final decoded = _decode(cacheKey, bodyStr);
           final parsed = _parseKpiJson(decoded, zoomLinks);
+          answered = _isScheduleBody(decoded);
           if (parsed.isNotEmpty) {
+            _setAnswered(cacheKey);
             _failedFetchAt.remove(cacheKey);
             await RecordStore.writeText(cacheKey, bodyStr);
             await _markFetched(prefs, cacheKey);
@@ -752,6 +792,11 @@ class KpiScheduleService extends ChangeNotifier {
         ErrorLog.note('KPI SCHEDULE FETCH', e);
         // No network: the saved copy below is used (one fallback for both).
       }
+      if (answered) {
+        _setAnswered(cacheKey);
+      } else {
+        _serverFailed.add(cacheKey);
+      }
     }
 
     // No network, or the server answered with an error: use the last saved
@@ -761,6 +806,7 @@ class KpiScheduleService extends ChangeNotifier {
       try {
         final parsed = _parseKpiJson(_decode(cacheKey, staleJson), zoomLinks);
         if (parsed.isNotEmpty) {
+          _missing.remove(cacheKey);
           return _filterHidden(
             _mergeLessons(_active(parsed), customLessons),
             includeHidden: includeHidden,
@@ -770,11 +816,14 @@ class KpiScheduleService extends ChangeNotifier {
     }
 
     // Complete real offline fallback for МА-62 (6342) and МА-61 (6341)
+    final seed = await _getSeedSchedule(zoomLinks, groupId: effectiveGroupId);
+    if (seed.isEmpty && _serverFailed.contains(cacheKey)) {
+      _missing.add(cacheKey);
+    } else {
+      _missing.remove(cacheKey);
+    }
     return _filterHidden(
-      _mergeLessons(
-        _active(await _getSeedSchedule(zoomLinks, groupId: effectiveGroupId)),
-        customLessons,
-      ),
+      _mergeLessons(_active(seed), customLessons),
       includeHidden: includeHidden,
     );
   }
@@ -1140,6 +1189,7 @@ class KpiScheduleService extends ChangeNotifier {
             decoded is List || (decoded is Map && decoded['data'] is List);
         if (isList) {
           final parsed = _parseExamsJson(decoded, zoomLinks);
+          _setAnswered(cacheKey);
           await RecordStore.writeText(cacheKey, bodyStr);
           await _markFetched(prefs, cacheKey);
           return _mergeExams(parsed, customExams);
@@ -1149,6 +1199,7 @@ class KpiScheduleService extends ChangeNotifier {
       ErrorLog.note('KPI EXAMS FETCH', e);
     }
 
+    var hasCopy = false;
     // Server error, bad answer or no network: the saved (old) exams.
     final cachedJson = await RecordStore.readText(cacheKey);
     if (cachedJson != null && cachedJson.trim().isNotEmpty) {
@@ -1157,11 +1208,16 @@ class KpiScheduleService extends ChangeNotifier {
           _decode(cacheKey, cachedJson),
           zoomLinks,
         );
+        // A saved empty list is an answer too.
+        hasCopy = true;
+        _missing.remove(cacheKey);
         if (parsed.isNotEmpty) {
           return _mergeExams(parsed, customExams);
         }
       } catch (_) {}
     }
+
+    if (!hasCopy) _missing.add(cacheKey);
 
     if (customExams.isNotEmpty) {
       return customExams..sort(compareExams);

@@ -690,6 +690,12 @@ class ScheduleScreenState extends State<ScheduleScreen>
           ],
         );
       }
+      if (dayLessons.isEmpty &&
+          _scheduleService.scheduleMissing(_loadedGroupId)) {
+        return _kpiFailed(
+          tr('Розклад не завантажився', 'The schedule did not load'),
+        );
+      }
       if (dayLessons.isEmpty) {
         return DfEmpty(
           svg: StudyOsSvgIcons.calendarSvg,
@@ -988,7 +994,32 @@ class ScheduleScreenState extends State<ScheduleScreen>
     );
   }
 
+  /// Empty because KPI did not answer, not because there are no classes.
+  Widget _kpiFailed(String title) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DfEmpty(
+            svg: StudyOsSvgIcons.graduationCapSvg,
+            title: title,
+            text: tr(
+              'КПІ не відповідає або немає інтернету. Спробуйте пізніше.',
+              'KPI is not responding or there is no internet. Try again later.',
+            ),
+          ),
+          const SizedBox(height: 10),
+          DfButton(
+            label: tr('Спробувати ще раз', 'Try again'),
+            kind: DfButtonKind.secondary,
+            onTap: () => unawaited(_loadSchedule(forceRefresh: true)),
+          ),
+        ],
+      );
+
   Widget _buildSessionView(String groupCode) {
+    if (_exams.isEmpty &&
+        _scheduleService.examsMissing(_loadedGroupId)) {
+      return _kpiFailed(tr('Іспити не завантажилися', 'The exams did not load'));
+    }
     if (_exams.isEmpty) {
       return DfEmpty(
         svg: StudyOsSvgIcons.graduationCapSvg,
