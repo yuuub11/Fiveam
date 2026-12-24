@@ -741,6 +741,18 @@ class FastUkrainianVoiceParser {
   static final RegExp _rangeStart =
       RegExp(r'\d\s*(?:-|–|—|до|to|по)\s*$', caseSensitive: false);
 
+  /// "задача 5.12", "Python 3.12": the number of a thing, not a date.
+  static final RegExp _numberedThing = RegExp(
+    r'(?<!\p{L})(?:задач[аіуию]|вправ[аиіу]|приклад\p{L}*|номер\p{L}*|пункт\p{L}*|'
+    r'розділ\p{L}*|раздел\p{L}*|параграф\p{L}*|глав[аиіу]|тем[аиіу]|рисун\p{L}*|рис\.?|табл\p{L}*\.?|'
+    r'формул\p{L}*|теорем\p{L}*|упражнени\p{L}*|пример\p{L}*|'
+    r'task|exercise|problem|chapter|section|figure|table|'
+    r'python|flutter|dart|java|kotlin|node|android|ios|windows|ubuntu|linux|gradle|unity|blender)'
+    r'(?:\s+(?:до|to))?\s*$',
+    caseSensitive: false,
+    unicode: true,
+  );
+
   static String _numericDates(String s) => !s.contains('.')
       ? s
       : s.replaceAllMapped(_numericDate, (match) {
@@ -754,7 +766,11 @@ class FastUkrainianVoiceParser {
                 ? m[0]!
                 : m[0]!.replaceFirst('.', ':');
           }
-          if (_rangeStart.hasMatch(s.substring(0, m.start))) return m[0]!;
+          final before = s.substring(0, m.start);
+          if (_rangeStart.hasMatch(before) ||
+              (year == null && _numberedThing.hasMatch(before))) {
+            return m[0]!;
+          }
           final day = int.parse(m.namedGroup('d')!);
           final month = int.parse(m.namedGroup('m')!);
           // 2028 is a leap year: 29.02 is a date.

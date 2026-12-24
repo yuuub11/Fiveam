@@ -161,6 +161,9 @@ extension SyncHabitDays on SyncService {
   /// Days with a change waiting to be sent keep the local value.
   Future<int> pullHabitYears() async {
     await _loadDayOps();
+    await _loadSyncState();
+    // No cursor: a full read, the first one or after a backup restore.
+    final full = _cursors['year'] == null;
     return _pullKind<(String, int, String)>(
       'year',
       (m) => (
@@ -171,7 +174,7 @@ extension SyncHabitDays on SyncService {
       (rows) => HabitsStorageService().applyRemoteYears([
         for (final r in rows)
           if (!_isDeleted('habit', r.$1)) r,
-      ], keep: {..._dayOps.keys, ..._unmergedDays()}),
+      ], keep: {..._dayOps.keys, if (full) ..._unmergedDays()}),
     );
   }
 
