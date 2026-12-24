@@ -101,72 +101,6 @@ begin
   end loop;
 end $$;
 
--- ── Abuse limit: at most 20 000 rows per user and table ────────────────
-create or replace function public.study_os_row_limit()
-returns trigger language plpgsql security definer set search_path = '' as $$
-declare
-  n bigint;
-  r jsonb := to_jsonb(new);
-  present boolean;
-begin
-  -- This function runs as its owner, before RLS checks the row: it must
-  -- not read or count the rows of another user. (Server jobs with no
-  -- signed-in user, auth.uid() is null, are not limited by this check.)
-  if (select auth.uid()) is not null
-     and new.sync_user_id is distinct from (select auth.uid())::text then
-    raise exception 'forbidden' using errcode = '42501';
-  end if;
-  -- An upsert of a row that exists is an update: no new row, no count.
-  -- (A BEFORE INSERT trigger also runs for INSERT ... ON CONFLICT.)
-  if tg_table_name = 'study_os_kv' then
-    select exists(select 1 from public.study_os_kv
-                  where sync_user_id = new.sync_user_id and key = r->>'key')
-      into present;
-  elsif tg_table_name = 'study_os_deleted' then
-    select exists(select 1 from public.study_os_deleted
-                  where sync_user_id = new.sync_user_id
-                    and kind = r->>'kind' and id = r->>'id')
-      into present;
-  else
-    execute format('select exists(select 1 from public.%I where id = $1 and sync_user_id = $2)',
-                   tg_table_name)
-      into present using r->>'id', new.sync_user_id;
-  end if;
-  if present then
-    return new;
-  end if;
-  execute format('select count(*) from public.%I where sync_user_id = $1', tg_table_name)
-    into n using new.sync_user_id;
-  -- Delete markers older than the clients keep them (400 days) are no
-  -- longer needed. They are dropped only when the limit is reached (not on
-  -- every insert), then counted again: years of deletes never block a user.
-  if n >= 100000 and tg_table_name = 'study_os_deleted' then
-    delete from public.study_os_deleted
-     where sync_user_id = new.sync_user_id
-       and deleted_at < now() - interval '400 days';
-    select count(*) from public.study_os_deleted
-     where sync_user_id = new.sync_user_id
-      into n;
-  end if;
-  if n >= 100000 then
-    raise exception 'row limit reached for %', tg_table_name;
-  end if;
-  return new;
-end $$;
-revoke all on function public.study_os_row_limit() from public, anon, authenticated;
-
-do $$
-declare t text;
-begin
-  foreach t in array array['study_os_tasks', 'study_os_slots', 'study_os_habits',
-                           'study_os_habit_logs', 'study_os_subject_tasks',
-                           'study_os_kv', 'study_os_deleted'] loop
-    execute format('drop trigger if exists row_limit on public.%I', t);
-    execute format('create trigger row_limit before insert on public.%I '
-                   'for each row execute function public.study_os_row_limit()', t);
-  end loop;
-end $$;
-
 -- ── In-app account deletion (Google Play requirement) ──────────────────
 create or replace function public.delete_my_account()
 returns void language plpgsql security definer set search_path = '' as $$
@@ -319,9 +253,6 @@ begin
       'with check (sync_user_id = (select auth.uid())::text)', t);
     execute format('revoke all on public.%I from anon', t);
     execute format('revoke truncate, trigger, references on public.%I from authenticated', t);
-    execute format('drop trigger if exists row_limit on public.%I', t);
-    execute format('create trigger row_limit before insert on public.%I '
-                   'for each row execute function public.study_os_row_limit()', t);
     execute format('drop trigger if exists touch_updated_at on public.%I', t);
     execute format('create trigger touch_updated_at before insert or update on public.%I '
                    'for each row execute function public.study_os_touch_updated_at()', t);
@@ -565,13 +496,8 @@ revoke all on function public.delete_my_cloud_data() from public, anon;
 grant execute on function public.delete_my_cloud_data() to authenticated;
 
 -- ── Daily jobs (pg_cron) ───────────────────────────────────────────────
--- Delete markers older than 90 days go every day at 03:10 UTC. The jobs
--- that pack old habit days and archive old tasks are scheduled once the
--- app reads year rows and the archive (audit 2, run 4):
---   select cron.schedule('study_os_pack_old_habit_days', '0 3 * * *',
---     $$select public.study_os_pack_old_habit_days()$$);
---   select cron.schedule('study_os_archive_old_tasks', '5 3 * * *',
---     $$select public.study_os_archive_old_tasks()$$);
+-- Delete markers older than 400 days go every day at 03:10 UTC. All other
+-- jobs are at the end of this file.
 create extension if not exists pg_cron with schema pg_catalog;
 grant usage on schema cron to postgres;
 select cron.unschedule(jobid) from cron.job where jobname = 'study_os_prune_deleted';
@@ -661,12 +587,12 @@ grant execute on function public.study_os_set_habit_day(text, date, boolean) to 
 -- Audit 3, session 2 (applied as migration audit3_quotas).
 -- Sign-up is open to anyone with a Google account, so the server limits
 -- what one account (and one network) can store:
--- 1. 1 MB of synced data per account (the archive, made by the server, is
+-- 1. 20 MB of synced data per account (the archive, made by the server, is
 --    not counted).
 -- 2. 200 KB of new data per account per day (the first day may upload up
---    to the whole 1 MB: an existing phone syncs everything at once).
+--    to the whole 20 MB: an existing phone syncs everything at once).
 -- 3. When the database passes 400 MB, accounts younger than 7 days or with
---    more than 512 KB stop growing; the rest keep working.
+--    more than 10 MB stop growing; the rest keep working.
 -- 4. An account that hits a limit 3 times in one day is blocked and listed
 --    in study_os_blocked. A network that creates 20+ accounts in an hour
 --    is blocked from creating more (before-user-created hook).
@@ -966,7 +892,7 @@ returns void language sql security definer set search_path = '' as $$
 $$;
 revoke all on function public.study_os_check_db_size() from public, anon, authenticated;
 
-select cron.schedule('study_os_check_db_size', '*/10 * * * *', 'select public.study_os_check_db_size()');
+select cron.schedule('study_os_check_db_size', '0 * * * *', 'select public.study_os_check_db_size()');
 
 create or replace function public.study_os_recalc_usage()
 returns void language sql security definer set search_path = '' as $$
@@ -1059,8 +985,8 @@ on conflict (platform) do nothing;
 -- Longevity plan, session 4: old plan items go to the monthly archive.
 --
 -- Why: plan items (study_os_slots) are never deleted, and they count to
--- the 1 MB per account (04_quotas.sql). One row is ~460 bytes, so 6 items
--- a day fill the quota in about a year; then sync stops ("cloud full").
+-- the account limit (04_quotas.sql). One row is ~460 bytes, so 6 items
+-- a day filled the first limit (1 MB) in about a year; then sync stops ("cloud full").
 -- The archive (study_os_archive) does not count. Tasks already move there
 -- (study_os_archive_old_tasks); this does the same for plan items.
 --
@@ -1162,10 +1088,7 @@ create index if not exists idx_study_os_archive_items_gin
   on public.study_os_archive using gin ((data->'items') jsonb_path_ops);
 
 -- ── Schedule ───────────────────────────────────────────────────────────
--- After the task job (03:05 UTC). Scheduled by a separate step, only when
--- the owner says so (it changes stored data):
---   select cron.schedule('study_os_archive_old_slots', '7 3 * * *',
---     $$select public.study_os_archive_old_slots()$$);
+-- After the task job (03:05 UTC): see the end of this file.
 
 
 -- ── Batch RPCs & Sync Digest (from 08_longevity_10y_v2) ───────────────
@@ -1442,3 +1365,17 @@ begin
   return case when tg_op = 'DELETE' then old else new end;
 end $$;
 revoke all on function public.study_os_quota() from public, anon, authenticated;
+
+-- ── Archive and clean-up jobs ──────────────────────────────────────────
+-- The same names and times as on the server: cron.schedule replaces a job
+-- that has the name already.
+select cron.schedule('study_os_pack_old_habit_days', '0 3 * * *',
+  $$select public.study_os_pack_old_habit_days()$$);
+select cron.schedule('study_os_archive_old_tasks', '5 3 * * *',
+  $$select public.study_os_archive_old_tasks()$$);
+select cron.schedule('study_os_archive_old_slots', '7 3 * * *',
+  $$select public.study_os_archive_old_slots()$$);
+select cron.schedule('study_os_archive_old_subject_tasks', '20 3 * * *',
+  $$select public.study_os_archive_old_subject_tasks()$$);
+select cron.schedule('study_os_prune_cron_logs', '30 3 * * 0',
+  $$delete from cron.job_run_details where end_time < now() - interval '14 days'$$);

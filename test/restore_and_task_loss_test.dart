@@ -1,7 +1,9 @@
 import 'dart:convert';
 
 import 'package:daily_tracker_app/core/utils/logical_date_helper.dart';
+import 'package:daily_tracker_app/core/utils/year_bits.dart';
 import 'package:daily_tracker_app/data/services/app_data_service.dart';
+import 'package:daily_tracker_app/data/services/habits_storage_service.dart';
 import 'package:daily_tracker_app/data/services/sync_service.dart';
 import 'package:daily_tracker_app/data/services/tasks_storage_service.dart';
 import 'package:daily_tracker_app/domain/models/planner_entities.dart';
@@ -130,5 +132,59 @@ void main() {
     expect(fullReads, greaterThan(0));
     // Old delete markers are not read again.
     expect(s.cursorsForTest['tomb'], isNotNull);
+  });
+
+  test('restored habit days stay when the cloud did not merge them', () async {
+    final habits = HabitsStorageService();
+    await habits.init();
+    await habits.clearAllHabitsData();
+    await habits.addHabit(StoredHabit(
+      id: 'h1',
+      title: 'Вода',
+      category: '',
+      colorHex: '#4f6bff',
+      iconCodePoint: 0xe58b,
+      createdAt: DateTime(2026, 12, 1, 12),
+    ));
+    await habits.saveAllLogs([
+      HabitLogRecord(
+        id: HabitLogRecord.idFor('h1', '2026-12-20'),
+        habitId: 'h1',
+        logicalDate: '2026-12-20',
+      ),
+    ]);
+    expect(habits.doneYears, isNotEmpty);
+    final s = SyncService();
+    s.cursorsForTest.clear();
+    final empty = YearBits.encode(YearBits.fromDays(2026, const []));
+    s.useClientForTest(
+      SupabaseClient(
+        'https://example.test',
+        'anon',
+        httpClient: MockClient((r) async {
+          final years = r.method == 'GET' &&
+              r.url.path.endsWith('/study_os_habit_years');
+          return http.Response(
+            jsonEncode(years
+                ? [
+                    {
+                      'id': 'h1_y2026',
+                      'data': {'habit_id': 'h1', 'year': 2026, 'bits': empty},
+                      'updated_at': '2026-12-24T09:00:00Z',
+                    }
+                  ]
+                : {'message': 'busy'}),
+            years ? 200 : 503,
+            headers: {'content-type': 'application/json'},
+            request: r,
+          );
+        }),
+        authOptions: const AuthClientOptions(autoRefreshToken: false),
+      ),
+      'user-1',
+    );
+    await s.pullHabitYears();
+    expect(s.cursorsForTest['year'], isNotNull);
+    expect(habits.doneYears, isNotEmpty);
   });
 }

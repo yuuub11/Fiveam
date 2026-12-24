@@ -161,6 +161,9 @@ extension SyncHabitDays on SyncService {
   /// Days with a change waiting to be sent keep the local value.
   Future<int> pullHabitYears() async {
     await _loadDayOps();
+    await _loadSyncState();
+    // No cursor: a full read, the first one or after a backup restore.
+    final full = _cursors['year'] == null;
     return _pullKind<(String, int, String)>(
       'year',
       (m) => (
@@ -171,8 +174,24 @@ extension SyncHabitDays on SyncService {
       (rows) => HabitsStorageService().applyRemoteYears([
         for (final r in rows)
           if (!_isDeleted('habit', r.$1)) r,
-      ], keep: _dayOps.keys.toSet()),
+      ], keep: {..._dayOps.keys, if (full) ..._unmergedDays()}),
     );
+  }
+
+  /// Local days of years the cloud has not merged yet (a failed request, a
+  /// quota): the pull must not take them away.
+  Iterable<String> _unmergedDays() sync* {
+    final habits = HabitsStorageService();
+    for (final (habitId, year) in habits.doneYears) {
+      final bits = habits.yearBitsOf(habitId, year);
+      final data = {'habit_id': habitId, 'year': year, 'bits': bits};
+      if (!_needsPush('year:${habitId}_y$year', data)) continue;
+      final decoded = YearBits.decode(bits);
+      if (decoded == null) continue;
+      for (final day in YearBits.days(year, decoded)) {
+        yield '$habitId|$day';
+      }
+    }
   }
 
   /// Sends local days the cloud rows lack; the server ORs them in. Only years

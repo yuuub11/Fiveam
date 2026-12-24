@@ -791,6 +791,7 @@ class HabitsStorageService extends ChangeNotifier {
             habitTitle: h.title,
             hour: hour.clamp(0, 23),
             minute: minute.clamp(0, 59),
+            days: h.plannedDays,
           )
           .catchError((Object e) => ErrorLog.note('HABIT REMINDER RESYNC', e)),
     );

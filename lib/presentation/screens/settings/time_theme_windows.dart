@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../domain/models/planner_entities.dart';
+import '../../../data/services/habits_storage_service.dart';
 import '../../../data/services/settings_service.dart';
 import '../../../data/services/tasks_storage_service.dart';
 import '../../widgets/app_toast.dart';
@@ -50,6 +51,8 @@ class _TimeWindowState extends State<TimeWindow> {
     // moved by a day before, with their calendar events and reminders).
     await TasksStorageService()
         .keepSlotMomentsForDayStart(oldMinutes, hour * 60 + minute);
+    // Night reminders: their weekday depends on the day start.
+    HabitsStorageService().resyncReminders();
     if (!mounted) return;
     final timeStr =
         hhmm(hour, minute);

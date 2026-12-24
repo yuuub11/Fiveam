@@ -483,8 +483,8 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
             'Хмара для цього акаунта недоступна. Дані лишаються на пристрої.',
             'The cloud is not available for this account. Data stays on this device.'),
         'full' => tr(
-            'Хмару заповнено (1 МБ). Нові зміни лишаються на пристрої.',
-            'The cloud is full (1 MB). New changes stay on this device.'),
+            'Хмару заповнено. Нові зміни лишаються на пристрої.',
+            'The cloud is full. New changes stay on this device.'),
         'day' => tr(
             'Забагато нових даних за сьогодні. Решта піде в хмару завтра.',
             'Too much new data today. The rest goes to the cloud tomorrow.'),

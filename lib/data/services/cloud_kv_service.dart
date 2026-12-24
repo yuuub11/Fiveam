@@ -706,18 +706,25 @@ class CloudKvService {
       DateTime? maxAt = _lastKvUpdatedAt == null
           ? null
           : DateTime.tryParse(_lastKvUpdatedAt!);
+      // The cursor never passes a row that failed: it is read again.
+      DateTime? failedAt;
       for (final r in rows) {
         keys.add('${r['key']}');
-        // One bad row must not stop the others; advance cursor only after apply succeeds.
+        final at = DateTime.tryParse('${r['updated_at'] ?? ''}');
         try {
           await _applyRowSerial(r);
-          final at = DateTime.tryParse('${r['updated_at'] ?? ''}');
           if (at != null && (maxAt == null || at.isAfter(maxAt))) {
             maxAt = at;
           }
         } catch (e) {
           ErrorLog.note('CLOUD KV: apply', e);
+          if (at != null && (failedAt == null || at.isBefore(failedAt))) {
+            failedAt = at;
+          }
         }
+      }
+      if (failedAt != null && (maxAt == null || maxAt.isAfter(failedAt))) {
+        maxAt = failedAt;
       }
       if (epoch != _epoch) return;
       if (maxAt != null) {

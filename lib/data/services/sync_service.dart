@@ -18,6 +18,7 @@ import 'r2_archive_service.dart';
 import 'subject_tasks_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/utils/pending_saves.dart';
+import '../../core/utils/year_bits.dart';
 import 'secure_session_storage.dart';
 import 'sync_echo_guard.dart';
 import 'sync_codec.dart';

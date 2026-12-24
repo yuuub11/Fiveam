@@ -597,6 +597,7 @@ class FastUkrainianVoiceParser {
         .replaceAll(_hum, ' ')
         .replaceAll(_fillers, ' ')
         .trim();
+    t = _numericDates(t);
     t = _plainTimes(t);
     if (_ruPart.hasMatch(t)) {
       t = t.replaceAllMapped(_ruHour, (m) => 'о ${_ruHourOf(m[1]!)}');
@@ -723,6 +724,65 @@ class FastUkrainianVoiceParser {
       'january|february|march|april|may|june|july|august|september|october|november|december';
   static final RegExp _enMonthDate = _ci(
       '(?:on\\s+)?(?:($_enMonths)\\s+(\\d{1,2})(?:st|nd|rd|th)?|(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?($_enMonths))');
+
+  /// "15.01", "15.01.2027" -> "15 січня". Not a clock ("о 15.01"), a range
+  /// ("10.10-12.00"), a version or an amount ("2.10 км").
+  static final RegExp _numericDate = RegExp(
+    r'(?<![\p{L}\d.,:/№$€-])(?:(?<clock>о|об|в|у|at|з|із|зі|с|від|from|біля|around|верс\p{L}*|version|ver)\s+)?'
+    r'(?:on\s+(?=\d))?(?<d>\d{1,2})\.(?<m>\d{2})(?:\.(?<y>20\d{2}|\d{2})(?:\s*(?:року|р\.))?)?'
+    r'(?![\d:]|[.,]\d|\s*(?:-|–|—|до|to|по)\s*\d|\s*[%$€₴]|'
+    r'\s*(?:ранку|дня|вечора|ночі|утра|вечера|a\.?m|p\.?m|год\p{L}*|хв\p{L}*|'
+    r'грн|гривень|usd|eur|км|кг|см|мм|мл|л|м|г|km|kg|бал\p{L}*)(?!\p{L}))',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  /// "10.00 до 10.12", "з 9 до 10.12": the end of a range, not a date.
+  static final RegExp _rangeStart =
+      RegExp(r'\d\s*(?:-|–|—|до|to|по)\s*$', caseSensitive: false);
+
+  /// "задача 5.12", "Python 3.12": the number of a thing, not a date.
+  static final RegExp _numberedThing = RegExp(
+    r'(?<!\p{L})(?:задач[аіуию]|вправ[аиіу]|приклад\p{L}*|номер\p{L}*|пункт\p{L}*|'
+    r'розділ\p{L}*|раздел\p{L}*|параграф\p{L}*|глав[аиіу]|тем[аиіу]|рисун\p{L}*|рис\.?|табл\p{L}*\.?|'
+    r'формул\p{L}*|теорем\p{L}*|упражнени\p{L}*|пример\p{L}*|'
+    r'task|exercise|problem|chapter|section|figure|table|'
+    r'python|flutter|dart|java|kotlin|node|android|ios|windows|ubuntu|linux|gradle|unity|blender)'
+    r'(?:\s+(?:до|to))?\s*$',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  static String _numericDates(String s) => !s.contains('.')
+      ? s
+      : s.replaceAllMapped(_numericDate, (match) {
+          final m = match as RegExpMatch;
+          final year = m.namedGroup('y');
+          final clock = m.namedGroup('clock');
+          if (clock != null && year == null) {
+            // "о 15.01" is a clock time; "версія 2.10" stays.
+            return clock.toLowerCase().startsWith('вер') ||
+                    clock.toLowerCase().startsWith('ver')
+                ? m[0]!
+                : m[0]!.replaceFirst('.', ':');
+          }
+          final before = s.substring(0, m.start);
+          if (_rangeStart.hasMatch(before) ||
+              (year == null && _numberedThing.hasMatch(before))) {
+            return m[0]!;
+          }
+          final day = int.parse(m.namedGroup('d')!);
+          final month = int.parse(m.namedGroup('m')!);
+          // 2028 is a leap year: 29.02 is a date.
+          if (month < 1 || month > 12 || day < 1 ||
+              DateTime(2028, month, day).month != month) {
+            return m[0]!;
+          }
+          final name = _months.split('|')[month - 1];
+          return year == null
+              ? '$day $name'
+              : '$day $name ${year.length == 2 ? '20$year' : year}';
+        });
 
   /// Dates in words and English months -> "25 грудня".
   static final RegExp _dateHint = RegExp(
@@ -1031,7 +1091,7 @@ class FastUkrainianVoiceParser {
 
   /// "25 грудня", "25-го грудня".
   static final RegExp _monthDate = RegExp(
-    '(?<!\\d)(\\d{1,2})(?:-?го)?\\s+($_months)(?!\\p{L})',
+    '(?<!\\d)(\\d{1,2})(?:-?го)?\\s+($_months)(?!\\p{L})(?:\\s+(20\\d{2})(?!\\d)(?:\\s*(?:року|р\\.))?)?',
     caseSensitive: false,
     unicode: true,
   );
@@ -1049,13 +1109,15 @@ class FastUkrainianVoiceParser {
     unicode: true,
   );
 
-  /// Day [n] of the month [name]; next year when it has passed; null when the
+  /// Day [n] of the month [name] in [year]; without a year, next year when it
+  /// has passed; null when the
   /// month has no such day.
-  static DateTime? _dayOfMonth(String n, String name, DateTime today) {
+  static DateTime? _dayOfMonth(String n, String name, DateTime today,
+      [String? year]) {
     final month = _months.split('|').indexOf(name.toLowerCase()) + 1;
     final day = int.parse(n);
-    var d = DateTime(today.year, month, day);
-    if (d.isBefore(today)) d = DateTime(today.year + 1, month, day);
+    var d = DateTime(year == null ? today.year : int.parse(year), month, day);
+    if (year == null && d.isBefore(today)) d = DateTime(today.year + 1, month, day);
     return d.month == month && d.day == day ? d : null;
   }
 
@@ -1081,7 +1143,7 @@ class FastUkrainianVoiceParser {
   /// The exact date said in [text] ("25 грудня", "next Friday"), or null.
   static DateTime? _exactDate(String text, DateTime today) {
     final m = _monthDate.firstMatch(text);
-    if (m != null) return _dayOfMonth(m[1]!, m[2]!, today);
+    if (m != null) return _dayOfMonth(m[1]!, m[2]!, today, m[3]);
     // "через два тижні", "через місяць".
     final far = _inLong.firstMatch(text);
     if (far != null) {
@@ -1789,7 +1851,7 @@ class FastUkrainianVoiceParser {
 
   static final RegExp _dateWords = RegExp(
     r'(?<!\p{L})(?:\d{1,2}(?:-?го)?\s+(?:числа|'
-    '$_months)|'
+    '(?:$_months)(?:\\s+20\\d{2}(?!\\d))?)|'
     r'(?:(?:у|в)\s+)?(?:наступн\p{L}*|next)\s+\p{L}+|'
     r'сьогодні|сегодня|післязавтра|послезавтра|завтра\p{L}*|'
     r'today|tonight|tomorrow|'
@@ -2070,9 +2132,9 @@ class FastUkrainianVoiceParser {
     r'(?<!\p{L})(?:до|by|until|till)\s+(?:'
     r'(?:кінця|конца|the\s+end\s+of)\s+(?:цього\s+|этого\s+|this\s+|the\s+)?(тижня|недели|week|місяця|месяца|month|дня|day|року|года|year|наступного\s+тижня|наступного\s+місяця|'
     '$_months)|'
-    r'(?<md>\d{1,2})(?:-?го)?\s+(?<mon>січня|лютого|березня|квітня|травня|червня|липня|серпня|вересня|жовтня|листопада|грудня)|'
-    r'(\d{1,2})(?:-?(?:го|ого|е)|\s+числа|th|st|nd|rd)(?![\d:.])|'
-    r"(понеділка|вівторка|середи|четверга|п[ʼ’'`]?ятниці|суботи|неділі|понедельника|"
+    r'(?<md>\d{1,2})(?:-?го)?\s+(?<mon>січня|лютого|березня|квітня|травня|червня|липня|серпня|вересня|жовтня|листопада|грудня)(?:\s+(?<yr>20\d{2})(?!\d)(?:\s*(?:року|р\.))?)?|'
+    r'(?<dom>\d{1,2})(?:-?(?:го|ого|е)|\s+числа|th|st|nd|rd)(?![\d:.])|'
+    r"(?<wd>понеділка|вівторка|середи|четверга|п[ʼ’'`]?ятниці|суботи|неділі|понедельника|"
     r'вторника|среды|пятницы|субботы|воскресенья|monday|tuesday|wednesday|'
     r'thursday|friday|saturday|sunday)'
     r')(?!\p{L})',
@@ -2102,7 +2164,8 @@ class FastUkrainianVoiceParser {
     if (m == null) return null;
     DateTime day;
     if (m.namedGroup('md') != null) {
-      final d = _dayOfMonth(m.namedGroup('md')!, m.namedGroup('mon')!, today);
+      final d = _dayOfMonth(m.namedGroup('md')!, m.namedGroup('mon')!, today,
+          m.namedGroup('yr'));
       if (d == null) return null;
       day = d;
     } else if (m.group(1) != null) {
@@ -2125,8 +2188,8 @@ class FastUkrainianVoiceParser {
       } else {
         day = LogicalDateHelper.addDays(today, (7 - today.weekday) % 7);
       }
-    } else if (m.group(4) != null) {
-      final n = int.parse(m.group(4)!);
+    } else if (m.namedGroup('dom') != null) {
+      final n = int.parse(m.namedGroup('dom')!);
       if (n < 1 || n > 31) return null;
       // The next month that has this day: February has no 31st.
       var month = today.month;
@@ -2134,7 +2197,7 @@ class FastUkrainianVoiceParser {
         day = DateTime(today.year, month++, n);
       } while (day.day != n || day.isBefore(today));
     } else {
-      var ahead = (_weekdayOf(m.group(5)!) - today.weekday) % 7;
+      var ahead = (_weekdayOf(m.namedGroup('wd')!) - today.weekday) % 7;
       if (ahead == 0) ahead = 7;
       day = LogicalDateHelper.addDays(today, ahead);
     }
@@ -2228,6 +2291,7 @@ class FastUkrainianVoiceParser {
     // 1. Detect target date & explicit day of week (UA + EN)
     final explicitDayOfWeek = _extractDayOfWeek(lower);
     String targetDate = currentLogicalDate;
+    final timeMatch = _extractTime(raw);
     final exact = isHabit ? null : _exactDate(lower, baseLogicalDate);
     if (exact != null) {
       targetDate = LogicalDateHelper.formatKey(exact);
@@ -2254,10 +2318,12 @@ class FastUkrainianVoiceParser {
         var daysAhead = (targetWeekday - baseLogicalDate.weekday) % 7;
         // Today's weekday: today, unless its time has passed (user's rule
         // 2026-12-21).
-        if (daysAhead == 0 && _timeHasPassed(_extractTime(raw))) daysAhead = 7;
+        if (daysAhead == 0 && _timeHasPassed(timeMatch)) daysAhead = 7;
         targetDate = LogicalDateHelper.formatKey(
             LogicalDateHelper.addDays(baseLogicalDate, daysAhead));
       }
+    } else if (timeMatch?.day case final day?) {
+      targetDate = LogicalDateHelper.formatKey(day);
     }
 
     // 2. Detect weekly flag (UA + EN) or if target date is after tomorrow
@@ -2277,7 +2343,6 @@ class FastUkrainianVoiceParser {
     final alarmRequired = !noAlarm;
 
     // 5. Extract time / range
-    final timeMatch = _extractTime(raw);
     DateTime? scheduledDateTime;
     int durationMinutes = 30;
     int? pairNumber;
@@ -3169,7 +3234,10 @@ class FastUkrainianVoiceParser {
     if (fromNow != null) {
       final at = LogicalDateHelper.clock().add(Duration(minutes: fromNow));
       return _ParsedTimeInfo(
-          hour: at.hour, minute: at.minute, durationMinutes: 60);
+          hour: at.hour,
+          minute: at.minute,
+          durationMinutes: 60,
+          day: LogicalDateHelper.getLogicalDate(at));
     }
 
     // 1. Check KPI Pair number (1..5): "на 1 пара", "на 2 пару", "3 пара", "на другу пару", "1st pair"
@@ -3643,12 +3711,16 @@ class _ParsedTimeInfo {
   final int? pairNumber;
   final String? endTimeStr;
 
+  /// The logical day of a time counted from now ("через 6 годин").
+  final DateTime? day;
+
   _ParsedTimeInfo({
     required this.hour,
     required this.minute,
     required this.durationMinutes,
     this.pairNumber,
     this.endTimeStr,
+    this.day,
   });
 }
 

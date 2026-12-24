@@ -286,8 +286,26 @@ class ObsidianSyncService {
         if (merged == null) continue;
         text = merged;
       }
-      await file.writeAsString(text, flush: true);
+      await _replaceFile(file, text);
       return file.path;
+    }
+  }
+
+  /// Writes beside the note first: a stop half-way must not cut the
+  /// user's journal.
+  static Future<void> _replaceFile(File file, String text) async {
+    final tmp = File('${file.path}.tmp');
+    try {
+      await tmp.writeAsString(text, flush: true);
+      await tmp.rename(file.path);
+    } on FileSystemException {
+      // Some shared folders do not allow a rename: write the note itself.
+      try {
+        if (await tmp.exists()) await tmp.delete();
+      } catch (_) {
+        // A leftover .tmp file does no harm.
+      }
+      await file.writeAsString(text, flush: true);
     }
   }
 

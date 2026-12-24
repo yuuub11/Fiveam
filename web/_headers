@@ -21,15 +21,16 @@
 /flutter_bootstrap.js
   Cache-Control: no-cache
 
-# Static assets and CanvasKit runtime: cache for 1 day, revalidate in background.
+# File names have no hash: an old font or CanvasKit must not stay beside new
+# code after a deploy. An unchanged file costs one 304.
 /assets/*
-  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+  Cache-Control: no-cache
 
 /icons/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
 /canvaskit/*
-  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+  Cache-Control: no-cache
 
 # The service worker must never come from a cache: a new one has to arrive.
 /flutter_service_worker.js
