@@ -679,7 +679,8 @@ class GoogleCalendarService {
         final same = await _gateway.events([targetId], start,
             start.add(const Duration(minutes: 1)));
         for (final ev in same ?? const <DeviceEventInfo>[]) {
-          if (ev.title == draft.title && ev.start.isAtSameMomentAs(start)) {
+          if (_isExamTitle(ev.title, exam) &&
+              ev.start.isAtSameMomentAs(start)) {
             knownId = ev.id;
             break;
           }
@@ -916,9 +917,17 @@ class GoogleCalendarService {
     var synced = 0;
     await runLimited(exams, 4, (exam) async {
       final (start, end) = _examTimes(exam);
+      // No id here: the phone may have made this event already.
+      final knownId = ids[exam.id] ??
+          await GoogleCalendarRest().findAt(
+            token: token,
+            start: start,
+            mine: (title) => _isExamTitle(title, exam),
+          );
       final id = await GoogleCalendarRest().upsert(
         token: token,
         fixedId: restEventIdFor('exam', exam.id),
+        knownId: knownId,
         payload: {
           'summary': _examTitle(exam),
           'description': _examDescription(exam),
@@ -942,7 +951,32 @@ class GoogleCalendarService {
     return synced;
   }
 
-  static String _examTitle(KpiExam exam) => '🎓 ${exam.type}: ${exam.subject}';
+  static String _examTitle(KpiExam exam) =>
+      '${_examType(exam.type)}: ${exam.subject}';
+
+  /// The stored type is Ukrainian: shown in the app language.
+  static String _examType(String type) {
+    final t = type.toLowerCase();
+    if (t.contains('конс') || t.contains('consult')) {
+      return tr('Консультація', 'Consultation');
+    }
+    if (t.contains('залік') || t.contains('credit')) {
+      return tr('Залік', 'Credit test');
+    }
+    if (t.contains('іспит') || t.contains('екзам') || t.contains('exam')) {
+      return tr('Екзамен', 'Exam');
+    }
+    return type;
+  }
+
+  /// A title this app gave to [exam]: in any language, also the older one
+  /// with an emoji.
+  static bool _isExamTitle(String title, KpiExam exam) => RegExp(
+        '^(?:🎓 )?(?:Екзамен|Іспит|Залік|Консультація|Exam|Credit test|'
+        'Consultation|${RegExp.escape(exam.type)}): '
+        '${RegExp.escape(exam.subject)}\$',
+        unicode: true,
+      ).hasMatch(title.trim());
 
   static (DateTime, DateTime) _examTimes(KpiExam exam) {
     final parts = (exam.time ?? '10:00').split(':');
@@ -954,7 +988,7 @@ class GoogleCalendarService {
   }
 
   static String _examDescription(KpiExam exam) => [
-        '${exam.type}: ${exam.subject}',
+        '${_examType(exam.type)}: ${exam.subject}',
         if ((exam.lecturerName ?? '').isNotEmpty)
           '${tr('Викладач', 'Lecturer')}: ${exam.lecturerName}',
         if ((exam.room ?? '').isNotEmpty)

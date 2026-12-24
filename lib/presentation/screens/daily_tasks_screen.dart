@@ -322,7 +322,19 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
             ? s.copyWith(weeklyGoal: _weeklyGoal)
             : s.copyWith(monthlyGoal: _monthlyGoal),
       );
-    } catch (_) {}
+    } catch (e) {
+      ErrorLog.note('GOAL SAVE', e);
+      if (!mounted) return;
+      final s = _settingsService.cachedSettings;
+      setState(() => weekly
+          ? _weeklyGoal = SettingsService.sanitizeWeeklyGoal(s.weeklyGoal)
+          : _monthlyGoal = SettingsService.sanitizeMonthlyGoal(s.monthlyGoal));
+      AppToast.showError(
+        context,
+        tr('Ціль не збережено. Спробуйте ще раз.',
+            'The goal was not saved. Try again.'),
+      );
+    }
   }
 
   Future<void> _toggleTaskWithAnimation(String taskId) async {
@@ -1299,8 +1311,12 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                 final isWeekly = selectedMode == 2;
 
                 if (moveToSchedule) {
-                  if (endTime.hour * 60 + endTime.minute <=
-                      startTime.hour * 60 + startTime.minute) {
+                  // The day runs from its start to its start: 23:00–01:00 is
+                  // fine.
+                  if (!LogicalDateHelper.endsLater(
+                    hhmm(startTime.hour, startTime.minute),
+                    hhmm(endTime.hour, endTime.minute),
+                  )) {
                     saving = false;
                     AppToast.showError(
                       context,

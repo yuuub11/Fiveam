@@ -24,6 +24,15 @@ class LogicalDateHelper {
     return d != 0 ? d : a.compareTo(b);
   }
 
+  /// True when [end] comes after [start] inside one logical day. The day
+  /// start itself ("05:00") is the end of the day.
+  static bool endsLater(String start, String end) {
+    final from = dayStartHour * 60 + dayStartMinute;
+    int pos(String t) => (clockMinutes(t) - from + 1440) % 1440;
+    final e = pos(end);
+    return (e == 0 ? 1440 : e) > pos(start);
+  }
+
   /// Minutes after midnight of an "HH:mm" text (bad parts count as 0).
   /// Sorting a plan compares each time many times: the parse is kept per
   /// text (a day has at most 1440 distinct times).

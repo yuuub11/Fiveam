@@ -53,7 +53,7 @@ class SyncCodec {
       );
 
   /// Why the cloud does not take new data, for a study_os_quota_status()
-  /// answer: 'blocked', 'full' (1 MB), 'day' (the daily limit), 'server'
+  /// answer: 'blocked', 'full' (the account limit), 'day' (the daily limit), 'server'
   /// (the database is nearly full) or null.
   static String? quotaReason(Map<String, dynamic>? s) {
     if (s == null) return null;

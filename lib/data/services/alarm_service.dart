@@ -110,7 +110,8 @@ Future<void> moveAlarmsToZone(
           continue;
         }
         next = nextHabitReminder(wall, now,
-            p.getInt('alarm_hm_$id') ?? wall.hour * 60 + wall.minute);
+            p.getInt('alarm_hm_$id') ?? wall.hour * 60 + wall.minute,
+            days: _alarmDays(p, id));
       }
       if (!await plan(next, id)) continue;
       await p.setInt(key, next.millisecondsSinceEpoch);
@@ -156,6 +157,7 @@ List<String> _alarmKeys(Object id) => [
       'alarm_is_habit_$id',
       'alarm_at_$id',
       'alarm_hm_$id',
+      'alarm_days_$id',
       'alarm_kind_$id',
       alarmWallKey(id),
     ];
@@ -224,7 +226,7 @@ Future<void> alarmCallback(int id) async {
     ErrorLog.note('NOTIFICATION CALLBACK: Error reading prefs', e);
   }
 
-  // Habit reminders are daily, but AlarmManager rings once: plan the next
+  // Habit reminders repeat, but AlarmManager rings once: plan the next
   // one before anything else (also when quiet hours skip this one).
   var isHabit = false;
   try {
@@ -237,7 +239,8 @@ Future<void> alarmCallback(int id) async {
       final at = p.getInt('alarm_at_$id');
       final base = at != null ? DateTime.fromMillisecondsSinceEpoch(at) : now;
       final next = nextHabitReminder(
-          base, now, p.getInt('alarm_hm_$id') ?? base.hour * 60 + base.minute);
+          base, now, p.getInt('alarm_hm_$id') ?? base.hour * 60 + base.minute,
+          days: _alarmDays(p, id));
       await p.setInt('alarm_at_$id', next.millisecondsSinceEpoch);
       await p.setString(alarmWallKey(id), _wall(next));
       // A lost link breaks the daily chain until the app is opened again,
@@ -313,13 +316,33 @@ String deadlineReminderBody(DateTime due, DateTime at, String lang) {
   return en ? 'Due soon' : 'Скоро дедлайн';
 }
 
-/// The next daily reminder after [base] and [now], at [clockMinutes] after
-/// midnight. The set time is kept apart, so a daylight-saving jump moves only
-/// one day.
-DateTime nextHabitReminder(DateTime base, DateTime now, int clockMinutes) {
+/// Weekdays of a saved habit reminder (1 = Mon); empty means every day.
+List<int> _alarmDays(SharedPreferences p, int id) => [
+      for (final d in p.getStringList('alarm_days_$id') ?? const <String>[])
+        ?int.tryParse(d),
+    ];
+
+/// Calendar weekdays on which a habit planned for [days] rings at
+/// [hour]:[minute]: before the day start it is the next calendar day.
+/// Empty for every day.
+List<int> reminderWeekdays(List<int> days, int hour, int minute) {
+  final set = {for (final d in days) if (d >= 1 && d <= 7) d};
+  if (set.isEmpty || set.length == 7) return const [];
+  if (!LogicalDateHelper.isBeforeDayStart(hour, minute)) {
+    return set.toList()..sort();
+  }
+  return [for (final d in set) d % 7 + 1]..sort();
+}
+
+/// The next reminder after [base] and [now], at [clockMinutes] after
+/// midnight, on one of [days] (empty: any day). The set time is kept apart,
+/// so a daylight-saving jump moves only one day.
+DateTime nextHabitReminder(DateTime base, DateTime now, int clockMinutes,
+    {List<int> days = const []}) {
   final h = clockMinutes ~/ 60, m = clockMinutes % 60;
   var next = DateTime(base.year, base.month, base.day + 1, h, m);
-  while (!next.isAfter(now)) {
+  while (!next.isAfter(now) ||
+      (days.isNotEmpty && !days.contains(next.weekday))) {
     next = DateTime(next.year, next.month, next.day + 1, h, m);
   }
   return next;
@@ -479,6 +502,7 @@ class AlarmService {
         'alarm_body_',
         'alarm_is_habit_',
         'alarm_hm_',
+        'alarm_days_',
         'alarm_kind_',
         'alarm_wall_',
       ];
@@ -627,6 +651,7 @@ class AlarmService {
     // A habit's set clock time (minutes after midnight), see
     // nextHabitReminder.
     int? clockMinutes,
+    List<int> habitDays = const [],
   }) async {
     // Web and Windows show no system notifications in this version
     // (showImmediateNotification returns there): no saved alarm data and
@@ -640,6 +665,7 @@ class AlarmService {
           isHabit: isHabit,
           kind: kind,
           clockMinutes: clockMinutes,
+          habitDays: habitDays,
         ));
   }
 
@@ -651,6 +677,7 @@ class AlarmService {
     bool isHabit = false,
     NotifyKind? kind,
     int? clockMinutes,
+    List<int> habitDays = const [],
   }) async {
     // The user turned this kind of notification off in Settings.
     final k = kind ?? (isHabit ? NotifyKind.habits : null);
@@ -685,7 +712,8 @@ class AlarmService {
       if (_plannedThisRun.contains(alarmId) &&
           existingAt == targetMs &&
           existingTitle == title &&
-          existingBody == resolvedBody) {
+          existingBody == resolvedBody &&
+          listEquals(_alarmDays(prefs, alarmId), habitDays)) {
         return;
       }
 
@@ -718,6 +746,12 @@ class AlarmService {
       if (isHabit) {
         await prefs.setInt('alarm_hm_$alarmId',
             clockMinutes ?? scheduledTime.hour * 60 + scheduledTime.minute);
+      }
+      if (habitDays.isEmpty) {
+        await prefs.remove('alarm_days_$alarmId');
+      } else {
+        await prefs.setStringList(
+            'alarm_days_$alarmId', [for (final d in habitDays) '$d']);
       }
       if (k != null) {
         await prefs.setString('alarm_kind_$alarmId', k.name);
@@ -769,21 +803,23 @@ class AlarmService {
         } catch (e) {
           ErrorLog.note('TIMER NOTIFICATION', e);
         }
-        // Habit reminders are daily: plan the next one.
+        // Habit reminders repeat: plan the next one.
         if (isHabit) {
           await scheduleAlarm(
             alarmId: alarmId,
             title: title,
             body: body,
-            // Next calendar day at the set clock time (DST-safe).
+            // The next planned day at the set clock time (DST-safe).
             scheduledTime: nextHabitReminder(
                 scheduledTime,
                 DateTime.now(),
                 clockMinutes ??
-                    scheduledTime.hour * 60 + scheduledTime.minute),
+                    scheduledTime.hour * 60 + scheduledTime.minute,
+                days: habitDays),
             isHabit: true,
             kind: kind,
             clockMinutes: clockMinutes,
+            habitDays: habitDays,
           );
         }
       });
@@ -958,17 +994,22 @@ class AlarmService {
     await Future.wait([for (final id in ids) cancelAlarm(id)]);
   }
 
-  /// Schedules daily notification for habit with just the habit title
+  /// Schedules the habit reminder on its planned [days] (1 = Mon; empty:
+  /// every day), with just the habit title.
   Future<void> scheduleHabitReminder({
     required int habitId,
     required String habitTitle,
     required int hour,
     required int minute,
+    List<int> days = const [],
   }) async {
     final now = DateTime.now();
+    final on = reminderWeekdays(days, hour, minute);
     var scheduled = DateTime(now.year, now.month, now.day, hour, minute);
-    if (scheduled.isBefore(now)) {
-      scheduled = DateTime(now.year, now.month, now.day + 1, hour, minute);
+    if (scheduled.isBefore(now) ||
+        (on.isNotEmpty && !on.contains(scheduled.weekday))) {
+      scheduled =
+          nextHabitReminder(scheduled, now, hour * 60 + minute, days: on);
     }
     final alarmId = habitAlarmId(habitId);
     await scheduleAlarm(
@@ -977,6 +1018,7 @@ class AlarmService {
       scheduledTime: scheduled,
       isHabit: true,
       clockMinutes: hour * 60 + minute,
+      habitDays: on,
     );
   }
 

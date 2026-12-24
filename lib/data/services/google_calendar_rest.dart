@@ -160,6 +160,37 @@ class GoogleCalendarRest {
   @visibleForTesting
   static int backoffScale = 1;
 
+  /// The id of a primary-calendar event that starts at [start] and passes
+  /// [mine] (its title); null when there is none.
+  Future<String?> findAt({
+    required String token,
+    required DateTime start,
+    required bool Function(String title) mine,
+  }) async {
+    try {
+      final from = start.toUtc();
+      final uri = Uri.parse('$eventsBase/primary/events?singleEvents=true'
+          '&timeMin=${from.toIso8601String()}'
+          '&timeMax=${from.add(const Duration(minutes: 1)).toIso8601String()}'
+          '&maxResults=50&fields=items(id,summary,start)');
+      final res = await _http
+          .get(uri, headers: {'Authorization': 'Bearer $token'})
+          .timeout(_timeout);
+      if (res.statusCode != 200) return null;
+      for (final e in (jsonDecode(res.body)['items'] as List?) ?? const []) {
+        if (e is! Map) continue;
+        final at = DateTime.tryParse('${(e['start'] as Map?)?['dateTime']}');
+        if (at == null || !at.isAtSameMomentAs(start)) continue;
+        if (mine('${e['summary'] ?? ''}')) {
+          return e['id']?.toString();
+        }
+      }
+    } catch (e) {
+      ErrorLog.note('GOOGLE EVENT SEARCH', e);
+    }
+    return null;
+  }
+
   /// Private tag an app event carries (`habit:<id>`): every device finds
   /// and deletes the same events by it, not by a local id list.
   static Map<String, dynamic> tagFor(String tag) => {

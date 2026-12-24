@@ -23,7 +23,6 @@ import '../../data/services/sync_service.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/app_confirm_dialog.dart';
 import '../widgets/study_os_svg_icons.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/utils/pending_saves.dart';
 import 'settings/barriers_window.dart';
@@ -296,12 +295,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       }
 
       final isDifferentGroup = resolved.groupId != _settings.groupId;
-      final updated = _settings.copyWith(
-        groupCode: resolved.groupCode,
-        groupId: resolved.groupId,
-        groupExplicitlySelected: true,
-        hiddenSubjects: isDifferentGroup ? const [] : _settings.hiddenSubjects,
-      );
       // The schedule first: when it cannot load, the old group stays
       // (it was saved before the load, and a failed load left it half set).
       final lessons = await _kpiService.fetchSchedule(
@@ -328,6 +321,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         }
         return;
       }
+      // Read again: another setting may have changed during the load.
+      final current = await _settingsService.getSettings();
+      final updated = current.copyWith(
+        groupCode: resolved.groupCode,
+        groupId: resolved.groupId,
+        groupExplicitlySelected: true,
+        hiddenSubjects: isDifferentGroup ? const [] : current.hiddenSubjects,
+      );
       await _settingsService.saveSettings(updated);
       // The old group's exams leave the calendar.
       if (isDifferentGroup) {
@@ -494,29 +495,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  /// Explains why Google sign-in failed and what to fix in Google Cloud.
+  /// Explains why Google sign-in failed.
   Future<void> _showOAuthHelpDialog(String? errorMessage) async {
     final raw = errorMessage ?? '';
     final low = raw.toLowerCase();
     final String title;
     final String text;
-    Uri? link;
-    if (low.contains('calendar api') ||
+    if (low.contains('access_denied') ||
+        low.contains('403') ||
+        low.contains('calendar api') ||
         low.contains('calendar-json') ||
         low.contains('calendar.googleapis')) {
-      title = tr('Увімкніть Calendar API', 'Enable the Calendar API');
+      ErrorLog.note('GOOGLE ACCESS DENIED', raw);
+      title = tr('Google не дав доступ', 'Google did not give access');
       text = tr(
-          'Увімкніть Google Calendar API у Google Cloud і спробуйте ще раз.',
-          'Enable the Google Calendar API in Google Cloud and try again.');
-      link = Uri.parse(
-          'https://console.cloud.google.com/apis/library/calendar-json.googleapis.com');
-    } else if (low.contains('access_denied') || low.contains('403')) {
-      title = tr('Google заблокував вхід', 'Google blocked sign-in');
-      text = tr(
-          'Проєкт у Google Cloud у режимі Testing. Додайте свою пошту в Test users (OAuth consent screen).',
-          'The Google Cloud project is in Testing. Add your email to Test users (OAuth consent screen).');
-      link = Uri.parse(
-          'https://console.cloud.google.com/apis/credentials/consent');
+          'Спробуйте ще раз і підтвердьте доступ до календаря. Якщо не допоможе, напишіть нам: Налаштування → Звʼязок.',
+          'Try again and allow access to the calendar. If it does not help, write to us: Settings → Contact.');
     } else {
       title = tr('Не вдалося увійти в Google', 'Google sign-in failed');
       text = raw.isEmpty ? tr('Спробуйте ще раз.', 'Try again.') : raw;
@@ -529,20 +523,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Text(text,
               style:
                   TextStyle(fontSize: 14, height: 1.45, color: AppTheme.text2)),
-          if (link != null)
-            DfButton(
-              expand: true,
-              svg: StudyOsSvgIcons.externalLinkSvg,
-              label: tr('Відкрити Google Cloud', 'Open Google Cloud'),
-              onTap: () async {
-                // No browser or a blocked link must not throw into the UI.
-                try {
-                  await launchUrl(link!, mode: LaunchMode.externalApplication);
-                } catch (e) {
-                  ErrorLog.note('OAUTH HELP LINK', e);
-                }
-              },
-            ),
           DfButton(
             expand: true,
             kind: DfButtonKind.secondary,
