@@ -155,7 +155,8 @@ void main() {
             updatedAt: DateTime(2026),
           );
       expect(store.isShadowedBySlot(task('2026-11-24')), isFalse);
-      expect(store.isShadowedBySlot(task('2026-01-05')), isTrue);
+      // The same title is not enough: the task is the user's own.
+      expect(store.isShadowedBySlot(task('2026-01-05')), isFalse);
     });
   });
 

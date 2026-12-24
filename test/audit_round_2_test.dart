@@ -175,7 +175,7 @@ void main() {
       expect(s.allTasks.map((t) => t.id).toSet(), {'1', '3'});
     });
 
-    test('a plan item does not delete a task due later', () async {
+    test('a plan item does not delete tasks of the same title', () async {
       final s = TasksStorageService();
       await s.addTask(task('1', DateTime(2026, 12, 4, 23, 59)));
       await s.addTask(task('2', null));
@@ -189,7 +189,7 @@ void main() {
         iconCodePoint: 0,
         colorHex: '#4F6BFF',
       ));
-      expect(s.allTasks.map((t) => t.id), ['1']);
+      expect(s.allTasks.map((t) => t.id).toSet(), {'1', '2'});
     });
   });
 
