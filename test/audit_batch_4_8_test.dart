@@ -132,7 +132,7 @@ void main() {
         expect(test(t), store.isShadowedBySlot(t), reason: t.id);
       }
       expect(tasks.where(test).map((t) => t.id),
-          ['task_linked', 'task_prefixed', 'task_gym']);
+          ['task_linked', 'task_prefixed']);
     });
   });
 

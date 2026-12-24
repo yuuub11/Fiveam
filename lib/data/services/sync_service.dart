@@ -1764,6 +1764,33 @@ class SyncService implements SyncPort {
     unawaited(_saveDayOps());
   }
 
+  @override
+  Future<void> resyncAfterRestore() async {
+    await _loadSyncState();
+    await _forgetPulls();
+    if (_activePairKey.isEmpty) return;
+    // A sync already running moves the cursors on: forget them again.
+    final running = _syncAllRun;
+    if (running != null) {
+      try {
+        await running;
+      } catch (_) {
+        // It reports its own errors.
+      }
+      await _forgetPulls();
+    }
+    await syncAll();
+  }
+
+  /// The next pull reads every record. Delete markers are kept: old ones
+  /// must not remove restored records.
+  Future<void> _forgetPulls() {
+    _cursors.removeWhere((name, _) => name != 'tomb');
+    _lastR2PullAt = null;
+    _stateVersion++;
+    return _saveSyncState();
+  }
+
   /// Pulls the changed rows of one kind and gives the live ones to [apply] in
   /// one batch. Bad rows are skipped; hashes are kept only after the batch is
   /// applied.
