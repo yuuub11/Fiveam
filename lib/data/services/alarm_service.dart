@@ -319,7 +319,7 @@ String deadlineReminderBody(DateTime due, DateTime at, String lang) {
 /// Weekdays of a saved habit reminder (1 = Mon); empty means every day.
 List<int> _alarmDays(SharedPreferences p, int id) => [
       for (final d in p.getStringList('alarm_days_$id') ?? const <String>[])
-        ?int.tryParse(d),
+        if (int.tryParse(d) case final n? when n >= 1 && n <= 7) n,
     ];
 
 /// Calendar weekdays on which a habit planned for [days] rings at
