@@ -541,8 +541,8 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
           PrefFold(
             title: tr('Аналітика', 'Analytics'),
             summary: tr(
-              '${ui.visibleCards.length} карток',
-              '${ui.visibleCards.length} cards',
+              '${ui.visibleCards.length} ${ukPlural(ui.visibleCards.length, 'картка', 'картки', 'карток')}',
+              '${ui.visibleCards.length} ${enPlural(ui.visibleCards.length, 'card', 'cards')}',
             ),
             open: _open == 'cards',
             onToggle: () => _toggle('cards'),

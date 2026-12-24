@@ -144,14 +144,17 @@ class DfRow extends StatelessWidget {
             )
           : row,
     );
-    if (onTap == null && onLongPress == null) return row;
-    return DfPressable(
-      onTap: onTap,
-      onLongPress: onLongPress,
-      scale: 0.99,
-      hover: true,
-      child: row,
-    );
+    if (onTap != null || onLongPress != null) {
+      row = DfPressable(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        scale: 0.99,
+        hover: true,
+        child: row,
+      );
+    }
+    // A screen reader says the row's name with the state of its switch.
+    return trailing is DfSwitch ? MergeSemantics(child: row) : row;
   }
 }
 
@@ -566,6 +569,29 @@ class DfHeader extends StatelessWidget {
     this.titleWidget,
   });
 
+  /// A tab name shrinks on a narrow phone: "Deep Work" was cut there.
+  Widget _title(bool sub) {
+    final text = Text(
+      title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: sub ? 27 : 34,
+        height: 1.15,
+        fontWeight: FontWeight.w600,
+        letterSpacing: sub ? -0.8 : -1.1,
+        color: AppTheme.text,
+      ),
+    );
+    return sub
+        ? text
+        : FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: text,
+          );
+  }
+
   @override
   Widget build(BuildContext context) {
     final sub = onBack != null;
@@ -590,18 +616,7 @@ class DfHeader extends StatelessWidget {
                 Row(
                   children: [
                     Flexible(
-                      child: titleWidget ?? Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: sub ? 27 : 34,
-                          height: 1.15,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: sub ? -0.8 : -1.1,
-                          color: AppTheme.text,
-                        ),
-                      ),
+                      child: titleWidget ?? _title(sub),
                     ),
                     if (titleTrailing != null) ...[
                       const SizedBox(width: 10),

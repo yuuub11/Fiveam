@@ -37,9 +37,9 @@ String habitFrequencyText(StoredHabit h) {
     case 'Daily':
       return tr('Щодня', 'Every day');
     case 'Monthly':
-      return tr('${h.frequency} р. на місяць', '${h.frequency} times a month');
+      return tr('${h.frequency} р. на місяць', '${h.frequency} ${enPlural(h.frequency, 'time', 'times')} a month');
   }
-  return tr('${h.frequency} р. на тиждень', '${h.frequency} times a week');
+  return tr('${h.frequency} р. на тиждень', '${h.frequency} ${enPlural(h.frequency, 'time', 'times')} a week');
 }
 
 /// GitHub-style dot map of one habit: rows are weekdays, columns are weeks.

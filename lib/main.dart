@@ -1590,7 +1590,10 @@ class _MainNavigationShellState extends State<MainNavigationShell>
       ),
       child: SafeArea(
         top: false,
-        child: SizedBox(
+        // As in Flutter's own bar: the labels grow up to 1.3.
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.3,
+          child: SizedBox(
           height: 64,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -1680,6 +1683,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
                 ),
               ],
             ),
+          ),
           ),
         ),
       ),

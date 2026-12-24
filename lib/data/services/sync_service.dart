@@ -906,7 +906,10 @@ class SyncService implements SyncPort {
     // Habits before their days (aliases of merged habits).
     for (final kind in ['task', 'slot', 'habit', 'subject', 'year', 'log']) {
       final rows = batch[kind];
-      if (rows == null || rows.isEmpty) continue;
+      if (rows == null) continue;
+      // Deleted while it waited in the batch.
+      rows.removeWhere((id, _) => _isDeleted(kind, id));
+      if (rows.isEmpty) continue;
       if (owner != _activePairKey) return;
       try {
         await _applyBatch(kind, rows.values.toList());
@@ -1095,7 +1098,7 @@ class SyncService implements SyncPort {
     _tombstones[key] = ServerClock.now().millisecondsSinceEpoch;
     _pendingUndeletes.remove(key);
     _pendingDeletes.add(key);
-    _incoming.remove(key);
+    _incoming[kind]?.remove(id);
     _queueR2Delete(kind, id);
     await _saveTombstones();
     if (!isConfigured) return;
@@ -1380,6 +1383,9 @@ class SyncService implements SyncPort {
   // each other's days. Offline calls wait here.
 
   static const _dayOpsKey = 'sync_habit_day_ops_v1';
+
+  /// Days in one request: the server takes 1000 at most.
+  static const dayOpsChunk = 500;
 
   /// "habitId|yyyy-MM-dd" -> done. The last change of a day wins.
   final Map<String, bool> _dayOps = {};

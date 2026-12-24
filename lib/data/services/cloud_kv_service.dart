@@ -730,6 +730,15 @@ class CloudKvService {
           if (!keys.contains(settingsKey)) pushSettings(),
           if (!keys.contains(deepWorkKey)) pushDeepWork(),
         ]);
+      } else {
+        // A change made offline: no cloud row came, so nothing merged it.
+        final p = await SharedPreferences.getInstance();
+        bool waits(String key) =>
+            !keys.contains(key) && (p.getBool('$_dirtyPrefix$key') ?? false);
+        await Future.wait([
+          if (waits(settingsKey)) pushSettings(),
+          if (waits(deepWorkKey)) pushDeepWork(),
+        ]);
       }
     } catch (e) {
       ErrorLog.note('CLOUD KV: pull', e);

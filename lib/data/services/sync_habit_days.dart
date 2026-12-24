@@ -69,6 +69,23 @@ extension SyncHabitDays on SyncService {
       return;
     }
 
+    for (var i = 0; i < pending.length; i += SyncService.dayOpsChunk) {
+      final ok = await _sendDayOps(
+        pending.sublist(
+            i, math.min(i + SyncService.dayOpsChunk, pending.length)),
+        owner,
+      );
+      if (owner != _activePairKey) return;
+      if (!ok) break;
+    }
+    await _saveDayOps();
+  }
+
+  /// Sends one part of the waiting days. False: stop, the rest waits.
+  Future<bool> _sendDayOps(
+    List<({String key, String habitId, String day, bool done})> pending,
+    String owner,
+  ) async {
     // Try batch RPC first; fall back to single-row RPC if 404/PGRST202.
     var useFallback = false;
     try {
@@ -83,9 +100,10 @@ extension SyncHabitDays on SyncService {
             },
           )
           .timeout(SyncService._requestTimeout);
-      if (owner != _activePairKey) return;
+      if (owner != _activePairKey) return false;
       if (res == false || res == 0) {
         unawaited(_checkQuota());
+        return false;
       } else if (res is int && res == pending.length) {
         for (final op in pending) {
           if (_dayOps[op.key] == op.done) _dayOps.remove(op.key);
@@ -102,15 +120,17 @@ extension SyncHabitDays on SyncService {
       } else {
         _noteFailure(err);
         ErrorLog.note('SYNC HABIT DAYS BATCH', err);
+        return false;
       }
     } catch (err) {
       _noteFailure(err);
       ErrorLog.note('SYNC HABIT DAYS BATCH', err);
+      return false;
     }
 
     if (useFallback) {
       for (final op in pending) {
-        if (!isConfigured || owner != _activePairKey) return;
+        if (!isConfigured || owner != _activePairKey) return false;
         try {
           final res = await _supabase!
               .rpc(
@@ -124,17 +144,17 @@ extension SyncHabitDays on SyncService {
               .timeout(SyncService._requestTimeout);
           if (res == false) {
             unawaited(_checkQuota());
-            break;
+            return false;
           }
           if (_dayOps[op.key] == op.done) _dayOps.remove(op.key);
         } catch (err) {
           _noteFailure(err);
           ErrorLog.note('SYNC HABIT DAY', err);
-          break;
+          return false;
         }
       }
     }
-    await _saveDayOps();
+    return true;
   }
 
   /// The year rows changed in the cloud since the last pull, applied here.

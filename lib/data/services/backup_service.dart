@@ -1,4 +1,5 @@
 import '../../core/utils/error_log.dart';
+import '../../core/utils/server_clock.dart';
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -35,6 +36,8 @@ class BackupService {
         k.startsWith(ErrorLog.storageKey) ||
         // A yes to an AI service is given on each device.
         k.startsWith(AiConsent.prefix) ||
+        // How far the clock of this device is off.
+        k == ServerClock.prefsKey ||
         k == corruptSeenKey) {
       return false;
     }

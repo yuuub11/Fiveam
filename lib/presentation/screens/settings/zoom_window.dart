@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import '../../widgets/df_ui.dart';
+import '../../widgets/app_confirm_dialog.dart';
 import '../../widgets/app_toast.dart';
 import '../../widgets/link_sheet.dart';
 
@@ -386,6 +387,12 @@ class _ZoomWindowState extends State<ZoomWindow> {
         color: AppTheme.text2,
         tooltip: tr('Видалити посилання', 'Delete the link'),
         onTap: () async {
+    if (!await AppConfirmDialog.show(
+      context,
+      title: tr('Видалити посилання?', 'Delete the link?'),
+    )) {
+      return;
+    }
     // The key and its lesson-id copies: one
     // write for all of them.
     final removed = <String, String>{rawKey: ''};

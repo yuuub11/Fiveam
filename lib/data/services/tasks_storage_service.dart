@@ -199,9 +199,11 @@ class TasksStorageService extends ChangeNotifier {
     _invalidateSlotIndexes();
     // The manual order holds the old task ids: it goes too.
     _taskOrder = [];
+    _doneCounts.clear();
     try {
       final p = await SharedPreferences.getInstance();
       await p.remove(_taskOrderKey);
+      await p.remove(doneCountsKey);
       await p.remove(_taskEventIdsKey);
     } catch (e, st) {
       // Not silent: kept in the error log (type and place only).
@@ -247,6 +249,7 @@ class TasksStorageService extends ChangeNotifier {
     }
     if (_isInitialized) return;
     _loadFailed = false;
+    await _readDoneCounts();
     try {
       final prefs = await SharedPreferences.getInstance();
 
@@ -288,6 +291,7 @@ class TasksStorageService extends ChangeNotifier {
         try {
           // No read back here: this is the read (it would wait for itself).
           await _persist(restore: false, slots: didMigrate);
+          await _saveDoneCounts();
         } on StorageWriteException catch (e) {
           // The lists were read fine; only the clean-up is not stored yet.
           // The next save writes it.
@@ -721,13 +725,56 @@ class TasksStorageService extends ChangeNotifier {
 
     _tasksCache.removeWhere((t) {
       if (!_isDoneBefore(t, todayKey)) return false;
-      return _isDoneBefore(t, keepFrom) || !(unsent?.call(t) ?? false);
+      if (!_isDoneBefore(t, keepFrom) && (unsent?.call(t) ?? false)) {
+        return false;
+      }
+      final month = _doneMonthOf(t);
+      _doneCounts[month] = (_doneCounts[month] ?? 0) + 1;
+      return true;
     });
 
     return _tasksCache.length != countBefore;
   }
 
   static const _keepUnsentDays = 30;
+
+  /// Done tasks already deleted at a day change, by month ("2026-12"): the
+  /// statistics still count them.
+  static const doneCountsKey = 'tasks_done_by_month_v1';
+  final Map<String, int> _doneCounts = {};
+
+  static String _doneMonthOf(TaskItem t) {
+    final day = t.completedAtDate ?? t.logicalDate;
+    return day.length < 7 ? day : day.substring(0, 7);
+  }
+
+  /// Tasks done in the month ("2026-12"), the deleted ones too.
+  int doneInMonth(String month) =>
+      (_doneCounts[month] ?? 0) +
+      _tasksCache.where((t) => t.isCompleted && _doneMonthOf(t) == month).length;
+
+  Future<void> _readDoneCounts() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final m = jsonDecode(p.getString(doneCountsKey) ?? '{}');
+      _doneCounts.clear();
+      if (m is! Map) return;
+      m.forEach((k, v) {
+        if (v is int && v > 0) _doneCounts['$k'] = v;
+      });
+    } catch (e, st) {
+      ErrorLog.record(e, st);
+    }
+  }
+
+  Future<void> _saveDoneCounts() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setString(doneCountsKey, jsonEncode(_doneCounts));
+    } catch (e, st) {
+      ErrorLog.record(e, st);
+    }
+  }
 
   Future<bool Function(TaskItem)> _unsentTasks() async {
     final test = await SyncPort.instance.unsentTest('task');
@@ -761,6 +808,7 @@ class TasksStorageService extends ChangeNotifier {
     if (didPurge) {
       try {
         await _persist(slots: false);
+        await _saveDoneCounts();
       } on StorageWriteException catch (e) {
         // Runs from a timer: nobody waits for it. The app shows a message.
         ErrorLog.note('TASKS STORAGE: day clean-up not saved', e);

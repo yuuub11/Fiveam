@@ -1033,7 +1033,12 @@ class _IdbBackend extends _RowBackend {
     return run;
   }
 
-  Future<void> ensureMigrated() => _migrating ??= _runInitialMigration();
+  /// A failed start is not kept: the next read tries again.
+  Future<void> ensureMigrated() =>
+      _migrating ??= _runInitialMigration().onError((Object e, StackTrace st) {
+        _migrating = null;
+        Error.throwWithStackTrace(e, st);
+      });
 
   Future<void> _runInitialMigration() async {
     await driver.open();

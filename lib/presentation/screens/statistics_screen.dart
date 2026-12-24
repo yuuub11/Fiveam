@@ -665,7 +665,7 @@ class _StatisticsScreenState extends State<StatisticsScreen>
         onTap: _habitId == null ? () => setState(() => _filter = h.id) : null,
         label: tr(
           '${h.title}, $rate%, серія $streak дн',
-          '${h.title}, $rate%, streak $streak days',
+          '${h.title}, $rate%, streak ${daysCount(streak)}',
         ),
         excludeSemantics: true,
         child: DfPressable(
