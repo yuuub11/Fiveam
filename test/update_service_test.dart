@@ -25,10 +25,9 @@ ReleaseInfo _rel({
     );
 
 void main() {
-  // Tests run without --build-number: this build is 1.
-  test('test builds count as build 1', () {
-    expect(UpdateService.currentBuild, 1);
-  });
+  // Tests get the build number of pubspec.yaml: it grows with each release.
+  final build = UpdateService.currentBuild;
+  test('the build number is known', () => expect(build, greaterThan(0)));
 
   group('decide', () {
     UpdateLevel d(ReleaseInfo? r, {int current = 3, bool web = false, int? skipped}) =>
@@ -115,11 +114,11 @@ void main() {
 
     test('no server (tests): the cached row decides', () async {
       SharedPreferences.setMockInitialValues({
-        _rowKey: jsonEncode(_rel().toMap()),
+        _rowKey: jsonEncode(_rel(latest: build + 4).toMap()),
       });
       final (level, rel) = await UpdateService().check(platform: 'android');
       expect(level, UpdateLevel.optional);
-      expect(rel!.latestBuild, 5);
+      expect(rel!.latestBuild, build + 4);
       expect(UpdateService().syncBlocked.value, isFalse);
     });
 
@@ -132,13 +131,13 @@ void main() {
 
     test('required blocks sync and the block survives a restart', () async {
       SharedPreferences.setMockInitialValues({
-        _rowKey: jsonEncode(_rel(min: 2).toMap()),
+        _rowKey: jsonEncode(_rel(min: build + 1).toMap()),
       });
       final (level, _) = await UpdateService().check(platform: 'android');
       expect(level, UpdateLevel.required);
       expect(UpdateService().syncBlocked.value, isTrue);
       final p = await SharedPreferences.getInstance();
-      expect(p.getInt(_minBuildKey), 2);
+      expect(p.getInt(_minBuildKey), build + 1);
 
       UpdateService().resetForTest();
       await UpdateService().loadBlock(); // next start, offline
@@ -146,7 +145,7 @@ void main() {
     });
 
     test('a lower min_build lifts the block', () async {
-      SharedPreferences.setMockInitialValues({_minBuildKey: 9});
+      SharedPreferences.setMockInitialValues({_minBuildKey: build + 8});
       await UpdateService().loadBlock();
       expect(UpdateService().syncBlocked.value, isTrue);
       final p = await SharedPreferences.getInstance();
