@@ -281,10 +281,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
           setState(() => _isResolvingGroup = false);
           AppToast.showError(
             context,
-            tr(
-              'Групу не знайдено. Введіть код (напр. МА-61, ІО-61) або лінк schedule.kpi.ua/?groupId=...',
-              'Group not found. Enter a code (e.g. МА-61, ІО-61) or link schedule.kpi.ua/?groupId=...',
-            ),
+            _kpiService.groupsRequestFailed
+                ? tr(
+                    'Групу не вдалося перевірити: КПІ не відповідає або немає інтернету. Спробуйте пізніше.',
+                    'The group could not be checked: KPI is not responding or there is no internet. Try again later.',
+                  )
+                : tr(
+                    'Групу не знайдено. Введіть код (напр. МА-61, ІО-61) або лінк schedule.kpi.ua/?groupId=...',
+                    'Group not found. Enter a code (e.g. МА-61, ІО-61) or link schedule.kpi.ua/?groupId=...',
+                  ),
           );
         }
         return;
@@ -305,6 +310,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
         includeHidden: true,
       );
       if (op != _groupOp) return;
+      if (_kpiService.scheduleMissing(resolved.groupId)) {
+        if (mounted) {
+          setState(() => _isResolvingGroup = false);
+          AppToast.showError(
+            context,
+            isDifferentGroup
+                ? tr(
+                    'Розклад ${resolved.groupCode} не завантажився: КПІ не відповідає або немає інтернету. Групу не змінено.',
+                    'The ${resolved.groupCode} schedule did not load: KPI is not responding or there is no internet. The group was not changed.',
+                  )
+                : tr(
+                    'Розклад ${resolved.groupCode} не завантажився: КПІ не відповідає або немає інтернету.',
+                    'The ${resolved.groupCode} schedule did not load: KPI is not responding or there is no internet.',
+                  ),
+          );
+        }
+        return;
+      }
       await _settingsService.saveSettings(updated);
       // The old group's exams leave the calendar.
       if (isDifferentGroup) {
@@ -328,6 +351,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _groupSubjects = subjects;
           _isResolvingGroup = false;
         });
+        if (_kpiService.scheduleRequestFailed(resolved.groupId)) {
+          AppToast.showInfo(
+            context,
+            tr(
+              'КПІ не відповідає або немає інтернету. Показано збережений розклад ${resolved.groupCode}.',
+              'KPI is not responding or there is no internet. The saved ${resolved.groupCode} schedule is shown.',
+            ),
+          );
+          return;
+        }
         AppToast.showSuccess(
           context,
           tr(
