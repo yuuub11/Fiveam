@@ -11,6 +11,8 @@ import 'voice_schema.dart';
 import 'voice_rules.dart';
 import 'ai_consent.dart';
 import 'parsed_voice_item.dart';
+import 'quick_add_list.dart';
+import 'thing_numbers.dart';
 import '../../core/utils/error_log.dart';
 
 export 'parsed_voice_item.dart';
@@ -87,7 +89,21 @@ class GeminiVoiceService {
 
   /// One model's time for a text request: a hanging model must not eat the
   /// whole budget.
-  static const _textTimeout = Duration(seconds: 15);
+  static const _textTimeout = Duration(seconds: 8);
+  static const _textBudget = Duration(seconds: 16);
+  static const _ownModelTimeout = Duration(seconds: 15);
+
+  @visibleForTesting
+  static (Duration model, Duration all) textWait(int length) {
+    final extra = Duration(seconds: (length ~/ 100).clamp(0, 12));
+    return (
+      (_textTimeout + extra) * waitScale,
+      (_textBudget + extra * 2) * waitScale,
+    );
+  }
+
+  @visibleForTesting
+  static double waitScale = 1;
 
   /// Models over their limit (429) and when they may be asked again. In
   /// memory only; the key is a part, so a new key starts clean.
@@ -391,7 +407,7 @@ class GeminiVoiceService {
                     transcript,
                     targetUiLang: uiLang,
                   )
-                : explicitEmpty
+                : explicitEmpty && QuickAddList.read(transcript) == null
                     ? const <GeminiParsedItem>[]
                     : parseOfflineUkrainian(transcript, targetUiLang: uiLang);
             return (transcript: transcript, items: items);
@@ -587,6 +603,7 @@ class GeminiVoiceService {
     bool json = false,
     int? maxOutputTokens,
     Map<String, dynamic>? schema,
+    String? thinkingLevel,
   }) => {
     'contents': [
       {'role': 'user', 'parts': parts},
@@ -597,6 +614,8 @@ class GeminiVoiceService {
       // Structured output: the answer must match the schema.
       if (json && schema != null) 'responseSchema': schema,
       'maxOutputTokens': ?maxOutputTokens,
+      if (thinkingLevel != null)
+        'thinkingConfig': {'thinkingLevel': thinkingLevel},
     },
   };
 
@@ -627,7 +646,8 @@ class GeminiVoiceService {
         .join();
   }
 
-  (List<Map<String, dynamic>>, bool, int?, Map<String, dynamic>?)? _lastBodySig;
+  (List<Map<String, dynamic>>, bool, int?, Map<String, dynamic>?, String?)?
+      _lastBodySig;
   String? _lastBody;
 
   /// Drops the encoded request (it can hold a whole recording).
@@ -650,12 +670,14 @@ class GeminiVoiceService {
     // The same parts go to every model in turn: the body (with the audio
     // as base64, ~19 MB for a long recording) is encoded once, not again
     // for each model.
-    final sig = (parts, json, maxOutputTokens, schema);
+    final thinking = _candidateModels.contains(modelName) ? 'LOW' : null;
+    final sig = (parts, json, maxOutputTokens, schema, thinking);
     final body = _lastBodySig != null &&
             identical(_lastBodySig!.$1, parts) &&
             _lastBodySig!.$2 == json &&
             _lastBodySig!.$3 == maxOutputTokens &&
-            identical(_lastBodySig!.$4, schema)
+            identical(_lastBodySig!.$4, schema) &&
+            _lastBodySig!.$5 == thinking
         ? _lastBody!
         : jsonEncode(
             buildGeminiRequest(
@@ -663,6 +685,7 @@ class GeminiVoiceService {
               json: json,
               schema: schema,
               maxOutputTokens: maxOutputTokens,
+              thinkingLevel: thinking,
             ),
           );
     _lastBodySig = sig;
@@ -687,6 +710,7 @@ class GeminiVoiceService {
   Future<String> _generateWithFallback(
     List<Map<String, dynamic>> prompt, {
     Map<String, dynamic>? schema,
+    int typedLength = 0,
   }) async {
     final modelsToTry = _withinLimit(resolvedModels(
       _candidateModels,
@@ -694,6 +718,11 @@ class GeminiVoiceService {
       override: SettingsService().cachedSettings.customAiModel,
     ));
     final textOnly = !prompt.any((p) => p.containsKey('inline_data'));
+    final (shortWait, textBudget) = textWait(typedLength);
+    final ownModel =
+        (SettingsService().cachedSettings.customAiModel ?? '').trim().isNotEmpty;
+    final budget = textOnly && !ownModel ? textBudget : _aiBudget;
+    final modelWait = ownModel ? _ownModelTimeout : shortWait;
 
     dynamic lastError;
     // All models together get one budget: 4 slow models must not keep the
@@ -701,7 +730,8 @@ class GeminiVoiceService {
     final sw = Stopwatch()..start();
     try {
       for (final modelName in modelsToTry) {
-        if (sw.elapsed > _aiBudget) break;
+        final left = budget - sw.elapsed;
+        if (left < const Duration(seconds: 1) * waitScale) break;
         try {
           final response = await _geminiGenerate(
             modelName,
@@ -710,7 +740,11 @@ class GeminiVoiceService {
             schema: schema,
             // A long dictation (10+ items) must not be cut off.
             maxOutputTokens: 8192,
-            timeout: textOnly ? _textTimeout : null,
+            timeout: !textOnly
+                ? null
+                : left < modelWait
+                ? left
+                : modelWait,
           );
           _cachedWorkingModel = modelName;
           _cachedModelAt = DateTime.now();
@@ -974,7 +1008,7 @@ ${VoiceRules.promptRules(now: now)}''';
             'text':
                 '$systemPrompt\n\nВхідне повідомлення користувача:\n"$transcript"',
           },
-        ], schema: VoiceSchema.gemini());
+        ], schema: VoiceSchema.gemini(), typedLength: transcript.length);
       }
 
       if (jsonText.trim().isEmpty) {
@@ -1008,6 +1042,8 @@ ${VoiceRules.promptRules(now: now)}''';
               decoded['items'] is List &&
               (decoded['items'] as List).isEmpty);
       if (parsed.isEmpty) {
+        final list = QuickAddList.read(transcript);
+        if (list != null) return list.parse(uiLang);
         if (explicitEmpty) return const [];
         lastAiError = Exception('unusable AI answer');
         return parseOfflineUkrainian(transcript, targetUiLang: uiLang);
@@ -1072,6 +1108,9 @@ ${VoiceRules.promptRules(now: now)}''';
     List<GeminiParsedItem>? localItems,
   }) {
     final uiLang = _resolveOutputLanguage(targetUiLang);
+    final list = QuickAddList.read(originalTranscript);
+    if (list != null) return list.check(items, uiLang);
+    final spoken = ThingNumbers.hide(originalTranscript).text;
     final allowHabits =
         FastUkrainianVoiceParser.hasExplicitHabitKeyword(originalTranscript) ||
         VoiceRules.hasRepeatIntent(originalTranscript);
@@ -1141,7 +1180,7 @@ ${VoiceRules.promptRules(now: now)}''';
       // The local time follows the shared rules first ("встати о 7" is 07:00).
       final localTime = localMatch == null
           ? null
-          : VoiceRules.normalize(localMatch, transcript: originalTranscript)
+          : VoiceRules.normalize(localMatch, transcript: spoken)
               .scheduledTime;
       if (localTime != null &&
           !_saysDayPart(originalTranscript) &&
@@ -1179,6 +1218,15 @@ ${VoiceRules.promptRules(now: now)}''';
         item = item.copyWith(title: localizedTitle);
       }
 
+      final number = localMatch?.description;
+      if (number != null &&
+          (item.description ?? '').trim().isEmpty) {
+        item = item.copyWith(
+          title: ThingNumbers.without(item.title, number),
+          description: number,
+        );
+      }
+
       // "хліб купити о 18 забрати сина": the AI gave 18:00 to the other
       // item, so it is not added here.
       final taken = localMatch?.scheduledTime != null &&
@@ -1211,7 +1259,7 @@ ${VoiceRules.promptRules(now: now)}''';
       }
 
       final ready =
-          VoiceRules.normalize(item, transcript: originalTranscript);
+          VoiceRules.normalize(item, transcript: spoken);
       // "щовечора англійська завтра о 10 співбесіда": the repetition is
       // about the other item.
       if (ready.type == 'habit' &&
@@ -1584,6 +1632,7 @@ ${VoiceRules.promptRules(now: now)}''';
       transcript,
       targetLanguage: uiLang,
     );
+    if (QuickAddList.read(transcript) != null) return parsed;
     if (_onlyTalk(transcript)) return const [];
     if (parsed.isEmpty) {
       // Nothing recognised: add a task only when the words clearly ask
