@@ -4,17 +4,13 @@ import '../../../core/theme/app_theme.dart';
 import 'df_controls.dart';
 import 'df_core.dart';
 
-/// Underlined tabs with chips on the same line. Not Flutter's TabBar: it
-/// takes the whole line, and here the day chips stand next to the tabs.
 class DfTabs<T> extends StatelessWidget {
   final List<DfSeg<T>> items;
   final T value;
   final ValueChanged<T> onChanged;
 
-  /// Chips on the right (days, weeks).
   final List<Widget> chips;
 
-  /// Tabs share the whole width.
   final bool fill;
 
   const DfTabs({
@@ -106,7 +102,6 @@ class DfTabs<T> extends StatelessWidget {
       ),
       child: fill
           ? Row(children: [for (final t in tabs) Expanded(child: t)])
-          // A narrow screen or a large font moves the chips to a new line.
           : LayoutBuilder(
               builder: (context, box) => Wrap(
                 alignment: WrapAlignment.spaceBetween,
@@ -136,7 +131,6 @@ class DfTabs<T> extends StatelessWidget {
   }
 }
 
-/// Day or week chips in one line.
 class DfChipRow extends StatelessWidget {
   final List<Widget> chips;
   const DfChipRow({super.key, required this.chips});
@@ -153,22 +147,17 @@ class DfChipRow extends StatelessWidget {
       );
 }
 
-/// Two-line chip: a small word over a number ("пн / 21"). The chosen one is
-/// filled with the accent.
 class DfDayChip extends StatelessWidget {
   final String top;
   final String? main;
   final bool selected;
   final VoidCallback onTap;
 
-  /// Dots under the number: how many items the day has. Null = no dot line.
   final int? dots;
   final double height;
 
-  /// [top] alone, as a large number.
   final bool big;
 
-  /// What a screen reader says ("Понеділок, 21 грудня").
   final String? semantic;
 
   const DfDayChip({
@@ -235,13 +224,11 @@ class DfDayChip extends StatelessWidget {
                     padding: const EdgeInsets.only(top: 3),
                     child: SizedBox(
                       height: 4,
-                      // Seven dots are wider than a chip on a small phone.
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            // Seven class slots a day at most.
                             for (var i = 0; i < dots!.clamp(0, 7); i++)
                               Container(
                                 width: 4,

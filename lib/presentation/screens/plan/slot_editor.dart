@@ -1,6 +1,5 @@
 part of '../daily_tasks_screen.dart';
 
-/// Result of the plan item editor.
 class _SlotDraft {
   final String title;
   final String category;
@@ -12,7 +11,6 @@ class _SlotDraft {
   final List<int> days;
   final int weeks;
 
-  /// Repeat until this day (inclusive) instead of a number of weeks.
   final DateTime? until;
   final String location;
   final List<String> guests;
@@ -41,13 +39,10 @@ class _SlotDraft {
   });
 }
 
-/// Plan item editor in the Google Calendar layout: start time first,
-/// optional weekly repeat, optional user-made type (none by default).
 class _SlotEditor extends StatefulWidget {
   final _ScheduleSlotModel? slot;
   final DateTime day;
 
-  /// Google colours the day's items already have; a new item gets another.
   final Set<String> usedColorIds;
   const _SlotEditor({
     this.slot,
@@ -70,17 +65,13 @@ class _SlotEditorState extends State<_SlotEditor> {
   final _shake = GlobalKey<DfShakeState>();
   late TimeOfDay _start;
   late TimeOfDay _end;
-  // Per item: off silences this item only (Settings → Notifications
-  // decides when reminders come).
   late bool _alarm = widget.slot?.alarmEnabled ?? true;
   late bool _weekly = widget.slot?.isRecurring ?? false;
-  // The item's own weekday when nothing was chosen before (it was Mon and
-  // Wed for every item).
   late List<int> _days = (widget.slot?.recurringDays.isNotEmpty ?? false)
       ? [...widget.slot!.recurringDays]
       : [widget.day.weekday];
   int _weeks = 10;
-  DateTime? _until; // null = a number of weeks
+  DateTime? _until;
   late String _type = widget.slot?.category ?? '';
   late final TextEditingController _place = TextEditingController(
     text: widget.slot?.location ?? '',
@@ -88,8 +79,6 @@ class _SlotEditorState extends State<_SlotEditor> {
   final TextEditingController _guest = TextEditingController();
   late final List<String> _guests = [...?widget.slot?.guests];
   late bool _addMeet = widget.slot?.addMeet ?? false;
-  // A new item shows its random colour right away (Personalization →
-  // Colours on); the user can change it before saving.
   late String? _colorId = widget.slot != null
       ? widget.slot!.colorId
       : (UiPrefsService().itemColors ? _randomColorId() : null);
@@ -101,7 +90,6 @@ class _SlotEditorState extends State<_SlotEditor> {
     return pool[math.Random().nextInt(pool.length)];
   }
 
-  /// Adds the typed guest. Returns false (and shows why) for a bad address.
   bool _addGuest() {
     final e = _guest.text.trim();
     if (!emailPattern.hasMatch(e)) {
@@ -131,8 +119,6 @@ class _SlotEditorState extends State<_SlotEditor> {
 
   bool get _isEdit => widget.slot != null;
 
-  /// Personalization → Add forms. An existing item shows every field.
-  /// Personalization → Forms: the add form or the edit form.
   bool _on(String field) =>
       UiPrefsService().fieldOn(_isEdit ? 'plan_edit' : 'plan', field);
 
@@ -146,7 +132,6 @@ class _SlotEditorState extends State<_SlotEditor> {
     return TimeOfDay(hour: h, minute: m);
   }
 
-  /// Start + the default item length (Settings → Personalization).
   static TimeOfDay _plusDefault(TimeOfDay t) {
     final m =
         (t.hour * 60 + t.minute + UiPrefsService().defaultDuration) % 1440;
@@ -196,7 +181,6 @@ class _SlotEditorState extends State<_SlotEditor> {
     if (t == null || !mounted) return;
     setState(() {
       if (start) {
-        // Keep the length, like Google Calendar.
         var len =
             (_end.hour * 60 + _end.minute) - (_start.hour * 60 + _start.minute);
         if (len <= 0) len = 60;
@@ -221,7 +205,6 @@ class _SlotEditorState extends State<_SlotEditor> {
       _shake.currentState?.shake();
       return;
     }
-    // A typed but not added guest is added now; a bad address stops the save.
     if (_guest.text.trim().isNotEmpty && !_addGuest()) return;
     Navigator.pop(
       context,
@@ -301,7 +284,6 @@ class _SlotEditorState extends State<_SlotEditor> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    // All seven days fit in one row.
                                     Row(
                                       children: [
                                         for (var i = 0; i < 7; i++)
@@ -601,9 +583,6 @@ class _SlotEditorState extends State<_SlotEditor> {
                                   ])
                                     Tooltip(
                                       message: _colorName(e.key),
-                                      // A screen reader names the colour and
-                                      // says which one is chosen; the keyboard
-                                      // can reach it (InkWell is focusable).
                                       child: Semantics(
                                         button: true,
                                         selected: _colorId == e.key,

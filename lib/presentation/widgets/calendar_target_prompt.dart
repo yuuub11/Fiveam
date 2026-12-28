@@ -6,8 +6,6 @@ import '../../data/services/google_calendar_service.dart';
 import '../../data/services/settings_service.dart';
 import 'app_toast.dart';
 
-/// Switches the target; for Google runs the sign-in. Returns the applied
-/// target, or null when the Google sign-in did not finish.
 Future<String?> applyCalendarTarget(BuildContext context, String target) async {
   final cal = GoogleCalendarService();
   if (target == 'google') {
@@ -16,7 +14,6 @@ Future<String?> applyCalendarTarget(BuildContext context, String target) async {
       final res = await cal.signInWithOfficialGoogle();
       if (!res.isSuccess) {
         if (context.mounted && !res.isCancelled) {
-          // The reason (now always a translated text) or a general one.
           final why = res.errorMessage?.trim() ?? '';
           AppToast.showError(
               context,
@@ -30,7 +27,6 @@ Future<String?> applyCalendarTarget(BuildContext context, String target) async {
       await cal.setCalendarSyncTarget('google');
     }
   } else if (target == 'device') {
-    // Calendar access denied: the target did not change.
     final ok = await cal.connectDeviceCalendar();
     if (!ok) {
       if (context.mounted) {

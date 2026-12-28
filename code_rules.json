@@ -80,6 +80,15 @@
       "message": "Every text needs Ukrainian and English: use tr(uk, en) or AppStrings."
     },
     {
+      "id": "lock-fights-dialogs",
+      "files": [
+        "lib/presentation/*.dart",
+        "lib/main.dart"
+      ],
+      "pattern": "\\bbringToFront\\(",
+      "message": "Bringing the app to the front takes the focus from system dialogs and loops with the Android window manager. The Deep Work overlay already holds the screen."
+    },
+    {
       "id": "state-library",
       "files": [
         "pubspec.yaml"

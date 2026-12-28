@@ -14,7 +14,6 @@ import '../../widgets/theme_picker_sheet.dart';
 import '../../widgets/study_os_svg_icons.dart';
 import '../../../core/utils/time_format.dart';
 
-/// Settings → Logical day: when a day starts (05:00 by default).
 class TimeWindow extends StatefulWidget {
   const TimeWindow({super.key});
 
@@ -47,11 +46,8 @@ class _TimeWindowState extends State<TimeWindow> {
     final updated =
         _settings.copyWith(dayStartHour: hour, dayStartMinute: minute);
     await _settingsService.saveSettings(updated);
-    // Plan items between the old and the new start keep their moment (they
-    // moved by a day before, with their calendar events and reminders).
     await TasksStorageService()
         .keepSlotMomentsForDayStart(oldMinutes, hour * 60 + minute);
-    // Night reminders: their weekday depends on the day start.
     HabitsStorageService().resyncReminders();
     if (!mounted) return;
     final timeStr =
@@ -129,7 +125,6 @@ class _TimeWindowState extends State<TimeWindow> {
   }
 }
 
-/// 24 hours with the part that still belongs to yesterday shaded.
 class _DayBar extends StatelessWidget {
   final double start;
   const _DayBar({required this.start});
@@ -179,7 +174,6 @@ class _DayBar extends StatelessWidget {
   }
 }
 
-/// Settings → Look: palette, accent and Personalization.
 class ThemeWindow extends StatelessWidget {
   const ThemeWindow({super.key});
 

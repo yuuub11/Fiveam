@@ -41,13 +41,11 @@ class TasksScreenState extends State<TasksScreen>
   List<String> _kpiSubjects = [];
   static const String otherSubjectMarker = '__OTHER__';
 
-  // Two tabs only as requested: 0 = 'Активні', 1 = 'Виконані'
   int _activeTab = 0;
 
   String _selectedSubjectFilter = 'all';
   bool _isLoading = true;
 
-  /// The first read failed: an empty list would look like "no tasks".
   bool _loadError = false;
   late final AnimationController _switchController;
   late final Animation<double> _fadeAnimation;
@@ -75,8 +73,6 @@ class TasksScreenState extends State<TasksScreen>
     _loadData();
   }
 
-  /// Only the group and the hidden subjects change this list; a theme or
-  /// language change must not reload it.
   String _lastSettingsSig = '';
 
   String _settingsSig() {
@@ -88,7 +84,7 @@ class TasksScreenState extends State<TasksScreen>
     if (!mounted) return;
     final sig = _settingsSig();
     if (sig == _lastSettingsSig) {
-      setState(() {}); // texts in the new language
+      setState(() {});
       return;
     }
     _lastSettingsSig = sig;
@@ -111,7 +107,6 @@ class TasksScreenState extends State<TasksScreen>
     if (mounted) setState(() {});
   }
 
-  /// Tasks swiped to done: hidden at once, before the reload finishes.
   final Set<String> _swipedIds = {};
 
   bool get _swipeKpi => UiPrefsService().swipes(CompleteSection.kpiTasks);
@@ -121,7 +116,6 @@ class TasksScreenState extends State<TasksScreen>
     try {
       await _toggleTaskCompletion(t);
     } finally {
-      // Shown again when the save failed.
       if (mounted) setState(() => _swipedIds.remove(t.id));
     }
   }
@@ -141,8 +135,6 @@ class TasksScreenState extends State<TasksScreen>
     _loadData();
   }
 
-  /// A task changed: the subject list comes from the schedule, so it is
-  /// not built again (that can mean a schedule request).
   void _onTasksChanged() {
     if (!mounted) return;
     whenShown(() => _loadData(subjects: false));
@@ -151,21 +143,14 @@ class TasksScreenState extends State<TasksScreen>
   int _loadSeq = 0;
   bool _loadedOnce = false;
 
-  /// A subject reload was asked and has not reached the screen yet: a
-  /// newer task-only load must not drop it.
   bool _subjectsPending = false;
 
   Future<void> _loadData({bool subjects = true}) async {
     if (subjects) _subjectsPending = true;
     final loadSubjects = _subjectsPending || !_loadedOnce;
-    // Spinner only on the first load; later reloads (toggle, sync) keep
-    // the list on screen so rows animate instead of flashing.
     if (!_loadedOnce) setState(() => _isLoading = true);
-    // Several listeners can start overlapping loads: keep the newest.
     final seq = ++_loadSeq;
     final groupId = SettingsService().cachedSettings.groupId;
-    // Independent reads: at the same time.
-    // The service keeps the tasks in memory once it has loaded them.
     final List<Object> results;
     try {
       results = await Future.wait([
@@ -177,7 +162,6 @@ class TasksScreenState extends State<TasksScreen>
             : Future.value(_kpiSubjects),
       ]);
     } catch (e) {
-      // A failed read must not leave the spinner on for ever.
       ErrorLog.note('KPI TASKS LOAD', e);
       if (mounted && seq == _loadSeq) {
         setState(() {
@@ -196,8 +180,6 @@ class TasksScreenState extends State<TasksScreen>
         _tasks = tasks;
         _kpiSubjects = subjectList;
         if (loadSubjects) _subjectsPending = false;
-        // The filter chips also list subjects that only tasks have (custom
-        // ones): such a filter is valid too.
         if (_selectedSubjectFilter != 'all' &&
             !_kpiSubjects.contains(_selectedSubjectFilter) &&
             !_tasks.any(
@@ -227,9 +209,6 @@ class TasksScreenState extends State<TasksScreen>
     }
   }
 
-  /// Overdue: a set time counts to the minute; the default 23:59 means
-  /// "by the end of that day", and a day ends at 05:00 (logical day), so
-  /// such a task is overdue only from the next logical day.
   static bool isOverdue(SubjectTask t, DateTime now) {
     final d = t.dueDate;
     if (d.hour == 23 && d.minute == 59) {
@@ -268,9 +247,7 @@ class TasksScreenState extends State<TasksScreen>
       return true;
     }).toList();
 
-    // Sort: overdue first in active tab, then by due date
     if (_activeTab == 0) {
-      // Once per task, not twice per comparison (n log n calls).
       final overdue = Set<SubjectTask>.identity()
         ..addAll(list.where((t) => isOverdue(t, now)));
       list.sort((a, b) {
@@ -313,12 +290,9 @@ class TasksScreenState extends State<TasksScreen>
     final createShakeKey = GlobalKey<DfShakeState>();
     final draft =
         FormDraft('kpi', {'title': titleController, 'desc': descController});
-    // A second tap while the first save runs must not add the task twice.
     var saving = false;
     String selectedSubject =
         subjectsList.isNotEmpty ? subjectsList.first : otherSubjectMarker;
-    // Logical days (05:00): "tomorrow" right after midnight is still the
-    // day after the current logical day.
     final today = LogicalDateHelper.currentLogicalDate();
     DateTime selectedDate = LogicalDateHelper.addDays(today, 1);
     TimeOfDay selectedTime = const TimeOfDay(hour: 23, minute: 59);
@@ -330,7 +304,6 @@ class TasksScreenState extends State<TasksScreen>
           title: tr('Нова навчальна задача', 'New study task'),
           showClose: true,
           children: [
-            // Subject dropdown
             DfDropdown<String>(
               label: tr('Предмет', 'Subject'),
               value: selectedSubject,
@@ -442,7 +415,6 @@ class TasksScreenState extends State<TasksScreen>
                 try {
                   await _tasksService.addTask(newTask);
                 } catch (e) {
-                  // Storage failed: the sheet stays open with the text.
                   ErrorLog.note('SUBJECT TASK ADD', e);
                   saving = false;
                   if (ctx.mounted) {
@@ -456,7 +428,6 @@ class TasksScreenState extends State<TasksScreen>
                   }
                   return;
                 }
-                // The list reloads from the service listener.
                 if (mounted && ctx.mounted) nav.pop();
               },
             ),
@@ -529,7 +500,6 @@ class TasksScreenState extends State<TasksScreen>
           ),
           showClose: true,
           children: [
-            // Subject dropdown
             DfDropdown<String>(
               label: tr('Предмет', 'Subject'),
               value: selectedSubject,
@@ -568,9 +538,6 @@ class TasksScreenState extends State<TasksScreen>
                     svg: StudyOsSvgIcons.calendarSvg,
                     value: _fmtDate(selectedDate),
                     onTap: () async {
-                      // A task due more than a year ago (or later)
-                      // must still open: the range covers its date,
-                      // or the picker fails its own check.
                       final now = LogicalDateHelper.currentLogicalDate();
                       final yearAgo = LogicalDateHelper.addDays(now, -365);
                       final yearOn = LogicalDateHelper.addDays(now, 365);
@@ -617,7 +584,6 @@ class TasksScreenState extends State<TasksScreen>
                   editShakeKey.currentState?.shake();
                   return;
                 }
-                // A second tap while saving must not pop twice.
                 if (saving) return;
                 saving = true;
                 final fullDue = DateTime(
@@ -634,8 +600,6 @@ class TasksScreenState extends State<TasksScreen>
                           : tr('Інше', 'Other'))
                     : selectedSubject;
 
-                // Read the current copy: a completion from sync or
-                // another device must not be undone by this save.
                 final matches = _tasksService.allTasks
                     .where((t) => t.id == task.id)
                     .toList();
@@ -645,7 +609,6 @@ class TasksScreenState extends State<TasksScreen>
                   description: descController.text.trim().isNotEmpty
                       ? descController.text.trim()
                       : null,
-                  // An emptied field removes the description.
                   clearDescription: descController.text.trim().isEmpty,
                   subjectName: effectiveSubject,
                   dueDate: fullDue,
@@ -668,7 +631,6 @@ class TasksScreenState extends State<TasksScreen>
                   }
                   return;
                 }
-                // The list reloads from the service listener.
                 if (mounted && ctx.mounted) nav.pop();
               },
             ),
@@ -858,7 +820,6 @@ class TasksScreenState extends State<TasksScreen>
     final isDone = task.status == SubjectTaskStatus.completed;
     final isOverdue = !isDone && TasksScreenState.isOverdue(task, now);
 
-    // Days count from the logical day (starts at 05:00), not from midnight.
     final diffDays = LogicalDateHelper.daysFromToday(task.dueDate);
 
     String daysRemainingText;
@@ -869,18 +830,16 @@ class TasksScreenState extends State<TasksScreen>
       daysRemainingColor = AppTheme.text2;
     } else if (isOverdue) {
       final daysPast = -diffDays;
-      // Due earlier on this logical day: overdue by hours, not by a day.
       daysRemainingText =
           daysPast <= 0 ? tr('Сьогодні', 'Today') : '-${daysCount(daysPast)}';
       daysRemainingColor =
-          AppTheme.danger; // Pleasant soft rose-red for overdue
+          AppTheme.danger;
     } else {
       daysRemainingText = switch (diffDays) {
         0 => tr('сьогодні', 'today'),
         1 => tr('завтра', 'tomorrow'),
         _ => daysCount(diffDays),
       };
-      // Muted warm amber/yellow for 2 days or less.
       daysRemainingColor = diffDays <= 2 ? AppTheme.warning : AppTheme.text2;
     }
 
@@ -891,7 +850,6 @@ class TasksScreenState extends State<TasksScreen>
       key: ValueKey(task.id),
       padding: EdgeInsets.fromLTRB(_swipeKpi && !isDone ? 16 : 4, 8, 16, 8),
       onTap: () => showEditTaskDialog(task),
-      // Swipe mode: no box on open tasks; done ones can be unticked.
       leading: _swipeKpi && !isDone
           ? null
           : DfCheckbox(

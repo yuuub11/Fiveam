@@ -7,14 +7,12 @@ import '../../core/utils/logical_date_helper.dart';
 import '../../data/services/ui_prefs_service.dart';
 import 'df_ui.dart';
 
-/// Month calendar in the app's sheet. Null = closed without a choice.
 Future<DateTime?> pickDateSheet(
   BuildContext context, {
   required DateTime initialDate,
   required DateTime firstDate,
   required DateTime lastDate,
 }) {
-  // A date without a time, as showDatePicker returns.
   var picked = DateUtils.dateOnly(initialDate);
   return showDfSheet<DateTime>(
     context,
@@ -33,7 +31,6 @@ Future<DateTime?> pickDateSheet(
             child: Localizations.override(
               context: ctx,
               delegates: const [_CalendarTextDelegate()],
-              // Larger text cuts the day numbers: 21 reads as 2.
               child: MediaQuery.withClampedTextScaling(
                 maxScaleFactor: 1.3,
                 child: CalendarDatePicker(
@@ -52,8 +49,6 @@ Future<DateTime?> pickDateSheet(
   );
 }
 
-/// Month and weekday names in the app's language; the week starts as in
-/// Settings.
 class _CalendarText extends DefaultMaterialLocalizations {
   const _CalendarText();
 

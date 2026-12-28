@@ -4,8 +4,6 @@ import '../../core/localization/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import 'df_ui.dart';
 
-/// Explains the "Usage access" permission before its system screen (a Google
-/// Play rule). True only after "Continue".
 Future<bool> confirmUsageAccess(BuildContext context) async {
   final yes = await showAppDialog<bool>(
     context: context,

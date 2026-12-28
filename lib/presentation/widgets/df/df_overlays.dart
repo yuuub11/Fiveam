@@ -1,5 +1,3 @@
-// DayForge UI kit, part: Sheets, dialogs and toasts.
-// Shared by every screen through df_ui.dart.
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
@@ -10,18 +8,15 @@ import '../study_os_svg_icons.dart';
 import 'df_core.dart';
 import 'df_controls.dart';
 
-/// Body of a bottom sheet / desktop dialog: grab handle, title, content.
 class DfSheetBody extends StatelessWidget {
   final String? title;
   final String? subtitle;
   final List<Widget> children;
   final bool showClose;
 
-  /// Actions before the close button (delete).
   final Widget? trailing;
   final double gap;
 
-  /// Stays under the scrolling part (Save of a long form).
   final Widget? footer;
 
   const DfSheetBody({
@@ -120,7 +115,6 @@ class DfSheetBody extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Flexible(
-                    // The form fades out above the button.
                     child: ShaderMask(
                       blendMode: BlendMode.dstIn,
                       shaderCallback: (r) => LinearGradient(
@@ -146,14 +140,9 @@ class DfSheetBody extends StatelessWidget {
   }
 }
 
-/// Disposes the [controllers] after the sheet has closed: its fields still
-/// draw during the exit animation. In the background it waits longer, up to
-/// about 6 s.
 void disposeAfterClose(List<ChangeNotifier> controllers) {
   Future<void> run() async {
     await Future<void>.delayed(const Duration(milliseconds: 600));
-    // Only time in the foreground counts: in the background no frames run,
-    // so the exit animation waits too.
     var foregroundWaits = 0;
     while (foregroundWaits < 18) {
       final state = WidgetsBinding.instance.lifecycleState;
@@ -172,8 +161,6 @@ void disposeAfterClose(List<ChangeNotifier> controllers) {
 
   run();
 }
-
-/// Opens [builder] as a bottom sheet on phones and as a centered dialog on desktop.
 
 Future<T?> showDfSheet<T>(BuildContext context,
     {required WidgetBuilder builder}) {
@@ -208,9 +195,6 @@ Future<T?> showDfSheet<T>(BuildContext context,
   );
 }
 
-/// A small menu beside [anchor] over a dimmed page. [lit] is drawn above the
-/// dim in the place of [anchor]. MenuAnchor has no dim, so this is a dialog
-/// route: Back, Escape and a tap outside close it.
 Future<T?> showDfPopover<T>(
   BuildContext context, {
   required BuildContext anchor,
@@ -233,7 +217,6 @@ Future<T?> showDfPopover<T>(
     transitionDuration: AppMotion.of(context, AppMotion.base),
     pageBuilder: (ctx, _, _) => Stack(
       children: [
-        // After a resize the old place is wrong: only the menu stays.
         if (lit != null && MediaQuery.sizeOf(ctx) == page)
           Positioned.fromRect(
             rect: rect,
@@ -282,7 +265,6 @@ Future<T?> showDfPopover<T>(
   );
 }
 
-/// Under the anchor at its right edge; above it when there is no room.
 class _PopoverLayout extends SingleChildLayoutDelegate {
   final Rect anchor;
   final EdgeInsets safe;
@@ -320,7 +302,6 @@ class _PopoverLayout extends SingleChildLayoutDelegate {
       old.anchor != anchor || old.safe != safe;
 }
 
-/// Centered dialog card (confirmations, help).
 class DfDialog extends StatelessWidget {
   final String title;
   final Widget? leading;
@@ -375,7 +356,6 @@ class DfDialog extends StatelessWidget {
               for (final c in children) ...[const SizedBox(height: 12), c],
               if (actions.isNotEmpty) ...[
                 const SizedBox(height: 20),
-                // Long labels do not fit side by side: main action first.
                 if (actions.length > 1 &&
                     actions.any((a) =>
                         a is DfButton &&
@@ -404,8 +384,6 @@ class DfDialog extends StatelessWidget {
   }
 }
 
-/// Drop-in replacement for [showModalBottomSheet]: a bottom sheet on phones,
-/// a centered window (scale 0.96 -> 1 + fade) on desktop.
 Future<T?> showAppSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -482,16 +460,12 @@ Future<T?> showAppSheet<T>({
   );
 }
 
-/// One curved animation per route: a transition builder runs on every rebuild
-/// and would add a listener each time. The Expando holds it weakly.
 final Expando<CurvedAnimation> _routeCurves = Expando();
 
 Animation<double> routeCurve(Animation<double> anim) =>
     _routeCurves[anim] ??= CurvedAnimation(
         parent: anim, curve: AppMotion.easeOut, reverseCurve: Curves.easeIn);
 
-/// Drop-in replacement for [showDialog] with the design's dialog motion:
-/// open 220ms (scale 0.96 -> 1 + fade), close 150ms.
 Future<T?> showAppDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -521,7 +495,6 @@ Future<T?> showAppDialog<T>({
   );
 }
 
-/// Inverted toast at the bottom: 14px rise + fade (320ms in, 200ms out).
 class DfToast {
   static OverlayEntry? _entry;
   static GlobalKey<_DfToastViewState>? _key;
@@ -532,12 +505,10 @@ class DfToast {
       Color? iconColor}) {
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null) return;
-    // A screen reader says the message (the overlay toast is not a live
     // region like a SnackBar).
     SemanticsService.sendAnnouncement(
         View.of(context), message, Directionality.maybeOf(context) ?? TextDirection.ltr);
     _key?.currentState?.dismiss(immediate: true);
-    // Removed already (its overlay rebuilt): remove() would throw.
     if (_entry?.mounted ?? false) _entry!.remove();
     _entry = null;
     final key = GlobalKey<_DfToastViewState>();
@@ -590,7 +561,6 @@ class _DfToastViewState extends State<_DfToastView>
     reverseDuration: const Duration(milliseconds: 200),
   )..forward();
   bool _gone = false;
-  // Cancelled when the toast goes early or is disposed.
   Timer? _timer;
 
   @override
@@ -613,12 +583,11 @@ class _DfToastViewState extends State<_DfToastView>
   @override
   void dispose() {
     _timer?.cancel();
-    _a.dispose(); // listens to _c: before it
+    _a.dispose();
     _c.dispose();
     super.dispose();
   }
 
-  // Made once (a CurvedAnimation per build would add a listener each time).
   late final CurvedAnimation _a =
       CurvedAnimation(parent: _c, curve: AppMotion.easeOut);
 
@@ -626,7 +595,6 @@ class _DfToastViewState extends State<_DfToastView>
   Widget build(BuildContext context) {
     final desk = dfIsDesktop(context);
     final a = _a;
-    // Above the keyboard when it is open, or the toast hides behind it.
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     final bottom = keyboard > 0
         ? keyboard + 16

@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'study_os_svg_icons.dart';
 
-/// Own drawing for a day without classes: the same on every system.
 class PartyFace extends StatelessWidget {
   final double size;
   const PartyFace({super.key, this.size = 124});

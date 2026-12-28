@@ -7,8 +7,6 @@ import 'df_ui.dart';
 import 'study_os_svg_icons.dart';
 import '../../core/utils/error_log.dart';
 
-/// The editor of a class link (Zoom / Meet). [scopes] are the classes the
-/// link can go to; [onSave] gets an empty link when it is removed.
 Future<void> showLinkSheet(
   BuildContext context, {
   required String title,
@@ -17,12 +15,10 @@ Future<void> showLinkSheet(
   List<(int, String, String?)> scopes = const [],
   required Future<void> Function(String link, int scope) onSave,
 
-  /// Deletes the class itself (own classes only). True when it is gone.
   Future<bool> Function()? onDelete,
 }) {
   final controller = TextEditingController(text: link);
   var scope = scopes.isEmpty ? 0 : scopes.first.$1;
-  // A second tap while saving must not pop the screen below.
   var saving = false;
 
   return showDfSheet<void>(

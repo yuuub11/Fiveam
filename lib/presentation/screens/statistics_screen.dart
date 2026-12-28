@@ -20,15 +20,13 @@ const _enWd = DateNames.enWeekdaysMin;
 
 String _monthName(DateTime m) => DateNames.month(m.month);
 
-/// "у жовтні": month names in the locative case.
 const _ukMonthsLoc = [
-  'січні', 'лютому', 'березні', 'квітні', 'травні', 'червні', //
+  'січні', 'лютому', 'березні', 'квітні', 'травні', 'червні',
   'липні', 'серпні', 'вересні', 'жовтні', 'листопаді', 'грудні',
 ];
 String _monthShort(DateTime m) =>
     tr(_ukShort[m.month - 1], _enShort[m.month - 1]);
 
-/// Analytics by calendar month: swipe or use the arrows to compare months.
 class StatisticsScreen extends StatefulWidget {
   final VoidCallback? onOpenSettings;
 
@@ -58,7 +56,6 @@ class _StatisticsScreenState extends State<StatisticsScreen>
     HabitsStorageService().addListener(_onChanged);
     TasksStorageService().addListener(_onChanged);
     SettingsService().addListener(_onChanged);
-    // Card order, hidden cards and the week start live in Personalization.
     UiPrefsService().addListener(_onChanged);
   }
 
@@ -71,12 +68,8 @@ class _StatisticsScreenState extends State<StatisticsScreen>
     super.dispose();
   }
 
-  /// False while another tab is shown (TickerMode off in the shell).
   bool _visible = true;
 
-  /// Month numbers for the current data, by month, habit and plan flag.
-  /// Cleared on each data change and at a new logical day, so a rebuild
-  /// with the same data (window resize, tab switch) does not count again.
   final Map<String, MonthStats> _statsCache = {};
   final Map<String, int> _streakCache = {};
   String _statsDay = '';
@@ -132,15 +125,12 @@ class _StatisticsScreenState extends State<StatisticsScreen>
     _statsCache.clear();
     _streakCache.clear();
     if (!mounted) return;
-    // Hidden: no MonthStats work for every toggle. The build reads
-    // TickerMode, so showing the tab again rebuilds it with fresh data.
     if (!_visible) return;
     setState(() {});
   }
 
   bool get _isCurrent => _month == _thisMonth();
 
-  /// The tab was opened again: show the current month.
   @override
   void onReplay() {
     if (_isCurrent) return;
@@ -159,8 +149,6 @@ class _StatisticsScreenState extends State<StatisticsScreen>
     });
   }
 
-  /// The shared parser (also reads "#aarrggbb"); a bad value gives the
-  /// accent colour.
   Color _parseColor(String hex) => colorFromHex(hex) ?? AppTheme.primaryAccent;
 
   String? get _habitId => _filter == 'all' ? null : _filter;
@@ -182,7 +170,6 @@ class _StatisticsScreenState extends State<StatisticsScreen>
     _visible = TickerMode.valuesOf(context).enabled;
     _resolvedAccent = _computeAccent();
     final desk = dfIsDesktop(context);
-    // Started habits only, as on the Habits tab (a future start is not 0/0).
     final habits = HabitsStorageService().startedHabits;
     if (_habitId != null && !habits.any((h) => h.id == _habitId)) {
       _filter = 'all';
@@ -194,7 +181,6 @@ class _StatisticsScreenState extends State<StatisticsScreen>
     );
 
     const gap = SizedBox(height: 32);
-    // Card order and hidden cards: Settings → Personalization → Analytics.
     Widget? card(String id) => switch (id) {
       'hero' => _hero(stats, prev),
       'metrics' => _metrics(stats),
@@ -213,7 +199,6 @@ class _StatisticsScreenState extends State<StatisticsScreen>
     List<Widget> spaced(Iterable<Widget> list) => [
       for (final (i, w) in list.indexed) ...[if (i > 0) gap, w],
     ];
-    // Desktop: two columns; cards alternate between them in the user's order.
     final left = spaced([for (var i = 0; i < cards.length; i += 2) cards[i]]);
     final right = spaced([for (var i = 1; i < cards.length; i += 2) cards[i]]);
 
@@ -300,9 +285,6 @@ class _StatisticsScreenState extends State<StatisticsScreen>
     );
   }
 
-  // ------------------------------------------------------------ top
-
-  /// The month is the title; a tap opens the year grid.
   Widget _monthTitle() {
     final label = _month.year == _thisMonth().year
         ? _monthName(_month)
@@ -371,7 +353,6 @@ class _StatisticsScreenState extends State<StatisticsScreen>
     });
   }
 
-  /// Underlined tabs that scroll sideways: all habits, then each one.
   Widget _filterTabs(List<StoredHabit> habits) {
     Widget tab(String id, String label) {
       final on = _filter == id;
@@ -431,7 +412,6 @@ class _StatisticsScreenState extends State<StatisticsScreen>
     );
   }
 
-  /// A section whose title says the result.
   Widget _headline(String text) => Text(
     text,
     style: TextStyle(
@@ -468,11 +448,8 @@ class _StatisticsScreenState extends State<StatisticsScreen>
     ],
   );
 
-  // ------------------------------------------------------------ cards
-
   Widget _hero(MonthStats s, MonthStats prev) {
     final id = '${_month.year}_${_month.month}_$_filter';
-    // The number and the bar run up each time the tab opens.
     return DfReplayRebuild(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -532,7 +509,6 @@ class _StatisticsScreenState extends State<StatisticsScreen>
     );
   }
 
-  /// "77% done, 10 more than in November".
   String _compareText(MonthStats s, MonthStats prev) {
     final pct = (s.habitRate * 100).round();
     if (prev.habitPossible == 0) return tr('Виконано $pct%', '$pct% done');
@@ -548,7 +524,6 @@ class _StatisticsScreenState extends State<StatisticsScreen>
     );
   }
 
-  /// What the weekday chart shows, in one sentence.
   String _weekText(MonthStats s) {
     int sum(List<int> l, int a, int b) =>
         l.sublist(a, b).fold(0, (x, y) => x + y);
@@ -643,8 +618,6 @@ class _StatisticsScreenState extends State<StatisticsScreen>
     ],
   );
 
-  /// Each habit as a line over the month: a run of done days is one thick
-  /// piece, weekends are shaded.
   Widget _habitThreads(List<StoredHabit> habits) {
     final shown = _habitId == null
         ? habits
@@ -787,7 +760,6 @@ class _StatisticsScreenState extends State<StatisticsScreen>
     );
   }
 
-  /// Quiet bars: seen on the page, without calling for attention.
   Color get _barColor =>
       AppTheme.text.withValues(alpha: AppTheme.isDark ? 0.22 : 0.2);
 
@@ -799,7 +771,6 @@ class _StatisticsScreenState extends State<StatisticsScreen>
     );
   }
 
-  /// Calendar of the month; each day is coloured by the share of habits done.
   Widget _heatmap(MonthStats s) {
     final first = DateTime(_month.year, _month.month, 1);
     final lead = UiPrefsService().weekLead(first);
@@ -847,8 +818,6 @@ class _StatisticsScreenState extends State<StatisticsScreen>
                         final day = DateTime(_month.year, _month.month, n);
                         final future = day.isAfter(today);
                         final isToday = day == today;
-                        // No habit planned that day (before any habit, or a
-                        // rest day): no data, not a missed day.
                         final noData = !future && s.dayRate[n] == null;
                         final rate = s.dayRate[n] ?? 0;
                         final cellColor =
@@ -877,8 +846,6 @@ class _StatisticsScreenState extends State<StatisticsScreen>
                                 '$n',
                                 style: dfNum(
                                   size: 13,
-                                  // From the real cell colour: a light accent
-                                  // needs dark digits.
                                   color: future || noData
                                       ? AppTheme.text3
                                       : cellColor.computeLuminance() > 0.2
@@ -927,7 +894,6 @@ class _StatisticsScreenState extends State<StatisticsScreen>
     );
   }
 
-  /// Share of habits done on each weekday of the month.
   Widget _weekdays(MonthStats s) {
     final rates = [
       for (var i = 0; i < 7; i++)
@@ -948,7 +914,6 @@ class _StatisticsScreenState extends State<StatisticsScreen>
               children: [
                 for (final i in UiPrefsService().weekOrder)
                   Expanded(
-                    // Read out as one item: "Mon, 80%".
                     child: Semantics(
                       label: s.weekdayPossible[i] == 0
                           ? tr(_ukWd[i], _enWd[i])
@@ -1006,9 +971,6 @@ class _StatisticsScreenState extends State<StatisticsScreen>
     );
   }
 
-  /// The selected month next to the five before it: which one was best.
-  /// [current] and [previous] are already counted by build(); the other
-  /// four are counted without plan items (only the habit rate is shown).
   Widget _monthsCompare(MonthStats current, MonthStats previous) {
     final months = [
       for (var i = 5; i >= 0; i--) DateTime(_month.year, _month.month - i),
@@ -1037,7 +999,6 @@ class _StatisticsScreenState extends State<StatisticsScreen>
                   Expanded(
                     child: DfPressable(
                       scale: 0.95,
-                      // Also the screen-reader label of the bar.
                       tooltip: stats[i].habitPossible == 0
                           ? _monthName(months[i])
                           : '${_monthName(months[i])}: ${(rates[i] * 100).round()}%',
@@ -1100,7 +1061,6 @@ class _StatisticsScreenState extends State<StatisticsScreen>
   }
 }
 
-/// Year grid: twelve months with the share of habits done in each.
 class _MonthGrid extends StatefulWidget {
   final DateTime selected;
   final DateTime last;
@@ -1225,7 +1185,6 @@ class _MonthGridState extends State<_MonthGrid> {
   }
 }
 
-/// Days of one habit: 2 = done, 1 = covered by a met plan, 0 = not done.
 class _ThreadPainter extends CustomPainter {
   final List<int> marks;
   final Color color;

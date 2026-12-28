@@ -45,8 +45,6 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
   int _selectedMinutes = 50;
 
   bool _isActive = false;
-  // The 1 s countdown redraws only the timer card (ValueListenableBuilder),
-  // not the whole screen.
   final ValueNotifier<int> _seconds = ValueNotifier(0);
   int get _secondsRemaining => _seconds.value;
   set _secondsRemaining(int v) => _seconds.value = v;
@@ -75,14 +73,11 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
     return tr('Гросмейстер продуктивності', 'Productivity Grandmaster');
   }
 
-  /// Minutes left, rounded up: the session shows minutes only (it ticks
-  /// once a minute, also on the lock screen).
   static int _minutesLeft(int totalSeconds) =>
       totalSeconds <= 0 ? 0 : (totalSeconds + 59) ~/ 60;
 
   String _formatTime(int totalSeconds) => '${_minutesLeft(totalSeconds)}';
 
-  /// The lock screen text: minutes with the unit.
   String _lockTime(int totalSeconds) =>
       '${_minutesLeft(totalSeconds)} ${tr('хв', 'min')}';
 
@@ -90,14 +85,12 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // Warm the allowed-apps list, so the picker opens without waiting.
     unawaited(_deepWorkService.listApps());
     DeepWorkService.resetSignal.addListener(_onReset);
     CloudKvService.deepWorkChanged.addListener(_loadXp);
     _loadXp();
     _checkPermissions();
     _restoreActiveSessionIfAny();
-    // Windows: closing the window during a session asks first.
     if (!kIsWeb &&
         (Platform.isWindows || Platform.isMacOS || Platform.isLinux)) {
       _life = AppLifecycleListener(onExitRequested: _confirmExit);
@@ -148,7 +141,6 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
     }
   }
 
-  /// The app came back: the time left is read again.
   Future<void> _catchUp() async {
     final left = await _secondsLeft();
     if (!mounted || !_isActive) return;
@@ -156,13 +148,10 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
       await _completeSession();
       return;
     }
-    // A ValueNotifier: only the timer text rebuilds, not the screen.
     _secondsRemaining = left;
-    // Timers can run late in the background: tick again from now.
     _startTimers();
   }
 
-  /// The wall clock and the steady clock at one moment of the session.
   (DateTime, int)? _clockMark;
 
   Future<void> _markClock() async {
@@ -170,7 +159,6 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
     _clockMark = steady == null ? null : (DateTime.now(), steady);
   }
 
-  /// Seconds to the end. A changed system clock moves the end with it.
   Future<int> _secondsLeft() async {
     final mark = _clockMark;
     final steady = mark == null ? null : await _deepWorkService.steadyMs();
@@ -193,10 +181,8 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
     return fixed.difference(now).inSeconds;
   }
 
-  /// App data was reset: drop the running session silently.
   void _onReset() {
     _sessionTimer?.cancel();
-    // The data is gone: the emergency-exit dialog must not stay open.
     _closeExitDialog();
     if (!_isActive) return;
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -209,7 +195,6 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
     }
   }
 
-  /// The stored session is still being read: Start waits for it.
   bool _restoring = true;
 
   Future<void> _restoreActiveSessionIfAny() async {
@@ -222,15 +207,11 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
 
   Future<void> _restoreActiveSession() async {
     final state = await _deepWorkService.getActiveSessionState();
-    // The screen closed during the read: leave the session as it is (the
-    // next screen restores it). Going on would stop a running session's
-    // lock below.
     if (!mounted) return;
     if (state.endEpochMs != null && state.durationMinutes != null) {
       var end = DateTime.fromMillisecondsSinceEpoch(state.endEpochMs!);
       final full = Duration(minutes: state.durationMinutes!);
       final now = DateTime.now();
-      // The clock went back meanwhile: never longer than the session.
       if (end.difference(now) > full) end = now.add(full);
       final remaining = end.difference(now).inSeconds;
       if (remaining > 0) {
@@ -241,7 +222,6 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
           _isActive = true;
         });
         widget.onActiveChanged?.call(true);
-        // After an app restart the native lock is off: turn it on again.
         unawaited(
           SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky),
         );
@@ -251,11 +231,9 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
           endEpochMs: end.millisecondsSinceEpoch,
         );
         await _markClock();
-        // Left the tab while the overlay started: no timer for a dead screen.
         if (!mounted) return;
         _startTimers();
       } else {
-        // The session ended while the app was closed: it still counts.
         setState(() {
           _selectedMinutes = state.durationMinutes!;
           _sessionEndTime = end;
@@ -350,8 +328,6 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
     }
   }
 
-  /// Once: Android closes a restricted app sooner, and the lock goes with it.
-  /// True when the user went to the settings.
   Future<bool> _askBattery() async {
     if (_batteryUnrestricted || !await _deepWorkService.takeBatteryAsk()) {
       return false;
@@ -392,7 +368,6 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
   bool _starting = false;
 
   Future<void> _startSession() async {
-    // A second tap must not start a second session over the first.
     if (_isActive || _starting || _restoring) return;
     _starting = true;
     try {
@@ -445,7 +420,6 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
       if (await _askBattery()) return;
     }
 
-    // The permission check above awaits: the tab may be gone now.
     if (!mounted) return;
     final end = DateTime.now().add(Duration(minutes: _selectedMinutes));
     final initialSeconds = _selectedMinutes * 60;
@@ -458,19 +432,15 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
 
     widget.onActiveChanged?.call(true);
 
-    // Fullscreen lock - hide Android navigation & status bar + activate OS overlay/AlwaysOnTop
     unawaited(
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky),
     );
     final locked = await _deepWorkService.startLockOverlay(
       timeStr: _lockTime(initialSeconds),
       durationMinutes: _selectedMinutes,
-      // The stored end is the session's id: the same one as here.
       endEpochMs: end.millisecondsSinceEpoch,
     );
 
-    // Left the tab while the overlay started: no timer for a dead screen
-    // (the restore at next open picks the session up).
     if (!mounted) return;
     await _markClock();
     if (!mounted) return;
@@ -489,24 +459,18 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
   void _startTimers() {
     _sessionTimer?.cancel();
 
-    // One tick a minute, at the moment the shown minute changes (minutes
-    // are rounded up, so 49:59 left shows 50 and 49:00 shows 49).
     Future<void> tick() async {
       if (!mounted || !_isActive) return;
       if (_sessionEndTime != null) {
         final timer = _sessionTimer;
         final remaining = await _secondsLeft();
-        // Closed, ended or restarted while the clock was read.
         if (!mounted || !_isActive || timer != _sessionTimer) return;
         if (remaining <= 0) {
           unawaited(_completeSession());
           return;
         }
         _secondsRemaining = remaining;
-        // Android: the lock screen counts down from the end time itself.
-        // Windows needs no update (the app window shows the time).
       } else {
-        // No end time known: count here and tell the lock screen.
         _secondsRemaining = math.max(0, _secondsRemaining - 60);
         if (_secondsRemaining == 0) {
           unawaited(_completeSession());
@@ -521,13 +485,9 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
 
     final first = _secondsRemaining % 60 == 0 ? 60 : _secondsRemaining % 60;
     _sessionTimer = Timer(Duration(seconds: first), tick);
-
-    // Note: Do not run periodic bringToFront() on mobile, as it steals focus from system dialogs
-    // and causes infinite ping-pong between FlutterActivity and Android's WindowManager.
   }
 
   Future<void> _completeSession() async {
-    // The timer and the resume handler can both reach the end; finish once.
     if (_completing || !_isActive) return;
     _completing = true;
     try {
@@ -543,8 +503,6 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
 
     final earnedXp = _selectedMinutes * 10;
 
-    // The session ends at its planned end, even if the app was closed for a
-    // while: the record must show when the focus really happened.
     final endedAt = _sessionEndTime ?? DateTime.now();
     final session = DeepWorkSession(
       id: DeepWorkService.sessionIdFor(endedAt),
@@ -556,20 +514,15 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
       isCompleted: true,
     );
 
-    // Save first, then clear the lock: if the app dies in between, the
-    // session is still recorded and the lock is restored at next start.
     var newXp = _totalXp;
     var saved = true;
     try {
       await _deepWorkService.recordSession(session);
-      // Added to this device's XP counter (merges with other devices).
       newXp = await _deepWorkService.addXp(earnedXp, sessionId: session.id);
     } catch (e) {
       ErrorLog.note('DEEP WORK SAVE', e);
       saved = false;
     }
-    // Not saved (fully): the session stays pending, the next start saves the
-    // missing part. Nothing is counted twice, both steps know the session id.
     await _deepWorkService.stopLockOverlay(keepSession: !saved);
     unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     widget.onActiveChanged?.call(false);
@@ -592,7 +545,6 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
           animationStyle: AppTheme.dialogAnimation,
           builder: (ctx) => DfDialog(
             title: !saved
-                // Not "completed!": the session was not recorded.
                 ? tr(
                     'Сесію завершено, але не збережено',
                     'Session ended, but it was not saved',
@@ -641,7 +593,6 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
                       size: 20,
                     ),
                     const SizedBox(width: 8),
-                    // The save failed: no XP was added, so none is promised.
                     Flexible(
                       child: Text(
                         saved
@@ -680,8 +631,6 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
     }
   }
 
-  /// The open emergency-exit dialog and its countdown. A session that ends
-  /// while the dialog is open closes it (see [_closeExitDialog]).
   BuildContext? _exitDialogCtx;
   Timer? _penaltyTimer;
 
@@ -708,7 +657,6 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
           penaltyTimer ??= _penaltyTimer = Timer.periodic(
             const Duration(seconds: 1),
             (t) {
-              // The Android back key can close the dialog without the buttons.
               if (!ctx.mounted) {
                 t.cancel();
                 return;
@@ -732,13 +680,8 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
                         penaltyTimer?.cancel();
                         _exitDialogCtx = null;
                         Navigator.pop(ctx);
-                        // The session already ended (and was counted), or
-                        // is being completed right now (with XP).
                         if (!_isActive || _completing) return;
                         _sessionTimer?.cancel();
-                        // Inactive before the first await: the resume
-                        // handler must not finish (and reward) an aborted
-                        // session in this gap.
                         _isActive = false;
                         await _deepWorkService.stopLockOverlay();
                         unawaited(
@@ -803,7 +746,6 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
         },
       ),
     ).whenComplete(() {
-      // Every way out of the dialog (buttons, back key) stops the timer.
       penaltyTimer?.cancel();
       if (identical(_penaltyTimer, penaltyTimer)) _penaltyTimer = null;
       _exitDialogCtx = null;
@@ -815,12 +757,8 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
     final desk = dfIsDesktop(context);
 
     return PopScope(
-      // Hidden tabs keep their state; only the visible one may stop "back".
       canPop: !_isActive || !TickerMode.valuesOf(context).enabled,
       onPopInvokedWithResult: (didPop, result) {
-        // Flutter calls every PopScope of the route when any of them blocks
-        // "back" (for example, the shell closing Settings). Ask only for a
-        // running session on the visible tab.
         if (!didPop && _isActive && TickerMode.valuesOf(context).enabled) {
           _confirmEmergencyExit();
         }
@@ -999,8 +937,6 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
   }
 
   Widget _buildTimerCard(String timeStr, double progress) {
-    // The ring animates the change itself (one animation, not two nested):
-    // one short step a minute while the session runs.
     return SizedBox(
       width: 240,
       height: 240,
@@ -1137,14 +1073,10 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
     );
   }
 
-  /// Apps that stay usable from the lock screen during a session.
   Future<void> _pickAllowedApps() async {
     final chosen = {...await _deepWorkService.getAllowedApps()};
     if (!mounted) return;
-    // Apps allowed when the sheet opens go on top. Toggles in this sheet do
-    // not move rows; the new order shows the next time the sheet opens.
     final allowedAtOpen = {...chosen};
-    // The sheet opens at once; the list fills in when it is ready.
     List<({String package, String label})>? apps;
     var started = false;
     var query = '';
@@ -1270,7 +1202,6 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
   }
 }
 
-/// App icon in the allowed-apps list, loaded on demand and cached.
 class _AppIcon extends StatefulWidget {
   final String package;
   const _AppIcon({required this.package});

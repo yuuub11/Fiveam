@@ -15,18 +15,14 @@ import '../widgets/fiveam_logo.dart';
 import '../widgets/google_sign_in_button.dart';
 import '../widgets/study_os_svg_icons.dart';
 
-/// Shows the welcome steps once, after the first install, then [child].
 class WelcomeGate extends StatefulWidget {
   final Widget child;
   const WelcomeGate({super.key, required this.child});
 
-  /// The "clean_slate_" prefix keeps it out of backups.
   static const String pendingKey = 'clean_slate_welcome_pending_v1';
 
-  /// True until the user ends the steps.
   static final ValueNotifier<bool> pending = ValueNotifier(false);
 
-  /// Before the first frame, and before the first-install mark is written.
   static Future<void> prepare(SharedPreferences prefs) async {
     final fresh = !prefs.containsKey(SettingsService.cleanSlateKey) &&
         !prefs.containsKey(SettingsService.settingsKey);
@@ -34,7 +30,6 @@ class WelcomeGate extends StatefulWidget {
     pending.value = prefs.get(pendingKey) == true;
   }
 
-  /// Completes when the steps are over (at once if they are not shown).
   static Future<void> finished() {
     if (!pending.value) return Future.value();
     final done = Completer<void>();
@@ -72,11 +67,9 @@ class _WelcomeGateState extends State<WelcomeGate> {
       );
 }
 
-/// Step 1: the logo and Google sign-in. Step 2: which tabs to show.
 class WelcomeScreen extends StatefulWidget {
   final VoidCallback onDone;
 
-  /// Null: the app's own Google sign-in (when the cloud is configured).
   final Future<String?> Function()? signIn;
 
   const WelcomeScreen({super.key, required this.onDone, this.signIn});
@@ -90,8 +83,6 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   bool _busy = false;
   String? _error;
 
-  /// Only what the user tapped: tabs hidden on another device come from the
-  /// cloud after sign-in and must not be overwritten.
   final Map<int, bool> _picked = {};
 
   bool get _canSignIn => widget.signIn != null || AppConfig.hasSupabaseConfig;
@@ -120,7 +111,6 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   void _next() {
-    // The browser tab of an unfinished sign-in is not waited for.
     if (_busy) CloudAuthService().cancelDesktopSignIn();
     setState(() {
       _step = 1;
@@ -309,7 +299,6 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   Widget _tabRow(int tab, String svg, String title, String text) {
-    // The plan is always shown.
     final fixed = tab == 0;
     final on = fixed || _isOn(tab);
     void toggle() => setState(() => _picked[tab] = !on);

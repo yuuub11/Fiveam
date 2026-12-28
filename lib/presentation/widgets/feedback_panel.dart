@@ -10,8 +10,6 @@ import 'app_toast.dart';
 import 'df_ui.dart';
 import 'study_os_svg_icons.dart';
 
-/// Settings → Contact: report a bug or send a suggestion, and the author's
-/// contacts.
 class FeedbackPanel extends StatefulWidget {
   const FeedbackPanel({super.key});
 
@@ -33,7 +31,6 @@ class _FeedbackPanelState extends State<FeedbackPanel> {
   bool _sending = false;
 
   Future<void> _send() async {
-    // A second tap while the mail app opens must not open a second draft.
     if (_sending) return;
     final text = _text.text.trim();
     if (_kind == 'rating') {
@@ -54,18 +51,17 @@ class _FeedbackPanelState extends State<FeedbackPanel> {
     _sending = true;
     try {
       opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (_) {} finally {
+    } catch (e, st) {
+      ErrorLog.note('MAIL OPEN', e, st);
+    } finally {
       _sending = false;
     }
     if (!mounted) return;
     if (opened) {
-      // A sent rating starts from zero again, as the text does.
       _text.clear();
       setState(() => _rating = 0);
       return;
     }
-    // No mail app: copy the text, so it can go by Telegram or web mail.
-    // A rating with no comment still copies the rating.
     final clipText = _kind == 'rating'
         ? '${tr('Оцінка', 'Rating')}: $_rating/${FeedbackService.maxRating}${text.isEmpty ? '' : '\n\n$text'}'
         : '$text${FeedbackService.tailOf(_kind)}';
@@ -82,15 +78,15 @@ class _FeedbackPanelState extends State<FeedbackPanel> {
     try {
       ok =
           await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-    } catch (_) {}
+    } catch (e, st) {
+      ErrorLog.note('LINK OPEN', e, st);
+    }
     if (!ok && mounted) {
       AppToast.showError(context,
           tr('Не вдалося відкрити посилання', 'Could not open the link'));
     }
   }
 
-  /// The error lines with the app version and system, for a letter that
-  /// Windows would cut (FeedbackService.windowsMaxUrl).
   Future<void> _copyDiagnostics() async {
     await Clipboard.setData(ClipboardData(
         text: 'Errors:\n${ErrorLog.asText()}\n\n---\n'
@@ -109,7 +105,6 @@ class _FeedbackPanelState extends State<FeedbackPanel> {
 
   @override
   Widget build(BuildContext context) {
-    // A bug report carries the last errors (FeedbackService.mailUri).
     final withErrors = _kind == 'bug' && ErrorLog.entries.isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -221,8 +216,6 @@ class _FeedbackPanelState extends State<FeedbackPanel> {
           expand: true,
           label: tr('Надіслати', 'Send'),
           svg: StudyOsSvgIcons.sendSvg,
-          // Off until the text is long enough to send (the same 5 letters
-          // the send check asks for).
           onTap: (_kind == 'rating'
                   ? _rating == 0
                   : _text.text.trim().length < 5)
@@ -272,7 +265,6 @@ class _FeedbackPanelState extends State<FeedbackPanel> {
   }
 }
 
-/// Numbers 1..10. A tap sets the rating.
 class RatingScale extends StatelessWidget {
   final int value;
   final ValueChanged<int> onChanged;
@@ -283,7 +275,6 @@ class RatingScale extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Two rows of five: every number is a full-size tap target.
         for (var row = 0; row * 5 < FeedbackService.maxRating; row++) ...[
           if (row > 0) const SizedBox(height: 6),
           Row(
@@ -339,8 +330,6 @@ class RatingScale extends StatelessWidget {
   }
 }
 
-/// The one-time question after a few days of use: a rating and an
-/// optional comment, sent by email like Settings → Report.
 Future<void> showRatingPrompt(BuildContext context) async {
   var rating = 0;
   final text = TextEditingController();
@@ -394,9 +383,10 @@ Future<void> showRatingPrompt(BuildContext context) async {
       FeedbackService.mailUri(kind: 'rating', text: body, rating: rating),
       mode: LaunchMode.externalApplication,
     );
-  } catch (_) {}
+  } catch (e, st) {
+    ErrorLog.note('MAIL OPEN', e, st);
+  }
   if (opened) return;
-  // No mail app: the rating must not be lost; copy it.
   await Clipboard.setData(ClipboardData(
       text: '${tr('Оцінка', 'Rating')}: $rating/${FeedbackService.maxRating}${body.trim().isEmpty ? '' : '\n\n${body.trim()}'}'));
   if (!context.mounted) return;

@@ -1,5 +1,3 @@
-// DayForge UI kit, part: Form fields of sheets and dialogs.
-// Shared by every screen through df_ui.dart.
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../core/localization/app_strings.dart';
@@ -9,7 +7,6 @@ import 'df_controls.dart';
 import 'df_core.dart';
 import 'df_layout.dart';
 
-/// A form control with its label above.
 class DfLabeled extends StatelessWidget {
   final String? label;
   final Widget child;
@@ -25,7 +22,6 @@ class DfLabeled extends StatelessWidget {
         );
 }
 
-/// Text field with its label above.
 class DfField extends StatelessWidget {
   final TextEditingController controller;
   final String? label;
@@ -38,7 +34,6 @@ class DfField extends StatelessWidget {
   final bool enabled;
   final TextInputType? keyboardType;
 
-  /// Shows a button that pastes the clipboard into the field.
   final bool paste;
   const DfField({
     super.key,
@@ -91,7 +86,6 @@ class DfField extends StatelessWidget {
   );
 }
 
-/// A field that opens a picker (date, time).
 class DfPick extends StatelessWidget {
   final String? label;
   final String value;
@@ -142,7 +136,6 @@ class DfPick extends StatelessWidget {
   );
 }
 
-/// Drop-down list as wide as its place.
 class DfDropdown<T> extends StatelessWidget {
   final String? label;
   final T value;
@@ -186,7 +179,6 @@ class DfDropdown<T> extends StatelessWidget {
   }
 }
 
-/// One choice of several, each on its own row.
 class DfOptions<T> extends StatelessWidget {
   final T value;
   final List<(T, String, String?)> items;
@@ -218,7 +210,6 @@ class DfOptions<T> extends StatelessWidget {
   );
 }
 
-/// One row of a form card: icon, content, optional control on the right.
 class DfFormRow extends StatelessWidget {
   final String? svg;
   final Widget? leading;
@@ -263,17 +254,14 @@ class DfFormRow extends StatelessWidget {
         ),
       ),
     );
-    // The card paints over the sheet, so the ripple needs its own Material.
     final row = Material(
       type: MaterialType.transparency,
       child: onTap == null ? body : InkWell(onTap: onTap, child: body),
     );
-    // A screen reader says the row's name with the state of its switch.
     return trailing is DfSwitch ? MergeSemantics(child: row) : row;
   }
 }
 
-/// Text field without its own frame, for a [DfFormRow].
 class DfBareField extends StatelessWidget {
   final TextEditingController controller;
   final String hint;

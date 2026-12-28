@@ -7,15 +7,11 @@ import '../../core/localization/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/error_log.dart';
 
-/// The policy page in the interface language (the page has a switcher).
 Uri privacyPolicyUri() => Uri.parse(AppConfig.privacyPolicyUrl)
     .replace(queryParameters: {'lang': AppStrings.isEn ? 'en' : 'uk'});
 
-/// Opens the privacy policy page in the browser. A missing browser or a
-/// blocked link must not throw into the UI.
 Future<void> openPrivacyPolicy() => _open(privacyPolicyUri());
 
-/// Opens the latest release with the app files.
 Future<void> openLatestRelease() =>
     _open(Uri.parse(AppConfig.latestReleaseUrl));
 
@@ -27,9 +23,6 @@ Future<void> _open(Uri url) async {
   }
 }
 
-/// The line under "Sign in with Google": signing in sends the data to the
-/// cloud, so the user sees the policy before the tap. One rich text, so a
-/// narrow screen or large system text wraps it instead of overflowing.
 class PrivacyConsentNote extends StatefulWidget {
   const PrivacyConsentNote({super.key});
 

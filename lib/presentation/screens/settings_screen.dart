@@ -50,9 +50,6 @@ class SettingsScreen extends StatefulWidget {
     this.autoOpenGoogleDialog = false,
   });
 
-  /// System "back" while Settings is open: the shell asks this first. It
-  /// returns true when Settings went up one level (a section was open), so
-  /// the shell keeps Settings open; false means "close Settings".
   static bool Function()? backHandler;
 
   @override
@@ -72,11 +69,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _isLoading = true;
   bool _isResolvingGroup = false;
 
-  // Active sub-window: null = Hub Menu, 'kpi_group', 'zoom', 'sync', 'alarms', 'barriers', 'time', 'theme', 'language', 'ai', 'backup', 'archived_habits'
   String? _activeWindow;
 
 
-  /// Last "group field is empty" state the screen was built with.
   bool _groupInputWasEmpty = true;
 
   final TextEditingController _groupInputController = TextEditingController();
@@ -96,7 +91,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       });
     }
     _settingsService.addListener(_onSettingsChanged);
-    // Show the screen at once from cached settings; network data fills in later.
     final cached = _settingsService.cachedSettings;
     _settings = cached;
     _groupInputController.text = cached.groupCode;
@@ -110,9 +104,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _connectingGoogle = false;
 
 
-  /// Text fields (Obsidian path, AI key) save 500 ms after the
-  /// last key, not on every key: each save writes the store and rebuilds
-  /// every screen that listens to the settings.
   Timer? _fieldSaveTimer;
 
   void _scheduleFieldSave() {
@@ -121,19 +112,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
         Timer(const Duration(milliseconds: 500), _flushFieldSave);
   }
 
-  /// Drops a waiting field save: a restore or reset replaces the data, and
-  /// the old field values must not be written over it.
   void _cancelFieldSave() {
     _fieldSaveTimer?.cancel();
     _fieldSaveTimer = null;
   }
 
-  /// [_flushFieldSave] for PendingSaves (the app is closing).
   Future<void> _flushFieldJob() async => _flushFieldSave();
 
-  /// A restore or reset replaced the data: the fields show the new values
-  /// (or the next save writes the old ones back), and zoom links, custom
-  /// lessons and group lists are read again.
   Future<void> _afterDataReplaced() async {
     final s = await _settingsService.getSettings();
     if (!mounted) return;
@@ -146,20 +131,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     unawaited(_loadSettings());
   }
 
-  /// Saves a waiting field change now (also on leaving the screen).
   void _flushFieldSave() {
     final pending = _fieldSaveTimer;
     if (pending == null) return;
     pending.cancel();
     _fieldSaveTimer = null;
-    // From the fields themselves: another settings change in the wait may
-    // have replaced _settings with the stored copy.
-    // The AI key only in a known form. An empty field deletes nothing: the
-    // AI window has its own button for that.
     final aiKey = _aiKeyController.text.trim();
     final aiKeyOk = AiConsent.isKnownKey(aiKey);
-    // On top of the stored settings, not this screen's copy: another
-    // change in the wait must not be undone.
     final latest = _settingsService.cachedSettings;
     final nextKey = aiKeyOk ? aiKey : latest.geminiApiKey;
     final keptModel = nextKey != null &&
@@ -176,7 +154,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _openWindow(String? windowKey) {
-    // The policy is a web page, not a settings window.
     if (windowKey == 'privacy') {
       openPrivacyPolicy();
       return;
@@ -199,7 +176,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     _settingsService.removeListener(_onSettingsChanged);
     PendingSaves.remove(_flushFieldJob);
-    // A text change still waiting in the debounce is saved now.
     _flushFieldSave();
     _groupInputController.dispose();
     _aiKeyController.dispose();
@@ -223,7 +199,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _loadSettings() async {
     final settings = await _settingsService.getSettings();
     final zoomLinks = await _kpiService.getZoomLinks();
-    // The permissions are read by their own window (BarriersWindow).
     final customLessons =
         await _kpiService.getCustomLessons(zoomLinks: zoomLinks);
 
@@ -239,8 +214,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       });
     }
 
-    // The group's classes can need the network (8 s at most): Settings
-    // opens at once and the class list fills in when they come.
     final schedule = await _kpiService.fetchSchedule(
       groupId: settings.groupId,
       includeHidden: true,
@@ -251,8 +224,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         .toSet()
         .toList()
       ..sort(compareUk);
-    // The user may have picked another group meanwhile: its classes are
-    // loaded by that change, so this older answer is dropped.
     if (mounted && _settings.groupId == settings.groupId) {
       setState(() {
         _rawGroupLessons = schedule;
@@ -261,7 +232,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  /// The last group change: an older one that ends later is dropped.
   int _groupOp = 0;
 
   Future<void> _applyKpiGroupInput(String rawInput) async {
@@ -296,8 +266,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       }
 
       final isDifferentGroup = resolved.groupId != _settings.groupId;
-      // The schedule first: when it cannot load, the old group stays
-      // (it was saved before the load, and a failed load left it half set).
       final lessons = await _kpiService.fetchSchedule(
         groupId: resolved.groupId,
         forceRefresh: true,
@@ -322,7 +290,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         }
         return;
       }
-      // Read again: another setting may have changed during the load.
       final current = await _settingsService.getSettings();
       final updated = current.copyWith(
         groupCode: resolved.groupCode,
@@ -331,7 +298,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         hiddenSubjects: isDifferentGroup ? const [] : current.hiddenSubjects,
       );
       await _settingsService.saveSettings(updated);
-      // The old group's exams leave the calendar.
       if (isDifferentGroup) {
         unawaited(_calendarService.deleteAllExamEvents());
       }
@@ -374,7 +340,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (e) {
       if (mounted && op == _groupOp) {
         setState(() => _isResolvingGroup = false);
-        // The message of our own errors, not the raw exception text.
         final t = '$e';
         AppToast.showError(
             context,
@@ -459,8 +424,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _showConnectGoogleCalendarDialog(
       {bool chooseAccount = false}) async {
-    // On a phone and on the web a second tap must not open a second sign-in.
-    // On a computer it starts a new one: the old browser tab may be closed.
     final desktop = !kIsWeb && !Platform.isAndroid && !Platform.isIOS;
     if (_connectingGoogle && !desktop) return;
     _connectingGoogle = true;
@@ -487,16 +450,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           'Google Calendar connected: ${result.email}',
         ),
       );
-      // Automatically sync today and tomorrow schedule to Google Calendar
       unawaited(_triggerGoogleCalendarSync());
     } else if (result.isCancelled) {
-      // User dismissed the official Google account chooser
     } else {
       await _showOAuthHelpDialog(result.errorMessage);
     }
   }
 
-  /// Explains why Google sign-in failed.
   Future<void> _showOAuthHelpDialog(String? errorMessage) async {
     final raw = errorMessage ?? '';
     final low = raw.toLowerCase();
@@ -537,7 +497,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _disconnectGoogleCalendar() async {
     await _calendarService.signOutOfficialGoogle();
-    // The events and calendar list of that account must not stay shown.
     ExternalCalendarService().reset();
     if (mounted) {
       setState(() => _settings = _settingsService.cachedSettings);
@@ -555,7 +514,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
 
 
-  /// One level up: an open section (phone layout) closes first.
   bool _systemBack() {
     if (!mounted || dfIsDesktop(context) || _activeWindow == null) {
       return false;
@@ -771,7 +729,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return _buildHubMenu();
   }
 
-  /// Current value shown on the right side of a settings row.
   String _hubValue(String key) {
     final st = _settings;
     switch (key) {
@@ -893,15 +850,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               title: AppStrings.windowAi,
               svg: StudyOsSvgIcons.micSvg
             ),
-            // Android permissions exist only on Android.
             if (!kIsWeb && Platform.isAndroid)
               (
                 key: 'barriers',
                 title: AppStrings.windowBarriers,
                 svg: StudyOsSvgIcons.shieldLockSvg
               ),
-            // The web shows no reminders: its notification settings would
-            // change nothing.
             if (!kIsWeb)
               (
                 key: 'alarms',
@@ -940,7 +894,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           current: current,
           title: tr('Підтримка', 'Support'),
           items: [
-            // Only the web: elsewhere the app is already installed.
             if (kIsWeb)
               (
                 key: 'download',
@@ -1014,7 +967,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         borderRadius: BorderRadius.circular(12),
         child: Container(
           constraints: const BoxConstraints(minHeight: 56),
-          // The desktop list marks the open window.
           padding: EdgeInsets.symmetric(
               horizontal: dfIsDesktop(context) ? 10 : 2, vertical: 8),
           decoration: BoxDecoration(
@@ -1093,15 +1045,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  // 0. KPI Group Selector, Elective Subjects & Extra Classes Window (in Settings ONLY!)
   Widget _buildKpiGroupWindow() {
     final hasGroup = _settings.groupCode.isNotEmpty;
-    // Letter case does not count (as in the schedule filter): "АНАЛІЗ" in
-    // the list and a stored "Аналіз" are the same subject.
     final hiddenSet =
         _settings.hiddenSubjects.map((s) => s.trim().toLowerCase()).toSet();
 
-    // Detect overlapping elective blocks
     final overlappingSlots =
         KpiScheduleService.findOverlappingElectiveSlots(_rawGroupLessons);
     final electiveGroups = <String, List<String>>{};
@@ -1116,8 +1064,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _groupSubjects.where((s) => !electiveSubjectsFlat.contains(s)).toList();
 
     Future<void> toggleSubjectVisibility(String subject, bool visible) async {
-      // From the newest list, not the one this build saw: two quick taps
-      // before the rebuild must both count.
       final key = subject.trim().toLowerCase();
       final nextHidden = _settings.hiddenSubjects
           .map((s) => s.trim())
@@ -1173,8 +1119,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SizedBox(height: 8),
         TextField(
           controller: _groupInputController,
-          // The screen depends only on "empty or not" (the button below):
-          // rebuild when that changes, not on every letter.
           onChanged: (v) {
             final nowEmpty = v.trim().isEmpty;
             if (nowEmpty != _groupInputWasEmpty) {

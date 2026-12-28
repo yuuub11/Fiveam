@@ -40,10 +40,9 @@ class HabitsScreen extends StatefulWidget {
 class _HabitsScreenState extends State<HabitsScreen>
     with SingleTickerProviderStateMixin, DfShownOnly<HabitsScreen>
     implements DfCreatesItems {
-  /// Habits swiped to done; they leave the list before storage catches up.
   final Set<String> _swipedIds = {};
 
-  int _activeTabIndex = 0; // 0: Тиждень (Week), 1: Загалом (Overall)
+  int _activeTabIndex = 0;
 
   late List<StoredHabit> _habitsData;
 
@@ -104,7 +103,6 @@ class _HabitsScreenState extends State<HabitsScreen>
     return out;
   }
 
-  // Hidden tab: the cards are made again when the tab is shown.
   void _onStorageChanged() => whenShown(_reloadHabits);
 
   void _reloadHabits() {
@@ -139,8 +137,6 @@ class _HabitsScreenState extends State<HabitsScreen>
     }
   }
 
-  /// Only the order: a habit changed or archived by sync meanwhile keeps its
-  /// stored state.
   Future<void> _saveOrder() async {
     try {
       await HabitsStorageService()
@@ -151,7 +147,6 @@ class _HabitsScreenState extends State<HabitsScreen>
     }
   }
 
-  /// The stored habits come back on the screen, with a message.
   Future<void> _notSaved() async {
     await HabitsStorageService().reloadFromStorage();
     if (!mounted) return;
@@ -198,26 +193,21 @@ class _HabitsScreenState extends State<HabitsScreen>
   }
 
   void _initHabitsData() {
-    // User requested: Clean slate from zero (no demo habits)
     _habitsData = [];
   }
 
   Future<void> _toggleHabitById(String id) async {
-    // The store notifies after saving and _onStorageChanged rebuilds the
-    // list, so no second setState here (it doubled the rebuild per tap).
     await HabitsStorageService().toggleHabitCompletion(id);
   }
 
   Future<void> _toggleHabitWithAnimation(String id) async {
     final i = _habitsData.indexWhere((h) => h.id == id);
-    if (i == -1) return; // removed by a sync reload meanwhile
-    // A second tap during the 260 ms animation must not toggle again.
+    if (i == -1) return;
     if (_completingHabitIds.contains(id)) return;
     final habit = _habitsData[i];
     if (!habit.isCompletedToday) {
       setState(() => _completingHabitIds.add(id));
       await Future.delayed(const Duration(milliseconds: 260));
-      // Toggle even if the screen closed meanwhile: the tap must not be lost.
       if (mounted) {
         setState(() {
           _completingHabitIds.remove(id);
@@ -227,8 +217,6 @@ class _HabitsScreenState extends State<HabitsScreen>
       }
       await _toggleHabitById(id);
     } else {
-      // Un-tick: the same guard while the save runs, so a fast second tap
-      // does not tick it again.
       _completingHabitIds.add(id);
       try {
         await _toggleHabitById(id);
@@ -272,9 +260,6 @@ class _HabitsScreenState extends State<HabitsScreen>
     }
   }
 
-  /// The fields the user changed ([before] -> [after]) on top of the
-  /// stored habit as it is now: a sync that changed other fields while the
-  /// form was open is not overwritten by the form's old copy.
   static StoredHabit _mergeEdit(StoredHabit before, StoredHabit after) {
     final latest = HabitsStorageService()
         .allHabits
@@ -291,7 +276,6 @@ class _HabitsScreenState extends State<HabitsScreen>
     return StoredHabit.fromMap(m);
   }
 
-  /// Called by the shell "+" button.
   @override
   void openCreate() => _createNewHabit();
 
@@ -300,10 +284,9 @@ class _HabitsScreenState extends State<HabitsScreen>
       id: 'h_${DateTime.now().millisecondsSinceEpoch}',
       title: '',
       description: '',
-      category: '', // no category until the user picks one
+      category: '',
       frequencyLabel: tr('5 р / тижд', '5x / wk'),
       streakDays: 0,
-      // Colours on: a colour no other habit has yet.
       colorHex: colorToHex(UiPrefsService().itemColors
           ? UiPrefsService.pickFreeColor(
               AppTheme.habitPalette, _habitsData.map((x) => x.accentColor))
@@ -356,14 +339,10 @@ class _HabitsScreenState extends State<HabitsScreen>
     try {
       final decoded = jsonDecode(rawJson);
       if (decoded is List) {
-        // Parse everything first: a bad item fails the import before
-        // anything changes.
         final parsed = [
           for (final item in decoded)
             if (item is Map) StoredHabit.fromMap(Map<String, dynamic>.from(item)),
         ];
-        // Saved as stored habits, so days, targets and start dates are kept,
-        // and duplicates are checked against archived habits too.
         final svc = HabitsStorageService();
         int added = 0;
         for (final stored in parsed) {
@@ -409,9 +388,6 @@ class _HabitsScreenState extends State<HabitsScreen>
   }
 
   void _showImportHabitsDialog() {
-    // Made once per sheet, not in the builder: the builder runs again (for
-    // example when the keyboard opens) and a new controller would drop the
-    // typed text.
     final jsonTextController = TextEditingController();
     int importTab = 0;
     showDfSheet<void>(
@@ -539,7 +515,6 @@ class _HabitsScreenState extends State<HabitsScreen>
               label: '$percentInt%'),
           const SizedBox(width: 4),
         ],
-        // On a phone the ready sets are in Settings → Backup.
         if (desk)
           DfIconButton(
           svg: StudyOsSvgIcons.downloadTraySvg,
@@ -592,7 +567,6 @@ class _HabitsScreenState extends State<HabitsScreen>
     );
   }
 
-  /// Label row shared by the Today and Week views: count + reorder toggle.
   Widget _buildListLabel(String text, int count, {required bool canReorder}) {
     return DfLabel(
       _isReorderMode ? tr('Порядок звичок', 'Habit order') : text,
@@ -619,7 +593,6 @@ class _HabitsScreenState extends State<HabitsScreen>
     );
   }
 
-  // TODAY VIEW: Active habits on top; completed habits collapsed/hidden at the bottom
   Widget _buildTodayView() {
     if (_habitsData.isEmpty) {
       return _buildEmptyHabitsPlaceholder();
@@ -630,7 +603,6 @@ class _HabitsScreenState extends State<HabitsScreen>
         .toList();
     final completedHabits = _habitsData.where(_settled).toList();
 
-    // Each habit is its own card (not one joined block).
     Widget group(List<StoredHabit> list, bool completed) => AnimatedSize(
           duration: AppMotion.of(context, AppMotion.slow),
           curve: AppMotion.easeOut,
@@ -680,8 +652,6 @@ class _HabitsScreenState extends State<HabitsScreen>
             },
           )
         else
-          // Always mounted, also when empty: the last habit collapses
-          // smoothly instead of the block vanishing.
           group(activeHabits, false),
         AnimatedSize(
           duration: AppMotion.of(context, AppMotion.slow),
@@ -705,8 +675,6 @@ class _HabitsScreenState extends State<HabitsScreen>
     );
   }
 
-  /// The last drawn year grid of each habit: one tap does not rebuild the
-  /// 370 dots of every card.
   final Map<String, (String, Widget)> _gridCache = {};
 
   Widget _dotGrid(StoredHabit h, HabitsStorageService storage) {
@@ -728,8 +696,6 @@ class _HabitsScreenState extends State<HabitsScreen>
     final cached = _gridCache[h.id];
     if (cached != null && cached.$1 == sig) return cached.$2;
     final grid = HabitDotGrid(
-      // Days a met plan covers are faint, not done (today too: it is not
-      // ticked).
       doneKeys: storage.completedDateKeysView(h.id),
       coveredKeys: storage.coveredDateKeysView(h.id),
       color: _hc(h),
@@ -746,8 +712,6 @@ class _HabitsScreenState extends State<HabitsScreen>
     if (!UiPrefsService().swipes(CompleteSection.habits)) {
       return _buildHabitCard(h, isReorderMode: false);
     }
-    // DfSwipeDone keeps the row invisible while the list collapses it, so
-    // the card does not flash back after the swipe.
     return DfSwipeDone(
       itemKey: ValueKey('swipe_${h.id}'),
       enabled: !h.isCompletedToday,
@@ -787,10 +751,8 @@ class _HabitsScreenState extends State<HabitsScreen>
       {bool isReorderMode = false,
       int? reorderIndex}) {
     final done = h.isCompletedToday || _completingHabitIds.contains(h.id);
-    BuildContext? card; // the menu opens beside it
+    BuildContext? card;
     final ui = UiPrefsService();
-    // Personalization → Habits: the card in the habit's colour, or a plain
-    // card with a coloured mark.
     final toned = ui.habitTint && ui.itemColors;
     final look = AppTheme.habitCard(h.accentColor);
     final fg = toned ? look.fg : AppTheme.text;
@@ -820,8 +782,6 @@ class _HabitsScreenState extends State<HabitsScreen>
                   ),
                 )
               : null)
-          // Swipe mode: an open habit has no box (it is done by swiping);
-          // a done habit keeps its tick so it can be undone.
           : UiPrefsService().swipes(CompleteSection.habits) &&
                   !_settled(h)
               ? null
@@ -883,22 +843,17 @@ class _HabitsScreenState extends State<HabitsScreen>
     );
   }
 
-  // WEEKLY MATRIX VIEW matching media_1791967134562_ae5d4c93.png
   Widget _buildWeeklyMatrixView() {
     if (_habitsData.isEmpty) {
       return _buildEmptyHabitsPlaceholder();
     }
 
-    // Same language rule as tr(): English only when 'en' is chosen.
     final dayLabels =
         AppStrings.isEn ? DateNames.enWeekdaysMin : DateNames.ukWeekdays;
     final today = LogicalDateHelper.currentLogicalDate();
     final todayIdx = (today.weekday - 1).clamp(0, 6);
-    // Column order from Personalization (week from Monday or Sunday). The
-    // data stays Monday-based: column p shows weekday order[p].
     final order = UiPrefsService().weekOrder;
 
-    // The shown week starts with its first column, also on Sunday.
     final todayCol = order.indexOf(todayIdx);
     final first = LogicalDateHelper.addDays(today, -todayCol);
     final weekKeys = [
@@ -907,8 +862,6 @@ class _HabitsScreenState extends State<HabitsScreen>
             LogicalDateHelper.addDays(first, order.indexOf(d))),
     ];
     Widget cells(int habitIdx, StoredHabit h) {
-      // Days this week's plan already covers: semi-transparent, a tap
-      // still ticks them for real.
       final covered = HabitsStorageService().coveredDateKeysView(h.id);
       final done = HabitsStorageService().completedDateKeysView(h.id);
       return Row(
@@ -1110,8 +1063,6 @@ class _HabitsScreenState extends State<HabitsScreen>
     );
   }
 
-  // OVERALL VIEW: Multi-day dot matrix heatmap per habit matching user screenshot
-  /// Longest run of consecutive completed days.
   Future<void> _openHabitDetail(StoredHabit h) async {
     await Navigator.push(
       context,
@@ -1135,15 +1086,11 @@ class _HabitsScreenState extends State<HabitsScreen>
     );
     if (confirmed != true || !mounted) return false;
     setState(() => _habitsData.removeWhere((x) => x.id == habit.id));
-    // A real delete: removed with its days, in the cloud too (a delete
-    // marker, so the next sync does not bring it back), reminder off.
     await HabitsStorageService().deleteHabitPermanently(habit.id);
     return true;
   }
 
-  /// Swipe right on a habit: done for today, it leaves the list at once.
   void _completeBySwipe(StoredHabit h) {
-    // Sound and haptic come from DfSwipeDone.
     setState(() {
       _swipedIds.add(h.id);
       final i = _habitsData.indexWhere((x) => x.id == h.id);
@@ -1200,7 +1147,6 @@ class _HabitsScreenState extends State<HabitsScreen>
                           const SizedBox(width: 10),
                           DfPressable(
                             scale: 0.9,
-                            // The main action of the card: 48 dp to tap.
                             minTouch: 48,
                             tooltip: done
                                 ? tr('Зняти позначку', 'Unmark')
@@ -1278,7 +1224,6 @@ class _HabitsScreenState extends State<HabitsScreen>
             tr('Звичку додано в Google Календар!',
                 'Habit added to Google Calendar!'));
       } else {
-        // No id: calendar sync is off or the request failed.
         AppToast.showError(
             context,
             tr('Не вдалося додати в календар. Перевірте підключення в налаштуваннях.',
@@ -1300,13 +1245,11 @@ class _HabitsScreenState extends State<HabitsScreen>
     await HabitsStorageService().deleteHabitPermanently(habit.id);
   }
 
-  /// The menu of a habit beside [anchor]; [lit] draws its card over the dim.
   void _showHabitMenu(
     StoredHabit initial,
     BuildContext anchor, {
     Widget Function(StoredHabit)? lit,
   }) {
-    // The colour changes while the menu is open.
     final open = ValueNotifier(initial);
     showDfPopover<void>(
       context,
@@ -1428,13 +1371,12 @@ class _HabitsScreenState extends State<HabitsScreen>
   }
 }
 
-/// Opens the habit editor for a new habit and saves it (used by the Plan "+" sheet).
 Future<void> openNewHabitEditor(BuildContext context) async {
   final newHabit = StoredHabit(
     id: 'h_${DateTime.now().millisecondsSinceEpoch}',
     title: '',
     description: '',
-    category: '', // no category until the user picks one
+    category: '',
     frequencyLabel: tr('5 р / тижд', '5x / wk'),
     streakDays: 0,
     colorHex: colorToHex(UiPrefsService().itemColors
@@ -1463,7 +1405,6 @@ Future<void> openNewHabitEditor(BuildContext context) async {
   }
 }
 
-/// Says what really happened to the new habit.
 void showHabitAdded(BuildContext context, StoredHabit h, HabitAdd result) {
   switch (result) {
     case HabitAdd.created:
@@ -1482,7 +1423,6 @@ void showHabitAdded(BuildContext context, StoredHabit h, HabitAdd result) {
   }
 }
 
-/// Full screen "Update Habit" configuration matching screenshots
 class UpdateHabitScreen extends StatefulWidget {
   final StoredHabit habit;
   final bool isNew;
@@ -1531,7 +1471,6 @@ class _UpdateHabitScreenState extends State<UpdateHabitScreen> {
     } else {
       _frequency = widget.habit.frequency.clamp(1, 31);
     }
-    // Reminders are optional and off for a new habit.
     _reminderEnabled = widget.habit.reminderEnabled;
     _reminderTime = widget.habit.reminderTime.isNotEmpty
         ? widget.habit.reminderTime
@@ -1580,9 +1519,6 @@ class _UpdateHabitScreenState extends State<UpdateHabitScreen> {
         : _repeatType == 'Monthly'
             ? tr('$_frequency р / міс', '$_frequency/mo')
             : tr('$_frequency р / тижд', '$_frequency/wk');
-
-    // The store plans the reminder after the save: only there the final id is
-    // known.
 
     final updated = widget.habit.copyWith(
       title: title,
@@ -1679,7 +1615,6 @@ class _UpdateHabitScreenState extends State<UpdateHabitScreen> {
                               lines: 2),
                         ),
                         const SizedBox(height: 14),
-                        // Personalization → Colours: off by default.
                         if (UiPrefsService().itemColors) ...[
                           DfEnter(
                               index: 2, child: DfLabel(tr('Колір', 'Color'))),
@@ -1866,7 +1801,6 @@ class _UpdateHabitScreenState extends State<UpdateHabitScreen> {
                           index: 4,
                           child: DfGroup(
                             children: [
-                              // Optional: the time shows only when it is on.
                               DfRow(
                                 onTap: () => setState(
                                     () => _reminderEnabled = !_reminderEnabled),
@@ -1893,8 +1827,6 @@ class _UpdateHabitScreenState extends State<UpdateHabitScreen> {
                                   ],
                                 ),
                               ),
-                              // The same user categories as plan items and
-                              // tasks (Settings → Personalization).
                               DfRow(
                                 onTap: () async {
                                   final v = await pickItemCategory(
@@ -1963,7 +1895,6 @@ class _UpdateHabitScreenState extends State<UpdateHabitScreen> {
   }
 }
 
-/// One day of the week grid: filled, bordered, or dashed (a day ahead).
 class _WeekCell extends StatelessWidget {
   final Color? color;
   final Color? border;
@@ -1995,7 +1926,6 @@ class _WeekCell extends StatelessWidget {
   }
 }
 
-/// Flutter has no dashed border.
 class _DashedBorder extends CustomPainter {
   final Color color;
   final double radius;

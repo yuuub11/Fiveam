@@ -10,8 +10,6 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-// window_manager 0.7 legacy API (finds the app window also while it is
-// hidden or inactive); a no-op stand-in on web. See app_window.dart.
 // ignore_for_file: deprecated_member_use
 import 'core/platform/app_window.dart';
 import 'core/theme/app_text_scaler.dart';
@@ -66,20 +64,15 @@ import 'core/utils/server_clock.dart';
 import 'core/utils/error_log.dart';
 import 'data/services/corrupt_copy.dart';
 
-/// Done when the alarm service has started (or failed to). It starts in
-/// the background, after the first frame is on its way.
 Future<void> _alarmsStarted = Future<void>.value();
 
-/// When the start restored an automatic backup after a damaged database.
 DateTime? _restoredBackupAt;
 
-/// Starts [job] without waiting; its error goes to the log with [name].
 void background(String name, Future<Object?> job) => unawaited(
     job.then<void>((_) {}, onError: (Object e, StackTrace st) {
       ErrorLog.note(name, e, st);
     }));
 
-/// The font is no package: its license is added to the license page by hand.
 Stream<LicenseEntry> fontLicense() async* {
   yield LicenseEntryWithLineBreaks(
       ['Geist'], await rootBundle.loadString('assets/fonts/OFL.txt'));
@@ -89,13 +82,8 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(fontLicense);
   SyncService.register();
-  // Release builds write nothing to the system log: logs held voice
-  // transcripts, AI replies and API responses that other tools (adb,
-  // crash reporters) can read.
   if (!kDebugMode) debugPrint = (String? message, {int? wrapWidth}) {};
 
-  // Errors are kept (type and place only, see ErrorLog), also in release
-  // builds where debugPrint writes nothing. A bug report adds them.
   unawaited(ErrorLog.load());
   final flutterDefault = FlutterError.onError;
   FlutterError.onError = (FlutterErrorDetails details) {
@@ -107,9 +95,6 @@ void main() async {
     debugPrint('[UNCAUGHT] $error');
     return true;
   };
-  // Debug: Flutter's red error box, so a broken widget is seen while
-  // building. Release: a small grey note in its place, not an empty gap
-  // that hides the problem.
   if (!kDebugMode) {
     ErrorWidget.builder = (FlutterErrorDetails details) => Container(
           padding: const EdgeInsets.all(8),
@@ -122,8 +107,6 @@ void main() async {
         );
   }
 
-  // Start Supabase local client init and independent stores in parallel with
-  // SettingsService so SQLite open + prefs reads overlap with Keystore/DPAPI.
   final supabaseReady = _initSupabase();
   Future<void> guarded(String name, Future<void> job) =>
       job.catchError((Object e) => ErrorLog.note('STORAGE INIT $name', e));
@@ -132,7 +115,6 @@ void main() async {
     () async {
       try {
         final prefs = await SharedPreferences.getInstance();
-        // On the web the sign-in screen is the first one.
         if (!kIsWeb || !AppConfig.hasSupabaseConfig) {
           await WelcomeGate.prepare(prefs);
         }
@@ -151,16 +133,12 @@ void main() async {
     guarded('update block', UpdateService().loadBlock()),
   ]);
 
-  // Load settings first so dayStartHour, groupCode, theme, and language are ready
-  // for window setup and Habits/Tasks logical-day init.
   try {
     await SettingsService().getSettings();
   } catch (e) {
     ErrorLog.note('SETTINGS INIT', e);
   }
 
-  // The Windows window does not use the stores: it starts here and finishes
-  // beside the store reads below, using the loaded settings.
   final windowReady = _setUpWindow();
 
   try {
@@ -169,9 +147,6 @@ void main() async {
       guarded('habits', HabitsStorageService().init()),
       guarded('tasks', TasksStorageService().init()),
     ]);
-    // The database file was damaged and an empty one took its place (the
-    // damaged file is kept aside): the newest automatic backup goes back
-    // before the category cleanup so user categories are preserved.
     if (RecordStore.damagedDatabaseReplaced.value) {
       try {
         _restoredBackupAt = await AutoBackupService().restoreNewest();
@@ -179,8 +154,6 @@ void main() async {
         ErrorLog.note('AUTO BACKUP RESTORE', e);
       }
     }
-    // Only on full lists: after a failed read the lists are empty, and the
-    // one-time cleanup would remove categories that are still in use.
     if (!HabitsStorageService().loadFailed &&
         !TasksStorageService().loadFailed) {
       await ItemCategories.removePresetLeftovers(
@@ -191,16 +164,11 @@ void main() async {
         },
       );
     }
-    // Demo data (group МА-62, sample items) is for screenshots in debug
-    // builds only; a real new user starts with an empty app.
     if (kDebugMode) await ShowcaseDataSeeder.seedIfEmpty();
   } catch (e) {
     ErrorLog.note('STORAGE INIT', e);
   }
 
-  // Android: the launcher is the source of truth for the icon (the saved
-  // choice can differ after a reinstall or a cleared cache). Runs while
-  // the alarms start below.
   final iconCheck = (!kIsWeb && Platform.isAndroid)
       ? AppIconService().current().then((real) async {
           if (real != null && real != UiPrefsService().appIcon) {
@@ -210,26 +178,17 @@ void main() async {
       : Future<void>.value();
 
 
-  // Alarms, the icon check and the Supabase client do not depend on each
-  // other: they start together. Each has its own catch, so one failure does
-  // not stop the others.
   Future<void> initAlarms() async {
     if (kIsWeb) return;
     try {
       final alarmService = AlarmService();
       await alarmService.initialize();
-      // Plans the next weekly / monthly goal reminder.
       unawaited(alarmService.scheduleGoalReminders().catchError(
           (Object e) => ErrorLog.note('GOAL REMINDERS', e)));
-      // Once: alarms move to stable, then wide ids, in this order. In the
-      // background: the first frame does not wait.
       unawaited(() async {
         await _moveAlarmsToStableIds();
         await _moveKpiTaskDeadlineIds();
         await _moveAlarmsToWideIds();
-        // Deadlines and plan items: planned at every start (tasks may have
-        // come from another device, and the 14-day horizon moved on while
-        // the app was closed).
         await SubjectTasksService().resyncAlarms();
         TasksStorageService().resyncAlarms();
         HabitsStorageService().resyncReminders();
@@ -242,13 +201,9 @@ void main() async {
     }
   }
 
-  // The first frame waits only for the Supabase client (a local read). Alarms
-  // start in the background.
   _alarmsStarted = initAlarms();
   unawaited(iconCheck);
   await windowReady;
-  // Windows: the window/taskbar icon follows Personalization → App icon
-  // (the default dark one is built into the exe). The window must exist.
   if (!kIsWeb && Platform.isWindows && UiPrefsService().appIcon != 'dark') {
     background('APP ICON', AppIconService().apply(UiPrefsService().appIcon));
   }
@@ -256,7 +211,6 @@ void main() async {
 
   runApp(const DailyTrackerApp());
 
-  // Permission dialogs after the first frame and after the alarm service.
   if (!kIsWeb) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       background('PERMISSIONS',
@@ -266,8 +220,6 @@ void main() async {
     });
   }
 
-  // Cloud sync and the calendar load after the first frame: the app does
-  // not wait for the network to start.
   if (kIsWeb) {
     Timer? extReloadDebounce;
     RecordStore.externalChanges.addListener(() {
@@ -297,10 +249,8 @@ void main() async {
         ExternalCalendarService()
             .ensureMonth(LogicalDateHelper.currentLogicalDate()));
   }
-  // Habit events whose Google delete failed last time.
   background('CALENDAR TAGS', GoogleCalendarService().retryPendingTagDeletes());
   background('CALENDAR OUTBOX', TasksStorageService().flushCalendarOutbox());
-  // A weekly automatic backup + deferred SQLite compaction, after start settles.
   background('MAINTENANCE', Future<void>.delayed(const Duration(seconds: 20), () async {
     await RecordStore.runDeferredMaintenance();
     await AutoBackupService().maybeBackup();
@@ -309,18 +259,11 @@ void main() async {
   }));
 }
 
-/// Desktop (Windows) window: size, title, and show when ready. Runs before
-/// runApp; it does not touch the stores, so main() runs it beside them.
 Future<void> _setUpWindow() async {
-  // Desktop (Windows) Window initialization
   if (!kIsWeb && Platform.isWindows) {
-    // Like every other start step: a window-plugin error must not stop the
-    // app before runApp (the window still shows on the first frame).
     try {
       await windowManager.ensureInitialized();
       final groupCode = SettingsService().cachedSettings.groupCode;
-      // A small or zoomed screen (1366x768 at 125%) has less room than
-      // 1100x780: the window then starts smaller, so it is not cut.
       final displays = WidgetsBinding.instance.platformDispatcher.displays;
       final screen = displays.isEmpty
           ? Size.zero
@@ -328,7 +271,6 @@ Future<void> _setUpWindow() async {
       final startSize = fitWindowSize(const Size(1100, 780), screen);
       final windowOptions = WindowOptions(
         size: startSize,
-        // Narrow windows get the phone layout (snapped to a screen side).
         minimumSize: fitMinimumSize(const Size(380, 600), startSize),
         center: true,
         backgroundColor: Colors.transparent,
@@ -345,8 +287,6 @@ Future<void> _setUpWindow() async {
   }
 }
 
-/// The Supabase client (local session only) before the first frame, so
-/// sign-in state is known at once. Server checks run in the background.
 Future<void> _initSupabase() async {
   if (!AppConfig.hasSupabaseConfig) return;
   try {
@@ -357,9 +297,6 @@ Future<void> _initSupabase() async {
   }
 }
 
-/// One-time move of habit reminders and KPI deadline alarms from ids made
-/// with String.hashCode (not promised to stay the same between versions)
-/// to stable ids. Runs after the stores and the alarm service are ready.
 Future<void> _moveAlarmsToStableIds() async {
   const flag = 'alarm_ids_stable_v1';
   final p = await SharedPreferences.getInstance();
@@ -379,8 +316,6 @@ Future<void> _moveAlarmsToStableIds() async {
   await p.setBool(flag, true);
 }
 
-/// Once: KPI deadline reminders move to their own id range. Plan reminders are
-/// planned again: one may have had the same id.
 Future<void> _moveKpiTaskDeadlineIds() async {
   const flag = 'kpi_task_deadline_ids_v2';
   final p = await SharedPreferences.getInstance();
@@ -395,9 +330,6 @@ Future<void> _moveKpiTaskDeadlineIds() async {
   await p.setBool(flag, true);
 }
 
-/// One-time: every alarm moves to the wide id ranges (stable_hash.dart).
-/// The old alarms are cancelled by the ids saved with them (alarm_at_*),
-/// then every reminder is planned again with its new id.
 Future<void> _moveAlarmsToWideIds() async {
   const flag = 'alarm_ids_wide_v3';
   final p = await SharedPreferences.getInstance();
@@ -432,13 +364,10 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
     _langSig = SettingsService().cachedSettings.language;
     setHtmlLang(_langSig);
     unawaited(_rememberLaunchTheme());
-    // Recordings a crash left in the temp folder.
     unawaited(VoiceRecordings.cleanOld());
     WidgetsBinding.instance.addObserver(this);
     SettingsService().addListener(_onSettingsUpdate);
     AppTheme.accentOverride.addListener(_onSettingsUpdate);
-    // The app can stay open past the day start (05:00): habit "done today"
-    // and streaks must move to the new day without a restart.
     _startDayTimer();
     RecordStore.saveFailures.addListener(_onSaveFailure);
     SettingsService.secretsNotKept.addListener(_onSecretsNotKept);
@@ -454,7 +383,6 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
     }
   }
 
-  /// The database was damaged at start: say what came back.
   void _tellDamagedDb() {
     final ctx = AppToast.rootScaffoldMessengerKey.currentContext;
     if (ctx == null) return;
@@ -473,8 +401,6 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
     }
   }
 
-  /// The cloud stopped taking data from this account: say it once per
-  /// reason (the data stays on the device).
   String? _toldCloudLimit;
 
   void _onCloudLimit() {
@@ -502,9 +428,6 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
     );
   }
 
-  /// Android 13+: the next start screen takes the palette's dark or light
-  /// color (null with "auto": it follows the system, as the app does).
-  /// Windows: the title bar follows the palette.
   Future<void> _rememberLaunchTheme() async {
     if (!kIsWeb && Platform.isWindows) {
       try {
@@ -525,7 +448,6 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
     }
   }
 
-  /// A warning before the first frame has no place yet: it waits for it.
   void _afterFrame(VoidCallback tell) =>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final ready = AppToast.rootScaffoldMessengerKey.currentContext != null;
@@ -534,9 +456,6 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
 
   DateTime? _lastSaveWarning;
 
-  /// A list could not be saved (full disk, storage error): tell the user,
-  /// at most once a minute, instead of losing the change without a word.
-  /// The key store failed: sign-in and API keys live only until a restart.
   void _onSecretsNotKept() {
     if (!SettingsService.secretsNotKept.value) return;
     final ctx = AppToast.rootScaffoldMessengerKey.currentContext;
@@ -562,12 +481,9 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
             'Could not save changes on this device. Check the free space.'));
   }
 
-  /// The logical day of the last check: a new day (05:00) also clears the
-  /// tasks done on earlier days and redraws the home-screen widgets.
   String _lastDay =
       LogicalDateHelper.formatKey(LogicalDateHelper.currentLogicalDate());
 
-  /// The calendar day of the last check: classes change at 00:00.
   String _lastCalendarDay =
       LogicalDateHelper.formatKey(LogicalDateHelper.currentCalendarDate());
 
@@ -578,7 +494,6 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
         LogicalDateHelper.formatKey(LogicalDateHelper.currentCalendarDate());
     if (calendarDay != _lastCalendarDay) {
       _lastCalendarDay = calendarDay;
-      // The schedule screen and the widget listen to the service.
       KpiScheduleService().calendarDayChanged();
     }
     final day =
@@ -587,19 +502,15 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
     _lastDay = day;
     unawaited(TasksStorageService().startNewDay());
     AndroidWidgetService().requestUpdate();
-    // Reminders are planned 14 days ahead: a new day brings the next one in.
     TasksStorageService().resyncAlarms();
     unawaited(SubjectTasksService().resyncAlarms());
   }
 
-  /// The time zone of the last check. Reminders follow local time: after a
-  /// trip to another zone they are planned again for the new local time.
   Duration _lastZone = DateTime.now().timeZoneOffset;
 
   void _checkTimeZone() {
     final zone = DateTime.now().timeZoneOffset;
     if (zone == _lastZone) return;
-    // Not ready yet: the next tick checks again.
     if (!kIsWeb && !AlarmService.isReady) return;
     _lastZone = zone;
     _resyncAllReminders();
@@ -612,11 +523,8 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
     unawaited(AlarmService().scheduleGoalReminders());
   }
 
-  /// Calendar sync on: the calendar reminds of plan items and the app's
-  /// own plan notifications go away; off: they come back.
   bool _calendarSync = SettingsService().cachedSettings.isCalendarSyncEnabled;
 
-  /// The notification language at the last check.
   String _notifyLangSig =
       SettingsService().cachedSettings.resolvedNotificationLanguage;
 
@@ -633,8 +541,6 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _startDayTimer();
-      // The minute timer does not run in the background: this call catches
-      // up on a day change, a time zone change and the widget.
       _onTick();
       unawaited(TasksStorageService().flushCalendarOutbox());
       final now = DateTime.now();
@@ -644,19 +550,14 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
         unawaited(UpdateService().check().then<void>((_) {}, onError: (_) {}));
       }
     } else if (state == AppLifecycleState.hidden) {
-      // A hidden browser tab or a minimized window never gets "paused".
       unawaited(PendingSaves.flushAll());
     } else if (state == AppLifecycleState.paused) {
-      // Hidden app: no wake-up every minute. _onTick runs on resume.
       _dayTimer?.cancel();
       _dayTimer = null;
-      // Flush pending saves before checkpointing so WAL changes land in the DB file.
       unawaited(PendingSaves.flushAll().then((_) => RecordStore.checkpoint()));
     }
   }
 
-  /// The Windows window is closing (close button, Alt+F4, the installer):
-  /// saves waiting in a timer are written first, 3 s at most.
   @override
   Future<AppExitResponse> didRequestAppExit() async {
     await PendingSaves.flushAll();
@@ -668,8 +569,6 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
     if (AppTheme.paletteId == 'auto') _onSettingsUpdate();
   }
 
-  /// Colors are read from static getters, so a theme change must rebuild
-  /// every element (state is kept; nothing is recreated).
   void _rebuildAll() {
     void visit(Element e) {
       e.markNeedsBuild();
@@ -693,11 +592,9 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
 
   String? _paletteSig;
 
-  /// Day start the screens were last built with (Settings → day start).
   String _dayStartSig =
       '${LogicalDateHelper.dayStartHour}:${LogicalDateHelper.dayStartMinute}';
 
-  /// The window title set last (Windows): set again only when it changes.
   String? _windowTitle;
 
   void _onSettingsUpdate() {
@@ -706,8 +603,6 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
       _calendarSync = calendarSync;
       TasksStorageService().resyncAlarms();
     }
-    // A new language (of the app or of notifications): planned
-    // notifications, channel names and the home-screen widget follow it.
     final notifyLang =
         SettingsService().cachedSettings.resolvedNotificationLanguage;
     if (notifyLang != _notifyLangSig) {
@@ -718,8 +613,6 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
         AndroidWidgetService().requestUpdate();
       }
     }
-    // A new day start moves "today": every screen reads it in build, and
-    // the habit streaks are made for the logical day. Nothing told them.
     final dayStart =
         '${LogicalDateHelper.dayStartHour}:${LogicalDateHelper.dayStartMinute}';
     if (dayStart != _dayStartSig) {
@@ -736,9 +629,6 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
       _themeSig = sig;
       _langSig = lang;
       unawaited(_rememberLaunchTheme());
-      // The cross-fade snapshot (a copy of the whole window) only for a new
-      // palette. A tab with its own accent changes the accent on every tab
-      // switch: a snapshot each time was too slow.
       final palette = AppTheme.resolvedPaletteId;
       if (palette != _paletteSig) {
         _paletteSig = palette;
@@ -748,15 +638,12 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
         if (mounted) _rebuildAll();
       });
     } else if (lang != _langSig) {
-      // Text comes from tr() in build methods; const widgets are not rebuilt
-      // on their own, so a language change rebuilds every element.
       _langSig = lang;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _rebuildAll();
       });
     }
     if (!kIsWeb && Platform.isWindows) {
-      // Same title as at startup: keep the group code in it.
       final group = SettingsService().cachedSettings.groupCode;
       final title = group.isEmpty ? 'Fiveam' : 'Fiveam ($group)';
       if (title != _windowTitle) {
@@ -815,30 +702,23 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Fiveam',
-      // Android: the open tab comes back after the system killed the app.
       restorationScopeId: 'app',
       scaffoldMessengerKey: AppToast.rootScaffoldMessengerKey,
       debugShowCheckedModeBanner: false,
-      // Copy / Paste menus, dialogs and screen readers in the app language.
       locale: Locale(AppStrings.isEn ? 'en' : 'uk'),
       supportedLocales: const [Locale('uk'), Locale('en')],
       localizationsDelegates: const [
         ...GlobalMaterialLocalizations.delegates,
       ],
-      // Mouse and trackpad drag-scroll on Windows and web.
       scrollBehavior: const DfScrollBehavior(),
       theme: AppTheme.darkTheme,
-      // No theme animation: each frame of it rebuilt the whole app.
       themeAnimationDuration: Duration.zero,
-      // Text size from Personalization, on top of the system setting.
       builder: (context, child) => ListenableBuilder(
         listenable: UiPrefsService(),
         builder: (context, _) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
             textScaler: AppTextScaler(MediaQuery.textScalerOf(context),
                 UiPrefsService().textScale),
-            // "Animations: off" in the app counts as reduced motion too, so
-            // every AppMotion.of(...) animation goes at once.
             disableAnimations: MediaQuery.disableAnimationsOf(context) ||
                 UiPrefsService().animations == 'off',
           ),
@@ -846,7 +726,6 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
               key: _themeFade, child: child ?? const SizedBox.shrink()),
         ),
       ),
-      // Web: the app opens only after Google sign-in.
       home: SignInGate(
         enabled: kIsWeb && AppConfig.hasSupabaseConfig,
         child: WelcomeGate(child: _home),
@@ -885,8 +764,6 @@ class _MainNavigationShellState extends State<MainNavigationShell>
     if (UiPrefsService().visibleTabs.contains(tab)) _currentIndex = tab;
   }
 
-  // Settings live inside the shell so they can slide in over the tabs while
-  // the bottom navigation slides away (prototype: 280ms in / 160ms out).
   late final AnimationController _settingsCtrl = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 280),
@@ -900,8 +777,6 @@ class _MainNavigationShellState extends State<MainNavigationShell>
   final List<ValueNotifier<int>> _replay =
       List.generate(5, (_) => ValueNotifier<int>(0));
   bool _isDeepWorkActive = false;
-  // Kept as a field and disposed: a CurvedAnimation made in build() would
-  // add a listener to its controller on every frame and never remove it.
   late final CurvedAnimation _settingsAnim = CurvedAnimation(
     parent: _settingsCtrl,
     curve: AppMotion.easeOut,
@@ -912,21 +787,13 @@ class _MainNavigationShellState extends State<MainNavigationShell>
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
-    // A running or finished-while-closed Deep Work session: its tab is
-    // built at once (it brings the session and its lock back, or records
-    // it). Otherwise Deep Work is built when it is first opened.
     unawaited(DeepWorkService().getActiveSessionState().then((s) {
       if (s.endEpochMs != null && mounted && _builtTabs.add(3)) {
         setState(() {});
       }
     }).catchError((Object e) => ErrorLog.note('DEEP WORK STATE', e)));
-    // Tasks and habits rebuild their own screens (ListenableBuilder in
-    // build); the KPI, Deep Work and other screens listen to their stores
-    // themselves. The shell follows Settings only (language of the tabs).
     SettingsService().addListener(_onStorageUpdate);
     UiPrefsService().addListener(_onUiPrefs);
-    // After the first frame: setting it here would rebuild the parent
-    // (DailyTrackerApp listens to it) while this widget is being built.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final accent = UiPrefsService().tabAccent(_currentIndex);
@@ -935,7 +802,6 @@ class _MainNavigationShellState extends State<MainNavigationShell>
       }
     });
     unawaited(_startupPrompts());
-    // A tap on a reminder (also the one that started the app).
     AlarmService.openTab.addListener(_onNotificationTap);
     if (AlarmService.openTab.value != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _onNotificationTap());
@@ -950,16 +816,11 @@ class _MainNavigationShellState extends State<MainNavigationShell>
     }
   }
 
-  /// After the first frame: first the update notice, then the rating
-  /// question, never two dialogs at once.
   Future<void> _startupPrompts() async {
     await _maybeShowUpdate();
     await _maybeAskRating();
   }
 
-  /// A newer version on the server (checked at most once a day): the
-  /// update dialog. The check is async (it does not hold the first frame);
-  /// a dialog waits 2 s so the first screen is drawn and settled.
   Future<void> _maybeShowUpdate() async {
     final (level, release) = await UpdateService().check();
     if (level == UpdateLevel.none || release == null) return;
@@ -968,7 +829,6 @@ class _MainNavigationShellState extends State<MainNavigationShell>
     await showUpdateDialog(context, level, release);
   }
 
-  /// Once in the app's life, after a few days of use: rate the app.
   Future<void> _maybeAskRating() async {
     if (!await RatingPrompt.recordLaunchAndCheck()) return;
     await Future<void>.delayed(const Duration(seconds: 4));
@@ -978,8 +838,6 @@ class _MainNavigationShellState extends State<MainNavigationShell>
     await showRatingPrompt(context);
   }
 
-  /// A home-screen widget was tapped: 'kpi' opens the class schedule,
-  /// 'plan' opens the day plan.
   void _openFromWidget(String target) {
     if (!mounted || _isDeepWorkActive) return;
     final index = target == 'kpi' ? 1 : 0;
@@ -992,7 +850,6 @@ class _MainNavigationShellState extends State<MainNavigationShell>
     });
   }
 
-  /// A reminder was tapped: open its tab (Plan, KPI or Habits).
   void _onNotificationTap() {
     final index = AlarmService.openTab.value;
     if (index == null || !mounted) return;
@@ -1003,12 +860,8 @@ class _MainNavigationShellState extends State<MainNavigationShell>
     _switchTab(index);
   }
 
-  /// Tab order, hidden tabs or tab accents changed in Personalization.
   void _onUiPrefs() {
     if (!mounted) return;
-    // A running Deep Work session keeps its tab even when the tab is hidden
-    // in Personalization: away from it, "back" could not reach the session's
-    // exit dialog and would do nothing.
     if (!UiPrefsService().visibleTabs.contains(_currentIndex) &&
         !(_isDeepWorkActive && _currentIndex == 3)) {
       _switchTab(0);
@@ -1032,11 +885,9 @@ class _MainNavigationShellState extends State<MainNavigationShell>
     setState(() => _currentIndex = index);
     _savedTab.value = index;
     AppTheme.accentOverride.value = UiPrefsService().tabAccent(index);
-    // The new tab shows at once (no fade of the whole screen).
     _replay[index].value++;
   }
 
-  /// Closes the Settings slide; at once with "reduce motion".
   Future<void> _settingsBack() {
     if (AppMotion.reduced(context)) {
       _settingsCtrl.value = 0;
@@ -1047,7 +898,6 @@ class _MainNavigationShellState extends State<MainNavigationShell>
 
   @override
   void dispose() {
-    // The curves listen to the controllers: dispose them first.
     _settingsAnim.dispose();
     _savedTab.dispose();
     _settingsCtrl.dispose();
@@ -1062,8 +912,6 @@ class _MainNavigationShellState extends State<MainNavigationShell>
 
   bool _rebuildQueued = false;
 
-  /// Five stores call this; a sync can change several at once. One
-  /// rebuild of the shell per frame is enough.
   void _onStorageUpdate() {
     if (_rebuildQueued || !mounted) return;
     _rebuildQueued = true;
@@ -1074,15 +922,11 @@ class _MainNavigationShellState extends State<MainNavigationShell>
     WidgetsBinding.instance.scheduleFrame();
   }
 
-  /// Section to show when Settings opens (null = the main list).
   String? _settingsWindow;
   int _settingsOpenCount = 0;
 
-  /// Opens Settings, optionally right at one section (e.g. 'kpi_group').
   void _openSettings([String? window]) {
     if (_settingsOpen) {
-      // Already open: a request for a section (a notification, a widget
-      // tap) still goes there. A new key builds the screen in that section.
       if (window != null) {
         setState(() {
           _settingsWindow = window;
@@ -1112,10 +956,8 @@ class _MainNavigationShellState extends State<MainNavigationShell>
     });
   }
 
-  /// Tabs opened at least once in this run (see the IndexedStack below).
   final Set<int> _builtTabs = {};
 
-  /// The last widget of each tab (see build).
   final List<Widget?> _pageCache = List.filled(5, null);
 
   Map<ShortcutActivator, VoidCallback> _shortcuts() {
@@ -1138,7 +980,6 @@ class _MainNavigationShellState extends State<MainNavigationShell>
     };
   }
 
-  /// "+" on the shell FAB, routed to the visible tab.
   void _onAdd() {
     final key = switch (_currentIndex) {
       0 => _planKey,
@@ -1150,7 +991,6 @@ class _MainNavigationShellState extends State<MainNavigationShell>
     if (st is DfCreatesItems) (st as DfCreatesItems).openCreate();
   }
 
-  /// The note of a quick-add item; null when it is empty.
   static String? _noteOf(GeminiParsedItem item) {
     final t = (item.description ?? '').trim();
     return t.isEmpty ? null : t;
@@ -1177,20 +1017,15 @@ class _MainNavigationShellState extends State<MainNavigationShell>
           for (var i = 0; i < items.length; i++) {
             final item = items[i];
             final ts = DateTime.now().millisecondsSinceEpoch + i;
-            // One broken item (a storage error, a bad date) must not stop
-            // the others: it is counted and the rest are added.
             try {
 
             if (item.type == 'habit') {
-              // Days and times per week as spoken (default: every day);
-              // a spoken time becomes the reminder time.
               final days = (item.repeatDays == null || item.repeatDays!.isEmpty)
                   ? const [1, 2, 3, 4, 5, 6, 7]
                   : (item.repeatDays!.toSet().toList()..sort());
               final perWeek =
                   (item.timesPerWeek ?? days.length).clamp(1, days.length);
               final at = item.scheduledTime;
-              // A habit said to start later counts from that day.
               final start = DateTime.tryParse(item.logicalDate);
               final today = LogicalDateHelper.currentLogicalDate();
               final newHabit = StoredHabit(
@@ -1198,11 +1033,9 @@ class _MainNavigationShellState extends State<MainNavigationShell>
                 title: item.title,
                 description: (item.description ?? '').trim(),
                 category: item.category,
-                // Random palette colour, as when a habit is made by hand.
                 colorHex: colorToHex(AppTheme.habitPalette[
                     math.Random().nextInt(AppTheme.habitPalette.length)]),
                 iconCodePoint: Icons.star_border.codePoint,
-                // A reminder only when a time was said (no silent 10:00).
                 reminderEnabled: at != null,
                 repeatType: 'Weekly',
                 frequency: perWeek,
@@ -1213,8 +1046,6 @@ class _MainNavigationShellState extends State<MainNavigationShell>
                 reminderTime: at == null
                     ? '10:00'
                     : hhmm(at.hour, at.minute),
-                // The start of that logical day (05:00), so the habit
-                // counts from that day and not from the day before.
                 createdAt: start != null && start.isAfter(today)
                     ? LogicalDateHelper.getDayStartTime(start)
                     : ServerClock.now(),
@@ -1227,7 +1058,6 @@ class _MainNavigationShellState extends State<MainNavigationShell>
             } else if (item.type == 'kpi_task' || item.type == 'kpi_lesson') {
               final tomorrow = LogicalDateHelper.addDays(
                   LogicalDateHelper.currentLogicalDate(), 1);
-              // A later day said without "до …" is the due day.
               final said = LogicalDateHelper.parseStrict(item.logicalDate);
               await subjectTasksService.addTask(
                 SubjectTask(
@@ -1247,9 +1077,6 @@ class _MainNavigationShellState extends State<MainNavigationShell>
               );
               kpiTasksAdded++;
             } else if (item.scheduledTime != null) {
-              // A timed item goes only to the day plan, never to tasks too.
-              // Its day comes from its time: the model's logical_date may be
-              // wrong.
               final dt = item.scheduledTime!;
               final ids = GoogleCalendarEventItem.planColorIds;
               final voiceColor = UiPrefsService().itemColors
@@ -1274,12 +1101,9 @@ class _MainNavigationShellState extends State<MainNavigationShell>
                 startTime: startStr,
                 endTime: endStr,
                 title: item.title,
-                // Only a category the user picked in the voice sheet.
                 category: item.category,
                 description: _noteOf(item),
                 iconCodePoint: Icons.schedule.codePoint,
-                // Personalization → Colours on: a random colour, the same
-                // in Google Calendar (colorId).
                 colorHex: voiceColor == null
                     ? '#4F6BFF'
                     : colorToHex(Color(
@@ -1293,7 +1117,6 @@ class _MainNavigationShellState extends State<MainNavigationShell>
 
               planSlotsAdded++;
             } else {
-              // Untimed item -> ONLY to Завдання (TaskItem), NEVER creates a schedule slot!
               final logDate = item.logicalDate.isNotEmpty
                   ? item.logicalDate
                   : LogicalDateHelper.formatKey(
@@ -1348,7 +1171,6 @@ class _MainNavigationShellState extends State<MainNavigationShell>
                   tr('Така звичка вже є. Змініть її у списку звичок.',
                       'This habit already exists. Edit it in the habit list.'));
             }
-            // Nothing added (the only item failed): no "Added:" toast.
             if (summary.isNotEmpty) {
               AppToast.showSuccess(
                 context,
@@ -1384,14 +1206,10 @@ class _MainNavigationShellState extends State<MainNavigationShell>
             onOpenVoice: _openVoiceInput,
             onActiveChanged: (active) {
               if (!mounted || _isDeepWorkActive == active) return;
-              // A running session (also one restored after a restart) always
-              // shows the Deep Work tab: navigation is hidden during focus.
               if (active && _currentIndex != 3) _switchTab(3);
               setState(() => _isDeepWorkActive = active);
             },
           ),
-        // It listens to the stores itself: no copy of every habit and log
-        // on each change.
         _ => StatisticsScreen(
             onOpenSettings: _openSettings,
           ),
@@ -1400,8 +1218,6 @@ class _MainNavigationShellState extends State<MainNavigationShell>
   @override
   Widget build(BuildContext context) {
     _builtTabs.add(_currentIndex);
-    // A hidden tab keeps its last widget: a new one rebuilt the whole tab on
-    // every switch. Tabs are built when first opened.
     Widget tabChild(int i) {
       if (i == _currentIndex ||
           (_builtTabs.contains(i) && _pageCache[i] == null)) {
@@ -1417,7 +1233,6 @@ class _MainNavigationShellState extends State<MainNavigationShell>
       (StudyOsSvgIcons.stopwatchSvg, AppStrings.navDeepWork, 3),
       (StudyOsSvgIcons.statsSvg, AppStrings.navAnalytics, 4),
     ];
-    // User order and hidden tabs (Settings → Personalization).
     final navItems = [
       for (final i in UiPrefsService().visibleTabs)
         if (i >= 0 && i < allNav.length) allNav[i],
@@ -1429,10 +1244,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
         index: _currentIndex,
         children: [
           for (var i = 0; i < 5; i++)
-            // A tab is built when it is first opened, not all five on the
-            // first frame (Deep Work also when a session is saved, initState).
             if (i == _currentIndex || _builtTabs.contains(i))
-              // Hidden tabs keep their state but stop their tickers (no work off-screen).
               TickerMode(
                 enabled: i == _currentIndex,
                 child: DfReplayScope(notifier: _replay[i], child: tabChild(i)),
@@ -1448,8 +1260,6 @@ class _MainNavigationShellState extends State<MainNavigationShell>
       children: [
         Positioned.fill(
           child: TickerMode(
-            // Off as soon as Settings opens: tabs are covered, and the Deep
-            // Work "back" guard must not react to closing Settings.
             enabled: !_settingsOpen,
             child: Offstage(
               offstage: _settingsOpen && _settingsCtrl.isCompleted,
@@ -1484,8 +1294,6 @@ class _MainNavigationShellState extends State<MainNavigationShell>
     final fabVisible =
         !desktop && !_settingsOpen && !_isDeepWorkActive && _currentIndex <= 2;
 
-    // Ctrl+N adds on the open tab, Ctrl+1..5 open the tabs, Esc closes
-    // Settings.
     return CallbackShortcuts(
       bindings: _shortcuts(),
       child: Focus(
@@ -1496,8 +1304,6 @@ class _MainNavigationShellState extends State<MainNavigationShell>
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (_settingsOpen) {
-          // Inside a Settings section, "back" goes to the Settings list
-          // first.
           if (SettingsScreen.backHandler?.call() ?? false) return;
           _closeSettings();
           return;
@@ -1584,9 +1390,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
     );
   }
 
-  /// Phone navigation: 5 tabs, a soft accent pill slides under the active icon.
   Widget _buildBottomNav(List<(String, String, int)> items) {
-    // clamp(0, -1) would throw on an empty list.
     if (items.isEmpty) return const SizedBox.shrink();
     final n = items.length;
     final pos = items.indexWhere((t) => t.$3 == _currentIndex).clamp(0, n - 1);
@@ -1597,7 +1401,6 @@ class _MainNavigationShellState extends State<MainNavigationShell>
       ),
       child: SafeArea(
         top: false,
-        // As in Flutter's own bar: the labels grow up to 1.3.
         child: MediaQuery.withClampedTextScaling(
           maxScaleFactor: 1.3,
           child: SizedBox(
@@ -1614,8 +1417,6 @@ class _MainNavigationShellState extends State<MainNavigationShell>
                     widthFactor: 1 / n,
                     child: Container(
                       height: 30,
-                      // Centred on the icon: the icon sits lower when the
-                      // labels are hidden (Personalization → Tabs).
                       margin: EdgeInsets.only(
                           top: UiPrefsService().navLabels == 'icons' ? 17 : 8),
                       alignment: Alignment.center,
@@ -1634,8 +1435,6 @@ class _MainNavigationShellState extends State<MainNavigationShell>
                   children: [
                     for (var i = 0; i < n; i++)
                       Expanded(
-                        // A screen reader names the tab and says which is
-                        // open (also with the labels hidden).
                         child: Semantics(
                           button: true,
                           selected: pos == i,
@@ -1697,11 +1496,9 @@ class _MainNavigationShellState extends State<MainNavigationShell>
     );
   }
 
-  /// Desktop navigation: 224px side rail with a sliding selection block.
   Widget _buildSideNav(List<(String, String, int)> items) {
     final pos = items.indexWhere((t) => t.$3 == _currentIndex);
     Widget item(String svg, String label, bool active, VoidCallback onTap) {
-      // The open tab is "selected" for screen readers too.
       return Semantics(
         button: true,
         selected: active,

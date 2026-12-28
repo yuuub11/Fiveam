@@ -19,17 +19,11 @@ import 'settings_window_card.dart';
 import 'archived_habits_window.dart' show confirmClearAllHabits;
 import '../../../core/utils/error_log.dart';
 
-/// Settings → Backup and data: save or restore a backup file, templates,
-/// the full reset.
 class BackupWindow extends StatefulWidget {
-  /// False when the page header already shows the section title.
   final bool showTitle;
 
-  /// Before a restore or reset replaces the data: drop a field save that
-  /// is still waiting (it would write the old values over the new ones).
   final VoidCallback beforeReplace;
 
-  /// After the data was replaced: the Settings screen reads it again.
   final Future<void> Function() afterReplace;
 
   const BackupWindow({
@@ -44,7 +38,6 @@ class BackupWindow extends StatefulWidget {
 }
 
 class _BackupWindowState extends State<BackupWindow> {
-  /// This user has a copy made when another account signed in here.
   bool _hasAccountCopy = false;
 
   @override
@@ -208,7 +201,6 @@ class _BackupWindowState extends State<BackupWindow> {
   }
 
   Future<void> _copyBackup() async {
-    // Other apps can read the clipboard: say so first.
     final sure = await AppConfirmDialog.show(
       context,
       title: tr('Скопіювати копію в буфер?',
@@ -282,7 +274,6 @@ class _BackupWindowState extends State<BackupWindow> {
 
   bool _busy = false;
 
-  /// One job at a time: a second tap while it runs does nothing.
   Future<void> _once(Future<void> Function() job) async {
     if (_busy) return;
     _busy = true;
@@ -293,8 +284,6 @@ class _BackupWindowState extends State<BackupWindow> {
     }
   }
 
-  /// The automatic weekly backups on this device (AutoBackupService), each
-  /// with a Restore button.
   Future<void> _showAutoBackups() async {
     final backups = await AutoBackupService().list();
     if (!mounted) return;
@@ -360,14 +349,12 @@ class _BackupWindowState extends State<BackupWindow> {
             tr('Не вдалося відновити цю копію.', 'Could not restore this backup.'));
   }
 
-  /// "2026-12-08 13:05" in local time.
   static String _backupLabel(DateTime utc) {
     final t = utc.toLocal();
     String two(int v) => v.toString().padLeft(2, '0');
     return '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}';
   }
 
-  /// Saves the full backup as a .json file where the user chooses.
   Future<void> _saveBackupFile() async {
     try {
       final json = await AppDataService().exportFullBackupJson();
@@ -393,7 +380,6 @@ class _BackupWindowState extends State<BackupWindow> {
 
   void _showRestoreBackupDialog() {
     final controller = TextEditingController();
-    // A second tap while the restore runs must not start another one.
     var restoring = false;
 
     showAppDialog(
@@ -413,10 +399,7 @@ class _BackupWindowState extends State<BackupWindow> {
             onTap: () async {
               final text = controller.text.trim();
               if (text.isEmpty || restoring) return;
-              // Set before the question: a second tap must not open a
-              // second dialog and run the restore twice.
               restoring = true;
-              // The current data is replaced: ask first.
               final sure = await AppConfirmDialog.show(
                 ctx,
                 title: tr('Замінити всі дані копією?',
@@ -438,8 +421,6 @@ class _BackupWindowState extends State<BackupWindow> {
                 restoring = false;
               }
               if (ok) {
-                // Fields must show the restored values, or the next save
-                // writes the old ones back over them.
                 await widget.afterReplace();
                 if (ctx.mounted) Navigator.pop(ctx);
                 if (mounted) {
@@ -480,16 +461,12 @@ class _BackupWindowState extends State<BackupWindow> {
             svg: StudyOsSvgIcons.downloadTraySvg,
             label: tr('Вибрати файл копії', 'Choose backup file'),
             onTap: () async {
-              // A backup file saved with "Save backup file".
               try {
                 final f = await FilePicker.pickFile(
                   type: FileType.custom,
                   allowedExtensions: const ['json', 'txt'],
                 );
                 if (f == null) return;
-                // A broken file is refused (a damaged text would be
-                // restored as damaged data).
-                // Check byte size before reading into memory (UTF-8 Cyrillic can be 2 bytes/char).
                 final int? fileLen = await f.length();
                 final maxBytes = AppDataService.maxBackupChars * 2;
                 if (fileLen != null && fileLen > maxBytes) {
@@ -530,7 +507,6 @@ class _BackupWindowState extends State<BackupWindow> {
                   }
                   return;
                 }
-                // The dialog may be closed while the picker was open.
                 if (!ctx.mounted) return;
                 controller.text = text;
               } catch (e) {
@@ -585,8 +561,6 @@ class _BackupWindowState extends State<BackupWindow> {
 
     if (confirmed == true && mounted) {
       AppToast.show(context, tr('Обнуляємо…', 'Resetting…'));
-      // Cloud first: otherwise sync brings the old data back after the
-      // local reset. If the cloud delete fails, nothing is reset.
       final auth = CloudAuthService();
       if (auth.isSignedIn) {
         final error = await auth.deleteAccount();
@@ -596,9 +570,7 @@ class _BackupWindowState extends State<BackupWindow> {
         }
       }
       widget.beforeReplace();
-      // The reset also stops a running focus session.
       final done = await AppDataService().resetAllDataToPristine();
-      // Fields, zoom links, custom lessons and group lists are cleared too.
       await widget.afterReplace();
       if (!mounted) return;
       if (done) {
@@ -607,8 +579,6 @@ class _BackupWindowState extends State<BackupWindow> {
           tr('Додаток повністю обнулено!', 'Application completely reset!'),
         );
       } else {
-        // Usually the system key store refused: sign-in tokens or API keys
-        // may still be on this device.
         AppToast.showError(
           context,
           tr('Скидання не завершено: ключі, токени або копії могли лишитися на пристрої. Спробуйте ще раз.',
@@ -621,8 +591,6 @@ class _BackupWindowState extends State<BackupWindow> {
   Future<void> _importPackFromSettings(
       BuildContext ctx, String packId, String packTitle) async {
     Navigator.pop(ctx);
-    // As Personalization → habit sets: a habit of the same title that is
-    // active stays; an archived one comes back (the upsert unarchives it).
     final store = HabitsStorageService();
     final pack = HabitsStorageService.getPresetPack(packId);
     final active =
@@ -726,6 +694,5 @@ class _BackupWindowState extends State<BackupWindow> {
 }
 
 extension on Widget {
-  /// Tiles of one row are equally tall.
   Widget get equalHeight => IntrinsicHeight(child: this);
 }
