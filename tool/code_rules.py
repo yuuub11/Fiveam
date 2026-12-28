@@ -314,10 +314,10 @@ def run_hook():
 
 
 def run_pre_commit():
-    root = git(".", "rev-parse", "--show-toplevel").strip()
-    if off(root) or git(root, "rev-parse", "-q", "--verify", "MERGE_HEAD"):
+    root = (git(".", "rev-parse", "--show-toplevel") or "").strip()
+    if not root or off(root) or git(root, "rev-parse", "-q", "--verify", "MERGE_HEAD"):
         return 0
-    config = load(root)
+    config, known = load(root), read_baseline(root)
     parts = (git(root, "diff", "--cached", "--name-status", "-z", "-M", "--diff-filter=AMR") or "").split("\0")
     found, i = [], 0
     while i + 1 < len(parts):
@@ -327,8 +327,14 @@ def run_pre_commit():
         if os.path.splitext(new)[1].lower() not in KNOWN and not any(matches(new, r["files"]) for r in config.get("rules", [])):
             continue
         after = git(root, "show", f":{new}")
-        if after is not None:
-            found += [(new, v) for v in added(new, git(root, "show", f"HEAD:{old}") or "", after, config, old)]
+        if after is None:
+            continue
+        before = git(root, "show", f"HEAD:{old}")
+        items = added(new, before or "", after, config, old)
+        if before is None:
+            count = collections.Counter(v[0] for v in items)
+            items = [v for v in items if count[v[0]] > known.get(v[0], {}).get(new, 0)]
+        found += [(new, v) for v in items]
     if not found:
         return 0
     report(found, "\nSTOP: commit cancelled, the change breaks the code rules.")

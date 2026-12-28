@@ -130,6 +130,15 @@ class Run(unittest.TestCase):
         self.git("add", ".")
         self.assertEqual(self.run_mode("pre-commit")[0], 1)
 
+    def test_first_commit_of_an_old_project(self):
+        self.write("a.dart", "// old\n")
+        self.run_mode("baseline")
+        self.git("add", ".")
+        self.assertEqual(self.run_mode("pre-commit")[0], 0)
+        self.write("a.dart", "// old\n// new\n")
+        self.git("add", ".")
+        self.assertEqual(self.run_mode("pre-commit")[0], 1)
+
     def test_check_and_baseline(self):
         self.write("a.dart", "// one\n// two\n")
         self.assertEqual(self.run_mode("check")[0], 1)
