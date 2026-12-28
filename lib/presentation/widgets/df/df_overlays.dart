@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_theme.dart';
 import '../study_os_svg_icons.dart';
@@ -193,6 +194,40 @@ void disposeAfterClose(List<ChangeNotifier> controllers) {
   run();
 }
 
+class _NoSkipVsync implements TickerProvider {
+  static const _longest = Duration(milliseconds: 34);
+  static const _step = Duration(milliseconds: 16);
+
+  const _NoSkipVsync();
+
+  @override
+  Ticker createTicker(TickerCallback onTick) {
+    var last = Duration.zero;
+    var lost = Duration.zero;
+    return Ticker((elapsed) {
+      if (elapsed < last) last = lost = Duration.zero;
+      final passed = elapsed - last;
+      if (passed > _longest * timeDilation) {
+        lost += passed - _step * timeDilation;
+      }
+      last = elapsed;
+      onTick(elapsed - lost);
+    });
+  }
+}
+
+AnimationController _sheetController() {
+  final controller = BottomSheet.createAnimationController(
+    const _NoSkipVsync(),
+    sheetAnimationStyle: AppTheme.sheetAnimation,
+  );
+  controller.addStatusListener((status) {
+    if (status != AnimationStatus.dismissed) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => controller.dispose());
+  });
+  return controller;
+}
+
 Future<T?> showDfSheet<T>(BuildContext context,
     {required WidgetBuilder builder}) {
   final content = Builder(builder: builder);
@@ -223,6 +258,7 @@ Future<T?> showDfSheet<T>(BuildContext context,
     backgroundColor: Colors.transparent,
     barrierColor: AppTheme.scrim,
     sheetAnimationStyle: AppTheme.sheetAnimation,
+    transitionAnimationController: _sheetController(),
     builder: (_) => content,
   );
 }

@@ -114,6 +114,39 @@ void main() {
     await pumpFor(t, 1000);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
+  testWidgets('a slow first frame does not make the window jump', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showDfSheet<void>(
+            context,
+            builder: (_) =>
+                const DfSheetBody(children: [SizedBox(height: 400)]),
+          ),
+          child: const Text('open'),
+        ),
+      ),
+    ));
+    for (var again = 0; again < 2; again++) {
+      await t.tap(find.text('open'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 120));
+      final sheet = find.byType(DfSheetBody);
+      final after = 844 - t.getTopLeft(sheet).dy;
+      debugPrint('[work] after a 120 ms frame: ${after.round()} px');
+      expect(after, lessThan(t.getSize(sheet).height * 0.35));
+      await pumpFor(t, 640);
+      expect(t.getBottomLeft(sheet).dy, 844);
+      Navigator.of(t.element(sheet)).pop();
+      await pumpFor(t, 640);
+      expect(sheet, findsNothing);
+    }
+    expect(t.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
   testWidgets('a field that the user chose keeps the keyboard', (t) async {
     final first = TextEditingController(), second = TextEditingController();
     addTearDown(first.dispose);
