@@ -1,5 +1,3 @@
-// DayForge UI kit, part: Base of the UI kit: desktop check, number style, the pressable wrapper, entry and swap motion, scrolling.
-// Shared by every screen through df_ui.dart.
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -9,13 +7,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_theme.dart';
 import 'df_motion.dart';
 
-/// True when the layout must use the desktop shell (side navigation, columns).
-/// A tab that the shell "+" button can ask to open its create form.
 abstract interface class DfCreatesItems {
   void openCreate();
 }
 
-/// A tab that can jump to its main view (home-screen widget tap).
 abstract interface class DfShowsMainView {
   void showMainView();
 }
@@ -23,7 +18,6 @@ abstract interface class DfShowsMainView {
 bool dfIsDesktop(BuildContext context) =>
     MediaQuery.sizeOf(context).width >= 900;
 
-/// Text style for numbers and times: UI font with tabular figures.
 TextStyle dfNum({
   double size = 14,
   FontWeight weight = FontWeight.w600,
@@ -40,7 +34,6 @@ TextStyle dfNum({
       fontFeatures: AppTheme.tabular,
     );
 
-/// Scales its child down while pressed. Use it for every tappable control.
 class DfPressable extends StatefulWidget {
   final Widget child;
   final VoidCallback? onTap;
@@ -50,9 +43,6 @@ class DfPressable extends StatefulWidget {
   final bool hover;
   final String? tooltip;
 
-  /// On a touch screen the tap area is at least this big (48 dp: Material
-  /// and Android rules) around the same look; 0 = the child's own size.
-  /// With a mouse the area stays the child's size.
   final double minTouch;
 
   const DfPressable({
@@ -81,15 +71,13 @@ class _DfPressableState extends State<DfPressable>
   bool _hover = false;
   bool _focused = false;
 
-  // Made at the first press or hover, not for every row of a long list: a
-  // row nobody touched has no ticker (implicit animations made two each).
   AnimationController? _pressC, _hoverC;
 
   bool get _enabled => widget.onTap != null || widget.onLongPress != null;
 
   void _drive(AnimationController? c, bool on, Duration d,
       AnimationController Function() make) {
-    if (!on && c == null) return; // never on: nothing to undo
+    if (!on && c == null) return;
     final ctl = c ?? make();
     ctl.animateTo(on ? 1 : 0, duration: d, curve: AppMotion.easeOut);
   }
@@ -101,7 +89,6 @@ class _DfPressableState extends State<DfPressable>
         () => _pressC = AnimationController(vsync: this));
     _drive(_hoverC, (widget.hover && _hover || _focused) && _enabled,
         AppMotion.fast, () => _hoverC = AnimationController(vsync: this));
-    // A new controller: the transitions below must listen to it.
     if (hadPress != (_pressC != null) || hadHover != (_hoverC != null)) {
       setState(() {});
     }
@@ -133,8 +120,6 @@ class _DfPressableState extends State<DfPressable>
   Widget build(BuildContext context) {
     final enabled = _enabled;
     final hoverA = _hoverC ?? kAlwaysDismissedAnimation;
-    // The box is always there (no tree change when [hover] flips) and the
-    // pointer is always tracked, so a stale hover never stays painted.
     Widget child = AnimatedBuilder(
       animation: hoverA,
       builder: (_, c) => DecoratedBox(
@@ -147,9 +132,6 @@ class _DfPressableState extends State<DfPressable>
       ),
       child: widget.child,
     );
-    // Keyboard focus: a 2 px accent ring (the 6 % hover tint alone was
-    // almost invisible, 1.1:1). The box is always there, so the child keeps
-    // its state when the focus comes and goes.
     child = DecoratedBox(
       position: DecorationPosition.foreground,
       decoration: _focused && enabled
@@ -166,8 +148,6 @@ class _DfPressableState extends State<DfPressable>
       child: child,
     );
     if (widget.minTouch > 0 && DfPressable._touch) {
-      // The look stays centred; the empty edge around it takes taps too
-      // (the GestureDetector below is opaque).
       child = ConstrainedBox(
         constraints: BoxConstraints(
             minWidth: widget.minTouch, minHeight: widget.minTouch),
@@ -199,8 +179,6 @@ class _DfPressableState extends State<DfPressable>
     if (widget.tooltip != null) {
       child = Tooltip(message: widget.tooltip!, child: child);
     }
-    // Keyboard (Windows, web): Tab reaches it, Enter or Space activates it.
-    // The focus is shown only in keyboard mode (no ring after a tap).
     child = FocusableActionDetector(
       enabled: enabled && widget.onTap != null,
       mouseCursor: MouseCursor.defer,
@@ -219,8 +197,6 @@ class _DfPressableState extends State<DfPressable>
   }
 }
 
-/// Plays a short rise + fade once, when the widget is first built.
-/// [index] delays the start so that blocks of a new screen appear in order.
 class DfEnter extends StatefulWidget {
   final Widget child;
   final int index;
@@ -245,7 +221,6 @@ class _DfEnterState extends State<DfEnter>
       AnimationController(vsync: this, duration: widget.duration);
   late final CurvedAnimation _a =
       CurvedAnimation(parent: _c, curve: AppMotion.easeOut);
-  // A Timer, not Future.delayed: it is cancelled on dispose and replay.
   Timer? _delayTimer;
 
   void _startAfter(Duration delay) {
@@ -274,7 +249,7 @@ class _DfEnterState extends State<DfEnter>
   @override
   void dispose() {
     _delayTimer?.cancel();
-    _a.dispose(); // listens to _c: before it
+    _a.dispose();
     _c.dispose();
     super.dispose();
   }
@@ -282,8 +257,6 @@ class _DfEnterState extends State<DfEnter>
   @override
   Widget build(BuildContext context) {
     final reduced = AppMotion.reduced(context);
-    // FadeTransition changes only the layer alpha (no rebuild per frame);
-    // the slide is a cheap transform of the same child.
     return FadeTransition(
       opacity: _a,
       child: reduced
@@ -300,7 +273,6 @@ class _DfEnterState extends State<DfEnter>
   }
 }
 
-/// Cross-fades to a new child (fade + small rise). Give each state a ValueKey.
 class DfSwitcher extends StatelessWidget {
   final Widget child;
   final Duration duration;
@@ -345,11 +317,7 @@ class DfSwitcher extends StatelessWidget {
   }
 }
 
-/// Swaps an icon with a short fade and blur: the old icon blurs out while
-/// the new one comes in sharp (DESIGN.md, UI rules). With reduced motion
-/// the icon changes at once.
 class DfIconSwap extends StatelessWidget {
-  /// A new value starts the swap (usually the icon itself).
   final Object swapKey;
   final Widget child;
   const DfIconSwap({super.key, required this.swapKey, required this.child});
@@ -368,8 +336,6 @@ class DfIconSwap extends StatelessWidget {
           child: child,
           builder: (_, c) {
             final sigma = (1 - anim.value) * AppMotion.swapBlur;
-            // Always in the tree (enabled, not added): adding the filter
-            // mid-swap would rebuild the icon.
             return ImageFiltered(
               enabled: sigma > 0.05,
               imageFilter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
@@ -383,7 +349,6 @@ class DfIconSwap extends StatelessWidget {
   }
 }
 
-/// Paragraph of secondary text.
 class DfText extends StatelessWidget {
   final String text;
   const DfText(this.text, {super.key});
@@ -393,10 +358,6 @@ class DfText extends StatelessWidget {
       style: TextStyle(fontSize: 13.5, height: 1.45, color: AppTheme.text2));
 }
 
-/// Shakes its child when [shake] is called through the key. Used for invalid input.
-/// Shakes [child] on [shake] and shows a grey [hint] under it: a gentle
-/// "fill this in" for an empty required field. The hint goes when
-/// [controller] gets text.
 class DfShake extends StatefulWidget {
   final Widget child;
   final String? hint;
@@ -412,7 +373,6 @@ class DfShakeState extends State<DfShake> with SingleTickerProviderStateMixin {
       vsync: this, duration: const Duration(milliseconds: 300));
   bool _hint = false;
 
-  /// True while the hint shows.
   bool get hintShown => _hint;
 
   void shake() {
@@ -485,15 +445,11 @@ class DfShakeState extends State<DfShake> with SingleTickerProviderStateMixin {
   }
 }
 
-/// An e-mail address (guests of a calendar event). Compiled once.
 final RegExp emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
-/// Scrolling for every input: mouse and trackpad can drag lists too (on
-/// Windows and in the browser Flutter allows only touch by default).
 class DfScrollBehavior extends MaterialScrollBehavior {
   const DfScrollBehavior();
 
-  // One set for every scrollable (the getter is read often).
   static final Set<ui.PointerDeviceKind> _devices =
       ui.PointerDeviceKind.values.toSet();
 
@@ -501,9 +457,6 @@ class DfScrollBehavior extends MaterialScrollBehavior {
   Set<ui.PointerDeviceKind> get dragDevices => _devices;
 }
 
-/// A horizontal list that also scrolls with a plain mouse wheel (the wheel
-/// gives only vertical steps). [builder] gets the controller for the list.
-/// An edge fades out when more items are past it (DESIGN.md, UI rules).
 class DfWheelScroll extends StatefulWidget {
   final Widget Function(BuildContext context, ScrollController controller)
       builder;
@@ -518,8 +471,6 @@ class DfWheelScroll extends StatefulWidget {
 class _DfWheelScrollState extends State<DfWheelScroll> {
   final ScrollController _c = ScrollController();
 
-  /// More content past the left / right edge (on screen, not in scroll
-  /// order: a reversed list starts at the right).
   bool _moreLeft = false, _moreRight = false;
 
   @override
@@ -552,12 +503,8 @@ class _DfWheelScrollState extends State<DfWheelScroll> {
     }
   }
 
-  /// Keeps the list (and its scroll position) when the mask comes and goes.
   final GlobalKey _listKey = GlobalKey();
 
-  // The mask is an offscreen layer drawn again on every frame (also while
-  // the page scrolls): it is there only while an edge fades. The list
-  // keeps its state through the GlobalKey when the mask is added.
   Widget _faded(Widget list) {
     final child = KeyedSubtree(key: _listKey, child: list);
     if (!_moreLeft && !_moreRight) return child;
@@ -586,7 +533,6 @@ class _DfWheelScrollState extends State<DfWheelScroll> {
     final d = e.scrollDelta.dx != 0 ? e.scrollDelta.dx : e.scrollDelta.dy;
     if (d == 0) return;
     GestureBinding.instance.pointerSignalResolver.register(e, (_) {
-      // Read when the event is resolved: the list may be gone by then.
       if (!mounted || !_c.hasClients) return;
       final p = _c.position;
       _c.jumpTo((p.pixels + d).clamp(p.minScrollExtent, p.maxScrollExtent));
@@ -600,8 +546,6 @@ class _DfWheelScrollState extends State<DfWheelScroll> {
       child: widget.builder(context, _c),
     );
     if (!widget.fadeEdges) return list;
-    // A size change (first layout, window resize, new items) moves the
-    // edges without a scroll.
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: (_) {
         _updateEdges();

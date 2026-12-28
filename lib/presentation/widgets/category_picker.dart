@@ -11,8 +11,6 @@ import 'study_os_svg_icons.dart';
 
 export '../../data/services/item_categories.dart';
 
-/// True while a category sheet is opening or open: a double tap must not open
-/// a second one.
 bool _categorySheetOpen = false;
 
 Future<String?> pickItemCategory(BuildContext context, String current) async {
@@ -29,8 +27,6 @@ Future<String?> _pickItemCategory(BuildContext context, String current) async {
   final types = await ItemCategories.load();
   if (!context.mounted) return null;
   final input = TextEditingController();
-  // One pop per sheet: a second tap during the close animation must not
-  // pop the screen underneath.
   var closed = false;
   void closeWith(BuildContext ctx, String value) {
     if (closed || !ctx.mounted) return;
@@ -44,14 +40,11 @@ Future<String?> _pickItemCategory(BuildContext context, String current) async {
       Future<void> create() async {
         final typed = input.text.trim();
         if (typed.isEmpty || closed) return;
-        // "спорт" and "Спорт" are one category: reuse the existing name.
         final v = types.firstWhere(
             (t) => t.toLowerCase() == typed.toLowerCase(),
             orElse: () => typed);
         if (!types.contains(v)) {
           types.add(v);
-          // Saved before the sheet closes: the caller reads the list again
-          // right after.
           await ItemCategories.save(types);
         }
         if (ctx.mounted) closeWith(ctx, v);
@@ -94,7 +87,6 @@ Future<String?> _pickItemCategory(BuildContext context, String current) async {
                             }
                             setSheet(() => types.remove(t));
                             unawaited(ItemCategories.save(types));
-                            // Its emoji goes with it.
                             unawaited(ItemCategories.setIcon(t, null));
                           },
                         )
@@ -127,7 +119,6 @@ Future<String?> _pickItemCategory(BuildContext context, String current) async {
   return picked;
 }
 
-/// A field-like row that shows the category and opens [pickItemCategory].
 class CategoryField extends StatelessWidget {
   final String value;
   final ValueChanged<String> onChanged;

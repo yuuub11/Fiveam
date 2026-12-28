@@ -7,9 +7,7 @@ import '../../domain/models/planner_entities.dart';
 import 'df_ui.dart';
 import 'study_os_svg_icons.dart';
 
-/// Theme + accent picker: horizontal theme strip + accent swatches.
 class ThemePickerPanel extends StatefulWidget {
-  /// Kept for call-site compatibility (compact is the only layout).
   final bool compact;
 
   const ThemePickerPanel({
@@ -54,7 +52,6 @@ class _ThemePickerPanelState extends State<ThemePickerPanel> {
     await _settingsService.saveSettings(_settings.copyWith(accentColorId: id));
   }
 
-  /// All accents in one row: the circles shrink to fit the width.
   Widget _accentRow() => LayoutBuilder(
     builder: (context, box) {
       final n = AppTheme.accents.length;
@@ -94,7 +91,6 @@ class _ThemePickerPanelState extends State<ThemePickerPanel> {
         DfLabel(tr('Тема', 'Theme')),
         const SizedBox(height: 8),
         SizedBox(
-          // The names grow with the text size.
           height: 74 + MediaQuery.textScalerOf(context).scale(22),
           child: DfWheelScroll(
             builder: (_, wheel) => ListView.separated(
@@ -159,7 +155,6 @@ class _ThemeTile extends StatelessWidget {
                 alignment: Alignment.bottomRight,
                 decoration: BoxDecoration(
                   color: system ? null : pal.cardSurface,
-                  // System: half dark, half light, with a sharp edge.
                   gradient: system
                       ? LinearGradient(
                           begin: Alignment.topLeft,
@@ -202,8 +197,6 @@ class _ThemeTile extends StatelessWidget {
   }
 }
 
-/// Text size as a slider. The sample line changes while the thumb moves; the
-/// app follows when it is released.
 class _TextSizeSlider extends StatefulWidget {
   const _TextSizeSlider();
 

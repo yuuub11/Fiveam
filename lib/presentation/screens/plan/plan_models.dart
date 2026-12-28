@@ -20,7 +20,6 @@ class _ScheduleSlotModel {
   bool addMeet;
   String? colorId;
 
-  /// The weekly series of the item (stored); null: it does not repeat.
   String? seriesId;
 
   _ScheduleSlotModel({
@@ -45,7 +44,6 @@ class _ScheduleSlotModel {
   }) : isDone = false,
        guests = guests ?? [],
        alarmId = alarmId ?? slotAlarmId(id),
-       // No days given: the editor uses the item's own weekday.
        recurringDays = recurringDays ?? [];
 
   factory _ScheduleSlotModel.fromItem(ScheduleSlotItem item) {
@@ -67,7 +65,6 @@ class _ScheduleSlotModel {
       addMeet: item.addMeet,
       colorId: item.colorId,
       seriesId: item.seriesId,
-      // The editor shows "Щотижня" on for an item of a series.
       isRecurring: item.seriesId != null,
       recurringDays: [...item.repeatDays],
     );
@@ -75,8 +72,6 @@ class _ScheduleSlotModel {
     return model;
   }
 
-  /// The same item on another day of a weekly series: a new id (and so a
-  /// new reminder id), not done, no calendar event yet.
   _ScheduleSlotModel copyAsRepeat(String newId) => _ScheduleSlotModel(
     id: newId,
     startTime: startTime,

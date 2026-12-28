@@ -11,7 +11,6 @@ import '../../widgets/app_confirm_dialog.dart';
 import '../../widgets/study_os_svg_icons.dart';
 import '../../../core/utils/error_log.dart';
 
-/// Settings → Archived habits: restore or delete them, or clear all habits.
 class ArchivedHabitsWindow extends StatelessWidget {
   const ArchivedHabitsWindow({super.key});
 
@@ -129,8 +128,6 @@ class ArchivedHabitsWindow extends StatelessWidget {
   }
 }
 
-/// Asks, then deletes every habit for real (cloud delete markers,
-/// reminders off) and clears the habit store.
 Future<void> confirmClearAllHabits(BuildContext context) async {
   final confirmed = await showAppDialog<bool>(
     barrierColor: AppTheme.scrim,
@@ -162,9 +159,6 @@ Future<void> confirmClearAllHabits(BuildContext context) async {
   );
 
   if (confirmed == true && context.mounted) {
-    // Each habit is deleted for real first (cloud delete marker, its
-    // reminder off): a local wipe only came back at the next sync and
-    // kept ringing.
     final store = HabitsStorageService();
     try {
       for (final h in [...store.allHabits]) {
@@ -172,7 +166,6 @@ Future<void> confirmClearAllHabits(BuildContext context) async {
       }
       await store.clearAllHabitsData();
     } catch (e) {
-      // Some habits may be gone already: say so, the list shows the rest.
       ErrorLog.note('CLEAR HABITS', e);
       if (!context.mounted) return;
       AppToast.showError(

@@ -21,8 +21,6 @@ const _ukWd = DateNames.ukWeekdays;
 const _enWd = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 
-/// A column of the habit grid: its month and one key per weekday row (null:
-/// a day of another month, '': a future day).
 class _GridColumn {
   const _GridColumn(this.month, this.keys);
   final int month;
@@ -30,7 +28,6 @@ class _GridColumn {
 }
 DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
 
-/// "Щодня", "5 разів на тиждень" ...
 String habitFrequencyText(StoredHabit h) {
   if (!h.repeatEnabled) return tr('Без розкладу', 'No schedule');
   switch (h.repeatType) {
@@ -42,12 +39,9 @@ String habitFrequencyText(StoredHabit h) {
   return tr('${h.frequency} р. на тиждень', '${h.frequency} ${enPlural(h.frequency, 'time', 'times')} a week');
 }
 
-/// GitHub-style dot map of one habit: rows are weekdays, columns are weeks.
-/// A small gap and a label mark where each month starts. Scrolls back in time.
 class HabitDotGrid extends StatelessWidget {
   final Set<String> doneKeys;
 
-  /// Days a met weekly or monthly plan covers: drawn faint, not as done.
   final Set<String> coveredKeys;
   final Color color;
   final int weeks;
@@ -61,9 +55,6 @@ class HabitDotGrid extends StatelessWidget {
 
   static ({String sig, List<_GridColumn> columns})? _layout;
 
-  /// One column per (week, month). A week that crosses a month border is
-  /// split: old-month days stay in the left column, new-month days start
-  /// the next block. Empty cells keep every weekday on its own row.
   static List<_GridColumn> _layoutFor(
       DateTime thisMonday, DateTime today, int weeks) {
     final sig = '${LogicalDateHelper.formatKey(thisMonday)}|${LogicalDateHelper.formatKey(today)}|$weeks';
@@ -101,21 +92,15 @@ class HabitDotGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final today = _day(LogicalDateHelper.currentLogicalDate());
-    // First day of this week: Monday, or Sunday when Personalization says
-    // the week starts on Sunday (rows then go Sun..Sat).
     final thisMonday = LogicalDateHelper.addDays(today,
         -(UiPrefsService().weekStartsSunday ? today.weekday % 7 : today.weekday - 1));
     final idle = AppTheme.surface3;
-    // Personalization: each habit's own colour or the app accent.
     final color = UiPrefsService().gridColor == 'accent'
         ? AppTheme.primaryAccent
         : this.color;
 
-    // The dates of the grid are the same for every habit card: made once
-    // per day (and week start), not ~370 dates and keys per card per build.
     final segments = _layoutFor(thisMonday, today, weeks);
 
-    // One block per month: the label is centred over the block's dots.
     final blocks = <Widget>[];
     var start = 0;
     while (start < segments.length) {
@@ -127,7 +112,6 @@ class HabitDotGrid extends StatelessWidget {
       final month = segments[start].month;
       final cols = end - start + 1;
       final width = cols * _dot + (cols - 1) * _gap;
-      // Flat cell list for this month block without intermediate per-column lists.
       final cells = <int>[];
       for (var c = start; c <= end; c++) {
         for (final key in segments[c].keys) {
@@ -154,8 +138,6 @@ class HabitDotGrid extends StatelessWidget {
               child: OverflowBox(
                 minWidth: 0,
                 maxWidth: 40,
-                // The oldest block can be one column wide: there the label
-                // starts at its left edge so the screen does not cut it.
                 alignment: start == 0 && cols < 3
                     ? Alignment.centerLeft
                     : Alignment.center,
@@ -164,8 +146,6 @@ class HabitDotGrid extends StatelessWidget {
                     style: TextStyle(fontSize: 10.5, color: AppTheme.text3)),
               ),
             ),
-            // One painter per month block instead of a widget per dot: a
-            // year is ~370 dots per habit card.
             RepaintBoundary(
               child: CustomPaint(
                 size: Size(width, 7 * _dot + 6 * _gap),
@@ -189,7 +169,7 @@ class HabitDotGrid extends StatelessWidget {
         builder: (_, wheel) => SingleChildScrollView(
               controller: wheel,
               scrollDirection: Axis.horizontal,
-              reverse: true, // starts at the current week
+              reverse: true,
               physics: const BouncingScrollPhysics(),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -199,15 +179,13 @@ class HabitDotGrid extends StatelessWidget {
   }
 }
 
-/// Paints the dots of one month block of [HabitDotGrid]: [cells] holds 7
-/// states per column (rows are weekdays), columns left to right.
 @visibleForTesting
 class HabitDotBlockPainter extends CustomPainter {
-  static const int empty = 0; // a day of another month: no dot
+  static const int empty = 0;
   static const int idle = 1;
   static const int done = 2;
-  static const int future = 3; // an outlined dot
-  static const int covered = 4; // a day a met plan covers: faint fill
+  static const int future = 3;
+  static const int covered = 4;
 
   final List<int> cells;
   final double dot;
@@ -225,20 +203,16 @@ class HabitDotBlockPainter extends CustomPainter {
     required this.lineColor,
   });
 
-  // Not used in paint; kept because test/habit_dot_grid_test.dart checks it.
   int get columns => cells.length ~/ 7;
 
-  /// The centre of the dot in [column] and [row].
   Offset centerOf(int column, int row) => Offset(
       column * (dot + gap) + dot / 2, row * (dot + gap) + dot / 2);
 
   @override
   void paint(Canvas canvas, Size size) {
     final fillDone = Paint()..color = doneColor;
-    // As the semi-transparent covered days of the month calendar.
     final fillCovered = Paint()..color = doneColor.withValues(alpha: 0.35);
     final fillIdle = Paint()..color = idleColor;
-    // As the old Border.all(width: 1): the stroke lies inside the dot.
     final outline = Paint()
       ..color = lineColor
       ..style = PaintingStyle.stroke
@@ -271,8 +245,6 @@ class HabitDotBlockPainter extends CustomPainter {
       !listEquals(old.cells, cells);
 }
 
-/// Full screen for one habit: stats, month history (tap a day to mark it),
-/// and insights: best weekdays, last six months, longest break.
 class HabitDetailScreen extends StatefulWidget {
   final StoredHabit habit;
   final Future<void> Function(StoredHabit) onEdit;
@@ -308,8 +280,6 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
     super.dispose();
   }
 
-  /// Set once this screen is popped: the store listener and the delete
-  /// button must not pop a second time (that closes the screen below).
   bool _closing = false;
 
   void _close() {
@@ -325,8 +295,6 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
     final s = _store.activeHabits.where((x) => x.id == _h.id).firstOrNull;
     if (!mounted) return;
     if (s == null) {
-      // Deleted or archived (also on another device): this screen would
-      // show, and let the user mark, a habit that is gone.
       _close();
       return;
     }
@@ -343,7 +311,6 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
         s.reminderTime == _h.reminderTime &&
         s.updatedAt == _h.updatedAt &&
         !activeChanged;
-    // A new logical day (05:00) moves the streak and "today" too.
     final day =
         LogicalDateHelper.formatKey(LogicalDateHelper.currentLogicalDate());
     if (dv == _lastDaysVersion && sameRule && day == _lastDay) return;
@@ -354,8 +321,6 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
     });
   }
 
-  // Stats cards below walk many calendar days. They are computed here, when
-  // the habit data changes, and not on every build.
   List<int> _weekdayCounts = List<int>.filled(7, 0);
   List<int> _monthCounts = const [];
   int _longestBreak = 0;
@@ -382,14 +347,12 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
     final doneDns = <int>{
       for (final k in keys) ?_dayNumberOfKey(k),
     };
-    // Best weekdays over the last 12 weeks.
     final wd = List<int>.filled(7, 0);
     for (var i = 0; i < 84; i++) {
       final dn = todayDn - i;
       if (doneDns.contains(dn)) wd[_weekdayOfDayNumber(dn) - 1]++;
     }
     _weekdayCounts = wd;
-    // Check-ins per month, last six months (single O(|keys|) pass).
     final monthCounts = List<int>.filled(6, 0);
     final monthIndex = <String, int>{};
     for (var i = 5; i >= 0; i--) {
@@ -406,11 +369,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
     _cachedScore = _score(keys);
     _cachedBestStreak = _store.calculateBestStreak(_h.id);
     _cachedCurrentStreak = _store.calculateCurrentStreak(_h.id);
-    // Breaks.
     final days = doneDns.toList()..sort();
-    // Only the days the habit is planned for count as a break: a weekday
-    // habit is not "skipped" on Saturday and Sunday, and a met weekly or
-    // monthly plan is not skipped on its free days.
     final stored = _store.allHabits.where((x) => x.id == _h.id).firstOrNull;
     final planned = stored?.plannedDays ?? const [1, 2, 3, 4, 5, 6, 7];
     final active = List<bool>.filled(8, false);
@@ -452,13 +411,9 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
 
   Future<void> _toggle(DateTime day) async {
     await _store.toggleHabitCompletion(_h.id,
-        // The start of that logical day (noon is the previous logical day
-        // when the day starts after 12:00).
         timestamp: LogicalDateHelper.getDayStartTime(day));
   }
 
-  /// The same rule as HabitScore: daily over 30 days, weekly over 4 weeks,
-  /// monthly over 2 months.
   int _score(Set<String> keys) {
     final today = LogicalDateHelper.currentLogicalDate();
     final stored = _store.allHabits.where((x) => x.id == _h.id).firstOrNull;
@@ -485,7 +440,6 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
       archivedFrom: stored?.archivedFrom(today),
       pauses: stored?.pauseRanges ?? const [],
     );
-    // Nothing expected yet (a habit made today): no score to show.
     if (s.possible == 0) return 0;
     return (s.rate * 100).round();
   }
@@ -598,8 +552,6 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
     );
   }
 
-  /// Month calendar. Done days are filled with the habit colour; days the
-  /// weekly plan already covers are semi-transparent (a tap ticks them).
   Widget _history(Set<String> keys) {
     final today = LogicalDateHelper.currentLogicalDate();
     final todayDay = _day(today);
@@ -677,7 +629,6 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                                 color: !inMonth
                                     ? AppTheme.text3.withValues(alpha: 0.4)
                                     : done
-                                        // Readable on a light habit colour.
                                         ? (_h.accentColor.computeLuminance() > 0.5
                                             ? const Color(0xFF0B0D10)
                                             : Colors.white)
@@ -782,7 +733,6 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
         ],
       );
 
-  /// Which weekdays work best over the last 12 weeks.
   Widget _weekdays(Set<String> keys) {
     final counts = _weekdayCounts;
     final maxV = counts.reduce((a, b) => a > b ? a : b);
@@ -790,7 +740,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
     final minV = counts.reduce((a, b) => a < b ? a : b);
     final worstIdx = maxV == 0 || minV == maxV ? -1 : counts.indexOf(minV);
     const ukLong = [
-      'понеділок', 'вівторок', 'середу', 'четвер', 'пʼятницю', 'суботу', //
+      'понеділок', 'вівторок', 'середу', 'четвер', 'пʼятницю', 'суботу',
       'неділю',
     ];
     const enLong = DateNames.enWeekdaysLong;
@@ -864,7 +814,6 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
     );
   }
 
-  /// Check-ins per month for the last six months.
   Widget _months(Set<String> keys) {
     final today = LogicalDateHelper.currentLogicalDate();
     final months = [
@@ -936,7 +885,6 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
     );
   }
 
-  /// Longest and current break: how long the habit was skipped.
   Widget _breaks(Set<String> keys) {
     final longest = _longestBreak;
     final sinceLast = _sinceLast;

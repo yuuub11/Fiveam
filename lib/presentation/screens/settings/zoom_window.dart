@@ -12,16 +12,11 @@ import '../../../core/utils/zoom_scope_helper.dart';
 import '../../widgets/study_os_svg_icons.dart';
 import '../../../core/localization/date_names.dart';
 
-/// Settings → Zoom links: one link per subject or per class.
 class ZoomWindow extends StatefulWidget {
-  /// The links the Settings screen has read.
   final Map<String, String> links;
 
-  /// Subjects of the group, offered when a link is added.
   final List<String> groupSubjects;
 
-  /// The links changed here: the Settings screen keeps its copy (the KPI
-  /// window and the section list show them too).
   final ValueChanged<Map<String, String>> onLinksChanged;
 
   const ZoomWindow({
@@ -39,13 +34,11 @@ class _ZoomWindowState extends State<ZoomWindow> {
   final KpiScheduleService _kpiService = KpiScheduleService();
   late Map<String, String> _zoomLinks = Map.of(widget.links);
 
-  /// A raw lesson id used as a link key (compiled once, not per item).
   static final RegExp _rawIdRe = RegExp(r'^[0-9a-fA-F-]{16,}$');
 
   @override
   void didUpdateWidget(ZoomWindow old) {
     super.didUpdateWidget(old);
-    // The Settings screen read the links again (restore, reload).
     if (!identical(old.links, widget.links)) {
       _zoomLinks = Map.of(widget.links);
     }
@@ -58,13 +51,12 @@ class _ZoomWindowState extends State<ZoomWindow> {
   }
 
   void _showAddZoomLinkDialog() {
-    // Nothing chosen at first: the field shows a grey hint.
     String selectedSubject = '';
     final customSubjectCtrl = TextEditingController(text: selectedSubject);
     final urlCtrl = TextEditingController();
-    String selectedScope = 'ALL'; // 'ALL', 'Лек', 'Прак', 'Лаб'
-    int selectedWeek = 0; // 0 = Both weeks, 1 = Week 1, 2 = Week 2
-    int selectedDay = 0; // 0 = any day, 1..6 = Mon..Sat
+    String selectedScope = 'ALL';
+    int selectedWeek = 0;
+    int selectedDay = 0;
 
     showDfSheet<void>(
       context,
@@ -96,10 +88,8 @@ class _ZoomWindowState extends State<ZoomWindow> {
         saving = true;
         try {
 
-        // One day of the week: a key per week, any class type.
         if (selectedDay != 0) {
           final weeks = selectedWeek == 0 ? [1, 2] : [selectedWeek];
-          // One read and one write for all keys.
           final updates = <String, String>{};
           for (final w in weeks) {
             updates[KpiScheduleService.buildLessonKey(
@@ -124,9 +114,6 @@ class _ZoomWindowState extends State<ZoomWindow> {
               : KpiScheduleService.buildTypeKey(
                   type: selectedScope, name: subj);
         } else {
-          // A link for one week only. The links for both weeks stay:
-          // this key wins in its week (resolveZoomLink), and the
-          // other week keeps its link (removing it erased it).
           key = selectedScope == 'ALL'
               ? 'w${selectedWeek}_$subj'
               : KpiScheduleService.buildWeekTypeKey(
@@ -288,13 +275,11 @@ class _ZoomWindowState extends State<ZoomWindow> {
     );
   }
 
-  // 1. Zoom Links Sub-window (Supports both Adding AND Editing/Deleting!)
   Widget get _chevron => StudyOsSvgIcons.icon(StudyOsSvgIcons.chevronDownSvg,
       size: 20, color: AppTheme.text2);
 
   @override
   Widget build(BuildContext context) {
-    // Filter and deduplicate redundant internal keys (e.g. id_..., raw uuid) when a descriptive exact_ key exists
     final validEntries = _zoomLinks.entries
         .where((e) => e.value.trim().isNotEmpty && e.value.trim() != '__NONE__')
         .toList();
@@ -365,7 +350,6 @@ class _ZoomWindowState extends State<ZoomWindow> {
   }
 
   Widget _linkRow(String rawKey, String link) {
-    // "Subject (type, week)": the part in brackets goes to the second line.
     final label = ZoomScopeHelper.formatKeyToLabel(rawKey);
     final cut = label.endsWith(')') ? label.lastIndexOf(' (') : -1;
     final name = cut < 0 ? label : label.substring(0, cut);
@@ -393,10 +377,7 @@ class _ZoomWindowState extends State<ZoomWindow> {
     )) {
       return;
     }
-    // The key and its lesson-id copies: one
-    // write for all of them.
     final removed = <String, String>{rawKey: ''};
-    // Only of the same subject: other classes may share the address.
     final subject = rawKey.split('_').last.trim();
     for (final entry in _zoomLinks.entries) {
       if (entry.value.trim() == link.trim() &&

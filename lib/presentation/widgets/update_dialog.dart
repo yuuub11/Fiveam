@@ -2,14 +2,13 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/utils/error_log.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/services/update_service.dart';
 import 'app_toast.dart';
 import 'df_ui.dart';
 
-/// The update dialog. "Later" hides an optional update until a newer one; a
-/// required update comes back at the next start, and sync stays off.
 Future<void> showUpdateDialog(
   BuildContext context,
   UpdateLevel level,
@@ -21,7 +20,6 @@ Future<void> showUpdateDialog(
   final canOpen = kIsWeb || release.url.isNotEmpty;
   final update = await showAppDialog<bool>(
     context: context,
-    // A required update must be read: no closing by a tap outside.
     barrierDismissible: !required,
     builder: (ctx) => DfDialog(
       title: required
@@ -64,18 +62,18 @@ Future<void> showUpdateDialog(
     ),
   );
   if (update != true) {
-    // "Later" or a tap outside: an optional version is not asked again.
     if (!required) await UpdateService().skip(release.latestBuild);
     return;
   }
   var opened = false;
   try {
     opened = kIsWeb
-        // The web app updates itself on the server: a reload loads it.
         ? await launchUrl(Uri.base, webOnlyWindowName: '_self')
         : await launchUrl(Uri.parse(release.url),
             mode: LaunchMode.externalApplication);
-  } catch (_) {}
+  } catch (e, st) {
+    ErrorLog.note('UPDATE OPEN', e, st);
+  }
   if (opened || !context.mounted) return;
   AppToast.show(
       context,

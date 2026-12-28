@@ -30,7 +30,7 @@ class KpiHubScreen extends StatefulWidget {
 class _KpiHubScreenState extends State<KpiHubScreen>
     with SingleTickerProviderStateMixin, DfShownOnly<KpiHubScreen>
     implements DfCreatesItems, DfShowsMainView {
-  late int _activeSubTab; // 0: Розклад пар, 1: Завдання дисциплін
+  late int _activeSubTab;
   final GlobalKey<ScheduleScreenState> _scheduleKey =
       GlobalKey<ScheduleScreenState>();
   final GlobalKey<TasksScreenState> _tasksKey = GlobalKey<TasksScreenState>();
@@ -55,17 +55,12 @@ class _KpiHubScreenState extends State<KpiHubScreen>
             .animate(curved);
     SettingsService().addListener(_onSettingsChanged);
     SubjectTasksService().addListener(_onSettingsChanged);
-    // A renamed KPI tab (Personalization) shows its new title at once.
     UiPrefsService().addListener(_onSettingsChanged);
-    // (Settings are loaded in main() before the first frame: no reload.)
-    // The week number in the subtitle comes from the schedule screen, which
-    // exists only after the first frame: build once more then.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) setState(() {});
     });
   }
 
-  /// Widget tap: the class schedule, today.
   @override
   void showMainView() {
     _switchSubTab(0);
@@ -88,12 +83,10 @@ class _KpiHubScreenState extends State<KpiHubScreen>
     super.dispose();
   }
 
-  // Hidden tab: rebuilt when shown (build reads TickerMode).
   void _onSettingsChanged() => whenShown(_rebuild);
 
   void _rebuild() => setState(() {});
 
-  /// Called by the shell "+" button: exam in the session view, otherwise a KPI task.
   @override
   void openCreate() {
     final sched = _scheduleKey.currentState;
@@ -116,17 +109,12 @@ class _KpiHubScreenState extends State<KpiHubScreen>
           top: tr('тиж', 'week'),
           main: '$w',
           selected: week == w,
-          // The dot marks the study week that goes on now.
           dots: sched?.currentKpiWeek == w ? 1 : 0,
           semantic: tr('Тиждень $w', 'Week $w'),
           onTap: () => _scheduleKey.currentState?.switchWeek(w),
         );
 
-    // Ring: KPI tasks due this week that are done (like the Plan ring).
-    // The calendar day, as the class schedule and its week number: classes
-    // change at 00:00, so the ring changes weeks with them.
     final today = LogicalDateHelper.currentCalendarDate();
-    // Calendar days, not hours: a DST week has 167 or 169 hours.
     final weekStart = LogicalDateHelper.mondayOf(today);
     final weekEnd = LogicalDateHelper.addDays(weekStart, 7);
     var activeCount = 0;
@@ -171,7 +159,6 @@ class _KpiHubScreenState extends State<KpiHubScreen>
                               const SizedBox(width: 6),
                             ],
                             if (groupCode.isNotEmpty) ...[
-                              // On a phone: pull the list down.
                               if (desk)
                                 DfIconButton(
                                 svg: StudyOsSvgIcons.refreshSvg,

@@ -32,18 +32,14 @@ import '../../../data/services/app_data_service.dart';
 import '../../../data/services/google_token_manager.dart';
 import '../../../data/services/cloud_kv_service.dart';
 
-/// Settings → Sync: cloud account, calendars, Obsidian export. The Google
-/// sign-in is a callback of the Settings screen.
 class SyncWindow extends StatefulWidget {
   final TextEditingController vaultController;
 
-  /// A text field changed: the screen saves the fields a moment later.
   final VoidCallback onFieldEdited;
   final Future<void> Function({bool chooseAccount}) onConnectGoogle;
   final Future<void> Function() onDisconnectGoogle;
   final Future<void> Function() onSyncGoogle;
 
-  /// Before and after the data on this device is cleared (see BackupWindow).
   final VoidCallback beforeReplace;
   final Future<void> Function() afterReplace;
 
@@ -96,7 +92,6 @@ class _SyncWindowState extends State<SyncWindow> {
 
   void _onSettings() {
     if (!mounted) return;
-    // Another calendar account or target: its calendar list is read again.
     final sig = _calendarSigOf(_settings);
     setState(() {
       if (sig != _calendarSig) {
@@ -106,7 +101,6 @@ class _SyncWindowState extends State<SyncWindow> {
     });
   }
 
-  /// Deletes the cloud account and every synced record (Google Play
   /// requires in-app account deletion). Data on this device stays.
   Future<void> _deleteCloudAccount(CloudAuthService auth) async {
     final ok = await AppConfirmDialog.show(
@@ -135,7 +129,6 @@ class _SyncWindowState extends State<SyncWindow> {
           .saveSettings(_settings.copyWith(obsidianVaultPath: vaultText));
     }
 
-    // The three reads at the same time.
     final loaded = await Future.wait<Object>([
       _kpiService.fetchSchedule(groupId: _settings.groupId),
       _tasksService.getAllTasks(),
@@ -197,7 +190,6 @@ class _SyncWindowState extends State<SyncWindow> {
 
   bool _exporting = false;
 
-  /// One export at a time: a second tap while it runs does nothing.
   Future<void> _once(Future<void> Function() job) async {
     if (_exporting) return;
     _exporting = true;
@@ -209,7 +201,6 @@ class _SyncWindowState extends State<SyncWindow> {
   }
 
   Future<void> _triggerObsidianExport() async {
-    // The report is about the logical day (05:00 start), like its tasks.
     final now = LogicalDateHelper.currentLogicalDate();
     final md = await _buildTodayObsidianMarkdown(now);
     final saved = await _obsidianService.exportReport(
@@ -233,7 +224,6 @@ class _SyncWindowState extends State<SyncWindow> {
   }
 
   Future<void> _launchDirectObsidianApp() async {
-    // The report is about the logical day (05:00 start), like its tasks.
     final now = LogicalDateHelper.currentLogicalDate();
     final md = await _buildTodayObsidianMarkdown(now);
     final launched = await _obsidianService.launchInObsidianApp(
@@ -259,8 +249,6 @@ class _SyncWindowState extends State<SyncWindow> {
     }
   }
 
-  /// Sign-out on a shared device: the cloud and Google Calendar keep
-  /// everything, this device keeps nothing.
   Future<void> _signOutAndClear() async {
     widget.beforeReplace();
     final afterReplace = widget.afterReplace;
@@ -318,10 +306,9 @@ class _SyncWindowState extends State<SyncWindow> {
           (counts['slots'] ?? 0) +
           (counts['habits'] ?? 0) +
           (counts['logs'] ?? 0) +
-          (counts['subjects'] ?? 0); // KPI tasks were left out of the total
+          (counts['subjects'] ?? 0);
       if (!mounted) return;
       if (syncService.lastSyncFailed) {
-        // Part of the sync failed: say so, not "Synced: 0".
         AppToast.showError(
           context,
           SyncService.lastError.value ??
@@ -345,7 +332,6 @@ class _SyncWindowState extends State<SyncWindow> {
     }
   }
 
-  // 2. Sync Sub-window
   @override
   Widget build(BuildContext context) {
     final st = _settings;
@@ -451,9 +437,7 @@ class _SyncWindowState extends State<SyncWindow> {
                             ? tr('Виходимо…', 'Signing out…')
                             : tr('Вийти', 'Sign out'),
                         onTap: () async {
-                          // A second tap while signing out does nothing.
                           if (_signingOut) return;
-                          // One tap must not sign out by mistake.
                           var clear = false;
                           final sure = await showAppDialog<bool>(
                             context: context,
@@ -502,9 +486,6 @@ class _SyncWindowState extends State<SyncWindow> {
                           if (sure != true || !mounted || _signingOut) return;
                           setState(() => _signingOut = true);
                           try {
-                            // Unsent changes go to this account first: the
-                            // next one starts clean. A sync still running
-                            // stops itself.
                             var syncFailed = false;
                             try {
                               await SyncService()
@@ -576,7 +557,6 @@ class _SyncWindowState extends State<SyncWindow> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // A failed sync is not a disaster: the data is here.
                         DfRowText(
                           title: err == null
                               ? tr('Синхронізацію увімкнено', 'Sync is on')
@@ -640,8 +620,6 @@ class _SyncWindowState extends State<SyncWindow> {
             );
           },
         ),
-        // Signed in or not: the web app is always signed in here, and a
-        // change made offline can still be lost.
         if (kIsWeb)
           ValueListenableBuilder<bool?>(
             valueListenable: RecordStore.webStoragePersisted,
@@ -670,7 +648,6 @@ class _SyncWindowState extends State<SyncWindow> {
           onChanged: pickTarget,
           items: [
             const DfSeg('google', 'Google'),
-            // Windows and web have no phone calendar.
             if (PhoneCalendarService.supported || target == 'device')
               DfSeg('device', tr('Телефон', 'Phone')),
             DfSeg('none', tr('Вимк.', 'Off')),
@@ -721,8 +698,6 @@ class _SyncWindowState extends State<SyncWindow> {
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: FutureBuilder<List<CalendarInfo>>(
-                // Only once the list is opened: a closed fold still builds
-                // its child, and the request must not run on every visit.
                 future: _calendarsOpen
                     ? (_calendarsFuture ??=
                         ExternalCalendarService().loadCalendars())
@@ -756,8 +731,6 @@ class _SyncWindowState extends State<SyncWindow> {
                                 style: TextStyle(
                                     fontSize: 14, color: AppTheme.text2)),
                           ),
-                          // An empty list can be a network error: load
-                          // it again on request (the result is cached).
                           if (!needsSignIn)
                             DfLink(
                               tr('Повторити', 'Retry'),
@@ -769,8 +742,6 @@ class _SyncWindowState extends State<SyncWindow> {
                     );
                   }
                   final svc = ExternalCalendarService();
-                  // The service notifies as soon as a calendar is switched,
-                  // so the switches move at once (the events reload after).
                   return ListenableBuilder(
                     listenable: svc,
                     builder: (context, _) => Column(

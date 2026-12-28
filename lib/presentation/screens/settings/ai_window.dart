@@ -11,16 +11,11 @@ import '../../widgets/app_confirm_dialog.dart';
 import '../../widgets/app_toast.dart';
 import '../../widgets/study_os_svg_icons.dart';
 
-/// Settings → AI: the user's own key and the language of voice notes.
-/// The key field belongs to the Settings screen (it saves all text fields
-/// together, 500 ms after the last key): it comes in with its callbacks.
 class AiWindow extends StatefulWidget {
   final TextEditingController keyController;
 
-  /// The key text changed: the screen saves it a moment later.
   final VoidCallback onKeyEdited;
 
-  /// Drops that waiting save (the key is saved at once).
   final VoidCallback cancelKeySave;
 
   const AiWindow({
@@ -42,7 +37,6 @@ class _AiWindowState extends State<AiWindow> {
   void initState() {
     super.initState();
     _settingsService.addListener(_onSettings);
-    // "Change the key" was left without a new one: the saved key is back.
     if (widget.keyController.text.trim().isEmpty) {
       widget.keyController.text = _settings.geminiApiKey ?? '';
     }
@@ -58,7 +52,6 @@ class _AiWindowState extends State<AiWindow> {
     if (mounted) setState(() {});
   }
 
-  /// A new key is being typed over the saved one.
   bool _editing = false;
   bool _hidden = true;
 
@@ -70,7 +63,6 @@ class _AiWindowState extends State<AiWindow> {
 
   Future<void> _saveKey(String key) async {
     widget.cancelKeySave();
-    // A model of another service would fail with this key.
     final keep = GeminiVoiceService.modelsFor(key)
         .contains(_settings.customAiModel);
     await _settingsService.saveSettings(_settings.copyWith(
@@ -152,7 +144,6 @@ class _AiWindowState extends State<AiWindow> {
             obscureText: _hidden,
             onChanged: (v) {
               setState(() => _editing = true);
-              // Saved once typing pauses, not on every letter.
               if (AiConsent.isKnownKey(v)) widget.onKeyEdited();
             },
             style: TextStyle(color: AppTheme.text, fontSize: 16),

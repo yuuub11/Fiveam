@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/localization/app_strings.dart';
 
-/// A time picker with iOS-style wheels in the app's sheet.
 class CupertinoWheelTimePicker extends StatefulWidget {
   final TimeOfDay initialTime;
   final String title;
@@ -16,22 +15,17 @@ class CupertinoWheelTimePicker extends StatefulWidget {
     required this.title,
   });
 
-  /// Snaps a time to the next top-of-hour.
-  /// E.g., 02:41 -> 03:00; 02:00 -> 02:00.
   static TimeOfDay snapToNextHour(TimeOfDay time) {
     if (time.minute == 0) return time;
     final nextH = (time.hour + 1) % 24;
     return TimeOfDay(hour: nextH, minute: 0);
   }
 
-  /// Adds 1 hour to a given time.
-  /// E.g., 03:15 -> 04:15.
   static TimeOfDay addOneHour(TimeOfDay time) {
     final nextH = (time.hour + 1) % 24;
     return TimeOfDay(hour: nextH, minute: time.minute);
   }
 
-  /// Displays the Cupertino Wheel Time Picker in a modal bottom sheet.
   static Future<TimeOfDay?> show(
     BuildContext context, {
     required TimeOfDay initialTime,
@@ -59,7 +53,6 @@ class _CupertinoWheelTimePickerState extends State<CupertinoWheelTimePicker> {
   void initState() {
     super.initState();
     _selectedTime = widget.initialTime;
-    // A fixed day with no clock change: on a DST day 02:30 may not exist.
     _initialDateTime = DateTime(
       2000,
       1,
@@ -71,7 +64,6 @@ class _CupertinoWheelTimePickerState extends State<CupertinoWheelTimePicker> {
 
   @override
   Widget build(BuildContext context) {
-    // Always 24-hour time, no AM/PM.
     const is24h = true;
 
     return DfSheetBody(

@@ -1,11 +1,9 @@
+import '../../core/utils/error_log.dart';
 import '../../core/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'df_ui.dart';
 import 'study_os_svg_icons.dart';
 
-/// Floating, auto-dismissing toast notifications that never get stuck,
-/// never block the bottom navigation bar or floating action buttons,
-/// and schedule safely post-frame to prevent Web layout/animation deadlocks.
 class AppToast {
   static final GlobalKey<ScaffoldMessengerState> rootScaffoldMessengerKey =
       GlobalKey<ScaffoldMessengerState>();
@@ -19,15 +17,12 @@ class AppToast {
     IconData? icon,
     String? svg,
   }) {
-    // Design toast (inverted plaque, rise + fade). SnackBar is kept only for toasts with an action.
     if (action == null) {
       final toastCtx =
           context.mounted ? context : rootScaffoldMessengerKey.currentContext;
       if (toastCtx != null && toastCtx.mounted) {
         DfToast.show(toastCtx, message,
             duration: duration,
-            // Every kind keeps its icon; an error shows it in red, the
-            // others in the toast's text colour.
             svg: svg,
             iconColor: backgroundColor == AppTheme.danger ? AppTheme.danger : null);
         return;
@@ -37,7 +32,9 @@ class AppToast {
     if (context.mounted) {
       try {
         capturedMessenger = ScaffoldMessenger.maybeOf(context);
-      } catch (_) {}
+      } catch (e, st) {
+        ErrorLog.note('TOAST', e, st);
+      }
     }
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -45,7 +42,6 @@ class AppToast {
           capturedMessenger ?? rootScaffoldMessengerKey.currentState;
       if (messenger == null || !messenger.mounted) return;
 
-      // Safely clear all queued snackbars to prevent backlogs
       messenger.clearSnackBars();
 
       SnackBarAction? safeAction;
@@ -60,7 +56,9 @@ class AppToast {
             try {
               messenger.hideCurrentSnackBar(
                   reason: SnackBarClosedReason.action);
-            } catch (_) {}
+            } catch (e, st) {
+              ErrorLog.note('TOAST', e, st);
+            }
             action.onPressed();
           },
         );
@@ -106,11 +104,12 @@ class AppToast {
         ),
       );
 
-      // Force guaranteed dismissal fallback after duration + 300ms
       Future.delayed(duration + const Duration(milliseconds: 300), () {
         try {
           controller.close();
-        } catch (_) {}
+        } catch (e, st) {
+          ErrorLog.note('TOAST', e, st);
+        }
       });
     });
   }
