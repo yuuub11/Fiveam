@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../../core/utils/run_limited.dart';
+import 'device_calendar_gateway.dart' show EventRemovedByUser;
 import 'google_token_manager.dart';
 import '../../core/utils/error_log.dart';
 
@@ -67,43 +68,46 @@ class GoogleCalendarRest {
       : '$eventsBase/primary/events/${Uri.encodeComponent(id)}'
           '?conferenceDataVersion=1');
 
-  /// Creates or updates an event on the primary calendar. Returns its id, or
-  /// null on failure.
-  /// [payload]: the full event; an empty value clears the field. [knownId]:
-  /// the saved id. [fixedId]: for a new event, so a retry gives 409, not a
-  /// second event. [createOnly]: sent only with a new event (Meet).
   Future<String?> upsert({
     required String token,
     required String fixedId,
     String? knownId,
     required Map<String, dynamic> payload,
     Map<String, dynamic> createOnly = const {},
+    bool restore = true,
   }) async {
+    Future<http.Response> write(String bearer) =>
+        _write(bearer, fixedId, knownId, payload, createOnly, restore);
     try {
       var bearer = token;
-      var res = await _write(bearer, fixedId, knownId, payload, createOnly);
+      var res = await write(bearer);
       // Too many requests: wait and try again (1 s, then 3 s). The fixed
       // id keeps a repeat from making a second event.
       for (final wait in const [1, 3]) {
         if (!isRateLimited(res.statusCode, res.body)) break;
         await Future<void>.delayed(Duration(seconds: wait) * backoffScale);
-        res = await _write(bearer, fixedId, knownId, payload, createOnly);
+        res = await write(bearer);
       }
       if (res.statusCode == 401) {
         final fresh = await _token(forceRefresh: true, rejected: bearer);
         if (fresh != null && fresh.isNotEmpty && fresh != bearer) {
           bearer = fresh;
-          res = await _write(bearer, fixedId, knownId, payload, createOnly);
+          res = await write(bearer);
         }
       }
       if (res.statusCode >= 200 && res.statusCode < 300) {
         final decoded = jsonDecode(res.body);
+        if (!restore && decoded is Map && decoded['status'] == 'cancelled') {
+          throw const EventRemovedByUser();
+        }
         if (decoded is Map && decoded['id'] != null) {
           return decoded['id'].toString();
         }
       } else {
         _log('[GOOGLE REST CALENDAR ERROR] HTTP ${res.statusCode}');
       }
+    } on EventRemovedByUser {
+      rethrow;
     } catch (e) {
       ErrorLog.note('GOOGLE REST CALENDAR EXCEPTION', e);
     }
@@ -116,16 +120,17 @@ class GoogleCalendarRest {
     String? knownId,
     Map<String, dynamic> payload,
     Map<String, dynamic> createOnly,
+    bool restore,
   ) async {
     final headers = _headers(bearer);
+    final status = {if (restore) 'status': 'confirmed'};
     if (isGoogleEventId(knownId)) {
-      // 'confirmed': an event the user deleted in Google Calendar stays
-      // as "cancelled"; an edit in the app shows it again.
       final r = await _http
           .patch(_eventUri(knownId!.trim()),
               headers: headers,
-              body: jsonEncode({...payload, 'status': 'confirmed'}))
+              body: jsonEncode({...payload, ...status}))
           .timeout(_timeout);
+      if (r.statusCode == 410 && !restore) throw const EventRemovedByUser();
       // Gone for good: make it again.
       if (r.statusCode != 404 && r.statusCode != 410) return r;
     }
@@ -138,12 +143,10 @@ class GoogleCalendarRest {
         .post(_eventUri(), headers: headers, body: jsonEncode(create))
         .timeout(_timeout);
     if (r.statusCode == 409) {
-      // Made before (maybe deleted since): update and restore it.
       r = await _http
           .patch(_eventUri(fixedId),
               headers: headers,
-              body: jsonEncode(
-                  {...payload, ...createOnly, 'status': 'confirmed'}))
+              body: jsonEncode({...payload, ...createOnly, ...status}))
           .timeout(_timeout);
     }
     return r;

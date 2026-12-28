@@ -86,7 +86,7 @@ class SecretStore {
       if (old != null && old.isNotEmpty) return old;
       final id = make();
       await _storage.write(key: _deviceIdKey, value: id);
-      return id;
+      return await _storage.read(key: _deviceIdKey) ?? id;
     } catch (e) {
       ErrorLog.note('SECRET STORE DEVICE ID', e);
       return null;

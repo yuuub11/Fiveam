@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../core/utils/error_log.dart';
+import '../../core/utils/logical_date_helper.dart';
 import '../db/record_store.dart';
 
 /// A calendar event to delete: the plan item it was made from and its day.
@@ -20,11 +21,17 @@ class CalendarOutbox {
   final Map<String, int> _writes = {}; // plan item id -> queued at (ms)
   final Map<String, PendingEventDelete> _deletes = {}; // by event id
 
+  final Set<String> _restores = {};
+
+  final Map<String, String> _removed = {};
+
   List<String> get writes => _writes.keys.toList();
   Map<String, PendingEventDelete> get deletes => Map.of(_deletes);
 
   bool hasWrite(String slotId) => _writes.containsKey(slotId);
   bool hasDelete(String eventId) => _deletes.containsKey(eventId);
+  bool restores(String slotId) => _restores.contains(slotId);
+  bool isRemoved(String slotId) => _removed.containsKey(slotId);
 
   Future<void> _saving = Future.value();
 
@@ -32,15 +39,26 @@ class CalendarOutbox {
     await _saving;
     _writes.clear();
     _deletes.clear();
-    final from = (now ?? DateTime.now())
-        .subtract(const Duration(days: keepDays))
-        .millisecondsSinceEpoch;
+    _restores.clear();
+    _removed.clear();
+    final oldest =
+        (now ?? DateTime.now()).subtract(const Duration(days: keepDays));
+    final from = oldest.millisecondsSinceEpoch;
     try {
       final m = jsonDecode(await RecordStore.readText(key) ?? '{}');
       if (m is! Map) return;
       if (m['writes'] case final Map w) {
         w.forEach((id, at) {
           if (at is int && at >= from) _writes['$id'] = at;
+        });
+      }
+      if (m['restores'] case final List r) {
+        _restores.addAll(r.whereType<String>().where(_writes.containsKey));
+      }
+      if (m['removed'] case final Map r) {
+        final day = LogicalDateHelper.formatKey(oldest);
+        r.forEach((id, on) {
+          if (on is String && on.compareTo(day) >= 0) _removed['$id'] = on;
         });
       }
       if (m['deletes'] case final Map d) {
@@ -56,11 +74,8 @@ class CalendarOutbox {
     }
   }
 
-  /// The item is there again or changed: its event must not be deleted.
-  /// [retry]: the same change is sent again. It keeps its first time, so one
-  /// that always fails is dropped after [keepDays], and goes to the end, so
-  /// it does not hold the others.
-  void addWrite(String slotId, {bool retry = false}) {
+  void addWrite(String slotId, {bool retry = false, bool restore = false}) {
+    if (restore) _restores.add(slotId);
     _deletes.removeWhere((_, d) => d.slotId == slotId);
     final first = _writes.remove(slotId);
     _writes[slotId] = (retry ? first : null) ?? _now();
@@ -70,6 +85,8 @@ class CalendarOutbox {
   void addDelete(String eventId,
       {required String slotId, required String day, bool retry = false}) {
     _writes.remove(slotId);
+    _restores.remove(slotId);
+    _removed.remove(slotId);
     final first = _deletes.remove(eventId)?.at;
     _deletes[eventId] =
         (slotId: slotId, day: day, at: (retry ? first : null) ?? _now());
@@ -79,7 +96,18 @@ class CalendarOutbox {
   static int _now() => DateTime.now().millisecondsSinceEpoch;
 
   void doneWrite(String slotId) {
+    _restores.remove(slotId);
     if (_writes.remove(slotId) != null) _save();
+  }
+
+  void markRemoved(String slotId, String day) {
+    if (_removed[slotId] == day) return;
+    _removed[slotId] = day;
+    _save();
+  }
+
+  void clearRemoved(String slotId) {
+    if (_removed.remove(slotId) != null) _save();
   }
 
   void doneDelete(String eventId) {
@@ -87,9 +115,11 @@ class CalendarOutbox {
   }
 
   void clear() {
-    if (_writes.isEmpty && _deletes.isEmpty) return;
+    if (_writes.isEmpty && _deletes.isEmpty && _removed.isEmpty) return;
     _writes.clear();
     _deletes.clear();
+    _restores.clear();
+    _removed.clear();
     _save();
   }
 
@@ -101,10 +131,12 @@ class CalendarOutbox {
       try {
         await RecordStore.writeText(
           key,
-          _writes.isEmpty && _deletes.isEmpty
+          _writes.isEmpty && _deletes.isEmpty && _removed.isEmpty
               ? null
               : jsonEncode({
                   'writes': _writes,
+                  'restores': [..._restores],
+                  'removed': _removed,
                   'deletes': {
                     for (final e in _deletes.entries)
                       e.key: {

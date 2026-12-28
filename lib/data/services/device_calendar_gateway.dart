@@ -94,6 +94,10 @@ class DeviceEventDraft {
 
 enum DeviceUpdateResult { updated, gone, failed }
 
+class EventRemovedByUser implements Exception {
+  const EventRemovedByUser();
+}
+
 /// Access to the phone calendar. The app uses only this class, so the
 /// calendar package can change without changes in the services. Tests set
 /// [instance] to a fake.
@@ -128,9 +132,8 @@ abstract class DeviceCalendarGateway {
   /// True also when the event was already gone.
   Future<bool> deleteEvent(String eventId);
 
-  /// Updates [eventId], or makes a new event when it is null or was deleted by
-  /// the user. Null on another failure: a second event would be a duplicate.
-  Future<String?> saveEvent(DeviceEventDraft draft, {String? eventId}) async {
+  Future<String?> saveEvent(DeviceEventDraft draft,
+      {String? eventId, bool restore = true}) async {
     final id = eventId?.trim();
     if (id != null && id.isNotEmpty) {
       switch (await updateEvent(id, draft)) {
@@ -139,7 +142,7 @@ abstract class DeviceCalendarGateway {
         case DeviceUpdateResult.failed:
           return null;
         case DeviceUpdateResult.gone:
-          break;
+          if (!restore) throw const EventRemovedByUser();
       }
     }
     return createEvent(draft);

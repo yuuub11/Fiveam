@@ -1,0 +1,228 @@
+import 'package:daily_tracker_app/data/services/app_data_service.dart';
+import 'package:daily_tracker_app/data/services/habits_storage_service.dart';
+import 'package:daily_tracker_app/data/services/subject_tasks_service.dart';
+import 'package:daily_tracker_app/data/services/sync_service.dart';
+import 'package:daily_tracker_app/data/services/tasks_storage_service.dart';
+import 'package:daily_tracker_app/core/utils/logical_date_helper.dart';
+import 'package:daily_tracker_app/domain/models/planner_entities.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'two_device_fixture.dart';
+
+TaskItem _task(String id, [String day = '2026-12-28']) => TaskItem(
+    id: id, title: 'Task $id', logicalDate: day, updatedAt: DateTime.now());
+
+ScheduleSlotItem _slot(String id) => ScheduleSlotItem(
+      id: id,
+      logicalDate: '2026-12-28',
+      startTime: '12:00',
+      endTime: '13:00',
+      title: id,
+      category: '',
+      iconCodePoint: 0,
+      colorHex: '#4F6BFF',
+    );
+
+StoredHabit _habit(String id) => StoredHabit(
+      id: id,
+      title: 'Habit $id',
+      category: '',
+      colorHex: '#4f6bff',
+      iconCodePoint: 1,
+      repeatType: 'Weekly',
+      frequency: 3,
+      createdAt: DateTime(2026, 12, 1, 12),
+    );
+
+Future<bool> Function() _restore(String backup) =>
+    () => AppDataService().restoreFullBackupJson(backup);
+
+Future<String> Function() _work(String id) => () async {
+      final day =
+          LogicalDateHelper.formatKey(LogicalDateHelper.currentLogicalDate());
+      await TasksStorageService().addTask(_task(id, day));
+      await HabitsStorageService().toggleHabitCompletion('h');
+      return day;
+    };
+
+void main() {
+  late FakeCloud cloud;
+  late Device a, b;
+
+  setUp(() async {
+    cloud = await FakeCloud.start();
+    final now = DateTime(2026, 12, 28, 12);
+    [a, b] = await Future.wait([Device.start(cloud, now), Device.start(cloud, now)]);
+  });
+  tearDown(() async {
+    a.stop();
+    b.stop();
+    await cloud.stop();
+  });
+
+  Future<void> both() async {
+    for (final d in [a, b, a]) {
+      expect(await d.sync(), isTrue);
+    }
+    expect(await b.state(), await a.state());
+  }
+
+  Future<void> fill() => a.on(() async {
+        final t = TasksStorageService();
+        for (final id in ['1', '2', '3', '4']) {
+          await t.addTask(_task(id));
+        }
+        await t.addScheduleSlot(_slot('p1'));
+        await t.addScheduleSlot(_slot('p2'));
+        final h = HabitsStorageService();
+        await h.addHabit(_habit('h'));
+        for (final d in [22, 24, 26]) {
+          await h.toggleHabitCompletion('h',
+              timestamp: DateTime(2026, 12, d, 12));
+        }
+        await SubjectTasksService().addTask(SubjectTask(
+            id: 's',
+            subjectName: 'Physics',
+            title: 'Lab',
+            dueDate: DateTime(2026, 12, 30),
+            createdAt: DateTime(2026, 12, 20)));
+      });
+
+  test('all kinds reach the other device, and its changes come back',
+      () async {
+    await fill();
+    await both();
+    expect(await b.state(), hasLength(8));
+    expect((await b.state()).firstWhere((s) => s.startsWith('habit')),
+        endsWith(' 3/3'));
+
+    await b.on(() async {
+      final t = TasksStorageService();
+      await t.toggleTask('1');
+      await t.deleteTask('2');
+      await t.deleteScheduleSlot('p2');
+      await HabitsStorageService().toggleHabitCompletion('h');
+      await SubjectTasksService()
+          .updateTaskStatus('s', SubjectTaskStatus.completed);
+    });
+    await both();
+    final s = await a.state();
+    expect(s, contains('task 1 Task 1 2026-12-28 true'));
+    expect(s.where((x) => x.startsWith('task 2') || x.startsWith('slot p2')),
+        isEmpty);
+    expect(s, contains('subject s Lab completed'));
+    expect(s.firstWhere((x) => x.startsWith('habit')), endsWith(' 4/4'));
+  });
+
+  test('offline changes on both devices meet, the newest edit wins', () async {
+    await fill();
+    await both();
+    await a.offline();
+    await b.offline();
+    await a.on(() async {
+      final t = TasksStorageService();
+      await t.addTask(_task('a'));
+      await t.deleteTask('3');
+      await t.updateScheduleSlot(t.slotById('p1')!.copyWith(title: 'From A'));
+      await t.updateTask(t.allTasks
+          .firstWhere((x) => x.id == '4')
+          .copyWith(title: 'Old A', updatedAt: DateTime.now()));
+      await HabitsStorageService().toggleHabitCompletion('h',
+          timestamp: DateTime(2026, 12, 27, 12));
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await b.on(() async {
+      final t = TasksStorageService();
+      await t.addTask(_task('b'));
+      await t.updateTask(t.allTasks
+          .firstWhere((x) => x.id == '4')
+          .copyWith(title: 'New B', updatedAt: DateTime.now()));
+      final h = HabitsStorageService();
+      await h.toggleHabitCompletion('h');
+      await h.toggleHabitCompletion('h', timestamp: DateTime(2026, 12, 22, 12));
+    });
+    await b.online();
+    expect(await b.sync(), isTrue);
+    await a.online();
+    await both();
+    final s = await a.state();
+    expect(s, contains('task a Task a 2026-12-28 false'));
+    expect(s, contains('task b Task b 2026-12-28 false'));
+    expect(s, contains('task 4 New B 2026-12-28 false'));
+    expect(s.where((x) => x.startsWith('task 3')), isEmpty);
+    expect(s, contains('slot p1 From A 2026-12-28 12:00 false'));
+    expect(s.firstWhere((x) => x.startsWith('habit')),
+        contains('2026-12-24,2026-12-26,2026-12-27,2026-12-28'));
+    expect(await b.state(), s);
+  });
+
+  test('a sync the server cut off loses nothing', () async {
+    await a.offline();
+    await fill();
+    await a.online();
+    for (var ok = 1; ok <= 6; ok++) {
+      cloud.failAfter = ok;
+      await a.sync();
+    }
+    cloud.failAfter = null;
+    await both();
+    expect(await b.state(), hasLength(8));
+  });
+
+  test('a restore keeps the newer cloud records and returns deleted ones',
+      () async {
+    await fill();
+    await both();
+    final backup =
+        await a.on(() => AppDataService().exportFullBackupJson());
+    await b.on(() async {
+      await TasksStorageService().addTask(_task('later'));
+      await TasksStorageService().deleteTask('2');
+      await HabitsStorageService().toggleHabitCompletion('h');
+    });
+    await both();
+    expect(cloud.ids('tasks'), {'1', '3', '4', 'later'});
+    expect(
+        await a.on(_restore(backup)), isTrue);
+    await a.on(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await both();
+    final s = await b.state();
+    expect(s.where((x) => x.startsWith('task')), hasLength(5));
+    expect(s.where((x) => x.startsWith('task 2')), hasLength(1));
+    expect(s.firstWhere((x) => x.startsWith('habit')), contains('2026-12-28'));
+  });
+
+  test('a restore on a clean device', () async {
+    await fill();
+    final backup =
+        await a.on(() => AppDataService().exportFullBackupJson());
+    await b.offline();
+    expect(
+        await b.on(_restore(backup)), isTrue);
+    expect(await b.state(), await a.state());
+  });
+
+  test('04:50 is still yesterday, 05:10 is today, on both devices', () async {
+    await a.on(() async => HabitsStorageService().addHabit(_habit('h')));
+    await both();
+    await a.clock(DateTime(2026, 12, 29, 4, 50));
+    await b.clock(DateTime(2026, 12, 29, 5, 10));
+    expect(await a.on(_work('night')), '2026-12-28');
+    await a.sync();
+    await b.sync();
+    expect(
+        await b.on(() async =>
+            HabitsStorageService().isCompletedToday('h')),
+        isFalse);
+    expect(await b.on(_work('morning')), '2026-12-29');
+    await a.clock(DateTime(2026, 12, 29, 5, 10));
+    await both();
+    final s = await a.state();
+    expect(s, contains('task night Task night 2026-12-28 false'));
+    expect(s, contains('task morning Task morning 2026-12-29 false'));
+    expect(s.firstWhere((x) => x.startsWith('habit')),
+        contains('2026-12-28,2026-12-29 2/2'));
+    expect(
+        await a.on(() async => SyncService().lastSyncFailed), isFalse);
+  });
+}

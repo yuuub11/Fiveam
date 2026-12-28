@@ -68,6 +68,7 @@ class BackupService {
         k.startsWith('google_calendar_token_good_') ||
         k.startsWith('exam_calendar_event_ids_') ||
         k.startsWith('habit_calendar_event_ids_') ||
+        k.startsWith('task_calendar_event_ids_') ||
         k == 'remembered_google_accounts_list' ||
         // Sync state of this device (older versions kept it in prefs).
         k == 'sync_hashes_v1' ||

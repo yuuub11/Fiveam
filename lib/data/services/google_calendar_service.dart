@@ -423,13 +423,10 @@ class GoogleCalendarService {
             }
           : const {};
 
-  /// Creates or updates the event of a plan item in the chosen calendar.
-  /// Google mode: no phone copy after a failed REST write (Google may have the
-  /// event); a copy is made only without a token, and the next write deletes
-  /// it. [phoneTarget]: the calendar a batch resolved once.
   Future<String?> createOrUpdateSlotEvent({
     required ScheduleSlotItem slot,
     int leadMinutes = 10,
+    bool restore = false,
     Future<DeviceCalendarInfo?> Function()? phoneTarget,
   }) async {
     final settings = SettingsService().cachedSettings;
@@ -449,6 +446,7 @@ class GoogleCalendarService {
           knownId: oldIsGoogle ? oldId : null,
           payload: slotPayload(slot, leadMinutes),
           createOnly: slotCreateOnly(slot),
+          restore: restore,
         );
         if (id != null &&
             oldId.isNotEmpty &&
@@ -498,8 +496,6 @@ class GoogleCalendarService {
             ? {if (leadMinutes > 0) leadMinutes, 0}.toList()
             : const [],
       );
-      // A phone event made before is updated; one the user deleted is
-      // made again.
       final old = await PhoneEventIds.shared.find(_gateway,
           slotId: slot.id,
           day: slot.logicalDate,
@@ -507,11 +503,14 @@ class GoogleCalendarService {
           title: slot.title,
           start: start);
       if (!old.ok) return null;
-      final id = await _gateway.saveEvent(draft, eventId: old.id);
+      final id =
+          await _gateway.saveEvent(draft, eventId: old.id, restore: restore);
       if (id != null) {
         await PhoneEventIds.shared.put(slot.id, id, slot.logicalDate);
       }
       return id;
+    } on EventRemovedByUser {
+      rethrow;
     } catch (e) {
       ErrorLog.note('CALENDAR SYNC SLOT', e);
       return null;
@@ -613,10 +612,36 @@ class GoogleCalendarService {
     }
   }
 
-  /// Batch sync daily slots and return a map of slotId -> calendarEventId.
+  Future<bool> deleteTaskEvent({
+    required String eventId,
+    required String slotId,
+  }) async {
+    if (!canDeleteEventId(eventId)) return false;
+    if (GoogleCalendarRest.isGoogleEventId(eventId)) {
+      return GoogleCalendarRest().delete(eventId);
+    }
+    try {
+      if (!await hasCalendarPermissions()) return false;
+      final ids = PhoneEventIds.shared;
+      final found =
+          await ids.findMade(_gateway, slotId: slotId, saved: eventId.trim());
+      if (!found.ok) return false;
+      if (found.id case final id? when !await _gateway.deleteEvent(id)) {
+        return false;
+      }
+      await ids.remove(slotId);
+      return true;
+    } catch (e) {
+      ErrorLog.note('TASK EVENT DELETE', e);
+      return false;
+    }
+  }
+
   Future<Map<String, String>> syncDailySlots({
     required List<ScheduleSlotItem> slots,
     int leadMinutes = 10,
+    bool Function(String slotId)? restores,
+    void Function(ScheduleSlotItem slot)? onRemoved,
   }) async {
     if (!isSyncEnabled) return {};
 
@@ -628,10 +653,17 @@ class GoogleCalendarService {
     // A few at a time: much faster than one by one, and Google does not
     // rate-limit it.
     await runLimited(slots, 4, (slot) async {
-      final eventId = await createOrUpdateSlotEvent(
-          slot: slot, leadMinutes: leadMinutes, phoneTarget: sharedTarget);
-      if (eventId != null && eventId.isNotEmpty) {
-        idMap[slot.id] = eventId;
+      try {
+        final eventId = await createOrUpdateSlotEvent(
+            slot: slot,
+            leadMinutes: leadMinutes,
+            restore: restores?.call(slot.id) ?? false,
+            phoneTarget: sharedTarget);
+        if (eventId != null && eventId.isNotEmpty) {
+          idMap[slot.id] = eventId;
+        }
+      } on EventRemovedByUser {
+        onRemoved?.call(slot);
       }
     });
     return idMap;

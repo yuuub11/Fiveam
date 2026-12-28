@@ -283,8 +283,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             context,
             _kpiService.groupsRequestFailed
                 ? tr(
-                    'Групу не вдалося перевірити: КПІ не відповідає або немає інтернету. Спробуйте пізніше.',
-                    'The group could not be checked: KPI is not responding or there is no internet. Try again later.',
+                    'Групу не вдалося перевірити. ${kpiFailureReason()}.',
+                    'The group could not be checked. ${kpiFailureReason()}.',
                   )
                 : tr(
                     'Групу не знайдено. Введіть код (напр. МА-61, ІО-61) або лінк schedule.kpi.ua/?groupId=...',
@@ -311,12 +311,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             context,
             isDifferentGroup
                 ? tr(
-                    'Розклад ${resolved.groupCode} не завантажився: КПІ не відповідає або немає інтернету. Групу не змінено.',
-                    'The ${resolved.groupCode} schedule did not load: KPI is not responding or there is no internet. The group was not changed.',
+                    'Розклад ${resolved.groupCode} не завантажився. ${kpiFailureReason()}. Групу не змінено.',
+                    'The ${resolved.groupCode} schedule did not load. ${kpiFailureReason()}. The group was not changed.',
                   )
                 : tr(
-                    'Розклад ${resolved.groupCode} не завантажився: КПІ не відповідає або немає інтернету.',
-                    'The ${resolved.groupCode} schedule did not load: KPI is not responding or there is no internet.',
+                    'Розклад ${resolved.groupCode} не завантажився. ${kpiFailureReason()}.',
+                    'The ${resolved.groupCode} schedule did not load. ${kpiFailureReason()}.',
                   ),
           );
         }
@@ -357,8 +357,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           AppToast.showInfo(
             context,
             tr(
-              'КПІ не відповідає або немає інтернету. Показано збережений розклад ${resolved.groupCode}.',
-              'KPI is not responding or there is no internet. The saved ${resolved.groupCode} schedule is shown.',
+              '${kpiFailureReason()}. Показано збережений розклад ${resolved.groupCode}.',
+              '${kpiFailureReason()}. The saved ${resolved.groupCode} schedule is shown.',
             ),
           );
           return;

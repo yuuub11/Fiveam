@@ -168,9 +168,7 @@ class _HabitsScreenState extends State<HabitsScreen>
     }
   }
 
-  /// Nothing more to do today: marked, or the weekly / monthly goal is met.
-  static bool _settled(StoredHabit h) =>
-      h.isCompletedToday || HabitsStorageService().isGoalMet(h.id);
+  static bool _settled(StoredHabit h) => h.isCompletedToday;
 
   Future<void> _archiveHabit(StoredHabit habit) async {
     await HabitsStorageService().archiveHabit(habit.id, true);

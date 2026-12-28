@@ -40,11 +40,11 @@ void main() {
       expect(LogicalDateHelper.formatKey(DateTime(2026, 3, 7)), '2026-03-07');
     });
 
-    test('bestStreakOf ignores a broken year-1 date (no long loop)', () {
-      final n = HabitsStorageService.bestStreakOf(
+    test('streaksOf ignores a broken year-1 date (no long loop)', () {
+      final n = HabitsStorageService.streaksOf(
           {'0001-01-01', '2026-11-10', '2026-11-11'},
           const [1, 2, 3, 4, 5, 6, 7],
-          DateTime(2026, 11, 11));
+          DateTime(2026, 11, 11)).best;
       expect(n, 2);
     });
 

@@ -921,40 +921,6 @@ class HabitsStorageService extends ChangeNotifier {
     return _doneDaysFor(habitId).contains(todayKey);
   }
 
-  bool isWeeklyGoalSatisfied(String habitId) {
-    final today = LogicalDateHelper.currentLogicalDate();
-    final monday = LogicalDateHelper.mondayOf(today);
-    return isWeeklyGoalSatisfiedForWeek(habitId, monday);
-  }
-
-  int countCompletedDaysForWeek(String habitId, DateTime weekMonday) {
-    final done = _doneDaysFor(habitId);
-    int count = 0;
-    for (int d = 0; d < 7; d++) {
-      final dayKey = LogicalDateHelper.formatKey(
-        LogicalDateHelper.addDays(weekMonday, d),
-      );
-      if (done.contains(dayKey)) count++;
-    }
-    return count;
-  }
-
-  bool isWeeklyGoalSatisfiedForWeek(String habitId, DateTime weekMonday) {
-    final habit = _habitsCache.firstWhere(
-      (h) => h.id == habitId,
-      orElse: () => StoredHabit(
-        id: '',
-        title: '',
-        category: '',
-        colorHex: '',
-        iconCodePoint: 0,
-      ),
-    );
-    if (habit.id.isEmpty) return false;
-    final target = habit.frequency > 0 ? habit.frequency : 7;
-    return countCompletedDaysForWeek(habitId, weekMonday) >= target;
-  }
-
   int countCompletedDaysForMonth(String habitId, DateTime day) {
     final done = _doneDaysFor(habitId);
     final prefix =
@@ -966,25 +932,7 @@ class HabitsStorageService extends ChangeNotifier {
     return count;
   }
 
-  /// Today has a mark. A met weekly or monthly goal is [isGoalMet].
   bool isCompletedToday(String habitId) => isExplicitlyCompletedToday(habitId);
-
-  /// The weekly or monthly goal is met: nothing more is expected in it.
-  bool isGoalMet(String habitId) {
-    final idx = _habitsCache.indexWhere((h) => h.id == habitId);
-    if (idx == -1) return false;
-    final habit = _habitsCache[idx];
-    final type = habit.planType.toLowerCase();
-    if (type == 'weekly') {
-      return isWeeklyGoalSatisfied(habitId);
-    }
-    if (type == 'monthly') {
-      final target = habit.frequency > 0 ? habit.frequency : 1;
-      final today = LogicalDateHelper.currentLogicalDate();
-      return countCompletedDaysForMonth(habitId, today) >= target;
-    }
-    return false;
-  }
 
   List<int> calculateCompletedWeekDays(String habitId) {
     final today = LogicalDateHelper.currentLogicalDate();
@@ -1245,7 +1193,7 @@ class HabitsStorageService extends ChangeNotifier {
   /// and today (an undone today does not break the streak).
   String _streakKey(StoredHabit h, String kind) =>
       '${h.id}|$kind|${h.plannedDays.join()}|${h.planType}|${h.frequency}|'
-      '${h.pauses.join()}|'
+      '${h.pauses.join()}|${h.archivedOn}|${h.isArchived}|'
       '${h.createdAt.millisecondsSinceEpoch}|'
       '${LogicalDateHelper.formatKey(LogicalDateHelper.currentLogicalDate())}';
 
@@ -1326,9 +1274,6 @@ class HabitsStorageService extends ChangeNotifier {
     return UnmodifiableSetView(cached);
   }
 
-  /// The monthly form of [coveredDaysOf]: "4 times a month" ticked on the
-  /// 1st..4th covers the unticked rest of that month. A monthly habit was
-  /// counted as a daily one before (44 % with the plan met).
   static Set<String> coveredMonthDaysOf(Set<String> doneKeys, int perMonth) {
     final covered = <String>{};
     if (perMonth < 1 || perMonth > 30) return covered;
@@ -1340,10 +1285,8 @@ class HabitsStorageService extends ChangeNotifier {
     }
     byMonth.forEach((month, days) {
       if (days.length < perMonth) return;
-      days.sort();
-      final metOn = days[perMonth - 1];
       final last = DateTime.utc(month.year, month.month + 1, 0);
-      for (var d = metOn.add(_oneDay); !d.isAfter(last); d = d.add(_oneDay)) {
+      for (var d = month; !d.isAfter(last); d = d.add(_oneDay)) {
         final key = LogicalDateHelper.formatKey(d);
         if (!doneKeys.contains(key)) covered.add(key);
       }
@@ -1351,8 +1294,6 @@ class HabitsStorageService extends ChangeNotifier {
     return covered;
   }
 
-  /// Unticked days after the plan of [perWeek] days was met in a Monday-based
-  /// week. They are not done: the streak neither breaks nor grows on them.
   static Set<String> coveredDaysOf(Set<String> doneKeys, int perWeek) {
     final covered = <String>{};
     if (perWeek < 1 || perWeek > 6) return covered;
@@ -1364,10 +1305,8 @@ class HabitsStorageService extends ChangeNotifier {
     }
     byWeek.forEach((monday, days) {
       if (days.length < perWeek) return;
-      days.sort();
-      final metOn = days[perWeek - 1];
       final sunday = monday.add(const Duration(days: 6));
-      for (var d = metOn.add(_oneDay); !d.isAfter(sunday); d = d.add(_oneDay)) {
+      for (var d = monday; !d.isAfter(sunday); d = d.add(_oneDay)) {
         final key = LogicalDateHelper.formatKey(d);
         if (!doneKeys.contains(key)) covered.add(key);
       }
@@ -1410,67 +1349,141 @@ class HabitsStorageService extends ChangeNotifier {
   // REAL STREAK CALCULATION FORMULA
   // ==========================================
 
-  /// Longest run of done days of [habitId]. The same rule as
-  /// [calculateCurrentStreak]: only the habit's active days count.
   int calculateBestStreak(String habitId) {
     final i = _habitsCache.indexWhere((h) => h.id == habitId);
     if (i == -1) return 0;
     return _streakCache[_streakKey(_habitsCache[i], 'best')] ??=
-        _computeBestStreak(i);
+        _streaksOfHabit(_habitsCache[i]).best;
   }
 
-  int _computeBestStreak(int i) {
-    final habitId = _habitsCache[i].id;
+  int bestStreakInMonth(String habitId, DateTime month) {
+    final h = _habitsCache.where((h) => h.id == habitId).firstOrNull;
+    if (h == null) return 0;
+    if (!h.repeatEnabled) return countCompletedDaysForMonth(habitId, month);
+    final today = LogicalDateHelper.currentLogicalDate();
+    final last = DateTime(month.year, month.month + 1, 0);
+    final done = _doneDaysFor(habitId);
+    final doneInMonthAndEdgeWeeks = {
+      for (var i = -6; i < last.day + 6; i++)
+        LogicalDateHelper.formatKey(
+            DateTime.utc(month.year, month.month, 1 + i)),
+    }.intersection(done);
+    return streaksOf(doneInMonthAndEdgeWeeks, h.activeDays,
+            last.isBefore(today) ? last : today,
+            planType: h.planType,
+            goal: h.frequency,
+            paused: pausedDaysOf(h, today),
+            from: month)
+        .best;
+  }
+
+  ({int current, int best}) _streaksOfHabit(StoredHabit h) {
+    final done = _doneDaysFor(h.id);
     // No schedule: nothing can be missed, every mark adds.
-    if (!_habitsCache[i].repeatEnabled) return _doneDaysFor(habitId).length;
-    // The read-only index: no copy of the set for each count.
-    return bestStreakOf(
-      _doneDaysFor(habitId),
-      _habitsCache[i].activeDays,
-      LogicalDateHelper.currentLogicalDate(),
-      covered: freeDateKeys(habitId),
-    );
+    if (!h.repeatEnabled) return (current: done.length, best: done.length);
+    final today = LogicalDateHelper.currentLogicalDate();
+    return streaksOf(done, h.activeDays, today,
+        planType: h.planType, goal: h.frequency, paused: pausedDaysOf(h, today));
   }
 
-  /// Longest run in [doneKeys]. Days outside [activeDays] (1 = Mon), [covered]
-  /// days and an undone today do not break it.
-  static int bestStreakOf(
+  static Set<int> pausedDaysOf(StoredHabit h, DateTime today) {
+    int num(DateTime d) => dayNumber(d.year, d.month, d.day);
+    final off = h.archivedFrom(today);
+    return {
+      for (final (from, to) in h.pauseRanges)
+        for (var n = num(from); n < num(to); n++) n,
+      if (off != null)
+        for (var n = num(off); n <= num(today); n++) n,
+    };
+  }
+
+  static ({int current, int best}) streaksOf(
     Set<String> doneKeys,
     List<int> activeDays,
     DateTime today, {
-    Set<String> covered = const {},
+    String planType = 'Daily',
+    int goal = 0,
+    Set<int> paused = const {},
+    DateTime? from,
   }) {
     // Day numbers (days since 1970-01-01), not DateTime: no parse and no
     // key text per day (20 habits with 3 years of marks took over a second).
     final done = <int>{};
+    var first = 0x7fffffff;
     for (final k in doneKeys) {
       final n = dayNumberOfKey(k);
-      // A broken date (year 1) would make the loop below walk 700 000
-      // days on the UI thread.
-      if (n != null && n >= _year2000) done.add(n);
+      if (n == null || n < _year2000) continue;
+      done.add(n);
+      if (n < first) first = n;
     }
-    if (done.isEmpty) return 0;
-    final skip = <int>{
-      for (final k in covered) ?dayNumberOfKey(k),
-    };
+    if (done.isEmpty) return (current: 0, best: 0);
     final active = List<bool>.filled(8, false);
     for (final w in activeDays) {
       if (w >= 1 && w <= 7) active[w] = true;
     }
-    final first = done.reduce(math.min);
+    final weekly = planType == 'Weekly' && goal >= 1 && goal <= 6;
+    final monthly = planType == 'Monthly' && goal >= 1 && goal <= 30;
     final end = dayNumber(today.year, today.month, today.day);
-    var best = 0, run = 0;
-    for (var n = first; n <= end; n++) {
-      if (!active[weekdayOfDayNumber(n)]) continue;
-      if (done.contains(n)) {
-        run++;
-        if (run > best) best = run;
-      } else if (n != end && !skip.contains(n)) {
-        run = 0;
-      }
+
+    int periodEnd(int n) {
+      if (weekly) return n + 7 - weekdayOfDayNumber(n);
+      if (!monthly) return n;
+      final d = _utcOfDayNumber(n);
+      return dayNumber(d.year, d.month, 1) + _daysInMonth(d) - 1;
     }
-    return best;
+
+    bool met(int last) {
+      final length = weekly ? 7 : _daysInMonth(_utcOfDayNumber(last));
+      var marks = 0, off = 0, days = 0;
+      for (var n = last - length + 1; n <= last; n++) {
+        if (done.contains(n)) {
+          marks++;
+          days++;
+        } else if (active[weekdayOfDayNumber(n)]) {
+          days++;
+          if (paused.contains(n)) off++;
+        }
+      }
+      return marks + off >= math.min(goal, days);
+    }
+
+    var run = 0, best = 0;
+    var tail = 0;
+    var missed = false;
+    var n = first;
+    if (from != null) {
+      n = math.max(n, dayNumber(from.year, from.month, from.day));
+    }
+    var last = periodEnd(n);
+    for (; n <= end; n++) {
+      if (done.contains(n)) {
+        if (active[weekdayOfDayNumber(n)]) {
+          run++;
+          tail++;
+          if (run > best) best = run;
+        }
+      } else if (n != end &&
+          active[weekdayOfDayNumber(n)] &&
+          !paused.contains(n)) {
+        missed = true;
+        tail = 0;
+      }
+      if (n < last) continue;
+      if (n < end) {
+        if (missed && !((weekly || monthly) && met(last))) run = tail;
+        last = periodEnd(n + 1);
+      }
+      missed = false;
+      tail = 0;
+    }
+    return (current: run, best: best);
   }
+
+  static DateTime _utcOfDayNumber(int n) =>
+      DateTime.fromMillisecondsSinceEpoch(n * 86400000, isUtc: true);
+
+  static int _daysInMonth(DateTime d) =>
+      DateTime.utc(d.year, d.month + 1, 0).day;
 
   static final int _year2000 = dayNumber(2000, 1, 1);
 
@@ -1518,59 +1531,7 @@ class HabitsStorageService extends ChangeNotifier {
     if (i == -1) return 0;
     final habit = _habitsCache[i];
     return _streakCache[_streakKey(habit, 'now')] ??=
-        _computeCurrentStreak(habit);
-  }
-
-  int _computeCurrentStreak(StoredHabit habit) {
-    final habitId = habit.id;
-
-    final completedDates = _doneDaysFor(habitId);
-    if (!habit.repeatEnabled) return completedDates.length;
-    final done = <int>{};
-    var earliest = 0x7fffffff;
-    for (final k in completedDates) {
-      final n = dayNumberOfKey(k);
-      if (n != null && n >= _year2000) {
-        done.add(n);
-        if (n < earliest) earliest = n;
-      }
-    }
-    final todayDt = LogicalDateHelper.currentLogicalDate();
-    final todayNum = dayNumber(todayDt.year, todayDt.month, todayDt.day);
-    // Today counts only when done: the day is not over yet.
-    var cursor = done.contains(todayNum) ? todayNum : todayNum - 1;
-    // Counted back to the logical day the habit was made (a habit made at
-    // 02:00 belongs to the day before), plus one day for an early mark.
-    final madeDt = LogicalDateHelper.getLogicalDate(habit.createdAt);
-    var stop = dayNumber(madeDt.year, madeDt.month, madeDt.day) - 1;
-    // Marks older than the creation day (a clock that was ahead when the
-    // habit was made, a synced habit) still count.
-    if (earliest < stop) stop = earliest;
-    if (stop < _year2000) stop = _year2000;
-    // Days the weekly plan already covers neither count nor break it.
-    final covered = freeDateKeys(habitId);
-    final skip = <int>{
-      for (final k in covered) ?dayNumberOfKey(k),
-    };
-    final active = List<bool>.filled(8, false);
-    for (final w in habit.activeDays) {
-      if (w >= 1 && w <= 7) active[w] = true;
-    }
-    var streak = 0;
-    while (cursor >= stop) {
-      // Days the habit is not planned for (activeDays) neither count nor
-      // break the streak.
-      if (active[weekdayOfDayNumber(cursor)]) {
-        if (done.contains(cursor)) {
-          streak++;
-        } else if (!skip.contains(cursor)) {
-          break;
-        }
-      }
-      cursor--;
-    }
-
-    return streak;
+        _streaksOfHabit(habit).current;
   }
 
   /// Ready-made habit packs (Habits → Add → Presets). Common habits from
