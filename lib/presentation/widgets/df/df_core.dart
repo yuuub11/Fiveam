@@ -20,8 +20,18 @@ abstract interface class DfShowsMainView {
   void showMainView();
 }
 
-bool dfIsDesktop(BuildContext context) =>
-    MediaQuery.sizeOf(context).width >= 900;
+bool dfIsDesktop(BuildContext context) {
+  final width = MediaQuery.sizeOf(context).width;
+  return width >= 900 && width >= dfScaled(context, 640);
+}
+
+bool dfLargeText(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(10) > 14;
+
+double dfScaled(BuildContext context, double size) {
+  final scaled = MediaQuery.textScalerOf(context).scale(size);
+  return scaled < size ? size : scaled;
+}
 
 /// Text style for numbers and times: UI font with tabular figures.
 TextStyle dfNum({

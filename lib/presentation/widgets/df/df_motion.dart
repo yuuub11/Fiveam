@@ -265,6 +265,13 @@ class _DfSwipeDoneState extends State<DfSwipeDone> {
   // collapses, keep it invisible at full size: showing the card again for
   // that moment made it flash back.
   bool _dismissed = false;
+  final _moved = ValueNotifier(false);
+
+  @override
+  void dispose() {
+    _moved.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -280,34 +287,43 @@ class _DfSwipeDoneState extends State<DfSwipeDone> {
     }
     if (!w.enabled) return w.child;
     final c = w.color ?? AppTheme.success;
-    // Clipped to the card shape: a square background showed under the
-    // rounded card while swiping.
     return ClipRRect(
       borderRadius: BorderRadius.circular(w.radius),
-      child: Dismissible(
-        key: w.itemKey,
-        direction: DismissDirection.startToEnd,
-        dismissThresholds: const {DismissDirection.startToEnd: 0.35},
-        movementDuration: AppMotion.base,
-        // The list collapses the row itself (DfAnimatedColumn).
-        resizeDuration: null,
-        onDismissed: (_) {
-          DoneFeedback.swipe();
-          DoneFeedback.done();
-          setState(() => _dismissed = true);
-          w.onDone();
-        },
-        background: Container(
-          alignment: Alignment.centerLeft,
-          padding: const EdgeInsets.only(left: 20),
-          color: c.withValues(alpha: 0.22),
-          child: StudyOsSvgIcons.icon(
-            StudyOsSvgIcons.checkSvg,
-            size: 20,
-            color: c,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: ValueListenableBuilder<bool>(
+              valueListenable: _moved,
+              builder: (_, moved, _) => moved
+                  ? Container(
+                      alignment: Alignment.centerLeft,
+                      padding: const EdgeInsets.only(left: 20),
+                      color: c.withValues(alpha: 0.22),
+                      child: StudyOsSvgIcons.icon(
+                        StudyOsSvgIcons.checkSvg,
+                        size: 20,
+                        color: c,
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
           ),
-        ),
-        child: w.child,
+          Dismissible(
+            key: w.itemKey,
+            direction: DismissDirection.startToEnd,
+            dismissThresholds: const {DismissDirection.startToEnd: 0.35},
+            movementDuration: AppMotion.base,
+            resizeDuration: null,
+            onUpdate: (d) => _moved.value = d.progress > 0,
+            onDismissed: (_) {
+              DoneFeedback.swipe();
+              DoneFeedback.done();
+              setState(() => _dismissed = true);
+              w.onDone();
+            },
+            child: w.child,
+          ),
+        ],
       ),
     );
   }

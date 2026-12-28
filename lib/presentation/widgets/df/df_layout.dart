@@ -243,6 +243,18 @@ class DfRowText extends StatelessWidget {
   }
 }
 
+class DfFitText extends StatelessWidget {
+  final String text;
+  final TextStyle style;
+  const DfFitText(this.text, {super.key, required this.style});
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(text, maxLines: 1, softWrap: false, style: style),
+      );
+}
+
 /// Start / end time column of a schedule row.
 class DfTimeCol extends StatelessWidget {
   final String start;
@@ -254,17 +266,21 @@ class DfTimeCol extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 46,
+      width: dfScaled(context, 46),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(start,
+              maxLines: 1,
+              softWrap: false,
               style: dfNum(
                   size: 15,
                   height: 1.35,
                   color: done ? AppTheme.text3 : AppTheme.text)),
           Text(end,
+              maxLines: 1,
+              softWrap: false,
               style: dfNum(
                   size: 13,
                   height: 1.35,
@@ -628,15 +644,12 @@ class DfHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Row(
+                Wrap(
+                  spacing: 10,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Flexible(
-                      child: titleWidget ?? _title(sub),
-                    ),
-                    if (titleTrailing != null) ...[
-                      const SizedBox(width: 10),
-                      titleTrailing!,
-                    ],
+                    titleWidget ?? _title(sub),
+                    ?titleTrailing,
                   ],
                 ),
                 if (subtitle != null && subtitle!.isNotEmpty)

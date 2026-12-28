@@ -13,6 +13,7 @@ class DfTabs<T> extends StatelessWidget {
 
   /// Chips on the right (days, weeks).
   final List<Widget> chips;
+  final bool showChips;
 
   /// Tabs share the whole width.
   final bool fill;
@@ -23,6 +24,7 @@ class DfTabs<T> extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.chips = const [],
+    this.showChips = true,
     this.fill = false,
   });
 
@@ -127,7 +129,13 @@ class DfTabs<T> extends StatelessWidget {
                   if (chips.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 6),
-                      child: DfChipRow(chips: chips),
+                      child: Visibility(
+                        visible: showChips,
+                        maintainSize: true,
+                        maintainAnimation: true,
+                        maintainState: true,
+                        child: DfChipRow(chips: chips),
+                      ),
                     ),
                 ],
               ),
@@ -142,15 +150,64 @@ class DfChipRow extends StatelessWidget {
   const DfChipRow({super.key, required this.chips});
 
   @override
-  Widget build(BuildContext context) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (var i = 0; i < chips.length; i++) ...[
-            if (i > 0) const SizedBox(width: 3),
-            chips[i],
+  Widget build(BuildContext context) => FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < chips.length; i++) ...[
+              if (i > 0) const SizedBox(width: 3),
+              chips[i],
+            ],
           ],
-        ],
+        ),
       );
+}
+
+class DfColumnHead extends StatelessWidget {
+  final String text;
+  final int? count;
+  final List<Widget> chips;
+  const DfColumnHead(this.text, {super.key, this.count, this.chips = const []});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: BoxConstraints(minHeight: dfScaled(context, 55)),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: AppTheme.line)),
+      ),
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        children: [
+          Text.rich(
+              TextSpan(
+                text: text,
+                children: [
+                  if (count != null)
+                    TextSpan(
+                      text: '  $count',
+                      style: dfNum(size: 14, color: AppTheme.text2),
+                    ),
+                ],
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.3,
+                color: AppTheme.text,
+              ),
+          ),
+          if (chips.isNotEmpty) DfChipRow(chips: chips),
+        ],
+      ),
+    );
+  }
 }
 
 /// Two-line chip: a small word over a number ("пн / 21"). The chosen one is

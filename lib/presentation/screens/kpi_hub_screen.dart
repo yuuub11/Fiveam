@@ -97,7 +97,7 @@ class _KpiHubScreenState extends State<KpiHubScreen>
   @override
   void openCreate() {
     final sched = _scheduleKey.currentState;
-    if (_activeSubTab == 0 && sched != null && sched.selectedWeek == 3) {
+    if (!dfIsDesktop(context) && _activeSubTab == 0 && sched != null && sched.selectedWeek == 3) {
       sched.showAddExamDialog();
     } else {
       _tasksKey.currentState?.showAddTaskDialog();
@@ -121,6 +121,29 @@ class _KpiHubScreenState extends State<KpiHubScreen>
           semantic: tr('Тиждень $w', 'Week $w'),
           onTap: () => _scheduleKey.currentState?.switchWeek(w),
         );
+
+    final weekChips = [
+      weekChip(1),
+      weekChip(2),
+      DfDayChip(
+        top: tr('сесія', 'exams'),
+        selected: week == 3,
+        onTap: () => _scheduleKey.currentState?.switchWeek(3),
+      ),
+    ];
+    final classes = ScheduleScreen(
+      key: _scheduleKey,
+      onOpenSettings: widget.onOpenSettings,
+      onOpenVoice: widget.onOpenVoice,
+      onWeekChanged: () {
+        if (mounted) setState(() {});
+      },
+    );
+    final taskList = TasksScreen(
+      key: _tasksKey,
+      onOpenVoice: widget.onOpenVoice,
+      onOpenSettings: widget.onOpenSettings,
+    );
 
     // Ring: KPI tasks due this week that are done (like the Plan ring).
     // The calendar day, as the class schedule and its week number: classes
@@ -152,7 +175,7 @@ class _KpiHubScreenState extends State<KpiHubScreen>
                   desk ? 32 : 16, desk ? 22 : 4, desk ? 32 : 16, 14),
               child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 720),
+                  constraints: BoxConstraints(maxWidth: desk ? 1020 : 720),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -209,65 +232,82 @@ class _KpiHubScreenState extends State<KpiHubScreen>
                           ],
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      DfEnter(
-                        index: 1,
-                        child: DfTabs<int>(
-                          value: _activeSubTab,
-                          onChanged: _switchSubTab,
-                          items: [
-                            DfSeg(0, tr('Пари', 'Classes')),
-                            DfSeg(1, tr('Задачі', 'Tasks'),
-                                count: activeCount > 0 ? activeCount : null),
-                          ],
-                          chips: _activeSubTab == 0
-                              ? [
-                                  weekChip(1),
-                                  weekChip(2),
-                                  DfDayChip(
-                                    top: tr('сесія', 'exams'),
-                                    selected: week == 3,
-                                    onTap: () => _scheduleKey.currentState
-                                        ?.switchWeek(3),
-                                  ),
-                                ]
-                              : const [],
+                      if (!desk) ...[
+                        const SizedBox(height: 4),
+                        DfEnter(
+                          index: 1,
+                          child: DfTabs<int>(
+                            value: _activeSubTab,
+                            onChanged: _switchSubTab,
+                            items: [
+                              DfSeg(0, tr('Пари', 'Classes')),
+                              DfSeg(1, tr('Задачі', 'Tasks'),
+                                  count: activeCount > 0 ? activeCount : null),
+                            ],
+                            chips: weekChips,
+                            showChips: _activeSubTab == 0,
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ),
               ),
             ),
             Expanded(
-              child: FadeTransition(
-                opacity: _fadeAnimation,
-                child: SlideTransition(
-                  position: _slideAnimation,
-                  child: IndexedStack(
-                    index: _activeSubTab,
-                    children: [
-                      ScheduleScreen(
-                        key: _scheduleKey,
-                        onOpenSettings: widget.onOpenSettings,
-                        onOpenVoice: widget.onOpenVoice,
-                        onWeekChanged: () {
-                          if (mounted) setState(() {});
-                        },
+              child: desk
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 32),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 1020),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(
+                                child: _column(
+                                  DfColumnHead(tr('Пари', 'Classes'),
+                                      chips: weekChips),
+                                  classes,
+                                ),
+                              ),
+                              const SizedBox(width: 28),
+                              Expanded(
+                                child: _column(
+                                  DfColumnHead(tr('Задачі', 'Tasks'),
+                                      count:
+                                          activeCount > 0 ? activeCount : null),
+                                  taskList,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                      TasksScreen(
-                        key: _tasksKey,
-                        onOpenVoice: widget.onOpenVoice,
-                        onOpenSettings: widget.onOpenSettings,
+                    )
+                  : FadeTransition(
+                      opacity: _fadeAnimation,
+                      child: SlideTransition(
+                        position: _slideAnimation,
+                        child: IndexedStack(
+                          index: _activeSubTab,
+                          children: [classes, taskList],
+                        ),
                       ),
-                    ],
-                  ),
-                ),
-              ),
+                    ),
             ),
           ],
         ),
       ),
     );
   }
+
+  Widget _column(Widget head, Widget body) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          head,
+          const SizedBox(height: 14),
+          Expanded(child: body),
+        ],
+      );
 }

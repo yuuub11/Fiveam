@@ -695,7 +695,7 @@ class TasksScreenState extends State<TasksScreen>
     final allAvailableSubjects = _computeAvailableSubjects();
 
     final desk = dfIsDesktop(context);
-    final pad = desk ? 32.0 : 16.0;
+    final pad = desk ? 0.0 : 16.0;
 
     Widget list() {
       if (_isLoading) {

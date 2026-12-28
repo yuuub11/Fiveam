@@ -24,7 +24,6 @@ import '../../../data/services/subject_tasks_service.dart';
 import '../../../data/services/sync_service.dart';
 import '../../../core/utils/logical_date_helper.dart';
 import '../../widgets/app_toast.dart';
-import '../../widgets/app_confirm_dialog.dart';
 import '../../widgets/study_os_svg_icons.dart';
 import '../../widgets/privacy_link.dart';
 import '../../../core/localization/date_names.dart';
@@ -104,28 +103,6 @@ class _SyncWindowState extends State<SyncWindow> {
         _calendarsFuture = null;
       }
     });
-  }
-
-  /// Deletes the cloud account and every synced record (Google Play
-  /// requires in-app account deletion). Data on this device stays.
-  Future<void> _deleteCloudAccount(CloudAuthService auth) async {
-    final ok = await AppConfirmDialog.show(
-      context,
-      title: tr('Видалити акаунт?', 'Delete account?'),
-      message: tr(
-          'Буде видалено акаунт синхронізації та всі ваші дані в хмарі. На цьому пристрої план і звички залишаться, Google Календар лишиться підключеним. Скасувати не можна.',
-          'Your sync account and all your cloud data will be deleted. The plan and habits on this device stay, and Google Calendar stays connected. This cannot be undone.'),
-      confirmLabel: tr('Видалити', 'Delete'),
-    );
-    if (!ok || !mounted) return;
-    final error = await auth.deleteAccount();
-    if (!mounted) return;
-    if (error == null) {
-      AppToast.showSuccess(context, tr('Акаунт видалено', 'Account deleted'));
-      setState(() {});
-    } else {
-      AppToast.showError(context, error);
-    }
   }
 
   Future<String> _buildTodayObsidianMarkdown(DateTime now) async {
@@ -625,15 +602,6 @@ class _SyncWindowState extends State<SyncWindow> {
                         ),
                       ],
                     ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Center(
-                  child: DfLink(
-                    tr('Видалити акаунт і хмарні дані',
-                        'Delete account and cloud data'),
-                    color: AppTheme.danger,
-                    onTap: () => _deleteCloudAccount(auth),
                   ),
                 ),
               ],

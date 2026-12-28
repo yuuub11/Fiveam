@@ -65,7 +65,8 @@ Services User Data Policy, зокрема вимогам Limited Use.
 - Дані на пристрої: видаліть застосунок або очистіть його дані в
   налаштуваннях Android («Сховище» → «Очистити дані»). На Windows — видаліть
   застосунок; у браузері — очистіть дані сайту.
-- Акаунт і всі хмарні дані: Налаштування → Синхронізація → «Видалити акаунт
+- Акаунт і всі хмарні дані: Налаштування → Резервна копія (до версії 1.2:
+  Синхронізація) → «Видалити акаунт
   і хмарні дані». Сервер одразу видаляє акаунт і всі записи плану, завдань,
   звичок, налаштувань, архіву й балів за фокус.
 - Без доступу до застосунку: напишіть на arsenholo9@gmail.com з адреси вашого
@@ -154,7 +155,8 @@ errors, and you see it before you send it.
 - Data on the device: uninstall the app or clear its data in Android settings
   (Storage → Clear data). On Windows, uninstall the app; in a browser, clear
   the site data.
-- Account and all cloud data: Settings → Sync → "Delete account and cloud
+- Account and all cloud data: Settings → Backup (Sync before version
+  1.2) → "Delete account and cloud
   data". The server deletes the account and all plan, task, habit, settings,
   archive and focus point records at once.
 - Without access to the app: email arsenholo9@gmail.com from your Google

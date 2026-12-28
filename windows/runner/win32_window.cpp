@@ -15,6 +15,12 @@ namespace {
 #ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
 #endif
+#ifndef DWMWA_CAPTION_COLOR
+#define DWMWA_CAPTION_COLOR 35
+#endif
+#ifndef DWMWA_TEXT_COLOR
+#define DWMWA_TEXT_COLOR 36
+#endif
 
 constexpr const wchar_t kWindowClassName[] = L"FIVEAM_WIN32_WINDOW";
 
@@ -296,8 +302,10 @@ void Win32Window::OnDestroy() {
   // No-op; provided for subclasses.
 }
 
-void Win32Window::SetDarkFrame(bool dark) {
+void Win32Window::SetFrame(bool dark, COLORREF caption, COLORREF text) {
   dark_frame_ = dark;
+  caption_color_ = caption;
+  caption_text_color_ = text;
   if (window_handle_) UpdateTheme(window_handle_);
 }
 
@@ -306,6 +314,10 @@ void Win32Window::UpdateTheme(HWND const window) {
     BOOL dark = *dark_frame_;
     DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark,
                           sizeof(dark));
+    DwmSetWindowAttribute(window, DWMWA_CAPTION_COLOR, &caption_color_,
+                          sizeof(caption_color_));
+    DwmSetWindowAttribute(window, DWMWA_TEXT_COLOR, &caption_text_color_,
+                          sizeof(caption_text_color_));
     return;
   }
   DWORD light_mode;
