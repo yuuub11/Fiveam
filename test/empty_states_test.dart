@@ -5,7 +5,6 @@ import 'package:daily_tracker_app/data/services/backup_service.dart';
 import 'package:daily_tracker_app/data/services/habits_storage_service.dart';
 import 'package:daily_tracker_app/data/services/settings_service.dart';
 import 'package:daily_tracker_app/data/services/ui_prefs_service.dart';
-import 'package:daily_tracker_app/domain/models/planner_entities.dart';
 import 'package:daily_tracker_app/presentation/screens/habits_screen.dart';
 import 'package:daily_tracker_app/presentation/screens/welcome_screen.dart';
 import 'package:daily_tracker_app/presentation/widgets/df_ui.dart';

@@ -651,7 +651,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
             height: 56,
             selected: index == _selectedDayIndex,
             // Electives at one time are one class slot: one dot.
-            dots: {for (final l in weekLessons[index]) l.time}.length,
+            dots: {for (final l in weekLessons[index]) _hhmm5(l.time)}.length,
             onTap: () => _switchDay(index),
           ),
         );
