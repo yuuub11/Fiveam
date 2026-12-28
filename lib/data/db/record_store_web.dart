@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:web/web.dart' as web;
 
+import '../../core/utils/error_log.dart';
 import 'idb_driver.dart';
 import 'record_store.dart';
 
@@ -76,7 +77,9 @@ class BrowserIdbDriver implements IdbDriver {
         }
       }).toJS;
       _channel = ch;
-    } catch (_) {}
+    } catch (e) {
+      ErrorLog.note('TAB CHANNEL', e);
+    }
   }
 
   Future<web.IDBDatabase> _ensureDb() {
@@ -311,8 +314,8 @@ class BrowserIdbDriver implements IdbDriver {
     web.LockManager? locks;
     try {
       locks = web.window.navigator.locks;
-    } catch (_) {
-      // Navigator Locks unavailable (older browser): run directly.
+    } catch (e) {
+      ErrorLog.note('TAB LOCKS', e);
     }
     if (locks == null) {
       await runMigration();
@@ -362,7 +365,9 @@ class BrowserIdbDriver implements IdbDriver {
       msg['cleared'] = cleared.toJS;
       msg['collections'] = <JSString>[for (final c in collections) c.toJS].toJS;
       ch.postMessage(msg);
-    } catch (_) {}
+    } catch (e) {
+      ErrorLog.note('TAB MESSAGE', e);
+    }
   }
 
   @override
@@ -381,11 +386,15 @@ class BrowserIdbDriver implements IdbDriver {
   void close() {
     try {
       _channel?.close();
-    } catch (_) {}
+    } catch (e) {
+      ErrorLog.note('TAB CHANNEL CLOSE', e);
+    }
     _channel = null;
     try {
       _db?.close();
-    } catch (_) {}
+    } catch (e) {
+      ErrorLog.note('DB CLOSE', e);
+    }
     _db = null;
     if (!_externalController.isClosed) {
       _externalController.close();

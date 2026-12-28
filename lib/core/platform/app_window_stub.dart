@@ -1,6 +1,3 @@
-// Web stand-in for the parts of `package:window_manager/legacy.dart` that
-// the app uses (see app_window.dart). Web has no desktop window, so every
-// call does nothing.
 import 'dart:ui' show Color, Size;
 
 class WindowOptions {

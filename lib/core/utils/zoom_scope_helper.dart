@@ -1,6 +1,5 @@
 import '../localization/app_strings.dart';
 
-/// Utility to parse and format Zoom link scope keys cleanly.
 class ZoomScopeHelper {
   static String formatKeyToLabel(String rawKey) {
     final key = rawKey.trim();

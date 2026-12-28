@@ -1,0 +1,91 @@
+{
+  "skip": [
+    "tool/wrangler/*",
+    "tool/test_code_rules.py"
+  ],
+  "rules": [
+    {
+      "id": "logical-day",
+      "files": [
+        "lib/*.dart"
+      ],
+      "skip": [
+        "lib/core/utils/logical_date_helper.dart"
+      ],
+      "pattern": "DateTime\\.now\\(\\)\\.(year|month|day|weekday|hour)\\b|\\b(isSameDay|dateKey|\\w*[fF]ormatDate\\w*)\\([^;]*DateTime\\.now\\(\\)",
+      "message": "A day starts at 05:00. Use LogicalDateHelper.currentLogicalDate(), or currentCalendarDate() for the class schedule."
+    },
+    {
+      "id": "calendar-days",
+      "files": [
+        "lib/*.dart"
+      ],
+      "pattern": "\\.(add|subtract)\\(\\s*(const\\s+)?Duration\\(\\s*days:",
+      "message": "A day with a clock change has 23 or 25 hours. For dates use LogicalDateHelper.addDays()."
+    },
+    {
+      "id": "theme-color",
+      "files": [
+        "lib/presentation/*.dart",
+        "lib/main.dart"
+      ],
+      "skip": [
+        "lib/presentation/widgets/google_sign_in_button.dart"
+      ],
+      "pattern": "\\bColor\\(0x|\\bColors\\.(?!transparent\\b)",
+      "message": "Take the color from AppTheme. If the role is missing, add a token there for light and dark themes."
+    },
+    {
+      "id": "layers",
+      "files": [
+        "lib/core/*.dart",
+        "lib/domain/*.dart",
+        "lib/data/*.dart"
+      ],
+      "pattern": "^import\\s+'[^']*\\bpresentation/",
+      "message": "Code below the screens must not import them. Pass a value or a callback from the screen."
+    },
+    {
+      "id": "layers",
+      "files": [
+        "lib/core/*.dart",
+        "lib/domain/*.dart"
+      ],
+      "pattern": "^import\\s+'[^']*\\bdata/",
+      "message": "core and domain must not depend on services. Pass the value in, or move the code to data."
+    },
+    {
+      "id": "window-on-web",
+      "files": [
+        "lib/*.dart"
+      ],
+      "pattern": "^import\\s+'package:window_manager/",
+      "message": "The web build rejects this package. Import core/platform/app_window.dart."
+    },
+    {
+      "id": "stored-hash",
+      "files": [
+        "lib/*.dart"
+      ],
+      "pattern": "\\b\\w*[iI]d\\.hashCode\\b",
+      "message": "hashCode can change between Dart versions. Use stableHash32()."
+    },
+    {
+      "id": "two-languages",
+      "files": [
+        "lib/presentation/*.dart",
+        "lib/main.dart"
+      ],
+      "pattern": "\\b(Text|SelectableText)\\(\\s*['\"][^'\"]*[А-Яа-яІіЇїЄєҐґ]",
+      "message": "Every text needs Ukrainian and English: use tr(uk, en) or AppStrings."
+    },
+    {
+      "id": "state-library",
+      "files": [
+        "pubspec.yaml"
+      ],
+      "pattern": "^\\s+(flutter_riverpod|riverpod|flutter_bloc|bloc|provider|get|get_it|mobx):",
+      "message": "The app uses setState and singleton services. Ask the owner before you add a state library."
+    }
+  ]
+}

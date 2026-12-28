@@ -42,7 +42,9 @@ Future<NotificationDetails> fiveamNotificationDetails(
     }
     // The global "Вібрація" switch in Settings also applies.
     vibrate = vibrate && (p.getBool('notification_vibrate') ?? true);
-  } catch (_) {}
+  } catch (e) {
+    ErrorLog.note('ALARM SOUND PREFS', e);
+  }
   // Android fixes sound/vibration per channel: one channel per combination.
   final channel = 'fiveam_s${sound ? 1 : 0}v${vibrate ? 1 : 0}';
   return NotificationDetails(
@@ -268,7 +270,9 @@ Future<void> alarmCallback(int id) async {
       final p = prefs ?? await SharedPreferences.getInstance();
       final kind = p.getString('alarm_kind_$id');
       if (kind != null && p.getBool('ui_notify_v1_$kind') == false) return;
-    } catch (_) {}
+    } catch (e) {
+      ErrorLog.note('ALARM KIND PREFS', e);
+    }
     final platformDetails = await fiveamNotificationDetails(id, prefs: prefs);
 
     try {
@@ -289,11 +293,15 @@ Future<void> alarmCallback(int id) async {
       try {
         final p = prefs ?? await SharedPreferences.getInstance();
         await Future.wait([for (final k in _alarmKeys(id)) p.remove(k)]);
-      } catch (_) {}
+      } catch (e) {
+        ErrorLog.note('ALARM KEYS CLEANUP', e);
+      }
       if (!kIsWeb && Platform.isAndroid) {
         try {
           await AndroidAlarmManager.cancel(id);
-        } catch (_) {}
+        } catch (e) {
+          ErrorLog.note('CANCEL ALARM', e);
+        }
       }
     }
   }
@@ -527,7 +535,9 @@ class AlarmService {
         for (final id in expiredIds) {
           try {
             await AndroidAlarmManager.cancel(id);
-          } catch (_) {}
+          } catch (e) {
+            ErrorLog.note('CANCEL ALARM', e);
+          }
         }
       }
     } catch (e) {
@@ -782,7 +792,9 @@ class AlarmService {
       if (!scheduledNatively) {
         try {
           await AndroidAlarmManager.cancel(alarmId);
-        } catch (_) {}
+        } catch (e) {
+          ErrorLog.note('CANCEL ALARM', e);
+        }
       }
     }
 
@@ -967,7 +979,9 @@ class AlarmService {
       final prefs = await SharedPreferences.getInstance();
       await Future.wait(
           [for (final k in _alarmKeys(alarmId)) prefs.remove(k)]);
-    } catch (_) {}
+    } catch (e) {
+      ErrorLog.note('ALARM KEYS CLEANUP', e);
+    }
     // Callers do not await this: a plugin error must not escape.
     try {
       if (Platform.isAndroid) await AndroidAlarmManager.cancel(alarmId);
@@ -990,7 +1004,9 @@ class AlarmService {
         final id = int.tryParse(k.substring('alarm_at_'.length));
         if (id != null) ids.add(id);
       }
-    } catch (_) {}
+    } catch (e) {
+      ErrorLog.note('ALARM LIST', e);
+    }
     await Future.wait([for (final id in ids) cancelAlarm(id)]);
   }
 

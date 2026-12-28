@@ -21,19 +21,13 @@ class StoredHabit {
   final bool reminderEnabled;
   final String routine;
   final bool isArchived;
-  final List<int> activeDays; // 1 = Mon, 7 = Sun
+  final List<int> activeDays;
   final DateTime createdAt;
-  final String reminderTime; // e.g. "10:00"
-  /// Last user change; decides which copy wins in sync (null = old data).
+  final String reminderTime;
   final DateTime? updatedAt;
 
-  /// Logical day ('yyyy-MM-dd') the habit went to the archive; null when it
-  /// is not archived (or was archived by an old version: then [updatedAt]).
-  /// Past months count the habit up to this day; a rename no longer moves it.
   final String? archivedOn;
 
-  /// Past stays in the archive, 'from/to' logical days ([to] not included):
-  /// the habit was not expected then.
   final List<String> pauses;
 
   StoredHabit({
@@ -112,12 +106,9 @@ class StoredHabit {
     );
   }
 
-  /// The rule for scores: a habit without a schedule expects no day, only
-  /// its marks count.
   String get planType => repeatEnabled ? repeatType : 'Daily';
   List<int> get plannedDays => repeatEnabled ? activeDays : const [];
 
-  /// [pauses] as days, [to] not included.
   List<(DateTime, DateTime)> get pauseRanges => [
         for (final p in pauses) ?_parsePause(p),
       ];
@@ -131,7 +122,6 @@ class StoredHabit {
     return (from, to);
   }
 
-  /// Back from the archive on [today]: the days there become a pause.
   StoredHabit restored(DateTime today) {
     final from = archivedFrom(today);
     return copyWith(
@@ -145,9 +135,6 @@ class StoredHabit {
     );
   }
 
-  /// Stored and synced fields. Streak, week days, "done today" and the
-  /// last done day are not stored: they are made from the marks after each
-  /// load and change (a mark no longer rewrites its habit).
   Map<String, dynamic> toMap() {
     return {
       'id': id,
@@ -166,7 +153,6 @@ class StoredHabit {
       'activeDays': activeDays,
       'createdAt': createdAt.toIso8601String(),
       'reminderTime': reminderTime,
-      // UTC with "Z": the same moment on every device and time zone.
       if (updatedAt != null) 'updatedAt': updatedAt!.toUtc().toIso8601String(),
       if (archivedOn != null) 'archivedOn': archivedOn,
       if (pauses.isNotEmpty) 'pauses': pauses,
@@ -203,8 +189,6 @@ class StoredHabit {
       reminderEnabled: (map['reminderEnabled'] as bool?) ?? false,
       routine: (map['routine'] as String?) ?? 'Ранкова рутина',
       isArchived: (map['isArchived'] as bool?) ?? false,
-      // No valid day (empty list, bad data) means every day: a habit with
-      // no active day would never count.
       activeDays: () {
         final days =
             (map['activeDays'] as List?)
@@ -216,8 +200,6 @@ class StoredHabit {
             const <int>[];
         return days.isEmpty ? [1, 2, 3, 4, 5, 6, 7] : (days..sort());
       }(),
-      // Without a stored creation time: the change time (or epoch), which stays
-      // the same at every read (now() changed the record's sync hash each time).
       createdAt: DateTime.tryParse('${map['createdAt'] ?? ''}')?.toLocal() ??
           DateTime.tryParse('${map['updatedAt'] ?? ''}')?.toLocal() ??
           DateTime(1970, 1, 1),
@@ -234,8 +216,6 @@ class StoredHabit {
     );
   }
 
-  /// The first logical day the habit is not expected any more; null when it
-  /// is not archived.
   DateTime? archivedFrom(DateTime today) {
     if (!isArchived) return null;
     final on =
@@ -247,13 +227,10 @@ class StoredHabit {
   }
 }
 
-/// One done day of a habit. A day is done or not: there are no counts and
-/// no mark time (the user's decision, 6 Dec 2026). A row exists only for a
-/// done day; an undone day has no row.
 class HabitLogRecord {
   final String id;
   final String habitId;
-  final String logicalDate; // YYYY-MM-DD
+  final String logicalDate;
 
   HabitLogRecord({
     required this.id,
@@ -261,7 +238,6 @@ class HabitLogRecord {
     required this.logicalDate,
   });
 
-  /// The id of the mark of [habitId] on [logicalDate] (the cloud row key).
   static String idFor(String habitId, String logicalDate) =>
       '${habitId}_$logicalDate';
 
@@ -271,16 +247,12 @@ class HabitLogRecord {
     'logical_date': logicalDate,
   };
 
-  /// Old rows may still carry "completed_count" and "completed_at": they
-  /// are ignored. A row with a count of 0 (an old undone state) is not a
-  /// done day: [isDoneRow] tells.
   factory HabitLogRecord.fromMap(Map<String, dynamic> map) => HabitLogRecord(
     id: (map['id'] as String?) ?? stableIdFor('l_', map),
     habitId: (map['habit_id'] as String?) ?? '',
     logicalDate: (map['logical_date'] as String?) ?? '',
   );
 
-  /// False for an old row stored with "completed_count": 0.
   static bool isDoneRow(Map<String, dynamic> map) {
     final c = map['completed_count'];
     return c is! num || c > 0;

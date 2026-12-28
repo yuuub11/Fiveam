@@ -1,7 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-/// The app's own text size on top of the system one. Keeps the system
-/// curve: Android 14+ enlarges big text less than small text.
 @immutable
 class AppTextScaler extends TextScaler {
   const AppTextScaler(this.system, this.factor);
