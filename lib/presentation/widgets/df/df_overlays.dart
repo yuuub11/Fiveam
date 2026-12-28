@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_theme.dart';
 import '../study_os_svg_icons.dart';
@@ -33,7 +34,6 @@ class DfSheetBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final desk = dfIsDesktop(context);
-    final bottom = MediaQuery.viewInsetsOf(context).bottom;
     final body = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -88,7 +88,8 @@ class DfSheetBody extends StatelessWidget {
         ],
       ],
     );
-    return Container(
+    return RepaintBoundary(
+      child: Container(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(context).height * 0.9,
         maxWidth: desk ? 460 : double.infinity,
@@ -108,8 +109,8 @@ class DfSheetBody extends StatelessWidget {
         top: false,
         child: footer == null
             ? SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(18, 0, 18, 22 + bottom),
-                child: body,
+                padding: const EdgeInsets.fromLTRB(18, 0, 18, 22),
+                child: _AboveKeyboard(child: RepaintBoundary(child: body)),
               )
             : Column(
                 mainAxisSize: MainAxisSize.min,
@@ -125,17 +126,48 @@ class DfSheetBody extends StatelessWidget {
                       ).createShader(r),
                       child: SingleChildScrollView(
                         padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
-                        child: body,
+                        child: RepaintBoundary(child: body),
                       ),
                     ),
                   ),
                   Padding(
-                    padding: EdgeInsets.fromLTRB(18, 0, 18, 22 + bottom),
-                    child: footer,
+                    padding: const EdgeInsets.fromLTRB(18, 0, 18, 22),
+                    child: _AboveKeyboard(child: footer!),
                   ),
                 ],
               ),
       ),
+      ),
+    );
+  }
+}
+
+class _AboveKeyboard extends StatelessWidget {
+  final Widget child;
+  const _AboveKeyboard({required this.child});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding:
+            EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: child,
+      );
+}
+
+class DfStillUnderSheet extends StatelessWidget {
+  final Widget child;
+  const DfStillUnderSheet({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final data = MediaQuery.of(context);
+    final onTop = ModalRoute.isCurrentOf(context) ?? true;
+    return MediaQuery(
+      data: onTop
+          ? data
+          : data.copyWith(
+              viewInsets: EdgeInsets.zero, padding: data.viewPadding),
+      child: child,
     );
   }
 }
@@ -162,8 +194,51 @@ void disposeAfterClose(List<ChangeNotifier> controllers) {
   run();
 }
 
+class _NoSkipVsync implements TickerProvider {
+  static const _longest = Duration(milliseconds: 34);
+  static const _step = Duration(milliseconds: 16);
+
+  const _NoSkipVsync();
+
+  @override
+  Ticker createTicker(TickerCallback onTick) {
+    var last = Duration.zero;
+    var lost = Duration.zero;
+    return Ticker((elapsed) {
+      if (elapsed < last) last = lost = Duration.zero;
+      final passed = elapsed - last;
+      if (passed > _longest * timeDilation) {
+        lost += passed - _step * timeDilation;
+      }
+      last = elapsed;
+      onTick(elapsed - lost);
+    });
+  }
+}
+
+class _SheetMotion extends StatefulWidget {
+  final AnimationController controller;
+  final Widget child;
+  const _SheetMotion({required this.controller, required this.child});
+
+  @override
+  State<_SheetMotion> createState() => _SheetMotionState();
+}
+
+class _SheetMotionState extends State<_SheetMotion> {
+  @override
+  void dispose() {
+    widget.controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 Future<T?> showDfSheet<T>(BuildContext context,
     {required WidgetBuilder builder}) {
+  final content = Builder(builder: builder);
   if (dfIsDesktop(context)) {
     return showGeneralDialog<T>(
       context: context,
@@ -171,8 +246,8 @@ Future<T?> showDfSheet<T>(BuildContext context,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       barrierColor: AppTheme.scrim,
       transitionDuration: AppMotion.base,
-      pageBuilder: (ctx, _, _) => Center(
-        child: Material(type: MaterialType.transparency, child: builder(ctx)),
+      pageBuilder: (_, _, _) => Center(
+        child: Material(type: MaterialType.transparency, child: content),
       ),
       transitionBuilder: (_, anim, _, child) {
         final a = routeCurve(anim);
@@ -185,13 +260,19 @@ Future<T?> showDfSheet<T>(BuildContext context,
       },
     );
   }
+  final controller = BottomSheet.createAnimationController(
+    const _NoSkipVsync(),
+    sheetAnimationStyle: AppTheme.sheetAnimation,
+  );
+  final sheet = _SheetMotion(controller: controller, child: content);
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     barrierColor: AppTheme.scrim,
     sheetAnimationStyle: AppTheme.sheetAnimation,
-    builder: builder,
+    transitionAnimationController: controller,
+    builder: (_) => sheet,
   );
 }
 

@@ -27,14 +27,21 @@ class DfCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return AnimatedContainer(
       duration: AppMotion.of(context, AppMotion.fast),
-      padding: padding,
-      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: color ?? AppTheme.surface,
         borderRadius: BorderRadius.circular(radius),
         border: Border.all(color: borderColor ?? AppTheme.line),
       ),
-      child: child,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(radius > 1 ? radius - 1 : 0),
+        child: padding == null
+            ? child
+            : AnimatedPadding(
+                duration: AppMotion.of(context, AppMotion.fast),
+                padding: padding!,
+                child: child,
+              ),
+      ),
     );
   }
 }

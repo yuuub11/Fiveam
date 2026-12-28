@@ -49,9 +49,9 @@ class PlanCalendarButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final now = LogicalDateHelper.currentLogicalDate();
-    final m = MediaQuery.of(context);
     final word =
-        m.size.width >= 380 && m.textScaler.scale(10) <= 11.5 ||
+        MediaQuery.sizeOf(context).width >= 380 &&
+            MediaQuery.textScalerOf(context).scale(10) <= 11.5 ||
         dfIsDesktop(context);
     return DfPressable(
       onTap: () => openCalendarPopup(context),
