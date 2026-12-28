@@ -21,11 +21,9 @@ import '../../core/utils/server_clock.dart';
 export '../../domain/models/habit.dart';
 
 
-/// What [HabitsStorageService.addHabit] did.
 enum HabitAdd { created, restored, existing }
 
 class HabitsStorageService extends ChangeNotifier {
-  // Collections in RecordStore (SQLite on Android and Windows).
   static const String _storageKey = RecordStore.habits;
   static const String _legacyKey = 'app_user_habits_v2';
   static const String _logsKey = RecordStore.habitLogs;
@@ -45,12 +43,8 @@ class HabitsStorageService extends ChangeNotifier {
   List<StoredHabit> get activeHabits =>
       List.unmodifiable(_habitsCache.where((h) => !h.isArchived));
 
-  /// Active habits that have started: a habit said to start later (its
-  /// createdAt is in the future) is not in today's list yet.
   List<StoredHabit> get startedHabits {
     final today = LogicalDateHelper.currentLogicalDate();
-    // Logical day of creation: a habit made at 01:30 belongs to the day
-    // that is still going on.
     return List.unmodifiable(
       activeHabits.where(
         (h) => !LogicalDateHelper.getLogicalDate(h.createdAt).isAfter(today),
@@ -61,31 +55,17 @@ class HabitsStorageService extends ChangeNotifier {
   List<StoredHabit> get archivedHabits =>
       List.unmodifiable(_habitsCache.where((h) => h.isArchived));
 
-  /// Reads habits and days again from storage (after a backup restore
-  /// wrote them there): the memory copy must not overwrite them.
   Future<void> reloadFromStorage() async {
-    // A read that started earlier finishes first: its older result must
-    // not land after this one.
     await _initRun;
     _isInitialized = false;
     _aliases = null;
-    // replace: lists missing in a restored backup must not stay in memory. The
-    // old lists stay until the read is done, so a save meanwhile does not
-    // write empty ones.
     await init(replace: true);
   }
 
-  /// True when the last read of storage failed. Nothing is written then:
-  /// the memory lists may be empty, and a save would replace the stored
-  /// habits and days with them (RecordStore deletes the missing rows).
   bool _loadFailed = false;
 
-  /// True when the last read failed (AutoBackupService then does not
-  /// back up: the memory lists may be empty).
   bool get loadFailed => _loadFailed;
 
-  /// The read in progress: calls at the same time share it, so an older
-  /// read cannot finish after a newer one and put old lists back.
   Future<void>? _initRun;
 
   Future<void> init({bool replace = false}) {
@@ -102,16 +82,11 @@ class HabitsStorageService extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
 
       final hasReset = prefs.getBool(_cleanSlateKey) ?? false;
-      // The old one-time wipe must not run again: it erased restored habits.
-      // Only the flag is set.
       if (!hasReset) await prefs.setBool(_cleanSlateKey, true);
       {
-        // 1. Load habits (try v3 first, fallback to v2)
         String? jsonStr = await RecordStore.readJson(_storageKey);
         jsonStr ??= prefs.getString(_legacyKey);
 
-        // One broken record must not wipe all habits: parse item by item,
-        // keep a raw backup if the whole value is unreadable.
         List<StoredHabit>? habits;
         if (jsonStr != null && jsonStr.isNotEmpty) {
           habits = _deduplicateById(
@@ -124,11 +99,8 @@ class HabitsStorageService extends ChangeNotifier {
           );
         }
 
-        // 2. Load the done days: year rows (bits), and rows of the old
-        // one-row-per-day form, which move into year rows below.
         final yearsStr = await RecordStore.readJson(_yearsKey);
         final legacyStr = await RecordStore.readJson(_logsKey);
-        // Done days straight from the year bits: no record object per day.
         Map<String, Set<String>>? days;
         if (yearsStr != null && yearsStr.isNotEmpty) {
           days = {};
@@ -145,7 +117,6 @@ class HabitsStorageService extends ChangeNotifier {
         if (legacyStr != null && legacyStr.isNotEmpty && legacyStr != '[]') {
           legacy = true;
           days ??= {};
-          // An old row stored as not done (count 0) is no mark.
           _addDays(days, (await _decodeList<HabitLogRecord?>(
             prefs,
             _logsKey,
@@ -154,7 +125,6 @@ class HabitsStorageService extends ChangeNotifier {
           )).whereType<HabitLogRecord>());
         }
 
-        // Both change at once, after every await.
         if (habits != null || replace) _habitsCache = habits ?? [];
         if (days != null || replace) {
           _doneDays = days ?? {};
@@ -163,7 +133,6 @@ class HabitsStorageService extends ChangeNotifier {
         if (legacy) await _moveLegacyDays();
       }
 
-      // 4. Reconcile today's completion status and week days based on actual logs
       _recomputeDerived();
     } catch (e) {
       _loadFailed = true;
@@ -188,8 +157,6 @@ class HabitsStorageService extends ChangeNotifier {
       await _keepBackup(prefs, key, raw);
       return <T>[];
     }
-    // The shared list reader (json_list.dart); it reports every skipped item
-    // and a value that is not a list at all.
     var broken = false;
     final out = decodeEach(
       decoded,
@@ -199,21 +166,17 @@ class HabitsStorageService extends ChangeNotifier {
         debugPrint('[HABITS STORAGE] skipped a broken item in $key: $err');
       },
     );
-    // The next save would drop the broken items: keep the full text first.
     if (broken) await _keepBackup(prefs, key, raw);
     return out;
   }
 
-  /// Keeps every different unreadable copy of [key] (corrupt_copy.dart).
   static Future<void> _keepBackup(
     SharedPreferences prefs,
     String key,
     String raw,
   ) => keepCorruptCopy(prefs, key, raw);
 
-  /// Clears all habits, logs, and stored states completely (fresh start)
   Future<void> clearAllHabitsData() async {
-    // An explicit reset: the user wants the store empty, read or not.
     _loadFailed = false;
     for (final h in _habitsCache) {
       _cancelReminder(h.id);
@@ -224,7 +187,6 @@ class HabitsStorageService extends ChangeNotifier {
     _aliases = null;
     try {
       final prefs = await SharedPreferences.getInstance();
-      // Empty lists in the store (SQLite or prefs).
       await RecordStore.writeList(_storageKey, const []);
       await RecordStore.writeList(_logsKey, const []);
       await RecordStore.writeList(_yearsKey, const []);
@@ -248,17 +210,12 @@ class HabitsStorageService extends ChangeNotifier {
     return result;
   }
 
-  // ── Done days as year rows (bits) ─────────────────────────────────────
-
   static String _yearRowId(String habitId, int year) => '${habitId}_y$year';
 
-  /// Adds the done days of one stored year row to [days]; nothing for a
-  /// broken row.
   static void _addYearRowDays(
       Map<String, Set<String>> days, Map<String, dynamic> row) {
     final habitId = row['habit_id'];
     final year = row['year'];
-    // Not a cast: a damaged row (bits not text) must not fail the whole read.
     final raw = row['bits'];
     final bits = YearBits.decode(raw is String ? raw : null);
     if (habitId is! String || habitId.isEmpty || year is! int || bits == null) {
@@ -267,15 +224,11 @@ class HabitsStorageService extends ChangeNotifier {
     (days[habitId] ??= <String>{}).addAll(YearBits.days(year, bits));
   }
 
-  /// A real 'yyyy-MM-dd' day (no DateTime is built: fast for long lists).
   static bool _isDayKey(String k) {
     final y = k.length == 10 ? int.tryParse(k.substring(0, 4)) : null;
     return y != null && YearBits.indexOfKey(k, y) != null;
   }
 
-  /// Adds [logs] to [days]: one day per habit and date (a day stored in
-  /// both forms counts once); records without a habit or a real day are
-  /// skipped.
   static void _addDays(
       Map<String, Set<String>> days, Iterable<HabitLogRecord> logs) {
     for (final l in logs) {
@@ -284,7 +237,6 @@ class HabitsStorageService extends ChangeNotifier {
     }
   }
 
-  /// The row of [habitId] in [year], or null when no day of it is done.
   Map<String, dynamic>? _yearRow(String habitId, int year) {
     final prefix = '$year-';
     final days = _doneDaysFor(habitId).where((d) => d.startsWith(prefix));
@@ -297,14 +249,10 @@ class HabitsStorageService extends ChangeNotifier {
     };
   }
 
-  /// Every year row, from the day index.
   List<Map<String, dynamic>> _allYearRows() => [
         for (final (habitId, year) in doneYears) ?_yearRow(habitId, year),
       ];
 
-  /// Days of the old one-row-per-day form go into year rows, then the old
-  /// list is emptied. A failure leaves the old rows: the next start moves
-  /// them again.
   Future<void> _moveLegacyDays() async {
     try {
       await RecordStore.writeList(_yearsKey, _allYearRows());
@@ -316,12 +264,8 @@ class HabitsStorageService extends ChangeNotifier {
 
   Future<void> _persistHabits() => _persist(logs: false);
 
-  /// Saves the lists. On [StorageWriteException] the memory lists are read
-  /// back, so nothing unsaved is shown or sent.
   Future<void> _persist({bool habits = true, bool logs = true}) async {
     if (_loadFailed) {
-      // The memory lists may be empty: a save would replace the stored
-      // habits and days with them. Read again; the change is not saved.
       debugPrint('[HABITS STORAGE] not saved: the last read failed');
       RecordStore.reportSkippedSave();
       await reloadFromStorage();
@@ -330,7 +274,6 @@ class HabitsStorageService extends ChangeNotifier {
     try {
       if (habits) {
         _habitsCache = _deduplicateById(_habitsCache);
-        // Only the changed records are written (RecordStore compares).
         await RecordStore.writeList(_storageKey, [
           for (final h in _habitsCache) h.toMap(),
         ]);
@@ -340,16 +283,11 @@ class HabitsStorageService extends ChangeNotifier {
       }
     } catch (e) {
       ErrorLog.note('HABITS STORAGE SAVE', e);
-      // RecordStore counted the failure (the app shows a message). Back to
-      // the stored state.
       await reloadFromStorage();
       throw StorageWriteException('habits', e);
     }
   }
 
-  /// Saves the year rows of the changed days: one row of 64 characters per
-  /// habit and year, not the whole history. A year with no done day left
-  /// is removed. Fails like [_persist].
   Future<void> _persistDays(Iterable<(String, String)> habitDays) async {
     final keys = <(String, int)>{
       for (final (habitId, day) in habitDays)
@@ -388,11 +326,6 @@ class HabitsStorageService extends ChangeNotifier {
     notifyListeners();
   }
 
-  // ==========================================
-  // DE-DUPLICATION ENGINE
-  // ==========================================
-
-  // Built once: normalizeTitle runs for every habit on each duplicate check.
   static final RegExp _apostrophes = RegExp(r"['’`ʼ]");
   static final RegExp _nonWord = RegExp(r'[^\w\s\u0400-\u04FF]');
   static final RegExp _spaces = RegExp(r'\s+');
@@ -466,7 +399,6 @@ class HabitsStorageService extends ChangeNotifier {
         await _persistHabits();
         notifyListeners();
         _syncReminder(unarchived);
-        // Other devices must see the habit come back too.
         unawaited(SyncPort.instance.pushHabit(unarchived));
         return unarchived;
       }
@@ -475,9 +407,6 @@ class HabitsStorageService extends ChangeNotifier {
     return _insertHabit(habit);
   }
 
-  /// Adds a habit the user made by hand or by voice. An archived habit of the
-  /// same title comes back with the new settings and its old marks; an active
-  /// one stays as it is. [fuzzy]: a similar active title counts as the same.
   Future<({StoredHabit habit, HabitAdd result})> addHabit(
     StoredHabit habit, {
     bool fuzzy = false,
@@ -525,14 +454,10 @@ class HabitsStorageService extends ChangeNotifier {
     await _persistHabits();
     notifyListeners();
     unawaited(SyncPort.instance.pushHabit(habit));
-    // A new or changed habit: its reminder is planned (or cancelled) now,
-    // not only at the next start.
     _syncReminder(habit);
     return habit;
   }
 
-  /// The user-editable part of a habit (no derived streak/today fields and
-  /// no timestamp): two habits with the same value need no sync.
   static String _userFields(StoredHabit h) {
     final m = h.toMap()
       ..remove('updatedAt')
@@ -544,23 +469,12 @@ class HabitsStorageService extends ChangeNotifier {
     return jsonEncode(m);
   }
 
-  /// Applies a habit that came from the cloud (another device). A known id
-  /// is replaced (edits, archive, colour); a new one is added unless a
-  /// habit with the same title exists. Never pushes back.
   Future<void> applyRemoteHabit(StoredHabit habit) =>
       applyRemoteHabits([habit]);
 
-  // ==========================================
-  // SAME HABIT MADE ON TWO DEVICES
-  // ==========================================
-
-  /// Habit ids merged into another habit: loser id -> winner id. Habit days
-  /// that still arrive for a loser are moved to its winner.
   static const String _aliasesKey = 'habit_id_aliases_v1';
   Map<String, String>? _aliases;
 
-  /// The habit an id was merged into, following a chain (X -> T -> W) to
-  /// its end. Null when [id] is not merged. A loop stops at the last new id.
   @visibleForTesting
   static String? resolveAlias(Map<String, String> aliases, String id) {
     var cur = aliases[id];
@@ -586,8 +500,6 @@ class HabitsStorageService extends ChangeNotifier {
         });
       }
     } catch (e, st) {
-      // Not silent: kept in the error log (type and place only). Not cached
-      // and not saved over: the stored map is kept for the next read.
       ErrorLog.record(e, st);
       _aliasesBroken = true;
       return out;
@@ -596,8 +508,6 @@ class HabitsStorageService extends ChangeNotifier {
     return _aliases = out;
   }
 
-  /// The last read of the alias map failed: a save would replace the
-  /// stored map with a partial one.
   bool _aliasesBroken = false;
 
   Future<void> _saveAliases() async {
@@ -610,9 +520,6 @@ class HabitsStorageService extends ChangeNotifier {
     }
   }
 
-  /// The local active habit with the same title as [habit] but another id.
-  /// Only an exact title match (after [normalizeTitle]) counts: similar
-  /// names are different habits.
   StoredHabit? _sameTitleTwin(StoredHabit habit) {
     final t = normalizeTitle(habit.title);
     if (t.isEmpty) return null;
@@ -624,16 +531,12 @@ class HabitsStorageService extends ChangeNotifier {
     return null;
   }
 
-  /// Moves every day of [loserId] to [winnerId] and deletes the loser
-  /// everywhere. Both devices pick the smaller id, so they agree.
   Future<void> _absorbHabit(String loserId, String winnerId) async {
     final winnerDays = _doneDays[winnerId] ??= <String>{};
     final moved = <HabitLogRecord>[
-      // A day the winner has done already stays as it is.
       for (final day in _doneDays.remove(loserId) ?? const <String>{})
         if (winnerDays.add(day))
           HabitLogRecord(
-            // The id names the owner habit and the day, as for new days.
             id: HabitLogRecord.idFor(winnerId, day),
             habitId: winnerId,
             logicalDate: day,
@@ -643,8 +546,6 @@ class HabitsStorageService extends ChangeNotifier {
     _habitsCache.removeWhere((h) => h.id == loserId);
     final aliases = await _loadAliases();
     aliases[loserId] = winnerId;
-    // Aliases that pointed to the loser now point to the winner: no chain
-    // ends at a habit that no longer exists.
     for (final k in aliases.keys.toList()) {
       if (aliases[k] == loserId) aliases[k] = winnerId;
     }
@@ -660,7 +561,6 @@ class HabitsStorageService extends ChangeNotifier {
     final aliases = await _loadAliases();
     var n = 0;
     for (final habit in habits) {
-      // Merged into another habit earlier: not shown again.
       if (aliases.containsKey(habit.id)) continue;
       final idx = _habitsCache.indexWhere((h) => h.id == habit.id);
       if (idx != -1) {
@@ -679,23 +579,15 @@ class HabitsStorageService extends ChangeNotifier {
         if (twin == null) {
           _habitsCache.insert(0, habit);
         } else if (habit.id.compareTo(twin.id) < 0) {
-          // The cloud habit wins: it comes in, the local twin's days move
-          // to it and the twin is deleted.
           _habitsCache.insert(0, habit);
-          // The local twin is merged away: its reminder goes with it.
           _cancelReminder(twin.id);
           await _absorbHabit(twin.id, habit.id);
         } else {
-          // The local habit wins: the cloud twin stays out; its days are
-          // moved here when they arrive (alias). Its own device deletes it.
           aliases[habit.id] = twin.id;
           await _saveAliases();
           continue;
         }
       }
-      // The remote copy was applied: its reminder follows it here too
-      // (archived, switched off, new time). An old copy that lost does not
-      // get here.
       _syncReminder(habit);
       n++;
     }
@@ -705,10 +597,6 @@ class HabitsStorageService extends ChangeNotifier {
     notifyListeners();
     return n;
   }
-
-  // ==========================================
-  // HABIT CRUD & ARCHIVE
-  // ==========================================
 
   Future<void> saveAllHabits(
     List<StoredHabit> habits, {
@@ -723,31 +611,21 @@ class HabitsStorageService extends ChangeNotifier {
       final isChanged = pushToCloud || before[h.id] != _userFields(h);
       if (isChanged) changed.add(h.id);
       return h.copyWith(
-        // Screens rebuild habits without the stamp: keep the old one.
-        // The server-corrected clock, as every other change stamp.
         updatedAt: isChanged
             ? ServerClock.now()
             : (h.updatedAt ?? stampOf[h.id]),
       );
     }).toList();
-    // Streaks, week days and "done today" once, after _habitsCache holds the
-    // new habits (a count before it read the old list, then was redone).
     _recomputeDerived();
     await _persistHabits();
     notifyListeners();
-    // Only habits the user changed (one request per edit, not one per habit
-    // on every tap).
     for (final h in _habitsCache) {
       if (!changed.contains(h.id)) continue;
       unawaited(SyncPort.instance.pushHabit(h));
-      // An edit of the reminder (on/off, time) applies now, not at the
-      // next start.
       _syncReminder(h);
     }
   }
 
-  /// Saves an edit of one habit; the others stay as the store has them. A
-  /// habit deleted meanwhile does not come back.
   Future<void> updateHabit(StoredHabit habit) async {
     if (!_isInitialized) await init();
     if (!_habitsCache.any((h) => h.id == habit.id)) return;
@@ -755,7 +633,6 @@ class HabitsStorageService extends ChangeNotifier {
         [for (final h in _habitsCache) h.id == habit.id ? habit : h]);
   }
 
-  /// Puts the habits in the order of [ids]; habits not in it go after them.
   Future<void> reorderHabits(List<String> ids) async {
     if (!_isInitialized) await init();
     final byId = {for (final h in _habitsCache) h.id: h};
@@ -763,9 +640,6 @@ class HabitsStorageService extends ChangeNotifier {
     await saveAllHabits([...first, ...byId.values]);
   }
 
-  /// Re-plans the reminder of every habit. Called after a change of the
-  /// notification switches or quiet hours: reminders already planned must
-  /// follow the new settings (scheduleAlarm checks both).
   void resyncReminders() {
     if (!AlarmService.isReady) return;
     for (final h in _habitsCache) {
@@ -773,8 +647,6 @@ class HabitsStorageService extends ChangeNotifier {
     }
   }
 
-  /// The reminder of one habit follows the habit: planned when it is on
-  /// and the habit is active, cancelled otherwise.
   void _syncReminder(StoredHabit h) {
     if (!AlarmService.isReady) return;
     if (h.isArchived || !h.reminderEnabled) {
@@ -797,7 +669,6 @@ class HabitsStorageService extends ChangeNotifier {
     );
   }
 
-  /// A deleted or archived habit must not ring any more.
   void _cancelReminder(String id) {
     if (!AlarmService.isReady) return;
     unawaited(
@@ -817,8 +688,6 @@ class HabitsStorageService extends ChangeNotifier {
         LogicalDateHelper.currentLogicalDate(),
       );
       final h = _habitsCache[idx];
-      // Archived today: today and later are not expected. Back from the
-      // archive: expected again from now on, the gap is a pause.
       _habitsCache[idx] = (archive
               ? h.copyWith(isArchived: true, archivedOn: today)
               : h.restored(LogicalDateHelper.currentLogicalDate()))
@@ -827,30 +696,24 @@ class HabitsStorageService extends ChangeNotifier {
       await _persistHabits();
       notifyListeners();
       unawaited(SyncPort.instance.pushHabit(_habitsCache[idx]));
-      // Back from the archive: its reminder rings again.
       if (!archive) _syncReminder(_habitsCache[idx]);
     }
   }
 
-  /// The habit was deleted on another device: drop it here only.
   Future<void> applyRemoteHabitDelete(String id) =>
       applyRemoteDeletes(habitIds: [id]);
 
-  /// Habits and habit days deleted on another device, all at once: one
-  /// save and one screen update. [logIds] are `<habitId>_<YYYY-MM-DD>`.
   Future<void> applyRemoteDeletes({
     Iterable<String> habitIds = const [],
     Iterable<String> logIds = const [],
   }) async {
     if (!_isInitialized) await init();
     final habits = habitIds.toSet();
-    // A habit deleted on another device must not keep ringing here.
     for (final id in habits) {
       _cancelReminder(id);
     }
     final days = <String>{};
     for (final id in logIds) {
-      // Habit ids contain "_" too, so the date is taken from the end.
       final cut = id.lastIndexOf('_');
       if (cut > 0 && cut < id.length - 1) {
         days.add('${id.substring(0, cut)}|${id.substring(cut + 1)}');
@@ -869,7 +732,6 @@ class HabitsStorageService extends ChangeNotifier {
         touched.add(habitId);
       }
     }
-    // Nothing removed: the indexes and caches are still right.
     if (_habitsCache.length == hBefore && touched.isEmpty) return;
     _logsChanged();
     for (var i = 0; i < _habitsCache.length; i++) {
@@ -900,7 +762,6 @@ class HabitsStorageService extends ChangeNotifier {
     await _persist();
     notifyListeners();
     unawaited(SyncPort.instance.deleteHabit(id));
-    // Its calendar events go too (they were left in Google before).
     unawaited(GoogleCalendarService().deleteHabitEvents(id));
   }
 
@@ -909,15 +770,10 @@ class HabitsStorageService extends ChangeNotifier {
     return _habitsCache.where((h) => h.isArchived).toList();
   }
 
-  // ==========================================
-  // HABIT COMPLETION & REAL LOGGING (05:00 CUTOFF)
-  // ==========================================
-
   bool isExplicitlyCompletedToday(String habitId) {
     final todayKey = LogicalDateHelper.formatKey(
       LogicalDateHelper.currentLogicalDate(),
     );
-    // From the index (one lookup), not a scan of every log.
     return _doneDaysFor(habitId).contains(todayKey);
   }
 
@@ -955,12 +811,9 @@ class HabitsStorageService extends ChangeNotifier {
     final today = LogicalDateHelper.currentLogicalDate();
     final monday = LogicalDateHelper.mondayOf(today);
     final targetDay = LogicalDateHelper.addDays(monday, dayIndex.clamp(0, 6));
-    // Strict guard: disallow marking habits for future dates
     if (targetDay.isAfter(today)) {
       return;
     }
-    // The start of that logical day: noon would belong to the previous
-    // logical day when the day starts after 12:00.
     final targetTimestamp = LogicalDateHelper.getDayStartTime(targetDay);
     await toggleHabitCompletion(habitId, timestamp: targetTimestamp);
   }
@@ -969,11 +822,9 @@ class HabitsStorageService extends ChangeNotifier {
     String habitId, {
     DateTime? timestamp,
   }) async {
-    // The same clock as currentLogicalDate (tests set it).
     final targetTime = timestamp ?? LogicalDateHelper.clock();
     final logDate = LogicalDateHelper.getLogicalDate(targetTime);
     final today = LogicalDateHelper.currentLogicalDate();
-    // Strict guard: disallow marking habits for future dates
     if (logDate.isAfter(today)) {
       return;
     }
@@ -981,11 +832,8 @@ class HabitsStorageService extends ChangeNotifier {
 
     HabitLogRecord? newRecord;
     if (_doneDaysFor(habitId).contains(dateKey)) {
-      // Toggle off.
       _dayChanged(habitId, dateKey, done: false);
     } else {
-      // Toggle on. One mark per habit and day: the same key as the cloud
-      // row, and no clash of two marks made in the same millisecond.
       newRecord = HabitLogRecord(
         id: HabitLogRecord.idFor(habitId, dateKey),
         habitId: habitId,
@@ -993,13 +841,8 @@ class HabitsStorageService extends ChangeNotifier {
       );
       _dayChanged(habitId, dateKey, done: true);
     }
-    // Streak, week days and "done today" of this habit only, in memory:
-    // they are not stored, so the habit row is not written.
     _refreshDerived(habitId);
 
-    // Saved here first: a change that is not stored must not reach the
-    // cloud (it would come back after a restart while the device lost it).
-    // Only this day's row is written.
     await _persistDays([(habitId, dateKey)]);
     notifyListeners();
     if (newRecord != null) {
@@ -1009,12 +852,7 @@ class HabitsStorageService extends ChangeNotifier {
     }
   }
 
-  /// Habit days from the cloud, all at once. Unchanged days are skipped;
-  /// streaks are counted again only for the habits that changed, then one
-  /// save and one screen update. Returns how many changed here.
   Future<int> applyRemoteLogs(Iterable<HabitLogRecord> incoming) async {
-    // Days of a habit that was merged into another one go to the winner,
-    // and are sent under the winner's id.
     final aliases = await _loadAliases();
     final records = <HabitLogRecord>[];
     for (final r in incoming) {
@@ -1031,8 +869,6 @@ class HabitsStorageService extends ChangeNotifier {
       records.add(moved);
       unawaited(SyncPort.instance.pushHabitLog(moved));
     }
-    // A day is done or not: a day already done here needs nothing. Every
-    // day is kept, however old (the user's decision: no history is lost).
     final added = <HabitLogRecord>[];
     for (final r in records) {
       if (r.habitId.isEmpty || !_isDayKey(r.logicalDate)) continue;
@@ -1049,22 +885,16 @@ class HabitsStorageService extends ChangeNotifier {
     return added.length;
   }
 
-  /// The bits of [habitId] in [year] as stored here (base64), for a merge
-  /// with the cloud row.
   String yearBitsOf(String habitId, int year) => YearBits.encode(
     YearBits.fromDays(year, _doneDaysFor(habitId)),
   );
 
-  /// Every habit and year that has a done day here.
   Set<(String, int)> get doneYears => {
     for (final e in _doneDays.entries)
       for (final day in e.value)
         if (int.tryParse(day.substring(0, 4)) case final y?) (e.key, y),
   };
 
-  /// Applies cloud year rows (habit, year, bits) to the days here. Days in
-  /// [keep] ("habitId|yyyy-MM-dd", not sent yet) stay; an aliased habit's days
-  /// go to the winner. Returns how many days changed.
   Future<int> applyRemoteYears(
     Iterable<(String, int, String)> rows, {
     Set<String> keep = const {},
@@ -1080,7 +910,6 @@ class HabitsStorageService extends ChangeNotifier {
       final here = _doneDaysFor(habitId)
           .where((d) => d.startsWith('$year-'))
           .toSet();
-      // A merged-away habit's days only add to the winner.
       final merged = habitId != rawId;
       for (final d in cloud.difference(here)) {
         if (keep.contains('$habitId|$d')) continue;
@@ -1105,47 +934,31 @@ class HabitsStorageService extends ChangeNotifier {
     return changed;
   }
 
-  /// Removes a habit log record from remote sync or cloud.
   Future<void> removeLogRecord(String habitId, String logicalDate) =>
       applyRemoteDeletes(logIds: ['${habitId}_$logicalDate']);
 
-  /// habitId -> logical days with a done mark: the only copy of the done
-  /// days in memory (the stored form is year bits, [_yearsKey]).
   Map<String, Set<String>> _doneDays = {};
 
-  /// Many days changed at once: every derived cache goes.
   void _logsChanged() {
     _coveredCache.clear();
     _streakCache.clear();
     _logsVersion++;
   }
 
-  /// Change counters of the done days: all habits ([_logsChanged]) and one
-  /// habit ([_dayChanged]). Every change of [_doneDays] goes through one of
-  /// the two.
   int _logsVersion = 0;
   final Map<String, int> _dayVersion = {};
 
-  /// Changes whenever the done days of [habitId] may have changed: a screen
-  /// can keep a drawing of them until then.
   String daysVersionOf(String habitId) =>
       '$_logsVersion.${_dayVersion[habitId] ?? 0}';
 
-  /// One day of one habit changed: the index and the caches of that habit
-  /// change, nothing is rebuilt for the other habits.
   void _dayChanged(String habitId, String day, {required bool done}) {
     final days = _doneDays[habitId] ??= <String>{};
     done ? days.add(day) : days.remove(day);
     _dayVersion[habitId] = (_dayVersion[habitId] ?? 0) + 1;
-    // One day changes only its own week (or month) of covered days: the
-    // whole history was counted again on every mark, ~20 ms for a weekly
-    // habit with 5 years of marks (five_years_stress_test.dart).
     _patchCovered(habitId, day);
     _streakCache.removeWhere((k, _) => k.startsWith('$habitId|'));
   }
 
-  /// Counts the covered days again only for the week or month of [day]; same
-  /// result as [coveredDaysOf] / [coveredMonthDaysOf].
   void _patchCovered(String habitId, String day) {
     final prefix = '$habitId|';
     final i = _habitsCache.indexWhere((h) => h.id == habitId);
@@ -1157,7 +970,6 @@ class HabitsStorageService extends ChangeNotifier {
     final h = _habitsCache[i];
     final key = '$habitId|${h.repeatType}|${h.frequency}';
     final cached = _coveredCache[key];
-    // Entries of an older plan of this habit are stale: drop them.
     _coveredCache.removeWhere((k, _) => k.startsWith(prefix) && k != key);
     if (cached == null) return;
     final weekly = h.repeatType == 'Weekly';
@@ -1184,20 +996,14 @@ class HabitsStorageService extends ChangeNotifier {
           : coveredMonthDaysOf(doneInSpan, h.frequency));
   }
 
-  /// Current and best streak per habit, plan and logical day: the cards,
-  /// the detail screen and statistics ask many times per frame. Dropped
-  /// with the index and for the habit whose days change.
   final Map<String, int> _streakCache = {};
 
-  /// The key of a cached streak: the habit, what the rule reads from it,
-  /// and today (an undone today does not break the streak).
   String _streakKey(StoredHabit h, String kind) =>
       '${h.id}|$kind|${h.plannedDays.join()}|${h.planType}|${h.frequency}|'
       '${h.pauses.join()}|${h.archivedOn}|${h.isArchived}|'
       '${h.createdAt.millisecondsSinceEpoch}|'
       '${LogicalDateHelper.formatKey(LogicalDateHelper.currentLogicalDate())}';
 
-  /// Streak, week days and "done today" of [habitId] again from its days.
   void _refreshDerived(String habitId) {
     final i = _habitsCache.indexWhere((h) => h.id == habitId);
     if (i == -1) return;
@@ -1208,12 +1014,8 @@ class HabitsStorageService extends ChangeNotifier {
     );
   }
 
-  /// Covered days per habit and plan ("id|type|per"), dropped with the
-  /// log index: cards, streaks and stats ask for them many times.
   final Map<String, Set<String>> _coveredCache = {};
 
-  /// The UTC day of a 'yyyy-MM-dd' key, or null. Digits are read directly:
-  /// parseStrict took most of the streak count at start.
   static DateTime? _utcOfKey(String k) {
     if (k.length != 10) return null;
     final y = int.tryParse(k.substring(0, 4));
@@ -1222,28 +1024,19 @@ class HabitsStorageService extends ChangeNotifier {
     return n == null ? null : DateTime.utc(y).add(Duration(days: n));
   }
 
-  /// A calendar day in UTC: day steps without time zone lookups (a local
-  /// DateTime is slow to build on Windows) and without daylight-saving
-  /// gaps. Year, month, day and weekday are the same as the local day.
   static DateTime _utcDay(DateTime d) => DateTime.utc(d.year, d.month, d.day);
   static const _oneDay = Duration(days: 1);
 
-  /// The done days of [habitId] from the index (not a copy: read only).
   Set<String> _doneDaysFor(String habitId) =>
       _doneDays[habitId] ?? const <String>{};
 
   Set<String> getCompletedDateKeys(String habitId) =>
-      // A copy: callers may change the set they get.
       {..._doneDaysFor(habitId)};
 
-  /// Days of [habitId] that its weekly or monthly plan already covers
-  /// (see [coveredDaysOf], [coveredMonthDaysOf]). Empty for daily and
-  /// 7-per-week habits.
   Set<String> getCoveredDateKeys(String habitId) => {
         ...coveredDateKeysView(habitId),
       };
 
-  /// Days that are not misses: covered by a met plan or spent in the archive.
   Set<String> freeDateKeys(String habitId) {
     final h = _habitsCache.where((h) => h.id == habitId).firstOrNull;
     return {
@@ -1255,11 +1048,9 @@ class HabitsStorageService extends ChangeNotifier {
     };
   }
 
-  /// [getCompletedDateKeys] without the copy, for drawing (read only).
   Set<String> completedDateKeysView(String habitId) =>
       UnmodifiableSetView(_doneDaysFor(habitId));
 
-  /// [getCoveredDateKeys] without the copy, for drawing (read only).
   Set<String> coveredDateKeysView(String habitId) {
     final i = _habitsCache.indexWhere((h) => h.id == habitId);
     if (i == -1) return const <String>{};
@@ -1314,11 +1105,8 @@ class HabitsStorageService extends ChangeNotifier {
     return covered;
   }
 
-  /// Logical day the stored streak and "done today" values were made for.
   String _derivedForDay = '';
 
-  /// Streak, week days and "done today" belong to one logical day: remakes
-  /// them after 05:00. True when the day changed.
   Future<bool> refreshForNewDay() async {
     if (!_isInitialized) return false;
     final today = LogicalDateHelper.formatKey(
@@ -1344,10 +1132,6 @@ class HabitsStorageService extends ChangeNotifier {
       LogicalDateHelper.currentLogicalDate(),
     );
   }
-
-  // ==========================================
-  // REAL STREAK CALCULATION FORMULA
-  // ==========================================
 
   int calculateBestStreak(String habitId) {
     final i = _habitsCache.indexWhere((h) => h.id == habitId);
@@ -1379,7 +1163,6 @@ class HabitsStorageService extends ChangeNotifier {
 
   ({int current, int best}) _streaksOfHabit(StoredHabit h) {
     final done = _doneDaysFor(h.id);
-    // No schedule: nothing can be missed, every mark adds.
     if (!h.repeatEnabled) return (current: done.length, best: done.length);
     final today = LogicalDateHelper.currentLogicalDate();
     return streaksOf(done, h.activeDays, today,
@@ -1406,8 +1189,6 @@ class HabitsStorageService extends ChangeNotifier {
     Set<int> paused = const {},
     DateTime? from,
   }) {
-    // Day numbers (days since 1970-01-01), not DateTime: no parse and no
-    // key text per day (20 habits with 3 years of marks took over a second).
     final done = <int>{};
     var first = 0x7fffffff;
     for (final k in doneKeys) {
@@ -1487,8 +1268,6 @@ class HabitsStorageService extends ChangeNotifier {
 
   static final int _year2000 = dayNumber(2000, 1, 1);
 
-  /// Days from 1970-01-01 to the calendar day y-m-d (proleptic Gregorian;
-  /// H. Hinnant's days_from_civil). No DateTime, no time zone.
   @visibleForTesting
   static int dayNumber(int y, int m, int d) {
     final yy = m <= 2 ? y - 1 : y;
@@ -1499,11 +1278,9 @@ class HabitsStorageService extends ChangeNotifier {
     return era * 146097 + doe - 719468;
   }
 
-  /// 1 = Monday .. 7 = Sunday (1970-01-01 was a Thursday).
   @visibleForTesting
   static int weekdayOfDayNumber(int n) => (n + 3) % 7 + 1;
 
-  /// The day number of a 'yyyy-MM-dd' key; null when it is not one.
   static int? dayNumberOfKey(String k) {
     if (k.length != 10 || k.codeUnitAt(4) != 45 || k.codeUnitAt(7) != 45) {
       return null;
@@ -1534,8 +1311,6 @@ class HabitsStorageService extends ChangeNotifier {
         _streaksOfHabit(habit).current;
   }
 
-  /// Ready-made habit packs (Habits → Add → Presets). Common habits from
-  /// popular habit lists; short names, no numbers where they are not needed.
   static final List<HabitPresetPack> presetPacks = [
     HabitPresetPack(
       id: 'kpi_student',
@@ -1821,7 +1596,6 @@ class HabitsStorageService extends ChangeNotifier {
     ),
   ];
 
-  /// The habits of one pack, in the current language.
   static List<StoredHabit> getPresetPack(String packId) {
     final pack = presetPacks.where((p) => p.id == packId).firstOrNull;
     if (pack == null) return [];
@@ -1835,7 +1609,6 @@ class HabitsStorageService extends ChangeNotifier {
             id: 'preset_${packId}_${now}_$i',
             title: tr(h.uk, h.en),
             description: tr(h.ukNote, h.enNote),
-            // No category: categories are the user's own list.
             category: '',
             colorHex: h.color,
             iconCodePoint: h.icon,
@@ -1892,7 +1665,6 @@ class HabitsStorageService extends ChangeNotifier {
   }
 }
 
-/// One habit of a preset pack (Ukrainian and English text).
 class HabitPreset {
   final String uk;
   final String en;
@@ -1901,7 +1673,6 @@ class HabitPreset {
   final String color;
   final int icon;
 
-  /// Times per week; null = every day.
   final int? weekly;
 
   const HabitPreset(
@@ -1920,7 +1691,6 @@ class HabitPresetPack {
   final String uk;
   final String en;
 
-  /// The category the habits get (Ukrainian, English).
   final (String, String) category;
   final List<HabitPreset> habits;
 
@@ -1934,6 +1704,5 @@ class HabitPresetPack {
 
   String get title => tr(uk, en);
 
-  /// "Drink water, Workout, Walk, …" for the pack list.
   String get summary => habits.map((h) => tr(h.uk, h.en)).join(', ');
 }

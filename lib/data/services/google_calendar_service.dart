@@ -26,9 +26,6 @@ import '../../core/utils/error_log.dart';
 export 'device_calendar_gateway.dart' show DeviceCalendarInfo;
 export 'google_sign_in_flow.dart' show GoogleAuthResult;
 
-/// Writes plan items, exams and habits to the calendar and joins the parts:
-/// [GoogleSignInFlow], [GoogleTokenManager], [GoogleCalendarRest],
-/// [PhoneCalendarService], [DeviceCalendarGateway].
 class GoogleCalendarService {
   static final GoogleCalendarService _instance =
       GoogleCalendarService._internal();
@@ -38,35 +35,26 @@ class GoogleCalendarService {
   PhoneCalendarService get _phone => PhoneCalendarService();
   DeviceCalendarGateway get _gateway => DeviceCalendarGateway.instance;
 
-  /// Whether Google Calendar synchronization is enabled by the user
-  /// On only with a target chosen: a fresh install has the switch on and
-  /// the target "none".
   bool get isSyncEnabled =>
       SettingsService().cachedSettings.isCalendarSyncEnabled;
 
-  /// Whether a Google Calendar account is connected
   bool get isConnected =>
       SettingsService().cachedSettings.googleCalendarConnected;
 
-  /// User's connected Google account email
   String? get connectedEmail =>
       SettingsService().cachedSettings.googleCalendarEmail;
 
-  /// Check / request calendar permissions on Android / iOS
   Future<bool> hasCalendarPermissions() => _phone.hasCalendarPermissions();
 
   static const String rememberedAccountsKey =
       'remembered_google_accounts_list';
 
-  /// Loads cached remembered Google accounts from SharedPreferences.
-  /// If empty, includes currently connected user account (if any), otherwise returns empty list.
   Future<List<GoogleAccountItem>> getRememberedGoogleAccounts() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(rememberedAccountsKey);
       if (raw != null && raw.trim().isNotEmpty) {
         final decoded = jsonDecode(raw);
-        // One bad entry is skipped; it no longer empties the whole list.
         final list = <GoogleAccountItem>[
           if (decoded is List)
             for (final e in decoded)
@@ -94,7 +82,6 @@ class GoogleCalendarService {
     return [];
   }
 
-  /// Adds or updates an account in the remembered list
   Future<void> rememberGoogleAccount(GoogleAccountItem account) async {
     final current = await getRememberedGoogleAccounts();
     final updated = <GoogleAccountItem>[];
@@ -131,32 +118,24 @@ class GoogleCalendarService {
     }
   }
 
-  /// Google sign-in (account chooser, web popup or desktop browser). A
-  /// success connects the account.
   Future<GoogleAuthResult> signInWithOfficialGoogle(
           {bool chooseAccount = false}) =>
       GoogleSignInFlow().signIn(
           connect: connectGoogleCalendar, chooseAccount: chooseAccount);
 
-  /// The page the browser shows after desktop sign-in. Also used by the
-  /// cloud sign-in (CloudAuthService).
   static String authResultPage(
           {required bool ok, required String title, required String text}) =>
       GoogleSignInFlow.authResultPage(ok: ok, title: title, text: text);
 
-  /// Turns raw Google sign-in errors into a reason the user can act on.
   static String explainSignInError(Object e) =>
       GoogleSignInFlow.explainSignInError(e);
 
-  /// URL-safe random string from a secure source (OAuth state, PKCE).
   static String oauthRandomToken(int bytes) =>
       GoogleSignInFlow.oauthRandomToken(bytes);
 
-  /// PKCE S256 challenge for [verifier] (RFC 7636).
   static String pkceChallenge(String verifier) =>
       GoogleSignInFlow.pkceChallenge(verifier);
 
-  /// Disconnect and sign out from Google
   Future<void> signOutOfficialGoogle() async {
     if (PhoneCalendarService.supported) {
       try {
@@ -168,8 +147,6 @@ class GoogleCalendarService {
     await disconnectGoogleCalendar();
   }
 
-  /// The refresh token to store after a sign-in of [email]. Google does not
-  /// always send one: then the saved token of the same account stays.
   @visibleForTesting
   static String? refreshTokenAfterSignIn({
     required String? oldEmail,
@@ -184,7 +161,6 @@ class GoogleCalendarService {
     return same ? oldRefreshToken : null;
   }
 
-  /// Connect Google Calendar account and bind to the specific device calendar
   Future<bool> connectGoogleCalendar({
     String? email,
     String? displayName,
@@ -194,7 +170,6 @@ class GoogleCalendarService {
     final settingsService = SettingsService();
     String? targetEmail = email?.trim();
 
-    // On mobile: attempt to discover device Google Calendar account if email not explicitly supplied
     if ((targetEmail == null || targetEmail.isEmpty) &&
         PhoneCalendarService.supported) {
       final googleCal = await findPrimaryGoogleCalendar();
@@ -211,11 +186,9 @@ class GoogleCalendarService {
       return false;
     }
 
-    // Discover the exact matching Google calendar (do not route via target=='device').
     var matchingCal =
         await findGoogleCalendar(targetAccountEmail: resolvedEmail);
 
-    // If on mobile and no matching calendar exists yet, attempt to create a Fiveam calendar
     if (matchingCal == null && PhoneCalendarService.supported) {
       final created = await _gateway.createCalendar('Fiveam',
           colorHex: '#6366F1', accountName: resolvedEmail);
@@ -247,13 +220,11 @@ class GoogleCalendarService {
       selectedCalendarName: matchingCal?.name,
     );
     await settingsService.saveSettings(updated);
-    // Just issued by Google: no test request needed for a while.
     final fresh = accessToken?.trim() ?? '';
     if (fresh.isNotEmpty) {
       GoogleTokenManager().markGood(fresh, const Duration(minutes: 45));
     }
 
-    // Save to remembered accounts list
     await rememberGoogleAccount(GoogleAccountItem(
       email: resolvedEmail,
       displayName: (displayName != null && displayName.trim().isNotEmpty)
@@ -265,7 +236,6 @@ class GoogleCalendarService {
     return true;
   }
 
-  /// Connects to the local device / Samsung calendar in 1 click (NO email required!).
   Future<bool> connectDeviceCalendar() async {
     final settingsService = SettingsService();
     final hasPerm = await hasCalendarPermissions();
@@ -282,7 +252,6 @@ class GoogleCalendarService {
     return true;
   }
 
-  /// Sets calendar sync target explicitly: 'device', 'google', or 'none'.
   Future<void> setCalendarSyncTarget(String target) async {
     final settingsService = SettingsService();
     if (target == 'device') {
@@ -302,11 +271,8 @@ class GoogleCalendarService {
     }
   }
 
-  /// Disconnect Google Calendar
   Future<void> disconnectGoogleCalendar() async {
     final settingsService = SettingsService();
-    // Only the desktop token is revoked: Android and web share the Google
-    // sign-in, so that would end the cloud account's grant too.
     final refresh = settingsService.cachedSettings.googleCalendarRefreshToken;
     if (refresh != null && refresh.isNotEmpty) {
       unawaited(GoogleTokenManager().revoke(refresh));
@@ -326,40 +292,35 @@ class GoogleCalendarService {
     GoogleTokenManager().forgetGood();
     try {
       await _forgetAccountQueues();
-    } catch (_) {}
+    } catch (e, st) {
+      ErrorLog.note('CALENDAR DISCONNECT', e, st);
+    }
   }
 
-  /// Changes that wait for the old account must not reach the next one.
   Future<void> _forgetAccountQueues() async {
     CalendarOutbox.shared.clear();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(pendingTagsKey);
   }
 
-  /// A valid Google Calendar access token (see [GoogleTokenManager]).
   Future<String?> getValidAccessToken({bool forceRefresh = false}) =>
       GoogleTokenManager().getValidAccessToken(forceRefresh: forceRefresh);
 
-  /// The local phone / Samsung calendar.
   Future<DeviceCalendarInfo?> findDeviceSystemCalendar() =>
       _phone.findDeviceSystemCalendar();
 
-  /// STRICTLY a Google calendar on the phone, never a Samsung one.
   Future<DeviceCalendarInfo?> findGoogleCalendar(
           {String? targetAccountEmail}) =>
       _phone.findGoogleCalendar(targetAccountEmail: targetAccountEmail);
 
-  /// The calendar of the target chosen in Settings.
   Future<DeviceCalendarInfo?> findActiveCalendar() =>
       _phone.findActiveCalendar();
 
-  /// The phone Google calendar (the phone calendar in 'device' mode).
   Future<DeviceCalendarInfo?> findPrimaryGoogleCalendar(
           {String? targetAccountEmail}) =>
       _phone.findPrimaryGoogleCalendar(
           targetAccountEmail: targetAccountEmail);
 
-  /// Start and end of a plan item (see [slotTimes]).
   static (DateTime, DateTime) _slotStartEnd(ScheduleSlotItem slot) {
     final startParts = slot.startTime.split(':');
     final endParts = slot.endTime.split(':');
@@ -371,9 +332,6 @@ class GoogleCalendarService {
     return slotTimes(slotDate(slot.logicalDate), startH, startM, endH, endM);
   }
 
-  /// The Google event body of a plan item. Every field the app edits is
-  /// sent, also when empty: an update (PATCH) then clears a location,
-  /// guests or a colour the user removed.
   @visibleForTesting
   static Map<String, dynamic> slotPayload(
       ScheduleSlotItem slot, int leadMinutes) {
@@ -388,7 +346,6 @@ class GoogleCalendarService {
     final note = (slot.description ?? '').trim();
     return {
       'summary': slot.title.trim(),
-      // The user's text first; the marker tells Fiveam's own events apart.
       'description': [
         if (note.isNotEmpty) note,
         if (slot.category.isNotEmpty) slot.category,
@@ -404,12 +361,10 @@ class GoogleCalendarService {
       'attendees': [
         for (final g in slot.guests) {'email': g},
       ],
-      // Extra app colours go as the nearest Google colour; null clears.
       'colorId': GoogleCalendarEventItem.googleColorIdFor(slot.colorId),
     };
   }
 
-  /// Sent only when the event is made: a Meet link is made once.
   @visibleForTesting
   static Map<String, dynamic> slotCreateOnly(ScheduleSlotItem slot) =>
       slot.addMeet
@@ -452,8 +407,6 @@ class GoogleCalendarService {
             oldId.isNotEmpty &&
             !oldIsGoogle &&
             PhoneCalendarService.supported) {
-          // The phone copy made earlier without a token: Google has the
-          // item now, so the copy goes.
           try {
             await _deletePhoneCopy(oldId, slot.id, slot.logicalDate,
                 title: slot.title);
@@ -463,8 +416,6 @@ class GoogleCalendarService {
         }
         return id;
       }
-      // The event is on Google already: the phone cannot update it, and a
-      // new phone event would be a second one.
       if (oldIsGoogle) return null;
     }
 
@@ -474,7 +425,6 @@ class GoogleCalendarService {
       if (target == null) return null;
 
       final (start, end) = _slotStartEnd(slot);
-      // The user's text first, as in the Google payload (slotPayload).
       final note = (slot.description ?? '').trim();
       final place = (slot.location ?? '').trim();
       final description = StringBuffer();
@@ -488,7 +438,6 @@ class GoogleCalendarService {
         calendarId: target.id,
         title: slot.title.trim(),
         description: description.toString(),
-        // Null clears the place when the user removed it.
         location: place.isNotEmpty ? place : null,
         start: start,
         end: end,
@@ -517,8 +466,6 @@ class GoogleCalendarService {
     }
   }
 
-  /// The phone calendar a slot is written to: permission, calendar for the
-  /// sync target, and the Samsung guard. Null (with a log) when none fits.
   Future<DeviceCalendarInfo?> _slotPhoneTarget() async {
     final settings = SettingsService().cachedSettings;
     final isGoogle = settings.calendarSyncTarget == 'google';
@@ -534,7 +481,6 @@ class GoogleCalendarService {
           '[CALENDAR] Target calendar not found for target mode: ${settings.calendarSyncTarget}');
       return null;
     }
-    // Hard check: never write to a Samsung calendar in Google mode.
     if (isGoogle && PhoneCalendarService.isSamsungCalendar(target)) {
       debugPrint('[CALENDAR] BLOCKED: Samsung calendar in Google mode.');
       return null;
@@ -542,8 +488,6 @@ class GoogleCalendarService {
     return target;
   }
 
-  /// Real start and end of a plan item on logical day [day]: 01:30 is the next
-  /// calendar day, 23:00-01:00 ends there. A wrong end gives one hour.
   @visibleForTesting
   static (DateTime, DateTime) slotTimes(
       DateTime day, int startH, int startM, int endH, int endM) {
@@ -559,7 +503,6 @@ class GoogleCalendarService {
     return (start, end);
   }
 
-  /// True if [calendarEventId] can ever be deleted under the current target and platform.
   bool canDeleteEventId(String? calendarEventId) {
     final id = calendarEventId?.trim() ?? '';
     if (id.isEmpty) return false;
@@ -583,9 +526,6 @@ class GoogleCalendarService {
     return true;
   }
 
-  /// Deletes a slot event: a Google event over REST (Google mode only), a
-  /// phone event (a number) in the phone calendar. True also when this phone
-  /// has no event of the item.
   Future<bool> deleteSlotEvent({
     required String? calendarEventId,
     required String slotId,
@@ -595,8 +535,6 @@ class GoogleCalendarService {
     if (id.isEmpty) return false;
     if (GoogleCalendarRest.isGoogleEventId(id)) {
       final s = SettingsService().cachedSettings;
-      // Connected is enough: the token manager gets a token (refresh or
-      // silent sign-in) also when none is stored yet.
       if (s.googleCalendarConnected && s.calendarSyncTarget == 'google') {
         return GoogleCalendarRest().delete(id);
       }
@@ -646,12 +584,8 @@ class GoogleCalendarService {
     if (!isSyncEnabled) return {};
 
     final idMap = <String, String>{};
-    // The phone calendar is looked up once, and only when a slot needs it
-    // (Google REST slots do not).
     Future<DeviceCalendarInfo?>? target;
     Future<DeviceCalendarInfo?> sharedTarget() => target ??= _slotPhoneTarget();
-    // A few at a time: much faster than one by one, and Google does not
-    // rate-limit it.
     await runLimited(slots, 4, (slot) async {
       try {
         final eventId = await createOrUpdateSlotEvent(
@@ -669,8 +603,6 @@ class GoogleCalendarService {
     return idMap;
   }
 
-  /// Writes an exam to the phone calendar. [sharedIds]: the id map of a batch,
-  /// so parallel exams do not overwrite each other's ids.
   Future<String?> syncExamEvent({
     required KpiExam exam,
     int leadMinutes = 10,
@@ -679,8 +611,6 @@ class GoogleCalendarService {
   }) async {
     if (!PhoneCalendarService.supported) return null;
     try {
-      // [calendarId] given: the caller checked access and found the
-      // calendar once for many exams.
       var targetId = calendarId;
       if (targetId == null) {
         if (!await hasCalendarPermissions()) return null;
@@ -699,13 +629,8 @@ class GoogleCalendarService {
         reminders: {if (leadMinutes > 0) leadMinutes, 0}.toList(),
       );
 
-      // The event made before (kept per exam) is updated, not added again.
-      // When the user deleted it, a new one is made.
       final prefs = await SharedPreferences.getInstance();
       final ids = sharedIds ?? _examEventIdMap(prefs);
-      // No id here (another device, or a reinstall): an event with the same
-      // title and start in this calendar is the one made before. It is
-      // updated instead of adding a second copy.
       var knownId = ids[exam.id];
       if (knownId == null) {
         final same = await _gateway.events([targetId], start,
@@ -735,11 +660,8 @@ class GoogleCalendarService {
 
   static const String _examEventIdsKey = 'exam_calendar_event_ids_v1';
 
-  /// Removes the calendar event of a deleted exam (phone calendar).
   Future<void> deleteExamEvent(String examId) => _deleteExamEvents([examId]);
 
-  /// Removes the events of every exam sent to the calendar (the KPI group was
-  /// changed or cleared).
   Future<void> deleteAllExamEvents() => _deleteExamEvents(null);
 
   Future<void> _deleteExamEvents(List<String>? examIds) async {
@@ -754,7 +676,6 @@ class GoogleCalendarService {
       final phone =
           PhoneCalendarService.supported && await hasCalendarPermissions();
       for (final e in gone) {
-        // A failed delete keeps its id: the next try finds the event.
         final ok = GoogleCalendarRest.isGoogleEventId(e.value)
             ? await GoogleCalendarRest().delete(e.value)
             : phone && await _gateway.deleteEvent(e.value);
@@ -768,11 +689,8 @@ class GoogleCalendarService {
 
   static const pendingTagsKey = 'google_pending_tag_deletes_v1';
 
-  /// Deleted habits whose phone events are still in the calendar (no access
-  /// to it at that time).
   static const _pendingPhoneKey = 'phone_pending_habit_deletes_v1';
 
-  /// True when no phone event of [habitId] is left.
   Future<bool> _deletePhoneHabitEvents(String habitId) async {
     final prefs = await SharedPreferences.getInstance();
     final ids = _idMap(prefs, _habitEventIdsKey);
@@ -787,7 +705,6 @@ class GoogleCalendarService {
         if (await _gateway.deleteEvent(ids[k]!)) ids.remove(k);
       }
     } else {
-      // No phone calendar here: forget the ids, they cannot be used.
       mine.forEach(ids.remove);
     }
     await prefs.setString(
@@ -795,7 +712,6 @@ class GoogleCalendarService {
     return !mine.any(ids.containsKey);
   }
 
-  /// Tries again the phone deletes that had no calendar access (app start).
   Future<void> _retryPhoneDeletes() async {
     final prefs = await SharedPreferences.getInstance();
     final list = prefs.getStringList(_pendingPhoneKey) ?? const <String>[];
@@ -817,7 +733,6 @@ class GoogleCalendarService {
     }
   }
 
-  /// Tries again the Google deletes of habit events that failed (app start).
   Future<void> retryPendingTagDeletes() async {
     try {
       await _retryPhoneDeletes();
@@ -834,7 +749,6 @@ class GoogleCalendarService {
       for (final tag in list) {
         if (await GoogleCalendarRest().deleteTagged(tag) >= 0) done.add(tag);
       }
-      // Read again: a tag added during the deletes must stay in the list.
       final now = prefs.getStringList(pendingTagsKey) ?? const <String>[];
       await prefs.setStringList(
           pendingTagsKey, [for (final t in now) if (!done.contains(t)) t]);
@@ -843,16 +757,12 @@ class GoogleCalendarService {
     }
   }
 
-  /// Removes every calendar event of a deleted habit: Google events by
-  /// their tag (made on any device), phone events by the saved ids.
   Future<void> deleteHabitEvents(String habitId) async {
     try {
       final settings = SettingsService().cachedSettings;
       if (settings.googleCalendarSync &&
           settings.calendarSyncTarget == 'google' &&
           isConnected) {
-        // Failed (no network, Google busy): kept and tried again later, or
-        // the habit's events stayed in Google for good.
         if (await GoogleCalendarRest().deleteTagged('habit:$habitId') < 0) {
           await _addPendingTag('habit:$habitId');
         }
@@ -869,16 +779,12 @@ class GoogleCalendarService {
     }
   }
 
-  /// Fixed Google event id for an app item. Google allows a-v and 0-9
-  /// (base32hex), 5 to 1024 characters; sha256 hex fits.
   @visibleForTesting
   static String restEventIdFor(String kind, String id) =>
       sha256.convert(utf8.encode('fiveam_${kind}_$id')).toString();
 
   static const String _habitEventIdsKey = 'habit_calendar_event_ids_v1';
 
-  /// The day of a plan item ("yyyy-MM-dd"). Empty or broken text gives the
-  /// current logical day (05:00 start), never the calendar day.
   @visibleForTesting
   static DateTime slotDate(String key) {
     final p = key.split('-');
@@ -889,11 +795,9 @@ class GoogleCalendarService {
     return LogicalDateHelper.currentLogicalDate();
   }
 
-  /// Exam id -> device calendar event id, from the last sync.
   Map<String, String> _examEventIdMap(SharedPreferences prefs) =>
       _idMap(prefs, _examEventIdsKey);
 
-  /// A stored "app item -> calendar event id" map.
   Map<String, String> _idMap(SharedPreferences prefs, String storeKey) {
     try {
       final raw = prefs.getString(storeKey);
@@ -905,7 +809,6 @@ class GoogleCalendarService {
     }
   }
 
-  /// Syncs all exams in a session to Google Calendar.
   Future<int> syncAllExams({
     required List<KpiExam> exams,
     int leadMinutes = 10,
@@ -914,12 +817,10 @@ class GoogleCalendarService {
     if (!PhoneCalendarService.supported) {
       return _syncExamsRest(exams, leadMinutes);
     }
-    // Access and the calendar once, not once per exam.
     if (!await hasCalendarPermissions()) return 0;
     final calendarId = (await findActiveCalendar())?.id;
     if (calendarId == null) return 0;
     int synced = 0;
-    // One map for the whole batch: read once, saved once at the end.
     final prefs = await SharedPreferences.getInstance();
     final ids = _examEventIdMap(prefs);
     await runLimited(exams, 4, (exam) async {
@@ -935,7 +836,6 @@ class GoogleCalendarService {
     return synced;
   }
 
-  /// Exams into Google Calendar over the network (Windows, web).
   Future<int> _syncExamsRest(List<KpiExam> exams, int leadMinutes) async {
     final settings = SettingsService().cachedSettings;
     if (!settings.googleCalendarSync ||
@@ -949,7 +849,6 @@ class GoogleCalendarService {
     var synced = 0;
     await runLimited(exams, 4, (exam) async {
       final (start, end) = _examTimes(exam);
-      // No id here: the phone may have made this event already.
       final knownId = ids[exam.id] ??
           await GoogleCalendarRest().findAt(
             token: token,
@@ -986,7 +885,6 @@ class GoogleCalendarService {
   static String _examTitle(KpiExam exam) =>
       '${_examType(exam.type)}: ${exam.subject}';
 
-  /// The stored type is Ukrainian: shown in the app language.
   static String _examType(String type) {
     final t = type.toLowerCase();
     if (t.contains('конс') || t.contains('consult')) {
@@ -1001,8 +899,6 @@ class GoogleCalendarService {
     return type;
   }
 
-  /// A title this app gave to [exam]: in any language, also the older one
-  /// with an emoji.
   static bool _isExamTitle(String title, KpiExam exam) => RegExp(
         '^(?:🎓 )?(?:Екзамен|Іспит|Залік|Консультація|Exam|Credit test|'
         'Consultation|${RegExp.escape(exam.type)}): '
@@ -1029,8 +925,6 @@ class GoogleCalendarService {
           '${tr('Посилання', 'Link')}: ${exam.zoomUrl}',
       ].join('\n');
 
-  /// Caps the stored exam calendar event ID map to the newest [maxEntries]
-  /// so SharedPreferences never grows without bound over years of semesters.
   @visibleForTesting
   static Map<String, String> capExamEventIds(
     Map<String, String> ids, {
@@ -1041,8 +935,6 @@ class GoogleCalendarService {
     return {for (final k in keys) k: ids[k]!};
   }
 
-  /// Drops habit calendar event ID entries older than 90 days so
-  /// SharedPreferences does not accumulate thousands of past day keys.
   @visibleForTesting
   static Map<String, String> pruneHabitEventIds(
     Map<String, String> ids, {
@@ -1064,9 +956,6 @@ class GoogleCalendarService {
     return out;
   }
 
-  /// Start and end of a habit event at [h]:[m] on logical day [day]. The
-  /// logical day starts at 05:00, so a habit at 01:30 is on the next
-  /// calendar day. A habit event lasts 30 minutes.
   @visibleForTesting
   static (DateTime, DateTime) habitTimes(DateTime day, int h, int m) {
     final shift = LogicalDateHelper.isBeforeDayStart(h, m) ? 1 : 0;
@@ -1074,9 +963,6 @@ class GoogleCalendarService {
     return (start, start.add(const Duration(minutes: 30)));
   }
 
-  /// Creates a calendar event directly from a habit item in Google Calendar.
-  /// Does NOT prepend [План] or any prefix — uses exact habit title.
-  /// One event per habit and logical day: a second tap updates it.
   Future<String?> createHabitEvent({
     required StoredHabit habit,
     DateTime? date,
@@ -1086,7 +972,6 @@ class GoogleCalendarService {
     if (!settings.googleCalendarSync || settings.calendarSyncTarget == 'none') {
       return null;
     }
-    // The logical day (05:00 start): at 02:00 the event goes on "today".
     final eventDate = date ?? LogicalDateHelper.currentLogicalDate();
     final parts = (time ?? '09:00').split(':');
     final h = int.tryParse(parts[0]) ?? 9;
@@ -1100,8 +985,6 @@ class GoogleCalendarService {
         ? '${tr('Категорія', 'Category')}: ${habit.category}'
         : null;
 
-    // 1. Google REST. A failed attempt makes no phone copy (see
-    // createOrUpdateSlotEvent).
     if (isGoogle) {
       final token = await getValidAccessToken();
       if (token != null && token.isNotEmpty) {
@@ -1111,7 +994,6 @@ class GoogleCalendarService {
           payload: {
             'summary': eventTitle,
             'description': [?category, 'Fiveam Habit Tracker'].join('\n'),
-            // Found by this tag when the habit is deleted, on any device.
             'extendedProperties': GoogleCalendarRest.tagFor('habit:${habit.id}'),
             'start': {'dateTime': toRfc3339(start)},
             'end': {'dateTime': toRfc3339(end)},
@@ -1125,7 +1007,6 @@ class GoogleCalendarService {
           },
         );
         if (id != null && PhoneCalendarService.supported) {
-          // The phone copy made earlier without a token goes.
           try {
             final prefs = await SharedPreferences.getInstance();
             final old = _idMap(prefs, _habitEventIdsKey)[key];
@@ -1141,7 +1022,6 @@ class GoogleCalendarService {
       }
     }
 
-    // 2. Phone calendar.
     if (!PhoneCalendarService.supported) return null;
     try {
       if (!await hasCalendarPermissions()) return null;
@@ -1157,14 +1037,10 @@ class GoogleCalendarService {
         end: end,
         reminders: const [10, 0],
       );
-      // The event made before for this habit and day is updated; one the
-      // user deleted is made again.
       final prefs = await SharedPreferences.getInstance();
       final ids = _idMap(prefs, _habitEventIdsKey);
       final newId = await _gateway.saveEvent(draft, eventId: ids[key]);
       if (newId != null) {
-        // Read again: a delete during the save above changed the map, and
-        // writing the old copy back would bring its ids back.
         final latest = _idMap(prefs, _habitEventIdsKey);
         latest[key] = newId;
         await prefs.setString(

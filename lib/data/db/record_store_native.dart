@@ -7,16 +7,12 @@ import '../../core/utils/error_log.dart';
 
 const int currentSchemaVersion = 1;
 
-/// The database handle used by RecordStore (dart:io platforms).
 class AppDatabase {
   AppDatabase(this._db, {this.setAside, this.filePath});
   final Database _db;
 
-  /// The path the damaged database file was moved to when it was replaced
-  /// by an empty one at open; null when the file was fine.
   final String? setAside;
 
-  /// Backing file path on disk; null for in-memory test databases.
   final String? filePath;
 
   int get userVersion {
@@ -27,8 +23,6 @@ class AppDatabase {
 
   set userVersion(int v) => _db.execute('pragma user_version = $v');
 
-  /// Writes a standalone, WAL-consistent snapshot to [targetPath] using
-  /// SQLite `VACUUM INTO` and prunes older `*.pre-v*.bak` snapshots (keeps 2).
   bool createBackupSnapshot(String targetPath) {
     final tmpPath = '$targetPath.tmp';
     try {
@@ -92,12 +86,7 @@ class AppStatement {
   void dispose() => _s.close();
 }
 
-/// `fiveam.db` in the app support folder (Android: app data; Windows:
-/// %APPDATA%). Null where there is no such folder. With [check] the whole
-/// file is checked (`pragma quick_check`); see [openCheckedDatabase].
 Future<AppDatabase?> openAppDatabase({bool check = false}) async {
-  // `flutter test`: no plugins (path_provider would never answer inside a
-  // widget test). Tests use the old store unless they ask for SQLite.
   if (Platform.environment.containsKey('FLUTTER_TEST')) return null;
   final dir = await getApplicationSupportDirectory();
   await dir.create(recursive: true);
@@ -107,23 +96,14 @@ Future<AppDatabase?> openAppDatabase({bool check = false}) async {
   );
 }
 
-/// True for an error that means the file itself is damaged: SQLITE_CORRUPT
-/// (11) or SQLITE_NOTADB (26). A locked or busy file is not damaged.
 bool isDamagedDatabaseError(Object e) =>
     e is SqliteException && (e.resultCode == 11 || e.resultCode == 26);
 
-/// Opens the database at [path]. A damaged file is moved to
-/// `<path>.broken-<time>` and an empty one takes its place
-/// ([AppDatabase.setAside]). Other errors (locked, no space) are thrown.
 AppDatabase openCheckedDatabase(String path, {bool check = false}) {
   Database? db;
   try {
-    // Assigned before the pragmas run: a file that is not SQLite fails in
-    // them, and an unclosed handle would keep the file locked (Windows
-    // then refuses to move it aside).
     db = sqlite3.open(path);
     _setPragmas(db);
-    // A file that is not SQLite fails here at the latest.
     db.select('select count(*) from sqlite_master');
     if (check) {
       final r = db.select('pragma quick_check(1)');
@@ -163,8 +143,6 @@ AppDatabase openCheckedDatabase(String path, {bool check = false}) {
   }
 }
 
-/// Runs incremental vacuum / compaction when freelist grows large.
-/// Called post-first-frame so a full VACUUM never freezes cold startup.
 void maintainDatabase(AppDatabase db) => _maintainIfNeeded(db._db);
 
 void _maintainIfNeeded(Database db) {
@@ -219,10 +197,7 @@ void _pruneBrokenFiles(Directory dir, String baseName) {
 }
 
 void _setPragmas(Database db) {
-  // An antivirus or the search indexer can hold the file for a moment:
-  // wait up to 5 s instead of failing with SQLITE_BUSY at once.
   db.execute('pragma busy_timeout = 5000');
-  // Write-ahead log: a crash in a write keeps the last good state.
   db.execute('pragma journal_mode = wal');
   db.execute('pragma synchronous = normal');
   db.execute('pragma journal_size_limit = 4194304');
@@ -237,8 +212,6 @@ void _setPragmas(Database db) {
 
 AppDatabase openInMemoryDatabase() => AppDatabase(sqlite3.openInMemory());
 
-/// Upgrades [db] from its `PRAGMA user_version` to [targetVersion].
-/// Takes a `VACUUM INTO` snapshot before running any `v > 0` upgrade.
 void runSchemaMigrations(
   AppDatabase db, {
   int targetVersion = currentSchemaVersion,

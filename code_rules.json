@@ -89,6 +89,14 @@
       "message": "Bringing the app to the front takes the focus from system dialogs and loops with the Android window manager. The Deep Work overlay already holds the screen."
     },
     {
+      "id": "future-waits-for-itself",
+      "files": [
+        "lib/*.dart"
+      ],
+      "pattern": "whenComplete\\(\\s*\\(\\)\\s*=>\\s*_\\w+\\.remove\\(",
+      "message": "remove() returns the stored future, so whenComplete waits for itself and never ends. Use a block body: whenComplete(() { _map.remove(key); })."
+    },
+    {
       "id": "state-library",
       "files": [
         "pubspec.yaml"

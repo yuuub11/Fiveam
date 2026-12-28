@@ -1,10 +1,6 @@
-/// Deep Work XP that merges without losing points. Each device adds to its own
-/// counter; a merge takes the larger one per device. A reset starts a new
-/// epoch, and the newer epoch wins. XP from before the ledger is "legacy".
 class XpLedger {
   const XpLedger(this.epoch, this.counters);
 
-  /// Time (ms since epoch) of the last reset; 0 = never reset.
   final int epoch;
   final Map<String, int> counters;
 
@@ -18,8 +14,6 @@ class XpLedger {
     return sum;
   }
 
-  /// Reads a stored or synced ledger. Without one (older versions), the
-  /// plain XP number becomes the legacy counter.
   factory XpLedger.fromJson(Object? json, {int legacyXp = 0}) {
     if (json is Map) {
       final epoch = json['epoch'];
@@ -27,7 +21,6 @@ class XpLedger {
       final counters = <String, int>{};
       if (raw is Map) {
         raw.forEach((k, v) {
-          // A number from JSON may come as 5.0 (web, other clients).
           if (v is num && v > 0) counters['$k'] = v.toInt();
         });
       }

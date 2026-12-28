@@ -4,8 +4,6 @@ import '../../domain/models/planner_entities.dart';
 import 'settings_service.dart';
 
 class GeminiParsedItem {
-  /// 'scheduled_event' | 'task' | 'kpi_task' | 'kpi_lesson' | 'habit' (see
-  /// VoiceRules).
   final String type;
   final String title;
   final String? description;
@@ -14,13 +12,11 @@ class GeminiParsedItem {
   final int durationMinutes;
   final bool alarmRequired;
 
-  /// The user said "без будильника" / "no alarm": no reminder.
   final bool noAlarm;
   final String category;
   final String logicalDate;
   final PriorityLevel priority;
 
-  // KPI & extended fields
   final String? subjectName;
   final String? lessonType;
   final String? dayOfWeek;
@@ -29,7 +25,6 @@ class GeminiParsedItem {
   final int? pairNumber;
   final bool isWeekly;
 
-  /// Habits: weekdays (1 = Mon .. 7 = Sun) and times per week from speech.
   final List<int>? repeatDays;
   final int? timesPerWeek;
 
@@ -106,17 +101,11 @@ class GeminiParsedItem {
     );
   }
 
-  /// A text field of the model's answer: a string, anything else (number,
-  /// object) null; a model can send any type, so no cast may throw. Cut to
-  /// [max] characters: a page of text as a title would not fit the cloud.
   static String? _str(Object? v, [int max = 200]) =>
       v is String ? (v.length > max ? v.substring(0, max) : v) : null;
 
-  /// At most this many items from one answer.
   static const maxItems = 30;
 
-  /// A whole number the model sent as 3, 3.0 or "3". Anything else: null
-  /// (a cast would throw and lose the whole answer).
   static int? _int(Object? v) {
     if (v is num) return v.isFinite ? v.toInt() : null;
     if (v is String) {
@@ -125,8 +114,6 @@ class GeminiParsedItem {
     return null;
   }
 
-  /// Item types the app can save; anything else from a model becomes a
-  /// plain task.
   static const knownTypes = {
     'task',
     'scheduled_event',
@@ -137,12 +124,10 @@ class GeminiParsedItem {
 
   static final _dateRe = RegExp(r'^\d{4}-\d{2}-\d{2}$');
 
-  /// A real yyyy-mm-dd date, or null ("tomorrow", "2026-02-30").
   static String? _dateKey(Object? v) {
     final s = _str(v)?.trim() ?? '';
     if (!_dateRe.hasMatch(s)) return null;
     final d = DateTime.tryParse(s);
-    // DateTime.tryParse rolls 30 February over to March: compare back.
     if (d == null || LogicalDateHelper.formatKey(d) != s) return null;
     return s;
   }
@@ -153,7 +138,7 @@ class GeminiParsedItem {
         ? PriorityLevel.high
         : (rawPriority == 'medium')
         ? PriorityLevel.medium
-        : PriorityLevel.low; // Strictly default to low (Звичайний)
+        : PriorityLevel.low;
 
     String? parsedDayOfWeek;
     final rawDay = json['day_of_week'];
@@ -166,13 +151,9 @@ class GeminiParsedItem {
     final titleLang = SettingsService().cachedSettings.resolvedVoiceOutputLanguage;
     final defaultTitle = titleLang == 'en' ? 'Untitled' : 'Без назви';
     final rawType = _str(json['type']) ?? 'task';
-    // KPI schedule classes are fixed; never create kpi_lesson from voice assistant
     final mappedType = rawType == 'kpi_lesson' ? 'kpi_task' : rawType;
     final effectiveType =
         knownTypes.contains(mappedType) ? mappedType : 'task';
-    // Models may send 30.0: numbers are read as num. Zero, negative or
-    // missing: 30 min; at most one day (the same range as the duration
-    // field of the voice sheet).
     final rawDuration = _int(json['duration_minutes']);
     final duration = (rawDuration == null || rawDuration <= 0)
         ? 30
@@ -184,8 +165,6 @@ class GeminiParsedItem {
       description: (_str(json['description'], 2000)?.trim().isEmpty ?? true)
           ? null
           : _str(json['description'], 2000)!.trim(),
-      // A time with an offset ("+02:00", "Z") parses as UTC: read it in
-      // the phone's zone, as the plan does.
       scheduledTime:
           LogicalDateHelper.parseStrict(_str(json['scheduled_time']))?.toLocal(),
       deadline: LogicalDateHelper.parseStrict(_str(json['deadline']))?.toLocal(),

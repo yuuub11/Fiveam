@@ -9,9 +9,6 @@ import '../db/record_store.dart';
 import 'device_calendar_gateway.dart';
 import 'secret_store.dart';
 
-/// Which event of this phone's calendar belongs to a plan item. The number
-/// synced with the item can come from another phone, where it means another
-/// event.
 class PhoneEventIds {
   PhoneEventIds._();
   static final PhoneEventIds shared = PhoneEventIds._();
@@ -27,10 +24,9 @@ class PhoneEventIds {
           : SecretStore.deviceId(() =>
               'd${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}');
 
-  /// An older item is found by its look (see [find]).
   static const _keepDays = 90;
 
-  Map<String, (String, String)>? _ids; // plan item id -> (event id, day)
+  Map<String, (String, String)>? _ids;
 
   Future<Map<String, (String, String)>> _load() async =>
       _ids ??= await _read() ?? {};
@@ -55,8 +51,6 @@ class PhoneEventIds {
     return out;
   }
 
-  /// The first start with this list: the items here were written by this
-  /// phone. Later ones can come from another phone.
   Future<void> seed(Iterable<ScheduleSlotItem> slots) async {
     if (_ids != null) return;
     final saved = await _read();
@@ -132,10 +126,6 @@ class PhoneEventIds {
         }));
   }
 
-  /// The event of [slotId] on this phone. [synced]: the number that came with
-  /// the item; it counts only when that event is made by Fiveam and has the
-  /// title or the start of the item (a new install knows no numbers).
-  /// `ok: false`: the calendar cannot be read now.
   Future<({bool ok, String? id})> find(
     DeviceCalendarGateway gateway, {
     required String slotId,
@@ -146,7 +136,6 @@ class PhoneEventIds {
   }) async {
     final own = (await _load())[slotId]?.$1;
     if (own != null) return (ok: true, id: own);
-    // No number, or the event of another item here.
     if (!isPhoneId(synced) || _ids!.values.any((v) => v.$1 == synced!.trim())) {
       return (ok: true, id: null);
     }

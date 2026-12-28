@@ -4,33 +4,25 @@ import 'habits_storage_service.dart';
 import 'tasks_storage_service.dart';
 import '../../core/utils/time_format.dart';
 
-/// Numbers for one calendar month (habits, daily plan, tasks).
 class MonthStats {
   final DateTime month;
 
-  /// Habit check-ins done / possible (habit existed and the day has come).
   final int habitDone;
   final int habitPossible;
 
-  /// Day of month -> share of habits done that day (0..1). Only past days.
   final Map<int, double> dayRate;
 
-  /// Days with at least one habit done, and the longest run of such days.
   final int activeDays;
   final int bestRun;
 
-  /// Daily plan items in this month and how many are done.
   final int planTotal;
   final int planDone;
 
-  /// Tasks finished in this month.
   final int tasksDone;
 
-  /// Check-ins and possible check-ins per weekday (index 0 = Monday).
   final List<int> weekdayDone;
   final List<int> weekdayPossible;
 
-  /// Per-habit summary for this month, keyed by habit id.
   final Map<String, HabitMonthSummary> byHabit;
 
   const MonthStats({
@@ -53,17 +45,12 @@ class MonthStats {
   bool get isEmpty => habitPossible == 0 && planTotal == 0 && tasksDone == 0;
 
 
-  /// [habitId] limits the habit numbers to one habit (plan numbers stay).
-  /// [withPlan] false skips the plan and task numbers (they stay 0) for
-  /// callers that show only habit numbers.
   static MonthStats compute(DateTime anyDay,
       {String? habitId, bool withPlan = true}) {
     final month = DateTime(anyDay.year, anyDay.month);
     final days = DateTime(month.year, month.month + 1, 0).day;
     final today = LogicalDateHelper.currentLogicalDate();
     final habitsSvc = HabitsStorageService();
-    // Archived habits too: archiving must not change past months. They
-    // count up to the day they were archived (their last change).
     final habits = habitsSvc.allHabits
         .where((h) => habitId == null || h.id == habitId)
         .toList();
@@ -77,8 +64,6 @@ class MonthStats {
     bool perPeriod(StoredHabit h) =>
         h.planType == 'Weekly' || h.planType == 'Monthly';
 
-    // The totals: each habit by its own rule (HabitScore). Weekly and
-    // monthly habits count per period, min(marks, N) of N.
     var total = HabitScore.zero;
     final scores = <String, HabitScore>{};
     final toDay = DateTime(month.year, month.month, days);
@@ -99,15 +84,10 @@ class MonthStats {
       total += score;
     }
 
-    // Day charts (rate per day and weekday, active days, best run): a
-    // weekly or monthly habit adds only its done days; its other days are
-    // not misses of that day.
     var active = 0, run = 0, best = 0;
     final rate = <int, double>{};
     final wdDone = List<int>.filled(7, 0);
     final wdPossible = List<int>.filled(7, 0);
-    // The logical day the habit was made. UTC in this loop: local dates need a
-    // time zone lookup for each day and habit.
     DateTime utc(DateTime d) => DateTime.utc(d.year, d.month, d.day);
     final createdDay = <String, DateTime>{
       for (final h in habits)
@@ -141,13 +121,9 @@ class MonthStats {
       for (final h in habits) {
         final created = createdDay[h.id]!;
         final isDone = doneKeys[h.id]!.contains(key);
-        // A habit counts from its creation day (or earlier if logged before).
         if (day.isBefore(created) && !isDone) continue;
-        // Days the habit is not planned for neither count nor break a run.
         if (!activeMap[h.id]![day.weekday] && !isDone) continue;
-        // Today is not over: an open habit is not a miss yet.
         if (day == todayU && !isDone) continue;
-        // Archived: from that day on it is not expected any more.
         final off = offDay[h.id];
         if (off != null && !day.isBefore(off) && !isDone) continue;
         if (!isDone &&
@@ -179,7 +155,6 @@ class MonthStats {
     var planTotal = 0;
     var planDone = 0;
     if (withPlan) {
-      // Up to today, like the habits: later items are not missed yet.
       final todayKey = LogicalDateHelper.formatKey(today);
       for (final s in tasksSvc.slotsInMonth(month.year, month.month)) {
         if (s.logicalDate.compareTo(todayKey) > 0 && !s.isDone) continue;

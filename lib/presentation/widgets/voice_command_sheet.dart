@@ -34,7 +34,6 @@ import '../../core/utils/pending_saves.dart';
 class VoiceCommandSheet extends StatefulWidget {
   final Function(List<GeminiParsedItem> parsedItems) onApplyItems;
 
-  /// Opens Settings → AI (the "Add key" button when there is no key).
   final VoidCallback? onOpenAiSettings;
 
   const VoiceCommandSheet({
@@ -48,14 +47,11 @@ class VoiceCommandSheet extends StatefulWidget {
 }
 
 class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
-  /// The user's AI key (Settings → AI), read live: a key changed while this
-  /// sheet is open counts at once.
   String get _apiKey =>
       (SettingsService().cachedSettings.geminiApiKey ?? '').trim();
   final TextEditingController _inputController =
       TextEditingController(text: '');
 
-  /// Typed or recognized text survives if the system closes the app.
   late final FormDraft _draft;
 
   bool _isLoading = false;
@@ -67,46 +63,32 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
   String? _errorMessage;
   List<GeminiParsedItem> _extractedItems = [];
 
-  /// The file of a recording in progress (not web): deleted if the sheet
-  /// closes before the recording is sent.
   String? _activeRecordingPath;
 
-  /// The recorder runs (also on the web, where it has no file).
   bool _recorderOn = false;
 
-  /// Longest recording: WAV is not compressed and reaches the upload limit
-  /// sooner.
   int _maxSeconds = GeminiVoiceService.maxRecordSeconds;
 
-  /// A phone call or another app takes the microphone: the speech so far is
-  /// sent, not lost.
   late final AppLifecycleListener _life = AppLifecycleListener(
     onPause: () {
       if (_isRecording) unawaited(_stopRecordingAndProcess());
     },
   );
 
-  /// Speech the AI could not take (no network, a limit): kept until the
-  /// sheet closes, so the user can send it again.
   Uint8List? _failedVoice;
 
-  /// The Save button ran: a second tap must not add the items twice.
   bool _applying = false;
   final List<TextEditingController> _titleControllers = [];
   final List<TextEditingController> _descControllers = [];
 
-  /// Items whose notes field the user opened with "+ Notes".
   final Set<int> _descOpen = {};
 
 
   AudioRecorder? _audioRecorder;
   bool _isRecording = false;
   Timer? _recordTimer;
-  // Ticks every second while recording: only the "Listening…" text
-  // listens to it, not the whole sheet.
   final ValueNotifier<int> _recordSecs = ValueNotifier(0);
 
-  /// Used when no group is chosen (or its schedule cannot be read).
   static const List<String> _fallbackSubjects = [
     'Вища математика. Частина 1',
     'Загальна фізика',
@@ -118,37 +100,35 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     "Інженерна та комп'ютерна графіка",
   ];
 
-  /// The subjects of the user's own group (loaded in initState).
   List<String> _kpiSubjects = _fallbackSubjects;
 
   Future<void> _loadSubjects() async {
     try {
       final list = await KpiScheduleService().getDistinctSubjects();
       if (mounted && list.isNotEmpty) setState(() => _kpiSubjects = list);
-    } catch (_) {}
+    } catch (e, st) {
+      ErrorLog.note('VOICE SUBJECTS', e, st);
+    }
   }
 
   @override
   void initState() {
     super.initState();
-    _life; // starts the late listener
+    _life;
     _draft = FormDraft('voice', {'text': _inputController});
     unawaited(VoiceRecordings.cleanOld());
     unawaited(_loadSubjects());
     _audioRecorder = AudioRecorder();
     _loadSavedKey();
-    // No microphone request here: hasPermission() asks the user, and a
-    // person who only types must not see that dialog. It comes on the
-    // first tap of the record button.
   }
 
   Future<void> _loadSavedKey() async {
     try {
-      // Loads the settings (and the key store) if not read yet; the key
-      // is then read through _apiKey.
       await SettingsService().getSettings();
       if (mounted) setState(() {});
-    } catch (_) {}
+    } catch (e, st) {
+      ErrorLog.note('VOICE KEY', e, st);
+    }
   }
 
   void _syncTitleControllers(List<GeminiParsedItem> items) {
@@ -180,7 +160,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     }
   }
 
-  /// Shows parsed items for review.
   void _setExtractedItems(List<GeminiParsedItem> items) {
     items = VoiceRules.forReview(items);
     _extractedItems = items;
@@ -195,26 +174,27 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     _life.dispose();
     _slowTimer?.cancel();
     _draft.close();
-    // The answer has nowhere to go: no quota and no upload for nothing.
     GeminiVoiceService.cancelRequests();
     _ampSub?.cancel();
     _level.dispose();
     _recordTimer?.cancel();
     _recordSecs.dispose();
-    // A recording cut off by closing the sheet: stop it, then delete its
-    // file from the cache (speech must not stay on the device).
     final recorder = _audioRecorder;
     final leftover = _activeRecordingPath;
     final running = _recorderOn;
     unawaited(() async {
       try {
         if (running) await recorder?.stop();
-      } catch (_) {}
+      } catch (e, st) {
+        ErrorLog.note('VOICE STOP', e, st);
+      }
       await recorder?.dispose();
       if (leftover != null) {
         try {
           await File(leftover).delete();
-        } catch (_) {}
+        } catch (e, st) {
+          ErrorLog.note('VOICE FILE', e, st);
+        }
       }
     }());
     _inputController.dispose();
@@ -243,8 +223,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     }
     final becameNonEmpty = !_hasInputText;
     _hasInputText = true;
-    // Typed or pasted text is parsed only after "Send" (no half-parsed
-    // cards while typing).
     if (becameNonEmpty || _errorMessage != null) {
       setState(() => _errorMessage = null);
     }
@@ -276,8 +254,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
       return;
     }
 
-    // The yes to sending voice to the AI comes before the microphone
-    // prompt: without it nothing is recorded.
     if (!await ensureAiConsent(context, apiKey)) {
       _isStarting = false;
       if (mounted) {
@@ -296,11 +272,8 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     try {
       _audioRecorder ??= AudioRecorder();
 
-      // The record plugin asks for the microphone itself when it is not
-      // allowed yet (Android dialog, browser prompt).
       var hasPermission = false;
       try {
-        // Play disclosure before the first system prompt.
         if (!await _audioRecorder!.hasPermission(request: false)) {
           if (!mounted) return;
           if (!await confirmMicrophone(context)) {
@@ -310,7 +283,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
         }
         hasPermission = await _audioRecorder!.hasPermission();
       } catch (e) {
-        // No microphone, or a page without HTTPS: not a refusal.
         ErrorLog.note('VOICE MIC', e);
         if (!mounted) return;
         setState(() => _errorMessage = tr('Мікрофон недоступний.',
@@ -318,7 +290,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
         return;
       }
 
-      // The sheet can be closed while the permission dialog is open.
       if (!mounted) return;
       if (!hasPermission) {
         _isStarting = false;
@@ -328,8 +299,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
         return;
       }
 
-      // Browsers differ: take the first codec this platform can record.
-      // The upload detects the real format from the file bytes.
       var encoder = AudioEncoder.aacLc;
       for (final e
           in recordEncoders(gemini: AiConsent.isGeminiKey(_apiKey))) {
@@ -345,13 +314,9 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
             '${DateTime.now().millisecondsSinceEpoch}.${encoderExtension(encoder)}';
       }
       _maxSeconds = maxSecondsFor(encoder);
-      // The sheet may have closed during the awaits above: no recording
-      // for a gone screen.
       if (!mounted) return;
-      // Known before the start, so dispose() during the start deletes it.
       if (path.isNotEmpty) _activeRecordingPath = path;
       _recorderOn = true;
-      // Mono speech with noise suppression and auto gain: clearer words.
       await _audioRecorder!.start(
         RecordConfig(
           encoder: encoder,
@@ -364,16 +329,18 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
         ),
         path: path,
       );
-      // Closed while the microphone was starting: dispose() may have run
-      // before the file existed. Stop and delete it here too.
       if (!mounted) {
         try {
           await _audioRecorder?.stop();
-        } catch (_) {}
+        } catch (e, st) {
+          ErrorLog.note('VOICE STOP', e, st);
+        }
         if (path.isNotEmpty) {
           try {
             await File(path).delete();
-          } catch (_) {}
+          } catch (e, st) {
+            ErrorLog.note('VOICE FILE', e, st);
+          }
         }
         return;
       }
@@ -384,41 +351,38 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
         _errorMessage = null;
         _failedVoice = null;
       });
-      // Microphone level for the waveform: -50 dBFS (quiet) .. -8 dBFS (loud).
       _level.value = 0;
       unawaited(_ampSub?.cancel());
       _ampSub = _audioRecorder!
           .onAmplitudeChanged(const Duration(milliseconds: 90))
           .listen((a) {
         final v = ((a.current + 50) / 42).clamp(0.0, 1.0);
-        _level.value = v * v * (3 - 2 * v); // smooth: quiet stays low
+        _level.value = v * v * (3 - 2 * v);
       }, onError: (Object e) => ErrorLog.note('VOICE LEVEL', e));
 
       _recordTimer?.cancel();
       _recordTimer = Timer.periodic(const Duration(seconds: 1), (_) {
         if (mounted && _isRecording) {
           _recordSecs.value++;
-          // A limit, so a long recording is never lost: it is sent before it
-          // grows past what the AI takes.
           if (_recordSecs.value >= _maxSeconds) {
             unawaited(_stopRecordingAndProcess());
           }
         }
       });
     } catch (e) {
-      // Not started: dispose() has nothing to stop.
       _recorderOn = false;
       final broken = _activeRecordingPath;
       _activeRecordingPath = null;
       if (broken != null) {
         try {
           await File(broken).delete();
-        } catch (_) {}
+        } catch (e, st) {
+          ErrorLog.note('VOICE FILE', e, st);
+        }
       }
       if (!mounted) return;
       setState(() {
         _isRecording = false;
-        // The technical text goes to the log, not to the user.
         ErrorLog.note('VOICE MIC', e);
         _errorMessage = tr('Не вдалося запустити мікрофон. Спробуйте ще раз.',
             'Could not start the microphone. Try again.');
@@ -446,7 +410,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     try {
       final path = await _audioRecorder!.stop();
       _recorderOn = false;
-      _activeRecordingPath = null; // read and deleted below
+      _activeRecordingPath = null;
 
       if (kIsWeb) {
         if (path != null && path.isNotEmpty) {
@@ -460,7 +424,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
           final file = File(path);
           if (await file.exists()) {
             audioBytes = await file.readAsBytes();
-            // Deleted right after the read (finally below).
             recordedFile = file;
           }
         }
@@ -469,10 +432,11 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
       readFailed = true;
       ErrorLog.note('VOICE FILE', e);
     } finally {
-      // The recording is not left in the cache.
       try {
         await recordedFile?.delete();
-      } catch (_) {}
+      } catch (e, st) {
+        ErrorLog.note('VOICE FILE', e, st);
+      }
     }
     if (!mounted) return;
     if (audioBytes == null || audioBytes.isEmpty) {
@@ -488,7 +452,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     await _recognize(audioBytes);
   }
 
-  /// Sends speech that failed before once more.
   Future<void> _retryVoice() async {
     final voice = _failedVoice;
     if (voice == null || _isLoading || _isRecording || _isStarting) return;
@@ -532,8 +495,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
       ErrorLog.note('VOICE', e);
       String msg = tr('Не вдалося розпізнати голос. Спробуйте ще раз.',
           'Could not recognize the voice. Try again.');
-      // The shared reasons (key, limit, network, timeout); an unknown error
-      // keeps the general message.
       final reason = GeminiVoiceService.aiErrorText(e);
       final unknown = GeminiVoiceService.aiErrorText(Exception());
       if (reason != unknown) {
@@ -550,8 +511,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     }
   }
 
-  /// The AI failed and the local parser made the cards: say why, so a bad
-  /// key or an empty limit does not look like a bad recognition.
   void _tellAiFallback(GeminiVoiceService service) {
     final e = service.lastAiError;
     if (e == null || !mounted) return;
@@ -563,7 +522,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
   }
 
   Future<void> _processText({bool useAiRefinement = true}) async {
-    // A second tap while the AI works would send a second request.
     if (_isLoading) return;
     final savedKey =
         (SettingsService().cachedSettings.geminiApiKey ?? '').trim();
@@ -579,12 +537,8 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
       return;
     }
 
-    // Local parser: the result without AI, and the fallback when AI fails.
-    // Run only when it is used: a good AI answer does not need it.
     List<GeminiParsedItem> localItems() =>
         GeminiVoiceService.parseOfflineUkrainian(text, targetUiLang: outLang);
-    // Without the yes to the AI the text stays on the device.
-    // Set loading synchronously before awaiting consent to prevent double submit.
     var aiAllowed = false;
     if (useAiRefinement && apiKey.isNotEmpty) {
       setState(() => _isLoading = true);
@@ -599,8 +553,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
       });
       return;
     }
-    // With AI: show only its result (a loading state meanwhile), not the
-    // rougher local cards first.
     setState(() => _errorMessage = null);
     final run = ++_textRun;
     _sentText = text;
@@ -620,9 +572,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
         _stopWaiting();
         _tellAiFallback(geminiService);
         setState(() {
-          // The service already falls back to the local parser when the AI
-          // answer is not usable; an empty valid answer means "nothing to
-          // add" and must stay empty.
           _setExtractedItems(geminiItems);
           _isLoading = false;
         });
@@ -663,7 +612,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     });
   }
 
-  /// The sheet closes at once; an app that closes now waits for the save.
   static void _finishBeforeExit(Object? saving) {
     if (saving is! Future) return;
     Future<void> job() => saving;
@@ -689,8 +637,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
       if (index < _titleControllers.length) {
         _titleControllers.removeAt(index).dispose();
       }
-      // The description field goes with its card, and the "open" marks of
-      // the cards below move up one place: no text lands on another card.
       if (index < _descControllers.length) {
         _descControllers.removeAt(index).dispose();
       }
@@ -722,8 +668,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     );
 
     if (picked != null && mounted) {
-      // Built on the item's logical day (not on an old time that may sit
-      // on the next calendar date).
       var newStart = DateTime(
         baseDate.year,
         baseDate.month,
@@ -731,7 +675,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
         picked.hour,
         picked.minute,
       );
-      // 00:00..day start belongs to the night after this logical day.
       if (LogicalDateHelper.isBeforeDayStart(picked.hour, picked.minute)) {
         final next = LogicalDateHelper.addDays(newStart, 1);
         newStart = DateTime(
@@ -775,7 +718,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
               if (val != null && val > 0 && val <= 1440) {
                 Navigator.pop(ctx, val);
               } else {
-                // Say why nothing happens.
                 AppToast.showError(ctx,
                     tr('Від 1 до 1440 хвилин', 'From 1 to 1440 minutes'));
               }
@@ -796,11 +738,9 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
         ],
       ),
     );
-    // After the close animation (the field still shows during it).
     disposeAfterClose([controller]);
 
     if (picked != null && mounted) {
-      // An item without a time has no end either.
       final end = item.scheduledTime?.add(Duration(minutes: picked));
       _updateItem(
           index,
@@ -812,7 +752,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
 
   void _changeItemType(int index, String newType) {
     final item = _extractedItems[index];
-    // The item's own day ("завтра купити молоко" stays tomorrow).
     final baseDate = DateTime.tryParse(item.logicalDate) ??
         LogicalDateHelper.currentLogicalDate();
 
@@ -852,8 +791,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     } else if (newType == 'habit') {
       _updateItem(
         index,
-        // The time stays: for a habit it is the reminder time ("зарядка о
-        // 7:00" made a habit reminds at 7:00).
         item.copyWith(
           type: 'habit',
           alarmRequired: false,
@@ -949,8 +886,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                   await SettingsService().saveSettings(
                     cur.copyWith(voiceOutputLanguage: id),
                   );
-                  // Only the setting changes; the text is parsed again on
-                  // "Send".
                   if (mounted) setState(() {});
                 },
                 items: [
@@ -967,7 +902,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
               const SizedBox(height: 12),
             ],
 
-            // Text field with Send and the microphone
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               decoration: BoxDecoration(
@@ -1051,7 +985,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                           },
                         ),
                       const SizedBox(width: 4),
-                      // Send / AI Parse Text Button
                       if (!_isRecording)
                         Tooltip(
                           message: AppStrings.sendTextToAi,
@@ -1079,7 +1012,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                           ),
                         ),
                       const SizedBox(width: 8),
-                      // Mic Button
                       Tooltip(
                         message: _isRecording
                             ? tr('Зупинити запис', 'Stop recording')
@@ -1093,9 +1025,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                             height: 40,
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(10),
-                              // Recording: the stop button is red, so it is
-                              // clearly not the mic button.
-                              // No key: grey, voice is off.
                               color: _isRecording
                                   ? AppTheme.danger
                                   : _apiKey.isEmpty
@@ -1158,7 +1087,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
               ),
             ],
 
-            // Editable Parsed Items Section
             AnimatedSize(
               duration: AppMotion.of(context, const Duration(milliseconds: 220)),
               curve: Curves.easeOutCubic,
@@ -1230,7 +1158,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
                         }),
 
                         const SizedBox(height: 12),
-                        // Primary Confirmation Row
                         Row(
                           children: [
                             Expanded(
@@ -1286,9 +1213,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     );
   }
 
-  /// One recognised item, in the app's card style: type, title,
-  /// description, then compact chips for date, time, length, category,
-  /// deadline and subject.
   Widget _buildEditableItemCard(int index, GeminiParsedItem item) {
     if (index >= _titleControllers.length || index >= _descControllers.length) {
       _syncTitleControllers(_extractedItems);
@@ -1338,7 +1262,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
           TextField(
             controller: controller,
             onChanged: (val) {
-              // The list may have changed (an item removed) meanwhile.
               if (index >= _extractedItems.length) return;
               _extractedItems[index] =
                   _extractedItems[index].copyWith(title: val);
@@ -1364,8 +1287,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
           ),
           const SizedBox(height: 4),
           if (_voiceField('description', item))
-            // Notes from speech show as a field; otherwise a small button
-            // opens an empty one.
             (item.description ?? '').trim().isNotEmpty ||
                     _descOpen.contains(index)
                 ? _buildDescriptionField(index, item)
@@ -1382,7 +1303,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
             runSpacing: 6,
             children: [
               if (plan || task) _dateChip(index, item),
-              // A habit: what is saved with it (start, days, reminder).
               if (habit) ...[
                 _dateChip(index, item),
                 _metaChip(StudyOsSvgIcons.swapVertSvg, habitPlanText(item),
@@ -1429,9 +1349,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     );
   }
 
-  /// A field of a voice result shows when it is on for voice input and,
-  /// for a plan item, also on in the day-plan form (Personalization → Add
-  /// forms), so voice gives the same form as adding by hand.
   static bool _voiceField(String field, GeminiParsedItem item) {
     final ui = UiPrefsService();
     if (!ui.fieldOn('voice', field)) return false;
@@ -1447,7 +1364,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     return true;
   }
 
-  /// "Щодня", "Пн, Ср", "3 р/тиж": as the habit will be saved.
   static String habitPlanText(GeminiParsedItem item) {
     final days = {...?item.repeatDays}.toList()..sort();
     final all = days.isEmpty || days.length == 7;
@@ -1462,7 +1378,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     ].join(', ');
   }
 
-  /// How many times a week: 1 to 7.
   Future<void> _pickHabitTimes(int index) async {
     final item = _extractedItems[index];
     final picked = await showDfSheet<int>(
@@ -1502,12 +1417,9 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
         onTap: onTap,
       );
 
-  /// "Сьогодні", "Завтра", "Післязавтра" or "Пт, 21 лист."; opens a date
-  /// picker for any day ahead.
   Widget _dateChip(int index, GeminiParsedItem item) {
     final today = LogicalDateHelper.currentLogicalDate();
     final day = DateTime.tryParse(item.logicalDate) ?? today;
-    // Calendar days (a DST day has 23 or 25 hours).
     final diff = LogicalDateHelper.daysBetween(today, day);
     const ukWd = DateNames.ukWeekdays;
     const enWd = DateNames.enWeekdays;
@@ -1519,7 +1431,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
           '${formatShortDate(day)}',
     };
     return _metaChip(StudyOsSvgIcons.calendarSvg, label, () async {
-      // The picker throws when the start date is out of its range.
       final yearOn = LogicalDateHelper.addDays(today, 365);
       final picked = await pickDateSheet(
         context,
@@ -1538,9 +1449,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
       index,
       item.copyWith(
         logicalDate: LogicalDateHelper.formatKey(d),
-        // A time before the day start (e.g. 01:00 with a 05:00 start)
-        // belongs to the next calendar day of that logical day, as in
-        // _pickTimeForItem.
         scheduledTime: t == null
             ? null
             : DateTime(
@@ -1622,7 +1530,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     }
   }
 
-  /// Multi-line description: grows with the text (up to 6 lines).
   Widget _buildDescriptionField(int index, GeminiParsedItem item) {
     if (index >= _descControllers.length) {
       _syncTitleControllers(_extractedItems);
@@ -1661,7 +1568,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     );
   }
 
-  /// Category and deadline chips (reminders follow Settings).
   List<Widget> _optionChips(int index, GeminiParsedItem item) {
     final plan = item.type == 'scheduled_event';
     final task = item.type == 'task';
@@ -1693,8 +1599,6 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
             final now = LogicalDateHelper.currentLogicalDate();
             final first = LogicalDateHelper.addDays(now, -1);
             final last = LogicalDateHelper.addDays(now, 730);
-            // The picker throws when the start date is out of its range
-            // (a past deadline from speech).
             var initial = item.deadline ?? LogicalDateHelper.addDays(now, 1);
             if (initial.isBefore(first)) initial = now;
             if (initial.isAfter(last)) initial = last;

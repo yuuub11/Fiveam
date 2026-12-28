@@ -12,13 +12,11 @@ import '../../core/utils/logical_date_helper.dart';
 import 'habits_storage_service.dart' show StoredHabit;
 import '../../core/utils/error_log.dart';
 
-/// Where a report went.
 enum ReportTarget { file, clipboard, failed }
 
 class ObsidianSyncService {
   static final String _sep = kIsWeb ? '/' : Platform.pathSeparator;
 
-  // [lessons] and [tasks] are passed by Settings and tests: kept.
   String generateDailyReportMarkdown({
     required DateTime date,
     required int dayStartHour,
@@ -31,7 +29,6 @@ class ObsidianSyncService {
     List<TaskItem> dailyTasks = const [],
   }) {
     final dateFormat = LogicalDateHelper.formatKey(date);
-    // The one copy of the names (same language switch as before).
     final weekdayName = DateNames.weekdayLong(date.weekday);
     final displayDate = tr(
         '${pad2(date.day)}.${pad2(date.month)}.${date.year} ($weekdayName)',
@@ -103,7 +100,6 @@ class ObsidianSyncService {
     }
     buffer.writeln();
 
-    // The user writes below this heading: see _mergeJournal.
     buffer.writeln('$_journalMark ${tr('Щоденний журнал', 'Daily Journal')}');
     buffer.writeln(
         '### ${tr('Головні досягнення дня:', 'Key Wins & Highlights:')}');
@@ -120,15 +116,12 @@ class ObsidianSyncService {
     return buffer.toString();
   }
 
-  /// Where the report went and the text for the user (a path for a file).
   Future<({ReportTarget target, String text})> exportReport({
     String? customVaultPath,
     required String markdownContent,
     required DateTime date,
   }) async {
     final fileName = '${LogicalDateHelper.formatKey(date)}.md';
-    // The clipboard only when no file can be written: the user's own
-    // clipboard is not replaced on a normal export.
     if (kIsWeb) {
       if (await _copy(markdownContent)) {
         return (
@@ -190,7 +183,6 @@ class ObsidianSyncService {
     }
   }
 
-  /// Longest encoded note text sent inside an `obsidian://` link.
   static const int maxUriContentLength = 6000;
 
   Future<bool> launchInObsidianApp({
@@ -214,11 +206,7 @@ class ObsidianSyncService {
         }
       }
 
-      // Use Uri.encodeComponent (%20) instead of queryParameters (+) so Obsidian renders clean spaces
       final encoded = Uri.encodeComponent(content);
-      // A long link can be cut by the system: then Obsidian takes the text
-      // from the clipboard. Only then is the clipboard used; when the copy
-      // fails, the caller saves the file instead of a cut note.
       final long = encoded.length > maxUriContentLength;
       if (long && !await _copy(content)) return false;
       final queryParts = <String>[
@@ -241,8 +229,6 @@ class ObsidianSyncService {
       ];
       final fallbackUri =
           Uri.parse('obsidian://open?${fallbackQuery.join('&')}');
-      // The "open" link does not create the note: it only opens the vault.
-      // Report not done, so the caller saves the file and says so.
       await launchUrl(fallbackUri, mode: LaunchMode.externalApplication);
       return false;
     } catch (e) {
@@ -260,12 +246,8 @@ class ObsidianSyncService {
     }
   }
 
-  /// Start of the journal heading, the same in both languages.
   static const _journalMark = '## 📝';
 
-  /// Writes the report into [dir] and returns the path. A note this app did
-  /// not write, or one without the journal heading, stays as it is: the
-  /// report goes to "`<date> (Fiveam).md`" (then "(Fiveam 2)") next to it.
   static Future<String> _writeReport(
       Directory dir, String fileName, String report) async {
     final base = fileName.endsWith('.md')
@@ -279,8 +261,8 @@ class ObsidianSyncService {
         String? old;
         try {
           old = await file.readAsString();
-        } catch (_) {
-          // Unreadable: treat it as the user's file.
+        } catch (e, st) {
+          ErrorLog.note('OBSIDIAN FILE', e, st);
         }
         final merged = old == null ? null : _mergeJournal(old, report);
         if (merged == null) continue;
@@ -291,27 +273,21 @@ class ObsidianSyncService {
     }
   }
 
-  /// Writes beside the note first: a stop half-way must not cut the
-  /// user's journal.
   static Future<void> _replaceFile(File file, String text) async {
     final tmp = File('${file.path}.tmp');
     try {
       await tmp.writeAsString(text, flush: true);
       await tmp.rename(file.path);
     } on FileSystemException {
-      // Some shared folders do not allow a rename: write the note itself.
       try {
         if (await tmp.exists()) await tmp.delete();
-      } catch (_) {
-        // A leftover .tmp file does no harm.
+      } catch (e, st) {
+        ErrorLog.note('OBSIDIAN FILE', e, st);
       }
       await file.writeAsString(text, flush: true);
     }
   }
 
-  /// The new [report] with the journal of the note [old] (everything from
-  /// its heading on). Null when [old] is not a report of this app or its
-  /// journal cannot be found: such a note is not written over.
   static String? _mergeJournal(String old, String report) {
     if (!old.contains('day_start_boundary:')) return null;
     final heading = RegExp('^$_journalMark', multiLine: true);

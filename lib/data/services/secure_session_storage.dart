@@ -4,9 +4,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/utils/error_log.dart';
 
-/// The cloud session in the system key store: the settings file goes into the
-/// Android backup, the key store does not. An old session is moved once; where
-/// the store fails, the old place is used.
 class SecureSessionStorage extends LocalStorage {
   SecureSessionStorage(this.key, {FlutterSecureStorage? storage})
       : _storage = storage ??
@@ -17,7 +14,6 @@ class SecureSessionStorage extends LocalStorage {
               ),
             );
 
-  /// The key Supabase uses itself: `sb-<project>-auth-token`.
   final String key;
   final FlutterSecureStorage _storage;
   late SharedPreferences _prefs;
@@ -29,7 +25,6 @@ class SecureSessionStorage extends LocalStorage {
 
   int _nextTimestamp() => DateTime.now().microsecondsSinceEpoch;
 
-  /// The key Supabase gives the session of the project at [url].
   static String keyFor(String url) =>
       'sb-${Uri.parse(url).host.split('.').first}-auth-token';
 
@@ -78,14 +73,14 @@ class SecureSessionStorage extends LocalStorage {
         _session = persistSessionString;
         return;
       } catch (e) {
-        // The key store stopped working: keep the user signed in.
         ErrorLog.note('SESSION STORE', e);
         _secure = false;
-        // Best-effort delete stale secure entry so recovery won't resurrect it.
         try {
           await _storage.delete(key: key);
           await _storage.delete(key: _tsKey);
-        } catch (_) {}
+        } catch (e, st) {
+          ErrorLog.note('SESSION STORE', e, st);
+        }
       }
     }
     await _prefs.setString(key, persistSessionString);
