@@ -15,8 +15,6 @@ import 'ui_prefs_service.dart';
 import '../../core/localization/date_names.dart';
 import '../../core/utils/error_log.dart';
 
-/// Feeds the two Android widgets: "KPI schedule" and "Day plan". The app sends
-/// 14 days ahead; the widget picks the current day itself.
 class AndroidWidgetService {
   static final AndroidWidgetService _instance =
       AndroidWidgetService._internal();
@@ -30,7 +28,6 @@ class AndroidWidgetService {
 
   static bool get _android => !kIsWeb && Platform.isAndroid;
 
-  /// Formats Ukrainian month name in genitive case (e.g. 12 жовтня)
   static String formatUkrainianDate(DateTime date) =>
       '${date.day} ${DateNames.ukMonthsGen[date.month - 1]}';
 
@@ -42,8 +39,6 @@ class AndroidWidgetService {
 
   static String _hm(String t) => t.length >= 5 ? t.substring(0, 5) : t;
 
-  /// Week number (1 or 2) of [day], counted from today's week so it agrees
-  /// with the schedule screen.
   static int weekNumberFor(DateTime day, DateTime today, int todayWeek) {
     final weeks = LogicalDateHelper.daysBetween(
             LogicalDateHelper.mondayOf(today), LogicalDateHelper.mondayOf(day)) ~/
@@ -53,9 +48,6 @@ class AndroidWidgetService {
     return todayWeek == 1 ? 2 : 1;
   }
 
-  /// Classes of [day] for the widget, sorted by time. Links follow
-  /// Personalization → Class links. A pair with a `dates` list happens
-  /// only on those days (schedule.kpi.ua rule).
   static List<Map<String, String>> kpiItemsFor(
       List<KpiLesson> lessons, DateTime day, int week) {
     if (day.weekday == DateTime.sunday) return const [];
@@ -91,8 +83,6 @@ class AndroidWidgetService {
   Timer? _debounce;
   bool _started = false;
 
-  /// Updates the widgets soon. Calls within 0.8 s become one update (each
-  /// update reads the schedule and writes both widgets).
   void requestUpdate() {
     if (!_android) return;
     _debounce?.cancel();
@@ -101,13 +91,11 @@ class AndroidWidgetService {
     });
   }
 
-  /// Keeps both widgets in step with the app data (Android only).
   void start() {
     if (!_android || _started) return;
     _started = true;
     void later() => requestUpdate();
 
-    // Done marks made in the widget first, so the redraw keeps them.
     unawaited(applyWidgetDone().whenComplete(() {
       if (!_started) return;
       TasksStorageService().addListener(later);
@@ -118,25 +106,19 @@ class AndroidWidgetService {
     }));
     _life = AppLifecycleListener(onResume: () {
       unawaited(applyWidgetDone().whenComplete(() {
-        // A widget placed while the app was open has no data yet.
         if (_lastSent == null) later();
       }));
     });
   }
 
-  // Held so the listener lives as long as the service.
   // ignore: unused_field
   AppLifecycleListener? _life;
 
   bool _running = false;
   bool _again = false;
 
-  /// Sends the data of both widgets. Safe to call often: calls that come
-  /// while one runs are merged into one more run.
   Future<bool> updateScheduleWidget({DateTime? targetDate}) async {
     if (!_android) return false;
-    // Taps made in the widget go into the plan first, or this update would
-    // show them undone.
     await _applyDoneRun;
     return _update(targetDate);
   }
@@ -164,15 +146,12 @@ class AndroidWidgetService {
   Future<void> _send(DateTime? targetDate) async {
     final has = await _channel.invokeMethod<bool>('hasWidgets') ?? true;
     if (!has) return;
-    // An unread plan would empty the widget.
     if (TasksStorageService().loadFailed) return;
-    // Classes follow the calendar day (they change at 00:00).
     final today = targetDate ?? LogicalDateHelper.currentCalendarDate();
     final schedule = KpiScheduleService();
     final hasGroup =
         SettingsService().cachedSettings.groupId.trim().isNotEmpty;
     final lessons = await schedule.fetchSchedule();
-    // Hydrate/refresh week parity so the cold-start widget uses the real week.
     final todayWeek = targetDate == null
         ? await schedule.fetchCurrentWeekNumber()
         : schedule.getCurrentWeekNumber(today);
@@ -187,7 +166,6 @@ class AndroidWidgetService {
       };
     }
 
-    // The plan follows the logical day (it changes at the day start hour).
     final logicalToday = LogicalDateHelper.currentLogicalDate();
     final store = TasksStorageService();
     final planDays = <String, Object>{};
@@ -211,7 +189,6 @@ class AndroidWidgetService {
               'url': '',
               'done': s.isDone ? '1' : '',
               'id': s.id,
-              // Own colour (ARGB) when Personalization → Colours is on.
               'color': UiPrefsService().itemColors ? slotColor(s.colorHex) : 0,
             },
         ],
@@ -240,23 +217,16 @@ class AndroidWidgetService {
       'widgetNoApp': tr('Немає додатка для цього посилання',
           'No app can open this link'),
     };
-    // The same data as last time: the widget already shows it. Most
-    // listener calls (a synced setting, a prefs change) change nothing here.
     final sig = [for (final e in args.entries) '${e.key}=${e.value}'].join('\n');
     if (sig == _lastSent) return;
     await _channel.invokeMethod('updateWidgetData', args);
     _lastSent = sig;
   }
 
-  /// What the last successful update sent (null after a start).
   String? _lastSent;
 
-  /// ARGB of a slot colour "#RRGGBB" (as the plan screen reads it).
-  /// Same parser as the rest of the app; 0 when [hex] is not a colour.
   static int slotColor(String hex) => colorFromHex(hex)?.toARGB32() ?? 0;
 
-  /// Applies the marks made in the widget to the app data. One run at a time:
-  /// two would apply the same taps twice and clear newer ones.
   Future<void>? _applyDoneRun;
 
   Future<void> applyWidgetDone() {
@@ -271,23 +241,16 @@ class AndroidWidgetService {
   Future<void> _applyWidgetDoneOnce() async {
     if (!_android) return;
     try {
-      // Read first, clear only after the taps are saved: a crash or a
-      // killed process in between keeps them for the next start.
       final raw = await _channel.invokeMethod<String>('peekPendingDone');
       final list = jsonDecode(raw ?? '[]');
       if (list is! List || list.isEmpty) return;
-      // The widget changed its own copy of the plan: the next update must
-      // be sent even if the app's data looks the same as last time.
       _lastSent = null;
       final store = TasksStorageService();
-      await store.init(); // the slots must be loaded before they change
-      // The plan did not load: no slot is found, and clearing the taps
-      // below would lose them. They wait for the next start.
+      await store.init();
       if (store.loadFailed) return;
       for (final e in list) {
         if (e is! Map) continue;
         final id = '${e['id']}';
-        // One copy of the list per tap: the getter copies the whole plan.
         final slots = store.allSlots;
         final i = slots.indexWhere((s) => s.id == id);
         if (i < 0) continue;
@@ -303,7 +266,6 @@ class AndroidWidgetService {
     }
   }
 
-  /// A widget tap that opened the app: 'kpi' or 'plan', once.
   Future<String?> takeLaunchTarget() async {
     if (!_android) return null;
     try {
@@ -313,7 +275,6 @@ class AndroidWidgetService {
     }
   }
 
-  /// Widget taps while the app is already open.
   void onOpenTarget(void Function(String target) handler) {
     if (!_android) return;
     _channel.setMethodCallHandler((call) async {

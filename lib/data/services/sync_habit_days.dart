@@ -1,6 +1,5 @@
 part of 'sync_service.dart';
 
-/// Habit days: sending single days, pulling and merging year rows.
 extension SyncHabitDays on SyncService {
   Future<void> _loadDayOps() => _dayOpsLoad ??= () async {
     try {
@@ -33,8 +32,6 @@ extension SyncHabitDays on SyncService {
     if (isConfigured) await _flushDayOps();
   }
 
-  /// Sends the waiting day changes, oldest first. One run at a time; a
-  /// change made during the run goes with the next one.
   Future<void> _flushDayOps() {
     final running = _dayFlush;
     if (running != null) return running.then((_) => _flushDayOps());
@@ -81,12 +78,10 @@ extension SyncHabitDays on SyncService {
     await _saveDayOps();
   }
 
-  /// Sends one part of the waiting days. False: stop, the rest waits.
   Future<bool> _sendDayOps(
     List<({String key, String habitId, String day, bool done})> pending,
     String owner,
   ) async {
-    // Try batch RPC first; fall back to single-row RPC if 404/PGRST202.
     var useFallback = false;
     try {
       final res = await _supabase!
@@ -157,12 +152,9 @@ extension SyncHabitDays on SyncService {
     return true;
   }
 
-  /// The year rows changed in the cloud since the last pull, applied here.
-  /// Days with a change waiting to be sent keep the local value.
   Future<int> pullHabitYears() async {
     await _loadDayOps();
     await _loadSyncState();
-    // No cursor: a full read, the first one or after a backup restore.
     final full = _cursors['year'] == null;
     return _pullKind<(String, int, String)>(
       'year',
@@ -178,8 +170,6 @@ extension SyncHabitDays on SyncService {
     );
   }
 
-  /// Local days of years the cloud has not merged yet (a failed request, a
-  /// quota): the pull must not take them away.
   Iterable<String> _unmergedDays() sync* {
     final habits = HabitsStorageService();
     for (final (habitId, year) in habits.doneYears) {
@@ -194,8 +184,6 @@ extension SyncHabitDays on SyncService {
     }
   }
 
-  /// Sends local days the cloud rows lack; the server ORs them in. Only years
-  /// that differ from the last known cloud copy.
   Future<int> _mergeHabitYears() async {
     if (!isConfigured) return 0;
     final habits = HabitsStorageService();

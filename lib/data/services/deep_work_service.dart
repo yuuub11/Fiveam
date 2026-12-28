@@ -4,8 +4,6 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-// window_manager 0.7 legacy API (finds the app window also while it is
-// hidden or inactive); a no-op stand-in on web. See app_window.dart.
 // ignore_for_file: deprecated_member_use
 import '../../core/utils/server_clock.dart';
 import '../../core/platform/app_window.dart';
@@ -22,17 +20,12 @@ import '../../core/utils/error_log.dart';
 import '../../core/utils/text_fold.dart';
 
 class DeepWorkService {
-  // One instance: the app list and icon caches live here, and every screen
-  // that wrote DeepWorkService() used to start them empty (a new native
-  // call for every list and icon).
   DeepWorkService._();
   static final DeepWorkService _instance = DeepWorkService._();
   factory DeepWorkService() => _instance;
 
-  /// Bumped when the active session must end at once (app data reset).
   static final ValueNotifier<int> resetSignal = ValueNotifier(0);
 
-  /// Ends any running session without XP and tells the Deep Work screen.
   Future<void> abortActiveSession() async {
     await stopLockOverlay();
     resetSignal.value++;
@@ -40,13 +33,9 @@ class DeepWorkService {
 
   static const MethodChannel _channel =
       MethodChannel('com.dailytracker/deep_work');
-  /// Local storage keys of the focus history; cloud sync uses them too.
   static const String sessionsKey = RecordStore.deepWorkSessions;
   static const String xpKey = 'deep_work_total_xp_v1';
-  /// XP per device (see XpLedger); [xpKey] holds its total for the UI.
   static const String xpLedgerKey = 'deep_work_xp_ledger_v1';
-  /// This install's id in the ledger. Not in backups: a restore on another
-  /// device must not share it.
   static const String deviceIdKey = 'deep_work_device_id_v1';
 
   static XpLedger readLedger(SharedPreferences p) {
@@ -55,9 +44,6 @@ class DeepWorkService {
       try {
         return XpLedger.fromJson(jsonDecode(raw));
       } catch (_) {
-        // A broken ledger: [xpKey] holds its total, so taking it as old XP
-        // would count it twice after a merge. The cloud copy brings the parts
-        // back.
         return XpLedger.fromJson(null);
       }
     }
@@ -73,9 +59,6 @@ class DeepWorkService {
       'd${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
 
   static Future<String> deviceId(SharedPreferences p) async {
-    // Android copies the prefs to a new phone: the id lives in the key store.
-    // An old id in the prefs may be another phone's, so it is not reused (its
-    // XP stays in the ledger).
     if (!kIsWeb && Platform.isAndroid) {
       final id = await SecretStore.deviceId(_newDeviceId);
       if (id != null) {
@@ -90,7 +73,6 @@ class DeepWorkService {
     return id;
   }
 
-  /// Keeps a ledger that cannot be read: the next write replaces it.
   static Future<void> _keepBrokenLedger(SharedPreferences p) async {
     final raw = p.getString(xpLedgerKey);
     if (raw == null) return;
@@ -101,21 +83,15 @@ class DeepWorkService {
     }
   }
 
-  /// The last session that got its XP.
   static const _xpSessionKey = 'deep_work_active_xp_session_v1';
 
-  /// The id of a session: its planned end. A session finished again after
-  /// the app was killed has the same id.
   static String sessionIdFor(DateTime end) =>
       'session_${end.millisecondsSinceEpoch}';
 
-  /// Adds [xp] earned on this device, once per [sessionId]. Returns the
-  /// new total.
   Future<int> addXp(int xp, {String? sessionId}) async {
     final p = await SharedPreferences.getInstance();
     final device = await deviceId(p);
     await _keepBrokenLedger(p);
-    // No await from here to the write: two calls at once cannot lose XP.
     final l = readLedger(p);
     if (sessionId != null && p.getString(_xpSessionKey) == sessionId) {
       return l.total;
@@ -128,18 +104,14 @@ class DeepWorkService {
     return next.total;
   }
 
-  /// Sets XP to 0 on every device (the newest reset wins when merging).
   Future<void> resetXp() async {
     final p = await SharedPreferences.getInstance();
-    // The server's time: a phone with a wrong clock must not win or lose
-    // against a reset made on another device.
     await writeLedger(p, XpLedger.reset(ServerClock.now().millisecondsSinceEpoch));
   }
   static const String _activeEndEpochKey = 'deep_work_active_end_epoch_ms';
   static const String _activeDurationMinsKey = 'deep_work_active_duration_mins';
   static const String _allowedAppsKey = 'deep_work_allowed_apps_v1';
 
-  /// Apps the user may open from the lock screen (Android package names).
   Future<List<String>> getAllowedApps() async {
     final p = await SharedPreferences.getInstance();
     return p.getStringList(_allowedAppsKey) ?? const [];
@@ -152,11 +124,8 @@ class DeepWorkService {
 
   List<({String package, String label})>? _apps;
   Future<List<({String package, String label})>>? _appsLoading;
-  // Capped: a phone can have hundreds of apps, and each icon is a PNG.
   final LruCache<String, Future<Uint8List?>> _icons = LruCache(256);
 
-  /// Allowed apps first, then the rest, each part sorted by name. Returns a
-  /// new list.
   static List<T> orderAllowedFirst<T>(
     List<T> apps,
     Set<String> allowed, {
@@ -193,15 +162,12 @@ class DeepWorkService {
     }
   }
 
-  /// The icon of one app (small PNG), loaded once and kept (the 256 most
-  /// recent).
   Future<Uint8List?> appIcon(String package) {
     if (kIsWeb || !Platform.isAndroid) return Future.value(null);
     return _icons.putIfAbsent(package, () => _channel
         .invokeMethod<Uint8List>('appIcon', {'package': package})
         .then((b) => (b == null || b.isEmpty) ? null : b)
         .catchError((_) {
-      // A failed load is not kept: the next call tries again.
       _icons.remove(package);
       return null;
     }));
@@ -221,11 +187,11 @@ class DeepWorkService {
     if (kIsWeb || !Platform.isAndroid) return;
     try {
       await _channel.invokeMethod('requestOverlayPermission');
-    } catch (_) {}
+    } catch (e, st) {
+      ErrorLog.note('DEEP WORK SYSTEM', e, st);
+    }
   }
 
-  /// Android: true when battery optimisation does not hold the app back
-  /// (Samsung "sleeping apps" make reminders late).
   Future<bool> checkBatteryUnrestricted() async {
     if (kIsWeb || !Platform.isAndroid) return true;
     try {
@@ -238,7 +204,6 @@ class DeepWorkService {
 
   static const _batteryAskedKey = 'deep_work_battery_asked_v1';
 
-  /// True only the first time: the start of a session asks once.
   Future<bool> takeBatteryAsk() async {
     final p = await SharedPreferences.getInstance();
     if (p.getBool(_batteryAskedKey) ?? false) return false;
@@ -246,13 +211,13 @@ class DeepWorkService {
     return true;
   }
 
-  /// Opens the battery settings, where the user can set Fiveam to
-  /// unrestricted.
   Future<void> openBatterySettings() async {
     if (kIsWeb || !Platform.isAndroid) return;
     try {
       await _channel.invokeMethod('openBatterySettings');
-    } catch (_) {}
+    } catch (e, st) {
+      ErrorLog.note('DEEP WORK SYSTEM', e, st);
+    }
   }
 
   Future<bool> checkUsageStatsPermission() async {
@@ -270,7 +235,9 @@ class DeepWorkService {
     if (kIsWeb || !Platform.isAndroid) return;
     try {
       await _channel.invokeMethod('requestUsageStatsPermission');
-    } catch (_) {}
+    } catch (e, st) {
+      ErrorLog.note('DEEP WORK SYSTEM', e, st);
+    }
   }
 
   Future<void> bringToFront() async {
@@ -278,21 +245,22 @@ class DeepWorkService {
     if (Platform.isAndroid) {
       try {
         await _channel.invokeMethod('bringToFront');
-      } catch (_) {}
+      } catch (e, st) {
+        ErrorLog.note('DEEP WORK SYSTEM', e, st);
+      }
     } else if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
       try {
         await windowManager.show();
         await windowManager.focus();
-      } catch (_) {}
+      } catch (e, st) {
+        ErrorLog.note('DEEP WORK SYSTEM', e, st);
+      }
     }
   }
 
   static final Stopwatch _steady = Stopwatch()..start();
 
-  /// Milliseconds of a clock the user cannot change; null when unknown.
-  /// Android: a Stopwatch stands still in deep sleep, so the system is asked.
   Future<int?> steadyMs() async {
-    // The browser clock may stop while the computer sleeps.
     if (kIsWeb) return null;
     if (!Platform.isAndroid) return _steady.elapsedMilliseconds;
     try {
@@ -302,8 +270,6 @@ class DeepWorkService {
     }
   }
 
-  /// The session end after the system clock was changed: it moves by the
-  /// same step. Small corrections (network time) are left alone.
   static DateTime endAfterClockChange({
     required DateTime end,
     required Duration passedByClock,
@@ -313,21 +279,17 @@ class DeepWorkService {
     return step.abs() < const Duration(seconds: 5) ? end : end.add(step);
   }
 
-  /// Stores the moved end of the running session.
   Future<void> moveActiveEnd(DateTime end) async {
     final prefs = await SharedPreferences.getInstance();
     if (!prefs.containsKey(_activeEndEpochKey)) return;
     await prefs.setInt(_activeEndEpochKey, end.millisecondsSinceEpoch);
   }
 
-  /// Saves the running session and turns on the lock. False when the lock
-  /// could not start (the timer still runs; the screen tells the user).
   Future<bool> startLockOverlay(
       {required String timeStr,
       required int durationMinutes,
       int? endEpochMs}) async {
     final prefs = await SharedPreferences.getInstance();
-    // A restored session keeps its original end time.
     final endEpoch = endEpochMs ??
         DateTime.now()
             .add(Duration(minutes: durationMinutes))
@@ -338,10 +300,8 @@ class DeepWorkService {
     if (kIsWeb) return true;
     if (Platform.isAndroid) {
       try {
-        // The lock screen uses the app theme and the UI language.
         await _channel.invokeMethod('startLockOverlay', {
           'timeStr': timeStr,
-          // The lock screen counts down from this by itself.
           'endEpochMs': endEpoch,
           'allowedApps': await getAllowedApps(),
           'colors': {
@@ -349,7 +309,6 @@ class DeepWorkService {
             'text': colorToHex(AppTheme.text),
             'text2': colorToHex(AppTheme.text2),
             'surface': colorToHex(AppTheme.surface2),
-            // With its alpha: a thin see-through border, as in the app.
             'line': '#${AppTheme.line.toARGB32().toRadixString(16).padLeft(8, '0')}',
             'accent': colorToHex(AppTheme.accentFill),
             'accentFg': colorToHex(AppTheme.accentFg),
@@ -386,7 +345,9 @@ class DeepWorkService {
     if (kIsWeb || !Platform.isAndroid) return;
     try {
       await _channel.invokeMethod('updateLockOverlay', {'timeStr': timeStr});
-    } catch (_) {}
+    } catch (e, st) {
+      ErrorLog.note('DEEP WORK SYSTEM', e, st);
+    }
   }
 
   Future<void> showLockOverlayNow(String timeStr) async {
@@ -394,18 +355,20 @@ class DeepWorkService {
     if (Platform.isAndroid) {
       try {
         await _channel.invokeMethod('showLockOverlayNow', {'timeStr': timeStr});
-      } catch (_) {}
+      } catch (e, st) {
+        ErrorLog.note('DEEP WORK SYSTEM', e, st);
+      }
     } else if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
       try {
         await windowManager.setAlwaysOnTop(true);
         await windowManager.show();
         await windowManager.focus();
-      } catch (_) {}
+      } catch (e, st) {
+        ErrorLog.note('DEEP WORK SYSTEM', e, st);
+      }
     }
   }
 
-  /// [keepSession]: the finished session was not saved; the next start tries
-  /// again.
   Future<void> stopLockOverlay({bool keepSession = false}) async {
     if (!keepSession) {
       final prefs = await SharedPreferences.getInstance();
@@ -417,11 +380,15 @@ class DeepWorkService {
     if (Platform.isAndroid) {
       try {
         await _channel.invokeMethod('stopLockOverlay');
-      } catch (_) {}
+      } catch (e, st) {
+        ErrorLog.note('DEEP WORK SYSTEM', e, st);
+      }
     } else if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
       try {
         await windowManager.setAlwaysOnTop(false);
-      } catch (_) {}
+      } catch (e, st) {
+        ErrorLog.note('DEEP WORK SYSTEM', e, st);
+      }
     }
   }
 
@@ -437,15 +404,12 @@ class DeepWorkService {
     final jsonStr = await RecordStore.readJson(sessionsKey);
     if (jsonStr == null) return [];
     try {
-      // One broken session is skipped; the history still shows.
       return decodeEach(jsonDecode(jsonStr), DeepWorkSession.fromMap);
     } catch (_) {
       return [];
     }
   }
 
-  /// Saves run one after another: each reads the history, adds a session
-  /// and writes it back, so two at once would lose one session.
   Future<void> _recordQueue = Future<void>.value();
 
   Future<void> recordSession(DeepWorkSession session) {
@@ -455,15 +419,11 @@ class DeepWorkService {
   }
 
   Future<void> _recordSession(DeepWorkSession session) async {
-    // SQLite: one new row on top. Rewriting the history took
-    // 117 ms with 3 000 sessions.
     if (await RecordStore.prependRowIfSqlite(sessionsKey, session.toMap())) {
       return;
     }
     final prefs = await SharedPreferences.getInstance();
     final raw = await RecordStore.readJson(sessionsKey);
-    // Read once. A broken record (or unreadable text) is dropped by the
-    // write below, so its text is kept first, even when the rest is fine.
     var broken = false;
     var current = <DeepWorkSession>[];
     if (raw != null) {
@@ -474,8 +434,6 @@ class DeepWorkService {
         broken = true;
       }
     }
-    // Every different broken copy is kept (corrupt_copy.dart), not only the
-    // first: the write below replaces the stored history.
     if (broken) await keepCorruptCopy(prefs, sessionsKey, raw!);
     current.removeWhere((s) => s.id == session.id);
     current.insert(0, session);

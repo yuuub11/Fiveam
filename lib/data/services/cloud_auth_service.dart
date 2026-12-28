@@ -14,17 +14,11 @@ import 'sync_service.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/utils/error_log.dart';
 
-/// The account for cloud sync. Web: OAuth redirect; Android: Google ID token;
-/// desktop: browser with a loopback page (PKCE). Google Calendar has its own
-/// sign-in, so the two accounts can differ.
 class CloudAuthService {
   static final CloudAuthService _instance = CloudAuthService._internal();
   factory CloudAuthService() => _instance;
   CloudAuthService._internal();
 
-  /// Loopback ports for desktop login. `http://localhost:53682/**` (and fallback
-  /// ports 53683-53686) should be in Supabase → Authentication → URL
-  /// Configuration → Redirect URLs.
   static const int desktopPort = 53682;
   static const List<int> desktopFallbackPorts = [
     53682,
@@ -46,7 +40,6 @@ class CloudAuthService {
     }
   }
 
-  /// Google shows the account list every time, not the last account.
   static const _chooseAccount = {'prompt': 'select_account'};
 
   User? get user => _client?.auth.currentUser;
@@ -55,8 +48,6 @@ class CloudAuthService {
 
   Stream<AuthState>? get changes => _client?.auth.onAuthStateChange;
 
-  /// Returns null on success (web: the page reloads after login),
-  /// 'cancel' when the user closed the window, or an error text.
   Future<String?> signIn() async {
     final client = _client;
     if (client == null) return tr('Хмара не налаштована', 'Cloud is not configured');
@@ -72,13 +63,13 @@ class CloudAuthService {
       if (Platform.isAndroid || Platform.isIOS) {
         return await _signInMobile(client);
       }
-      // One sign-in at a time: a new one cancels the one that still waits
-      // (its browser tab may be closed), so no port is left busy.
       while (_desktopRun != null) {
         cancelDesktopSignIn();
         try {
           await _desktopRun;
-        } catch (_) {}
+        } catch (e, st) {
+          ErrorLog.note('CLOUD SIGN-IN PORT', e, st);
+        }
       }
       final run = _signInDesktop(client);
       _desktopRun = run;
@@ -96,7 +87,6 @@ class CloudAuthService {
     }
   }
 
-  /// Cancels an in-progress desktop OAuth loopback wait.
   void cancelDesktopSignIn() {
     _desktopSignInCanceled = true;
     final reqs = _activeDesktopRequests;
@@ -110,8 +100,6 @@ class CloudAuthService {
     if (account == null) return 'cancel';
     final idToken = account.authentication.idToken;
     if (idToken == null) return tr('Google не повернув ID-токен', 'Google returned no ID token');
-    // google_sign_in 7 gives no access token at sign-in; Supabase checks the
-    // ID token only.
     await client.auth
         .signInWithIdToken(
           provider: OAuthProvider.google,
@@ -123,8 +111,6 @@ class CloudAuthService {
 
   Future<String?> _signInDesktop(SupabaseClient client) async {
     _desktopSignInCanceled = false;
-    // A random path: only the real redirect knows it, so another local
-    // page cannot end the sign-in with a fake "error" request.
     final nonce = loopbackNonce();
     final path = '/cb/$nonce';
     HttpServer? server;
@@ -134,19 +120,21 @@ class CloudAuthService {
         server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
         boundPort = port;
         break;
-      } catch (_) {}
+      } catch (e, st) {
+        ErrorLog.note('CLOUD SIGN-IN PORT', e, st);
+      }
     }
     if (server == null) {
       return tr('Порти $desktopPort–${desktopFallbackPorts.last} зайняті',
           'Ports $desktopPort–${desktopFallbackPorts.last} are busy');
     }
     final redirect = 'http://localhost:$boundPort$path';
-    // "localhost" can go to ::1 first (the address list of the system):
-    // listen there too. Best effort: some PCs have no IPv6 loopback.
     HttpServer? server6;
     try {
       server6 = await HttpServer.bind(InternetAddress.loopbackIPv6, boundPort);
-    } catch (_) {}
+    } catch (e, st) {
+      ErrorLog.note('CLOUD SIGN-IN PORT', e, st);
+    }
     final requests = StreamController<HttpRequest>();
     _activeDesktopRequests = requests;
     var open = server6 == null ? 1 : 2;
@@ -174,11 +162,9 @@ class CloudAuthService {
             queryParams: _chooseAccount,
           )
           .timeout(_netTimeout);
-      // Cancelled before the browser opened: no dead tab.
       if (_desktopSignInCanceled) return 'cancel';
       final opened = await launchUrl(Uri.parse(res.url),
           mode: LaunchMode.externalApplication);
-      // No browser: do not wait three minutes for a redirect that never comes.
       if (!opened) {
         return tr('Не вдалося відкрити браузер для входу',
             'Could not open the browser for sign-in');
@@ -190,9 +176,6 @@ class CloudAuthService {
       await for (final req in requests.stream.timeout(
           const Duration(minutes: 3),
           onTimeout: (s) => s.close())) {
-        // Only the redirect itself is the answer. The browser also asks for
-        // /favicon.ico and other files, and other local pages can send
-        // requests: answer them and keep waiting.
         if (!isLoopbackRedirect(req, path)) {
           req.response.statusCode = HttpStatus.notFound;
           await req.response.close();
@@ -211,14 +194,10 @@ class CloudAuthService {
         answerTo = req;
         break;
       }
-      // The answer is in. Stop taking requests: during the code exchange a
-      // late browser request would hang until the servers close.
       for (final l in listeners) {
         unawaited(l.cancel());
       }
 
-      // The page tells the real result: it is written after the session
-      // exchange, not before it.
       String? result = code == null ? (error ?? 'cancel') : null;
       if (code != null) {
         try {
@@ -235,7 +214,6 @@ class CloudAuthService {
         req.response
           ..statusCode = HttpStatus.ok
           ..headers.contentType = ContentType.html
-          // The same page in the app design as the Calendar sign-in.
           ..write(GoogleCalendarService.authResultPage(
             ok: ok,
             title: ok
@@ -249,7 +227,6 @@ class CloudAuthService {
           ));
         await req.response.close();
       }
-      // Cancelled too late: the session is there, so it is a sign-in.
       if (_desktopSignInCanceled && result != null) return 'cancel';
       return result;
     } finally {
@@ -260,7 +237,6 @@ class CloudAuthService {
     }
   }
 
-  /// 32 random hex characters for the loopback redirect path.
   @visibleForTesting
   static String loopbackNonce() {
     final r = Random.secure();
@@ -269,9 +245,6 @@ class CloudAuthService {
     ].join();
   }
 
-  /// Deletes the account and all its cloud records on the server
-  /// (`delete_my_account`), then signs out. Returns null on success or an
-  /// error text.
   Future<String?> deleteAccount() async {
     final err = await _wipe(
       'delete_my_account',
@@ -279,16 +252,11 @@ class CloudAuthService {
           'Could not delete the account. Check the connection.'),
     );
     if (err != null) return err;
-    // The account is gone on the server: a server sign-out would fail and
-    // could leave the old session on this device. Local only.
     await signOut();
     await SyncService().forgetDeletedAccount(dropCopy: true);
     return null;
   }
 
-  /// Deletes every cloud record of the account; the account and the data on
-  /// the devices stay. All devices are signed out, or the next sync would
-  /// upload it again. Returns null on success or an error text.
   Future<String?> deleteCloudData() async {
     final err = await _wipe(
       'delete_my_cloud_data',
@@ -311,7 +279,6 @@ class CloudAuthService {
       if (client.auth.currentSession?.isExpired ?? false) {
         await client.auth.refreshSession().timeout(_netTimeout);
       }
-      // The archive first: without the account nobody could delete it.
       final wiped = await R2ArchiveService().deleteAll(
           accessToken: client.auth.currentSession?.accessToken ?? '');
       if (!wiped) throw StateError('archive not deleted');
@@ -334,7 +301,6 @@ class CloudAuthService {
     return null;
   }
 
-  /// Network calls must not hang the screen when the server does not answer.
   static const Duration _netTimeout = Duration(seconds: 20);
 
   Future<void> signOut({bool allDevices = false, bool? localOnly}) async {

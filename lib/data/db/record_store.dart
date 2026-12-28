@@ -17,9 +17,6 @@ import 'record_store_web_stub.dart'
     if (dart.library.js_interop) 'record_store_web.dart'
     as web_idb;
 
-/// A store did not save a change: the write failed, or the store refused
-/// it because its last read failed. The store has put its memory lists
-/// back to what storage holds, so the screen shows the saved state.
 class StorageWriteException implements Exception {
   const StorageWriteException(this.store, [this.cause]);
 
@@ -30,9 +27,6 @@ class StorageWriteException implements Exception {
   String toString() => 'StorageWriteException($store): $cause';
 }
 
-/// Lists of app records, named by their old SharedPreferences keys. SQLite on
-/// Android and Windows (one row per record), IndexedDB on the web,
-/// SharedPreferences as a fallback and in tests.
 class RecordStore {
   RecordStore._();
 
@@ -40,17 +34,12 @@ class RecordStore {
   static const slots = 'app_user_schedule_slots_v2';
   static const habits = 'app_user_habits_v3';
 
-  /// Old form of habit days (one row per done day). Read once and moved to
-  /// [habitYears]; kept for older backups.
   static const habitLogs = 'app_habit_logs_v1';
 
-  /// Habit days: one row per habit and year, the days as 366 bits
-  /// (year_bits.dart), the same form as the cloud.
   static const habitYears = 'app_habit_years_v1';
   static const subjectTasks = 'subject_tasks_storage_v1';
   static const deepWorkSessions = 'deep_work_sessions_v1';
 
-  /// Every collection kept here (also the keys a backup file uses).
   static const collections = {
     tasks,
     slots,
@@ -65,7 +54,6 @@ class RecordStore {
   static Future<_Backend>? _opening;
   static bool _maintenancePending = false;
 
-  /// Runs deferred SQLite compaction/vacuum once per day after first frame.
   static Future<void> runDeferredMaintenance() async {
     if (!_maintenancePending) return;
     _maintenancePending = false;
@@ -91,8 +79,6 @@ class RecordStore {
     if (!kIsWeb) {
       final p = await SharedPreferences.getInstance();
       try {
-        // The whole file is checked once a day (it reads every page);
-        // a damaged header is caught at every open anyway.
         final today =
             LogicalDateHelper.formatKey(LogicalDateHelper.currentLogicalDate());
         final check = p.getString(_checkedDayKey) != today;
@@ -115,8 +101,6 @@ class RecordStore {
         }
       } catch (e) {
         ErrorLog.note('RECORD STORE: SQLite not available', e);
-        // The data is in the database already: the old prefs are empty, and an
-        // empty list would be saved over it. Fail; the next call tries again.
         if (p.getBool(_onSqliteKey) ?? false) rethrow;
       }
     }
@@ -138,13 +122,9 @@ class RecordStore {
         if (p.getBool(_onIdbKey) ?? false) rethrow;
       }
     }
-    // No database on this device yet (a missing plugin in tests, an old
-    // device, or web with IndexedDB disabled): the old store keeps working.
     return _PrefsBackend();
   }
 
-  /// Keys of [readText] that move from SharedPreferences to IndexedDB on the
-  /// web (not `*_fetched_at` and keys used only in prefs).
   @visibleForTesting
   static bool isMigratedTextKey(String k) {
     if (k.startsWith('kpi_schedule_cache_v3_') && !k.endsWith('_fetched_at')) {
@@ -167,26 +147,17 @@ class RecordStore {
 
   static _Backend? _forced;
 
-  /// Set once the database opened on this device.
   static const _onSqliteKey = 'record_store_on_sqlite_v1';
 
-  /// Set once IndexedDB opened on this web origin.
   static const _onIdbKey = 'record_store_on_idb_v1';
 
-  /// Bumped when another browser tab modifies IndexedDB so stores reload.
   static final ValueNotifier<int> externalChanges = ValueNotifier(0);
 
-  /// The logical day of the last full database check.
   static const _checkedDayKey = 'record_store_checked_day_v1';
 
-  /// True after the database file was found damaged at open and an empty
-  /// one took its place (the damaged file is kept next to it). main.dart
-  /// then restores the last automatic backup and tells the user.
   static final ValueNotifier<bool> damagedDatabaseReplaced =
       ValueNotifier(false);
 
-  /// Tests: SQLite in memory (fresh each call), or null for the
-  /// SharedPreferences store again.
   @visibleForTesting
   static void useInMemorySqliteForTest(bool on) {
     _backend?.close();
@@ -195,7 +166,6 @@ class RecordStore {
     _forced = on ? _SqliteBackend(native.openInMemoryDatabase()) : null;
   }
 
-  /// Tests: inject an [IdbDriver] (or null to restore default backend).
   @visibleForTesting
   static void useIdbForTest(IdbDriver? driver) {
     _backend?.close();
@@ -204,7 +174,6 @@ class RecordStore {
     _forced = driver != null ? _IdbBackend(driver) : null;
   }
 
-  /// Tests: every write throws (a full disk, a locked database).
   @visibleForTesting
   static bool failWritesForTest = false;
 
@@ -212,22 +181,15 @@ class RecordStore {
     if (failWritesForTest) throw StateError('write refused (test)');
   }
 
-  /// True when records live in SQLite on this device.
   @visibleForTesting
   static Future<bool> get usesSqlite async => (await _get()) is _SqliteBackend;
 
-  /// The JSON list of [collection], or null when it has none.
   static Future<String?> readJson(String collection) async =>
       (await _get()).readJson(collection);
 
-  /// Individual JSON row strings of [collection] in stored order, or null
-  /// when empty or unsupported by the backend. Avoids concatenating thousands
-  /// of rows into one giant string on cold start.
   static Future<List<String>?> readRowStrings(String collection) async =>
       (await _get()).readRowStrings(collection);
 
-  /// Replaces [collection] with [items] (each a map with an "id"). Only
-  /// changed records are written. The list order is kept.
   static Future<void> writeList(
     String collection,
     List<Map<String, dynamic>> items,
@@ -236,16 +198,12 @@ class RecordStore {
       _checkWrite();
       await (await _get()).writeList(collection, items);
     } catch (e, st) {
-      // The app shows a message (main.dart listens): a full disk must not
-      // lose changes without a word.
       ErrorLog.record(e, st, tag: 'SAVE $collection');
       saveFailures.value++;
       rethrow;
     }
   }
 
-  /// Adds [row] on top of [collection], or replaces the row with its id. False
-  /// on the one-text store: the caller then saves the whole list.
   static Future<bool> prependRowIfSqlite(
     String collection,
     Map<String, dynamic> row,
@@ -263,9 +221,6 @@ class RecordStore {
     }
   }
 
-  /// Writes only the given records: [upserts] (with an "id") and [deleteIds].
-  /// The one-text store writes [all] instead. A new row goes last, or first
-  /// with [prepend].
   static Future<void> writeRows(
     String collection, {
     List<Map<String, dynamic>> upserts = const [],
@@ -288,14 +243,10 @@ class RecordStore {
     }
   }
 
-  /// Counts failed saves of record lists in this run.
   static final ValueNotifier<int> saveFailures = ValueNotifier(0);
 
-  /// Counts a save that a store refused itself (its last read failed), so
-  /// the app shows the same message as for a failed write.
   static void reportSkippedSave() => saveFailures.value++;
 
-  /// Every collection as JSON text, for a backup file (the old keys).
   static Future<Map<String, String>> exportAll() async {
     final out = <String, String>{};
     for (final c in collections) {
@@ -305,9 +256,6 @@ class RecordStore {
     return out;
   }
 
-  /// A backup restore wrote collections into SharedPreferences (the file
-  /// format): move them into the database. A collection the file did not
-  /// have ([inFile] lacks it) is emptied, as the old store did.
   static Future<void> absorbFromPrefs({Set<String>? inFile}) async {
     final b = await _get();
     await b.absorbFromPrefs();
@@ -317,8 +265,6 @@ class RecordStore {
     }
   }
 
-  /// Restores collections directly into the active backend without passing
-  /// multi-MB JSON strings through `SharedPreferences` / `localStorage`.
   static Future<void> restoreCollections(
     Map<String, String> collectionsJson,
   ) async {
@@ -366,7 +312,6 @@ class RecordStore {
     return null;
   }
 
-  /// Full reset: every collection and every text is emptied.
   static Future<void> clearAll() async {
     final b = await _get();
     await b.clearAll();
@@ -379,22 +324,17 @@ class RecordStore {
     }
   }
 
-  /// One large text that is not a record list (a server cache, the sync
-  /// state). In SQLite: on Windows each prefs write rewrites the whole file.
   static Future<String?> readText(String key) async =>
       (await _get()).readText(key);
 
-  /// Stores [value] under [key]; null removes it.
   static Future<void> writeText(String key, String? value) async {
     _checkWrite();
     await (await _get()).writeText(key, value);
   }
 
-  /// Removes every text whose key passes [test].
   static Future<void> removeTexts(bool Function(String key) test) async =>
       (await _get()).removeTexts(test);
 
-  /// Flushes the WAL to the main database file on native platforms.
   static Future<void> checkpoint() async {
     final b = await _get();
     if (b is _SqliteBackend) {
@@ -402,7 +342,6 @@ class RecordStore {
     }
   }
 
-  /// Whether persistent storage was granted on Web (`null` on native or unknown).
   static final ValueNotifier<bool?> webStoragePersisted = ValueNotifier<bool?>(null);
 }
 
@@ -427,7 +366,6 @@ abstract class _RowBackend extends _Backend {
   });
 }
 
-/// The old store: one JSON text per collection in SharedPreferences.
 class _PrefsBackend extends _Backend {
   static const _textIndexKey = 'record_store_text_keys_v1';
 
@@ -448,7 +386,7 @@ class _PrefsBackend extends _Backend {
   }
 
   @override
-  Future<void> absorbFromPrefs() async {} // already there
+  Future<void> absorbFromPrefs() async {}
 
   @override
   Future<void> clearAll() async {
@@ -498,8 +436,6 @@ class _PrefsBackend extends _Backend {
   }
 }
 
-/// Compact 62-bit fingerprint of a JSON row string, replacing full raw JSON
-/// strings in [_SqliteBackend._mirror] to save ~2.8 MB of RAM on 5-year DBs.
 final class _RowSig {
   const _RowSig(this.len, this.h1, this.h2);
 
@@ -527,9 +463,6 @@ final class _RowSig {
   int get hashCode => Object.hash(len, h1, h2);
 }
 
-/// SQLite: table `records(coll, rid, pos, data)`. A compact fingerprint of
-/// what the database holds is kept in memory, so a save compares and writes
-/// only the changed rows without retaining full JSON bodies in RAM.
 class _SqliteBackend extends _RowBackend {
   _SqliteBackend(this.db) {
     db.execute('''
@@ -564,14 +497,9 @@ class _SqliteBackend extends _RowBackend {
   final native.AppDatabase db;
   final Map<String, Map<String, (int, _RowSig)>> _mirror = {};
 
-  /// Loads [collection] into memory; the first time on this device, its
-  /// old SharedPreferences value moves into the database.
   Future<Map<String, (int, _RowSig)>> _rows(String collection) {
     final have = _mirror[collection];
     if (have != null) return Future.value(have);
-    // Two first reads share one load, or the second would replace the first's
-    // rows. Block body on purpose: with an arrow whenComplete waits for
-    // itself.
     return _loading[collection] ??= _load(collection).whenComplete(() {
       _loading.remove(collection);
     });
@@ -611,7 +539,6 @@ class _SqliteBackend extends _RowBackend {
     try {
       decoded = jsonDecode(raw);
     } catch (e, st) {
-      // Not silent: kept in the error log (type and place only).
       ErrorLog.record(e, st);
     }
     if (decoded is List) {
@@ -620,7 +547,6 @@ class _SqliteBackend extends _RowBackend {
           if (e is Map) Map<String, dynamic>.from(e),
       ];
     }
-    // Unreadable: kept as a backup copy before the key is removed.
     await keepCorruptCopy(p, collection, raw);
     return null;
   }
@@ -636,12 +562,9 @@ class _SqliteBackend extends _RowBackend {
       'moved:$collection',
       DateTime.now().toIso8601String(),
     ]);
-    // The database holds it now; the old copy would only go stale.
     if (raw != null) await p.remove(collection);
   }
 
-  /// Row key of each item: its id; a repeated or missing id gets a suffix,
-  /// so no record is lost.
   static List<(String, String)> _keyed(List<Map<String, dynamic>> items) {
     final seen = <String, int>{};
     final out = <(String, String)>[];
@@ -653,12 +576,8 @@ class _SqliteBackend extends _RowBackend {
     return out;
   }
 
-  /// Gap between the places of a renumbered list, so that a later item can
-  /// go between two neighbours without renumbering the whole list.
   static const int _placeGap = 1024;
 
-  /// The place of each row, rising in list order. A place that still fits
-  /// stays, so one change does not rewrite the rows after it.
   static List<int> _places(
     List<String> ids,
     Map<String, (int, _RowSig)> old,
@@ -669,8 +588,8 @@ class _SqliteBackend extends _RowBackend {
     List<int> renumbered() => [for (var i = 0; i < n; i++) i * _placeGap];
     if (anchors.isEmpty) return renumbered();
     final out = List<int>.filled(n, 0);
-    var from = 0; // first index not placed yet
-    int? lo; // place of the last anchored row before [from]
+    var from = 0;
+    int? lo;
     for (final at in [...anchors, n]) {
       final hi = at < n ? stored[at] : null;
       final count = at - from;
@@ -696,10 +615,8 @@ class _SqliteBackend extends _RowBackend {
     return out;
   }
 
-  /// Indexes (ascending) of a longest run of strictly rising values in [v];
-  /// null entries are skipped. Patience sorting, O(n log n).
   static List<int> _risingIndexes(List<int?> v) {
-    final tails = <int>[]; // tails[k]: index that ends a run of length k+1
+    final tails = <int>[];
     final before = List<int>.filled(v.length, -1);
     for (var i = 0; i < v.length; i++) {
       final x = v[i];
@@ -729,7 +646,6 @@ class _SqliteBackend extends _RowBackend {
     return out.reversed.toList();
   }
 
-  /// Writes the difference between the database and [items].
   void _replace(String collection, List<Map<String, dynamic>> items) {
     final old =
         _mirror[collection] ??
@@ -776,7 +692,6 @@ class _SqliteBackend extends _RowBackend {
         _loading.remove(collection);
       });
       _loading[collection] = derived;
-      // Callers below await `future`; ignore duplicate unhandled errors on `derived`.
       derived.ignore();
       final (_, out) = await future;
       return out.isEmpty ? null : out;
@@ -830,8 +745,6 @@ class _SqliteBackend extends _RowBackend {
     var firstPos = bounds.min;
     final changes = <String, (int, _RowSig)>{};
     final changeJson = <String, String>{};
-    // Prepended rows keep their own order: the last one gets the lowest
-    // place first.
     for (final m in prepend ? upserts.reversed : upserts) {
       final rawId = m['id'];
       if (rawId == null || '$rawId'.isEmpty) {
@@ -858,7 +771,6 @@ class _SqliteBackend extends _RowBackend {
         if (rows.containsKey(id)) delete.execute([collection, id]);
       }
     });
-    // The memory copy changes only after the commit.
     rows.addAll(changes);
     deleteIds.forEach(rows.remove);
     if (deleteIds.isNotEmpty) {
@@ -885,11 +797,9 @@ class _SqliteBackend extends _RowBackend {
 
   @override
   Future<void> clearAll() async {
-    // One transaction: a failure half-way leaves the store as it was.
     _transaction(() {
       db.execute('delete from records');
       db.execute('delete from texts');
-      // A wiped store must not take old prefs values in again.
       for (final c in RecordStore.collections) {
         db.execute('insert or replace into meta (k, v) values (?, ?)', [
           'moved:$c',
@@ -907,9 +817,6 @@ class _SqliteBackend extends _RowBackend {
     }
   }
 
-  /// Runs [body] in one transaction. `begin` is inside the try, so a busy
-  /// database (an antivirus or indexer holds the file) fails cleanly; a
-  /// rollback runs only for an open transaction and cannot hide the error.
   void _transaction(void Function() body) {
     var open = false;
     try {
@@ -930,8 +837,6 @@ class _SqliteBackend extends _RowBackend {
     }
   }
 
-  /// [_transaction] with the two row statements; they are closed whatever
-  /// happens (a failed second prepare no longer leaks the first).
   void _writeRows(
     void Function(native.AppStatement upsert, native.AppStatement delete) body,
   ) {
@@ -953,11 +858,9 @@ class _SqliteBackend extends _RowBackend {
   Future<String?> readText(String key) async {
     final have = _text(key);
     if (have != null) return have;
-    // Left in SharedPreferences by an older version: move it here.
     final p = await SharedPreferences.getInstance();
     final old = p.getString(key);
     if (old == null) return null;
-    // "or ignore": a write that came during the await is newer.
     db.execute('insert or ignore into texts (k, v) values (?, ?)', [key, old]);
     await p.remove(key);
     return _text(key);
@@ -973,7 +876,6 @@ class _SqliteBackend extends _RowBackend {
         value,
       ]);
     }
-    // An old copy must not come back at the next read.
     if (_cleanedTextPrefs.add(key)) {
       final p = await SharedPreferences.getInstance();
       if (p.containsKey(key)) await p.remove(key);
@@ -1008,8 +910,6 @@ class _SqliteBackend extends _RowBackend {
   }
 }
 
-/// Web IndexedDB backend with serialized writes, compact `_RowSig` mirror,
-/// atomic `localStorage -> IndexedDB` migration, and multi-tab sync.
 class _IdbBackend extends _RowBackend {
   _IdbBackend(this.driver) {
     _extSub = driver.externalChanges.listen((ev) {
@@ -1037,7 +937,6 @@ class _IdbBackend extends _RowBackend {
     return run;
   }
 
-  /// A failed start is not kept: the next read tries again.
   Future<void> ensureMigrated() =>
       _migrating ??= _runInitialMigration().onError((Object e, StackTrace st) {
         _migrating = null;
@@ -1279,7 +1178,6 @@ class _IdbBackend extends _RowBackend {
     if (have != null) return have;
     final p = await SharedPreferences.getInstance();
     if (p.getString(key) == null) return null;
-    // In the write queue: a newer write must not be replaced by the old text.
     return _serial(() async {
       final newer = await driver.readText(key);
       final old = p.getString(key);

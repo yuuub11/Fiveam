@@ -12,9 +12,6 @@ import '../../core/utils/logical_date_helper.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/utils/error_log.dart';
 
-/// Visible name of a notification channel. Android shows it in the app's
-/// notification settings: four channels named just "Fiveam" could not be
-/// told apart there.
 String fiveamChannelName(bool sound, bool vibrate) => switch ((sound, vibrate)) {
       (true, true) => tr('Нагадування: звук і вібрація',
           'Reminders: sound and vibration'),
@@ -24,9 +21,6 @@ String fiveamChannelName(bool sound, bool vibrate) => switch ((sound, vibrate)) 
       (false, false) => tr('Нагадування: беззвучно', 'Reminders: silent'),
     };
 
-/// Notification look for alarm [id]: sound and vibration follow the switches
-/// of its kind (Settings → Notifications). Reads prefs directly, so it also
-/// works in the Android background isolate.
 Future<NotificationDetails> fiveamNotificationDetails(
   int id, {
   SharedPreferences? prefs,
@@ -40,12 +34,10 @@ Future<NotificationDetails> fiveamNotificationDetails(
       sound = p.getBool('${UiPrefsService.soundPrefix}$kind') ?? true;
       vibrate = p.getBool('${UiPrefsService.vibratePrefix}$kind') ?? true;
     }
-    // The global "Вібрація" switch in Settings also applies.
     vibrate = vibrate && (p.getBool('notification_vibrate') ?? true);
   } catch (e) {
     ErrorLog.note('ALARM SOUND PREFS', e);
   }
-  // Android fixes sound/vibration per channel: one channel per combination.
   final channel = 'fiveam_s${sound ? 1 : 0}v${vibrate ? 1 : 0}';
   return NotificationDetails(
     android: AndroidNotificationDetails(
@@ -64,11 +56,9 @@ Future<NotificationDetails> fiveamNotificationDetails(
   );
 }
 
-/// True inside the user's quiet hours (no notifications then).
 Future<bool> fiveamQuietNow([DateTime? at, SharedPreferences? prefs]) async {
   try {
     final p = prefs ?? await SharedPreferences.getInstance();
-    // Quiet hours are off until the user turns them on.
     if (!(p.getBool(UiPrefsService.quietOnKey) ?? false)) return false;
     final t = at ?? DateTime.now();
     return UiPrefsService.inQuietWindow(
@@ -81,17 +71,10 @@ Future<bool> fiveamQuietNow([DateTime? at, SharedPreferences? prefs]) async {
   }
 }
 
-/// Plans one plain (inexact) reminder. allowWhileIdle: without it a phone
-/// asleep at night (Doze) holds the reminder back for hours. It needs no
-/// exact-alarm permission.
-/// Clock time of a reminder: it stays the same in another time zone.
 String alarmWallKey(Object id) => 'alarm_wall_$id';
 
 String _wall(DateTime at) => at.toLocal().toIso8601String();
 
-/// Moves every saved reminder to its clock time in the zone of the phone now.
-/// One whose time is already over here is dropped, a daily one goes to the
-/// next day.
 Future<void> moveAlarmsToZone(
   SharedPreferences p, {
   required DateTime now,
@@ -124,7 +107,6 @@ Future<void> moveAlarmsToZone(
   }
 }
 
-/// main() does not run in a background isolate: the same log rules here.
 void _startBackground() {
   if (!kDebugMode) debugPrint = (String? message, {int? wrapWidth}) {};
   unawaited(ErrorLog.loadInBackground());
@@ -134,7 +116,6 @@ void _startBackground() {
   };
 }
 
-/// Runs in the background after a time zone change (TimeZoneReceiver.kt).
 @pragma('vm:entry-point')
 Future<void> timeZoneCallback() async {
   _startBackground();
@@ -144,7 +125,6 @@ Future<void> timeZoneCallback() async {
       now: DateTime.now(), plan: planAndroidAlarm, cancel: _dropAlarm);
 }
 
-/// Removes a reminder with its saved data.
 Future<void> _dropAlarm(int id) async {
   await AndroidAlarmManager.cancel(id);
   final p = await SharedPreferences.getInstance();
@@ -174,21 +154,15 @@ Future<bool> planAndroidAlarm(DateTime at, int id) =>
       allowWhileIdle: true,
       wakeup: true,
       rescheduleOnReboot: true,
-      alarmClock: false, // a notification, not a full-screen alarm
+      alarmClock: false,
     );
 
-/// Top-level callback for AndroidAlarmManager background execution. The
 /// pragma keeps it reachable by name from the background isolate in
-/// release (AOT) builds.
 @pragma('vm:entry-point')
-// A Future (not void): the plugin keeps the background job alive until it
-// completes, so the notification and the next habit day are planned before
-// Android may stop the process.
 Future<void> alarmCallback(int id) async {
   _startBackground();
   final FlutterLocalNotificationsPlugin notificationsPlugin =
       FlutterLocalNotificationsPlugin();
-  // This background isolate has its own plugin instance: set it up.
   try {
     await notificationsPlugin.initialize(
       settings: const InitializationSettings(
@@ -199,7 +173,6 @@ Future<void> alarmCallback(int id) async {
     ErrorLog.note('ALARM CALLBACK INIT', e);
   }
 
-  // Retrieve title and body saved for this notification
   String notificationTitle = 'Fiveam';
   String? notificationBody;
   var hasMeta = false;
@@ -207,8 +180,6 @@ Future<void> alarmCallback(int id) async {
 
   try {
     prefs = await SharedPreferences.getInstance();
-    // A reused background isolate keeps an old copy of the prefs: read the
-    // newest titles, quiet hours and switches from disk.
     await prefs.reload();
     final customTitle = prefs.getString('alarm_title_$id');
     final customBody = prefs.getString('alarm_body_$id');
@@ -228,15 +199,11 @@ Future<void> alarmCallback(int id) async {
     ErrorLog.note('NOTIFICATION CALLBACK: Error reading prefs', e);
   }
 
-  // Habit reminders repeat, but AlarmManager rings once: plan the next
-  // one before anything else (also when quiet hours skip this one).
   var isHabit = false;
   try {
     final p = prefs ?? await SharedPreferences.getInstance();
     isHabit = p.getBool('alarm_is_habit_$id') ?? false;
     if (isHabit) {
-      // Next day at the planned clock time (the alarm itself can come late
-      // in Doze; calendar days keep the time on daylight-saving days).
       final now = DateTime.now();
       final at = p.getInt('alarm_at_$id');
       final base = at != null ? DateTime.fromMillisecondsSinceEpoch(at) : now;
@@ -245,9 +212,6 @@ Future<void> alarmCallback(int id) async {
           days: _alarmDays(p, id));
       await p.setInt('alarm_at_$id', next.millisecondsSinceEpoch);
       await p.setString(alarmWallKey(id), _wall(next));
-      // A lost link breaks the daily chain until the app is opened again,
-      // so try a few times. A plain (inexact) alarm: the app asks for no
-      // exact-alarm permission, a few minutes late is fine for a reminder.
       var planned = false;
       for (var attempt = 0; attempt < 3 && !planned; attempt++) {
         if (attempt > 0) await Future.delayed(Duration(seconds: 2 * attempt));
@@ -265,7 +229,6 @@ Future<void> alarmCallback(int id) async {
   try {
     if (!isHabit && !hasMeta) return;
     if (await fiveamQuietNow(null, prefs)) return;
-    // This kind of notification was switched off after the alarm was set.
     try {
       final p = prefs ?? await SharedPreferences.getInstance();
       final kind = p.getString('alarm_kind_$id');
@@ -287,8 +250,6 @@ Future<void> alarmCallback(int id) async {
       ErrorLog.note('ALARM CALLBACK SHOW', e);
     }
   } finally {
-    // One-shot alarms never fire again: drop their metadata keys and cancel
-    // the persistent plugin entry so Android never hits its 500-alarm limit.
     if (!isHabit) {
       try {
         final p = prefs ?? await SharedPreferences.getInstance();
@@ -307,14 +268,10 @@ Future<void> alarmCallback(int id) async {
   }
 }
 
-/// Text of a habit reminder (a whole sentence in both languages).
 String habitReminderBody(String lang) =>
     lang == 'en' ? 'Time for this habit' : 'Час для звички';
 
-/// Text of a deadline reminder shown at [at] for a task due at [due]:
-/// "today", "tomorrow" or "soon" by calendar day.
 String deadlineReminderBody(DateTime due, DateTime at, String lang) {
-  // UTC dates: a daylight-saving day has 23 or 25 hours.
   final days = DateTime.utc(due.year, due.month, due.day)
       .difference(DateTime.utc(at.year, at.month, at.day))
       .inDays;
@@ -324,15 +281,11 @@ String deadlineReminderBody(DateTime due, DateTime at, String lang) {
   return en ? 'Due soon' : 'Скоро дедлайн';
 }
 
-/// Weekdays of a saved habit reminder (1 = Mon); empty means every day.
 List<int> _alarmDays(SharedPreferences p, int id) => [
       for (final d in p.getStringList('alarm_days_$id') ?? const <String>[])
         if (int.tryParse(d) case final n? when n >= 1 && n <= 7) n,
     ];
 
-/// Calendar weekdays on which a habit planned for [days] rings at
-/// [hour]:[minute]: before the day start it is the next calendar day.
-/// Empty for every day.
 List<int> reminderWeekdays(List<int> days, int hour, int minute) {
   final set = {for (final d in days) if (d >= 1 && d <= 7) d};
   if (set.isEmpty || set.length == 7) return const [];
@@ -342,9 +295,6 @@ List<int> reminderWeekdays(List<int> days, int hour, int minute) {
   return [for (final d in set) d % 7 + 1]..sort();
 }
 
-/// The next reminder after [base] and [now], at [clockMinutes] after
-/// midnight, on one of [days] (empty: any day). The set time is kept apart,
-/// so a daylight-saving jump moves only one day.
 DateTime nextHabitReminder(DateTime base, DateTime now, int clockMinutes,
     {List<int> days = const []}) {
   final h = clockMinutes ~/ 60, m = clockMinutes % 60;
@@ -365,33 +315,26 @@ class AlarmService {
       FlutterLocalNotificationsPlugin();
   final Map<int, Timer> _activeTimers = {};
 
-  /// Ids handed to AlarmManager in this run. The saved data alone is no
-  /// proof: a force stop or a phone restore drops the alarms, not the data.
   final Set<int> _plannedThisRun = {};
 
-  /// Per-id mutation queue so concurrent schedule/cancel calls cannot race.
   final Map<int, Future<void>> _idLocks = {};
 
   Future<void> _serial(int alarmId, Future<void> Function() action) {
     final prev = _idLocks[alarmId] ?? Future.value();
-    final next = prev.catchError((_) {}).then((_) => action());
+    final next = prev.then((_) => action(), onError: (_) => action());
     _idLocks[alarmId] = next;
     return next.whenComplete(() {
       if (identical(_idLocks[alarmId], next)) _idLocks.remove(alarmId);
     });
   }
 
-  /// True once [initialize] has finished (Android / Windows only). Other code
-  /// checks it before scheduling, so web and tests never touch the plugins.
   static bool isReady = false;
 
   Future<void> initialize() async {
     if (kIsWeb) return;
-    // 1. Android Alarm Manager setup
     if (!kIsWeb && Platform.isAndroid) {
       try {
         await AndroidAlarmManager.initialize();
-        // For TimeZoneReceiver.kt: it runs this function without the app.
         final handle = PluginUtilities.getCallbackHandle(timeZoneCallback);
         if (handle != null) {
           final p = await SharedPreferences.getInstance();
@@ -407,7 +350,6 @@ class AlarmService {
       }
     }
 
-    // 2. Local Notifications setup
     const AndroidInitializationSettings androidSettings =
         AndroidInitializationSettings('@mipmap/ic_launcher');
 
@@ -428,9 +370,6 @@ class AlarmService {
       linux: linuxSettings,
     );
 
-    // The plugin has a Windows part since v19, but the app never set it up
-    // (no Windows settings), and initialize() throws without them. Windows
-    // keeps its earlier behavior: no system notifications from this plugin.
     if (Platform.isWindows) {
       isReady = true;
       unawaited(pruneExpiredAlarmPrefs());
@@ -438,13 +377,11 @@ class AlarmService {
     }
     await _notificationsPlugin.initialize(
       settings: initSettings,
-      // A tap opens the tab of the reminder (main.dart listens to openTab).
       onDidReceiveNotificationResponse: (NotificationResponse response) {
         final tab = tabForPayload(response.payload);
         if (tab != null) openTab.value = tab;
       },
     );
-    // The app was started by a tap on a notification.
     try {
       final launch =
           await _notificationsPlugin.getNotificationAppLaunchDetails();
@@ -461,9 +398,6 @@ class AlarmService {
     isReady = true;
   }
 
-  /// Removes expired one-shot `alarm_*` metadata keys (> 24h past scheduled
-  /// time) and old `kpi_deadline_shown_*` stamps (> 7 days past due date)
-  /// so SharedPreferences stays small over 5+ years of daily use.
   Future<int> pruneExpiredAlarmPrefs({DateTime? now}) async {
     var removed = 0;
     try {
@@ -546,8 +480,6 @@ class AlarmService {
     return removed;
   }
 
-  /// Creates the four channels, or renames them after a language change
-  /// (creating a channel again with the same id updates its name).
   Future<void> refreshChannelNames() async {
     if (!isReady) return;
     try {
@@ -558,13 +490,10 @@ class AlarmService {
   }
 
   Future<void> _createChannels() async {
-    // 3. Create notifications channel and request permissions on Android
     if (!kIsWeb && Platform.isAndroid) {
       final androidPlugin =
           _notificationsPlugin.resolvePlatformSpecificImplementation<
               AndroidFlutterLocalNotificationsPlugin>();
-      // Every channel used by fiveamNotificationDetails must exist: Android
-      // silently drops a notification posted to an unknown channel.
       await Future.wait([
         for (final sound in [true, false])
           for (final vibrate in [true, false])
@@ -584,8 +513,6 @@ class AlarmService {
     }
   }
 
-  /// Asks for the notification permission (Android 13+), after the first
-  /// frame: a system dialog must not hold the app start.
   Future<void> requestPermissions() async {
     if (kIsWeb || !Platform.isAndroid) return;
     final androidPlugin =
@@ -598,8 +525,6 @@ class AlarmService {
     }
   }
 
-  /// Android: false when the user turned the app's notifications off, so
-  /// no reminder can show. True on other platforms and on an error.
   Future<bool> notificationsAllowed() async {
     if (kIsWeb || !Platform.isAndroid || !isReady) return true;
     try {
@@ -611,8 +536,6 @@ class AlarmService {
     }
   }
 
-  /// Asks for notifications again. After two "no" answers Android shows
-  /// no dialog any more, so then the app's notification settings open.
   Future<void> askNotificationsAgain() async {
     if (kIsWeb || !Platform.isAndroid) return;
     try {
@@ -627,11 +550,8 @@ class AlarmService {
     }
   }
 
-  /// The tab a tapped reminder asks for: 0 Plan, 1 KPI, 2 Habits. The
-  /// main screen listens and switches to it.
   static final ValueNotifier<int?> openTab = ValueNotifier(null);
 
-  /// The tab for a notification payload (`notification_payload_<id>`).
   static int? tabForPayload(String? payload) {
     const prefix = 'notification_payload_';
     if (payload == null || !payload.startsWith(prefix)) return null;
@@ -639,8 +559,6 @@ class AlarmService {
     return id == null ? null : tabForAlarmId(id);
   }
 
-  /// Habit reminders open Habits, KPI homework deadlines open KPI, the
-  /// rest (plan items, plan deadlines, goals) opens the Plan.
   static int tabForAlarmId(int id) {
     if (id >= habitIdBase && id < habitIdBase + deadlineIdSpan) return 2;
     if (id >= kpiTaskDeadlineIdBase &&
@@ -650,7 +568,6 @@ class AlarmService {
     return 0;
   }
 
-  /// Schedules a notification for habits, daily plans, or deadlines
   Future<void> scheduleAlarm({
     required int alarmId,
     required String title,
@@ -658,14 +575,9 @@ class AlarmService {
     String? body,
     bool isHabit = false,
     NotifyKind? kind,
-    // A habit's set clock time (minutes after midnight), see
-    // nextHabitReminder.
     int? clockMinutes,
     List<int> habitDays = const [],
   }) async {
-    // Web and Windows show no system notifications in this version
-    // (showImmediateNotification returns there): no saved alarm data and
-    // no live timers that would ring into nothing (also avoids 32-bit Web timer overflow).
     if (kIsWeb || Platform.isWindows) return;
     await _serial(alarmId, () => _scheduleAlarmUnlocked(
           alarmId: alarmId,
@@ -689,10 +601,7 @@ class AlarmService {
     int? clockMinutes,
     List<int> habitDays = const [],
   }) async {
-    // The user turned this kind of notification off in Settings.
     final k = kind ?? (isHabit ? NotifyKind.habits : null);
-    // Every "skip" also drops the old reminder with this id: an item moved
-    // to a past time must not still ring at its old time.
     if (k != null && !UiPrefsService().notifies(k)) {
       await _cancelAlarmUnlocked(alarmId);
       return;
@@ -707,13 +616,11 @@ class AlarmService {
     }
 
     final notifLang = SettingsService().cachedSettings.resolvedNotificationLanguage;
-    // Only habit reminders come without a text (see scheduleHabitReminder).
     final defaultBody = habitReminderBody(notifLang);
     final resolvedBody = body ?? defaultBody;
 
     final targetMs = scheduledTime.millisecondsSinceEpoch;
 
-    // Save notification title and metadata (short-circuit if unchanged).
     try {
       final prefs = await SharedPreferences.getInstance();
       final existingAt = prefs.getInt('alarm_at_$alarmId');
@@ -727,7 +634,6 @@ class AlarmService {
         return;
       }
 
-      // Enforce <450 nearest-first alarm cap (Android AlarmManager limit is 500).
       if (existingAt == null) {
         final alarmEntries = <MapEntry<int, int>>[];
         for (final key in prefs.getKeys()) {
@@ -774,9 +680,6 @@ class AlarmService {
 
     var scheduledNatively = false;
     if (!kIsWeb && Platform.isAndroid) {
-      // A plain (inexact) alarm: it shows a normal notification when the
-      // app is closed, a few minutes late at most. No exact-alarm
-      // permission is needed.
       try {
         scheduledNatively = await planAndroidAlarm(scheduledTime, alarmId);
       } catch (e) {
@@ -787,8 +690,6 @@ class AlarmService {
       } else {
         _plannedThisRun.remove(alarmId);
       }
-      // It failed: the alarm set earlier under this id would still ring
-      // at its old time. Cancel it; the in-memory timer below takes over.
       if (!scheduledNatively) {
         try {
           await AndroidAlarmManager.cancel(alarmId);
@@ -798,8 +699,6 @@ class AlarmService {
       }
     }
 
-    // In-memory timer: the only way on desktop, and a fallback on Android
-    // when AlarmManager failed (both at once would ring twice).
     _activeTimers[alarmId]?.cancel();
     _activeTimers.remove(alarmId);
     final delay = scheduledTime.difference(DateTime.now());
@@ -815,13 +714,11 @@ class AlarmService {
         } catch (e) {
           ErrorLog.note('TIMER NOTIFICATION', e);
         }
-        // Habit reminders repeat: plan the next one.
         if (isHabit) {
           await scheduleAlarm(
             alarmId: alarmId,
             title: title,
             body: body,
-            // The next planned day at the set clock time (DST-safe).
             scheduledTime: nextHabitReminder(
                 scheduledTime,
                 DateTime.now(),
@@ -838,7 +735,6 @@ class AlarmService {
     }
   }
 
-  /// Direct notification display
   Future<void> showImmediateNotification({
     required int alarmId,
     required String title,
@@ -861,8 +757,6 @@ class AlarmService {
     }
   }
 
-  /// Test notification from Settings. Shows on Android only: Windows has no
-  /// system notifications in this version (Settings tells the user).
   Future<void> triggerDesktopAlarm(String taskTitle) async {
     try {
       final notifLang = SettingsService().cachedSettings.resolvedNotificationLanguage;
@@ -878,24 +772,17 @@ class AlarmService {
     }
   }
 
-  /// Schedules a notification for KPI homework when 1 day is left before the deadline
-  /// Id ranges: see stable_hash.dart (wide ranges, so two reminders rarely
-  /// get the same id and replace each other).
   static const int planDeadlineIdBase = 1100000000;
   static const int kpiTaskDeadlineIdBase = 1400000000;
   static const int habitIdBase = 1700000000;
   static const int deadlineIdSpan = 300000000;
 
-  /// Alarm id of a habit reminder ([habitHash] = stableHash32 of its id).
   static int habitAlarmId(int habitHash) =>
       habitIdBase + habitHash.abs() % deadlineIdSpan;
 
-  /// 10:00 of the calendar day before the due day.
   static DateTime deadlineReminderTime(DateTime due) =>
       DateTime(due.year, due.month, due.day - 1, 10);
 
-  /// Due today or tomorrow, not over. Calendar days: tomorrow at 23:59 can be
-  /// more than 30 hours away.
   static bool deadlineIsNear(DateTime due, DateTime now) =>
       due.isAfter(now) && LogicalDateHelper.daysBetween(now, due) <= 1;
 
@@ -910,12 +797,10 @@ class AlarmService {
     final scheduledTime = deadlineReminderTime(dueDate);
     final reminderId = idBase + (taskId.abs() % deadlineIdSpan);
     final notifLang = SettingsService().cachedSettings.resolvedNotificationLanguage;
-    // The planned reminder comes the day before; a late one says when.
     final deadlineBody =
         deadlineReminderBody(dueDate, scheduledTime, notifLang);
     final reminderTitle = taskTitle.trim();
 
-    // The user turned KPI deadline reminders off: no late notification either.
     if (!UiPrefsService().notifies(NotifyKind.kpiDeadlines)) {
       await cancelAlarm(reminderId);
       return;
@@ -923,7 +808,6 @@ class AlarmService {
 
     if (kIsWeb || Platform.isWindows) return;
     if (scheduledTime.isBefore(DateTime.now())) {
-      // If 10:00 AM passed today, check if due tomorrow and notify
       if (deadlineIsNear(dueDate, DateTime.now())) {
         await _serial(reminderId, () async {
           final prefs = await SharedPreferences.getInstance();
@@ -949,8 +833,6 @@ class AlarmService {
         });
         return;
       }
-      // The due date moved out of the window, or was already shown: an older
-      // reminder must not still ring at the old time.
       await cancelAlarm(reminderId);
       return;
     }
@@ -965,7 +847,6 @@ class AlarmService {
     );
   }
 
-  /// Cancel an existing alarm
   Future<void> cancelAlarm(int alarmId) async {
     if (kIsWeb) return;
     await _serial(alarmId, () => _cancelAlarmUnlocked(alarmId));
@@ -982,7 +863,6 @@ class AlarmService {
     } catch (e) {
       ErrorLog.note('ALARM KEYS CLEANUP', e);
     }
-    // Callers do not await this: a plugin error must not escape.
     try {
       if (Platform.isAndroid) await AndroidAlarmManager.cancel(alarmId);
       if (!Platform.isWindows) await _notificationsPlugin.cancel(id: alarmId);
@@ -991,9 +871,6 @@ class AlarmService {
     }
   }
 
-  /// Full reset: cancels every alarm this app planned (the ids kept in
-  /// prefs as `alarm_at_<id>`, running timers, goal reminders). Call it
-  /// before the prefs are cleared: it needs those keys.
   Future<void> cancelAllScheduledAlarms() async {
     if (kIsWeb) return;
     final ids = <int>{..._activeTimers.keys, _weeklyGoalAlarmId, _monthlyGoalAlarmId};
@@ -1010,8 +887,6 @@ class AlarmService {
     await Future.wait([for (final id in ids) cancelAlarm(id)]);
   }
 
-  /// Schedules the habit reminder on its planned [days] (1 = Mon; empty:
-  /// every day), with just the habit title.
   Future<void> scheduleHabitReminder({
     required int habitId,
     required String habitTitle,
@@ -1038,17 +913,13 @@ class AlarmService {
     );
   }
 
-  /// Cancels scheduled reminder for a habit
   Future<void> cancelHabitReminder(int habitId) async {
     await cancelAlarm(habitAlarmId(habitId));
   }
 
-  // Fixed ids, outside every hashed range (stable_hash.dart).
   static const int _monthlyGoalAlarmId = 890001;
   static const int _weeklyGoalAlarmId = 890002;
 
-  /// Next reminder times after [now]: weekly goal every Sunday 07:30,
-  /// monthly goal on the 1st at 07:30. Calendar arithmetic (DST-safe).
   static ({DateTime week, DateTime month}) goalReminderTimes(DateTime now) {
     var week = DateTime(now.year, now.month,
         now.day + (DateTime.sunday - now.weekday) % 7, 7, 30);
@@ -1060,9 +931,6 @@ class AlarmService {
     return (week: week, month: month);
   }
 
-  /// Reminders to set the weekly goal (Sunday 07:30) and the monthly goal
-  /// (1st of the month 07:30). Call on app start and after a switch change:
-  /// each call plans the next one.
   Future<void> scheduleGoalReminders() async {
     if (kIsWeb) return;
     final at = goalReminderTimes(DateTime.now());
@@ -1070,7 +938,6 @@ class AlarmService {
     final first = at.month;
 
     final en = SettingsService().cachedSettings.resolvedNotificationLanguage == 'en';
-    // Two independent alarms (different ids): planned at the same time.
     await Future.wait([
       UiPrefsService().notifies(NotifyKind.weeklyGoal)
           ? scheduleAlarm(
@@ -1093,7 +960,6 @@ class AlarmService {
     ]);
   }
 
-  /// Notification for a daily-plan item: at its start minus the lead time.
   Future<void> scheduleSlotReminder({
     required int alarmId,
     required String title,
@@ -1106,8 +972,6 @@ class AlarmService {
     final h = int.tryParse(parts.first);
     final m = int.tryParse(parts.length > 1 ? parts[1] : '0');
     if (d == null || h == null || m == null) return;
-    // An item at 01:30 on logical day D happens on calendar day D+1
-    // (the logical day starts at 05:00).
     final beforeDayStart = LogicalDateHelper.isBeforeDayStart(h, m);
     final start =
         DateTime(d.year, d.month, d.day + (beforeDayStart ? 1 : 0), h, m);

@@ -18,7 +18,6 @@ import 'settings_service.dart';
 import 'web_google_token.dart';
 import '../../core/utils/error_log.dart';
 
-/// Result of an official Google Sign-In attempt
 class GoogleAuthResult {
   final bool isSuccess;
   final bool isCancelled;
@@ -63,7 +62,6 @@ class GoogleAuthResult {
       );
 }
 
-/// GoogleCalendarService.connectGoogleCalendar.
 typedef ConnectGoogleAccount = Future<bool> Function({
   required String email,
   String? displayName,
@@ -71,8 +69,6 @@ typedef ConnectGoogleAccount = Future<bool> Function({
   String? refreshToken,
 });
 
-/// Google sign-in for Calendar: account chooser (Android/iOS), popup (web) or
-/// loopback browser flow (desktop).
 class GoogleSignInFlow {
   static final GoogleSignInFlow _instance = GoogleSignInFlow._internal();
   factory GoogleSignInFlow() => _instance;
@@ -85,12 +81,9 @@ class GoogleSignInFlow {
     if (kDebugMode) debugPrint(message);
   }
 
-  /// Shows the Google account chooser. [connect] saves the signed-in account.
   Future<GoogleAuthResult> signIn(
       {required ConnectGoogleAccount connect,
       bool chooseAccount = false}) async {
-    // Web uses the Google Identity popup (client id from web/index.html),
-    // the same flow as Android/iOS. Windows/macOS use the loopback flow.
     if (kIsWeb) {
       return _signInWebGoogle(connect, chooseAccount: chooseAccount);
     }
@@ -99,15 +92,12 @@ class GoogleSignInFlow {
     }
 
     try {
-      // The account chooser always shows (the last account is forgotten).
       const scopes = GoogleScopes.calendar;
       final account =
           await GoogleMobileSignIn.chooseAccount(scopeHint: scopes);
       if (account == null) {
         return GoogleAuthResult.cancelled();
       }
-      // google_sign_in 7: sign-in gives no access token; Calendar access is
-      // a separate consent step (no UI when it was granted before).
       final String accessToken;
       try {
         final authz =
@@ -146,12 +136,8 @@ class GoogleSignInFlow {
       'Не вдалося підключити календар. Спробуйте ще раз.',
       'Could not connect the calendar. Try again.');
 
-  /// The local server of the sign-in that waits now. A new sign-in closes it:
-  /// the old browser tab may be gone.
   static HttpServer? _waiting;
 
-  /// Web sign-in: Google Identity Services token popup. The email is read
-  /// from the primary calendar id, so the People API is not needed.
   Future<GoogleAuthResult> _signInWebGoogle(
       ConnectGoogleAccount connect,
       {bool chooseAccount = false}) async {
@@ -168,7 +154,6 @@ class GoogleSignInFlow {
         headers: {'Authorization': 'Bearer $token'},
       ).timeout(_networkTimeout);
       if (res.statusCode != 200) {
-        // No server body in the text: it is shown to the user.
         debugPrint('[GOOGLE CALENDAR CHECK] ${res.statusCode}');
         return GoogleAuthResult.error(tr(
             'Google Календар не відповів (${res.statusCode}). Спробуйте пізніше.',
@@ -195,8 +180,6 @@ class GoogleSignInFlow {
     }
   }
 
-  /// The page the browser shows after desktop sign-in, in the app design. The
-  /// cloud sign-in uses it too.
   static String authResultPage(
           {required bool ok, required String title, required String text}) =>
       _authResultPage(ok: ok, title: title, text: text);
@@ -243,11 +226,8 @@ stroke="$accent" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="roun
 </main></body></html>''';
   }
 
-  /// Turns raw Google sign-in errors into a reason the user can act on.
   static String explainSignInError(Object e) {
     final s = e.toString();
-    // Android: the app signing key (SHA-1) is not in the OAuth client.
-    // google_sign_in 7 reports it as a configuration error.
     if (s.contains('ApiException: 10') ||
         s.contains('DEVELOPER_ERROR') ||
         s.contains('clientConfigurationError') ||
@@ -271,7 +251,6 @@ stroke="$accent" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="roun
     return tr('Не вдалося увійти в Google', 'Could not sign in to Google');
   }
 
-  /// URL-safe random string from a secure source (OAuth state, PKCE).
   static String oauthRandomToken(int bytes) {
     final rnd = Random.secure();
     return base64Url
@@ -279,19 +258,16 @@ stroke="$accent" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="roun
         .replaceAll('=', '');
   }
 
-  /// PKCE S256 challenge for [verifier] (RFC 7636).
   static String pkceChallenge(String verifier) => base64Url
       .encode(sha256.convert(ascii.encode(verifier)).bytes)
       .replaceAll('=', '');
 
-  /// Desktop Google authentication using RFC 8252 loopback interface
   Future<GoogleAuthResult> _signInDesktopGoogle(
       ConnectGoogleAccount connect) async {
     if (kIsWeb) {
       return GoogleAuthResult.error(tr('У браузері вхід іде іншим способом',
           'In the browser, sign-in works another way'));
     }
-    // A build without the desktop client: no local server, no browser tab.
     if (AppConfig.googleDesktopClientId.trim().isEmpty) {
       return GoogleAuthResult.error(tr(
           'У цій збірці немає ключа Google для ПК',
@@ -300,26 +276,18 @@ stroke="$accent" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="roun
 
     HttpServer? server;
     try {
-      // 1. Bind to loopback IPv4 on a random available port
       final old = _waiting;
       _waiting = null;
       await old?.close(force: true);
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       _waiting = server;
       final port = server.port;
-      // The address the server listens on: "localhost" can resolve to
-      // ::1 first, where nothing listens. Google allows 127.0.0.1 for
-      // desktop clients.
       final redirectUri = 'http://127.0.0.1:$port';
 
-      // state: only the browser tab we opened may deliver the code (another
-      // local program or web page cannot inject its own code).
-      // PKCE: a stolen code is useless without the verifier kept here.
       final state = oauthRandomToken(24);
       final codeVerifier = oauthRandomToken(48);
       final codeChallenge = pkceChallenge(codeVerifier);
 
-      // 2. Build official Google OAuth 2.0 authorization URL
       final authUri = Uri.https('accounts.google.com', '/o/oauth2/v2/auth', {
         'client_id': AppConfig.googleDesktopClientId,
         'redirect_uri': redirectUri,
@@ -345,15 +313,11 @@ stroke="$accent" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="roun
             'Could not open the browser for Google sign-in'));
       }
 
-      // 3. Wait for our redirect (120 s). The browser gets its page only
-      // after the code exchange, so it shows the real result.
       HttpRequest? redirect;
       try {
         await for (final request
             in server.timeout(const Duration(seconds: 120))) {
           final q = request.uri.queryParameters;
-          // Ignore everything that is not our redirect (favicon, probes,
-          // requests with a foreign or missing state).
           if (!isLoopbackRedirect(request, '/') || q['state'] != state) {
             request.response.statusCode = HttpStatus.notFound;
             await request.response.close();
@@ -398,7 +362,6 @@ stroke="$accent" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="roun
                 tr('Google не підтвердив вхід', 'Google did not confirm'));
       }
 
-      // 4. Exchange authorization code for tokens
       final tokenUri = Uri.parse('https://oauth2.googleapis.com/token');
       final tokenResponse = await _http.post(
         tokenUri,
@@ -415,12 +378,13 @@ stroke="$accent" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="roun
 
       if (tokenResponse.statusCode < 200 || tokenResponse.statusCode >= 300) {
         _log('[DESKTOP GOOGLE TOKEN ERROR] ${tokenResponse.statusCode}');
-        // Read only the error code, never echo the body.
         String code = '';
         try {
           code = (jsonDecode(tokenResponse.body) as Map)['error']?.toString() ??
               '';
-        } catch (_) {}
+        } catch (e, st) {
+          ErrorLog.note('GOOGLE SIGN-IN', e, st);
+        }
         final message = code == 'invalid_client'
             ? tr(
                 'Google відхилив ключ застосунку: client secret ПК-клієнта в Google Cloud змінено або видалено.',
@@ -442,7 +406,6 @@ stroke="$accent" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="roun
         return GoogleAuthResult.error(message);
       }
 
-      // 5. Fetch user profile information (email, name, picture)
       String userEmail = '';
       String displayName = '';
 
@@ -461,7 +424,6 @@ stroke="$accent" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="roun
         ErrorLog.note('DESKTOP GOOGLE PROFILE', e);
       }
 
-      // Without a real email the account cannot be told apart from others.
       if (!userEmail.contains('@')) {
         final message = tr(
             'Не вдалося отримати пошту акаунта Google. Спробуйте ще раз.',
@@ -473,14 +435,12 @@ stroke="$accent" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="roun
         displayName = userEmail.split('@').first;
       }
 
-      // 6. Connect account in SettingsService
       final connected = await connect(
         email: userEmail,
         displayName: displayName,
         accessToken: accessToken,
         refreshToken: refreshToken,
       );
-      // The browser tab says "connected" only after the account is saved.
       if (!connected) {
         final message = tr('Не вдалося зберегти акаунт Google. Спробуйте ще раз.',
             'Could not save the Google account. Try again.');
@@ -503,15 +463,14 @@ stroke="$accent" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="roun
       );
     } catch (e) {
       ErrorLog.note('DESKTOP GOOGLE SIGN-IN EXCEPTION', e);
-      // A short, translated reason, not the raw exception text.
       return GoogleAuthResult.error(explainSignInError(e));
     } finally {
-      // Every way out closes the local server (closing twice is harmless,
-      // so the earlier closes on the normal paths may stay).
       if (identical(_waiting, server)) _waiting = null;
       try {
         await server?.close(force: true);
-      } catch (_) {}
+      } catch (e, st) {
+        ErrorLog.note('GOOGLE SIGN-IN', e, st);
+      }
     }
   }
 }

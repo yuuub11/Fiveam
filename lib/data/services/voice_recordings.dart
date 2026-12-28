@@ -4,16 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import '../../core/utils/error_log.dart';
 
-/// Voice recordings live in the temp folder only while they are sent. The
-/// voice sheet deletes each one, but a crash or a killed app leaves it
-/// there: the app start removes those left behind.
 class VoiceRecordings {
   VoiceRecordings._();
 
   static const prefix = 'gemini_rec_';
 
-  /// Deletes recordings older than [age] in the temp folder (a recording
-  /// in progress is younger). Returns how many were deleted.
   static Future<int> cleanOld({
     Duration age = const Duration(hours: 1),
     Directory? dir,
@@ -34,7 +29,9 @@ class VoiceRecordings {
             await e.delete();
             n++;
           }
-        } catch (_) {}
+        } catch (e, st) {
+          ErrorLog.note('VOICE CLEANUP', e, st);
+        }
       }
     } catch (e) {
       ErrorLog.note('VOICE CLEANUP', e);

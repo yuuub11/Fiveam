@@ -3,21 +3,15 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/utils/error_log.dart';
 
-/// Sign-in tokens and the user's API keys in the system key store. On the web
-/// the AES key lies beside the text: no protection from scripts.
-/// Where the store does not work, [available] is false and the values stay in
-/// the settings file.
 class SecretStore {
   SecretStore._();
 
-  /// Settings fields kept here (the same set a backup file never holds).
   static const fields = {
     'google_calendar_access_token',
     'google_calendar_refresh_token',
     'gemini_api_key',
   };
 
-  /// Fields of removed features (Notion export): deleted once, never read.
   static const _legacyFields = {'notion_api_key'};
   static const _legacyCleanedKey = 'fiveam_secret_legacy_cleaned_v1';
 
@@ -29,11 +23,8 @@ class SecretStore {
     ),
   );
 
-  /// Reads every field. Null when the key store does not work.
   static Future<Map<String, String>?> readAll() async {
     try {
-      // In parallel: each read is a platform call (DPAPI / Keystore), and
-      // settings are read before the first frame.
       final names = fields.toList();
       final values = await Future.wait(
           [for (final f in names) _storage.read(key: '$_prefix$f')]);
@@ -58,7 +49,6 @@ class SecretStore {
     }
   }
 
-  /// Writes the given fields (null or empty deletes). False on failure.
   static Future<bool> write(Map<String, String?> values) async {
     try {
       await Future.wait([
@@ -77,9 +67,6 @@ class SecretStore {
 
   static const _deviceIdKey = '${_prefix}device_id';
 
-  /// This install's id. Here and not in the prefs: Android copies the prefs
-  /// to a new phone, and two phones must not share one id. Null when the key
-  /// store does not work.
   static Future<String?> deviceId(String Function() make) async {
     try {
       final old = await _storage.read(key: _deviceIdKey);
@@ -93,8 +80,6 @@ class SecretStore {
     }
   }
 
-  /// Full reset: removes every secret. False when the key store failed (the
-  /// keys would come back). No plugin: nothing was stored there.
   static Future<bool> clear() async {
     try {
       await Future.wait([

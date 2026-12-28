@@ -29,9 +29,6 @@ import 'tasks_storage_service.dart';
 import 'ui_prefs_service.dart';
 import 'voice_recordings.dart';
 
-/// Whole-app data operations: backup export, backup restore and the full
-/// reset. They touch every store, so they live here and not in
-/// SettingsService (which then needs no other store).
 class AppDataService {
   AppDataService._();
   static final AppDataService _instance = AppDataService._();
@@ -39,10 +36,8 @@ class AppDataService {
 
   SettingsService get _s => SettingsService();
 
-  /// Exports a complete JSON backup covering settings, habits, completion logs, tasks, and schedule slots.
   Future<String> exportFullBackupJson() => exportBackupJson();
 
-  /// The largest backup text accepted (characters).
   static const maxBackupChars = 30 * 1024 * 1024;
 
   Future<bool> restoreFullBackupJson(
@@ -67,14 +62,10 @@ class AppDataService {
     String? before;
     var writing = false;
     try {
-      // A real backup is a few MB at most; a huge file would freeze the
-      // app while it is read and fill the store.
       if (jsonStr.length > maxBackupChars) return false;
       final decoded = jsonDecode(jsonStr.trim());
       if (decoded is! Map<String, dynamic>) return false;
 
-      // Read every section first: a broken file changes nothing (no half
-      // restore after the old data is already removed).
       List<T>? parse<T>(String key, T Function(Map<String, dynamic>) f) =>
           decoded[key] is List
               ? [
@@ -88,7 +79,6 @@ class AppDataService {
       final slots = parse('schedule_slots', ScheduleSlotItem.fromMap);
       if (decoded['prefs'] != null && decoded['prefs'] is! Map) return false;
 
-      // The current data, to put back if a step below fails.
       if (rollback) {
         try {
           before = await exportFullBackupJson();
@@ -98,8 +88,6 @@ class AppDataService {
       }
       writing = true;
 
-      // Format 3.0: every key at once; record lists go straight into
-      // RecordStore.
       final full = decoded['prefs'] is Map;
       if (full) {
         final prefs = await SharedPreferences.getInstance();
@@ -132,34 +120,26 @@ class AppDataService {
         }
         await RecordStore.restoreCollections(collectionPrefs);
         _s.forgetCache();
-        // Also updates the flat keys the background notifications read.
         await _s.reloadFromStorage();
         await UiPrefsService().init();
         await SubjectTasksService().init();
         if (restampAndPush) {
-          // The restored KPI tasks win over older cloud copies.
           await SubjectTasksService().restampAndPushAll();
         }
-        // The memory copies of the stores are old now: read them again,
-        // or their next save would write the old data back.
         await TasksStorageService().reloadFromStorage();
         await HabitsStorageService().reloadFromStorage();
         await ItemCategories.load();
         await ItemCategories.loadIcons();
         ItemCategories.changed.value++;
         CloudKvService.deepWorkChanged.value++;
-        // Class links and custom classes, calendar marks: read again.
         KpiScheduleService().changedElsewhere();
         ExternalCalendarService().reset();
-        // The restored settings and focus history go to the cloud (if cloud
-        // settings sync is on); else the older cloud copy would win.
         if (restampAndPush) {
           unawaited(CloudKvService().pushSettings());
           unawaited(CloudKvService().pushDeepWork());
         }
       }
 
-      // 1. Restore Settings (2.0 files; 3.0 restored them above)
       if (!full && decoded['settings'] is Map<String, dynamic>) {
         final map = decoded['settings'] as Map<String, dynamic>;
         final paletteId =
@@ -174,10 +154,8 @@ class AppDataService {
                 .where((s) => s.isNotEmpty)
                 .toList()
             : <String>[];
-        // Tokens and keys are never in a backup file: keep this device's.
         final own = await _s.getSettings();
         final restoredSettings = UserSettings(
-          // The same limits as a normal settings read.
           dayStartHour:
               ((map['day_start_hour'] as num?)?.toInt() ?? 5).clamp(0, 23),
           dayStartMinute:
@@ -195,8 +173,6 @@ class AppDataService {
           googleCalendarAccessToken: own.googleCalendarAccessToken,
           googleCalendarRefreshToken: own.googleCalendarRefreshToken,
           googleCalendarId: (map['google_calendar_id'] as String?) ?? 'primary',
-          // A folder path from another device (or a crafted file) is not
-          // taken: this device keeps its own vault.
           obsidianVaultPath: own.obsidianVaultPath,
           geminiApiKey: own.geminiApiKey,
           alarmLeadMinutes:
@@ -217,7 +193,6 @@ class AppDataService {
               (map['notification_language'] as String?) ?? 'ui',
         );
         await _s.saveSettings(restoredSettings);
-        // Class links live in the KPI service (2.0 files kept them here).
         final links = map['zoom_links'];
         if (links is Map) {
           await KpiScheduleService().saveZoomLinkBatch({
@@ -226,9 +201,6 @@ class AppDataService {
         }
       }
 
-      // Habits, days, tasks and plan items are saved again for a new change
-      // time, or newer cloud copies would replace them. Days first: streaks
-      // are counted from them.
       final habitsService = HabitsStorageService();
       if (logs != null) await habitsService.saveAllLogs(logs);
       if (habits != null) await habitsService.saveAllHabits(habits);
@@ -241,8 +213,6 @@ class AppDataService {
         await tasksService.saveScheduleSlots(slots, pushToCloud: restampAndPush);
       }
 
-      // Formats 3.0 / 3.1 loaded the lists above. A manual restore stamps and
-      // pushes them, so newer cloud copies do not replace them.
       if (restampAndPush && habits == null && tasks == null && slots == null) {
         if (habitsService.allHabits.isNotEmpty) {
           await habitsService.saveAllHabits(
@@ -250,8 +220,6 @@ class AppDataService {
             pushToCloud: true,
           );
         }
-        // Restored days are merged into the cloud before the next pull can
-        // take them away.
         unawaited(SyncPort.instance.pushHabitYears());
         if (tasksService.allTasks.isNotEmpty) {
           await tasksService.saveTasks(
@@ -267,9 +235,7 @@ class AppDataService {
         }
       }
 
-      // Reminders follow the restored items and notification settings.
       if (AlarmService.isReady) {
-        // Reminders of items that are not in the backup go first.
         await AlarmService().cancelAllScheduledAlarms();
         tasksService.resyncAlarms();
         habitsService.resyncReminders();
@@ -293,57 +259,35 @@ class AppDataService {
     }
   }
 
-  /// Completely wipes all custom settings, tasks, habits, and schedules
-  /// leaving the application in a pristine, brand-new state.
-  /// Returns false when a step failed (the caller must not say "done").
-  /// [keepCalendarEvents]: the person signs out here and goes on elsewhere.
   Future<bool> resetAllDataToPristine({bool keepCalendarEvents = false}) async {
     var secretsCleared = true;
     try {
-      // Google Calendar: today's and later plan items go; past ones stay.
-      // Before the clear: it needs the event ids and the Google sign-in.
       if (!keepCalendarEvents) {
         await TasksStorageService().deleteUpcomingCalendarEvents();
       }
-      // Cloud settings sync stops first: the cleared defaults must not be
-      // sent over the settings of the user's other devices.
       await CloudKvService().stop();
-      // The cloud session lives in memory too: without a sign-out the
-      // signed-in user stays until the next start.
       await CloudAuthService().signOut(localOnly: true);
-      // The Google token known to work is cached in memory.
       GoogleTokenManager().forgetGood();
-      // Planned alarms: their ids live in prefs, so before the clear.
       if (AlarmService.isReady) await AlarmService().cancelAllScheduledAlarms();
       final prefs = await SharedPreferences.getInstance();
       await prefs.clear();
-      // The record lists (SQLite on Android and Windows) go too.
       await RecordStore.clearAll();
-      // Tokens and keys live in the system key store, not in prefs.
       secretsCleared = await SecretStore.clear();
-      // The weekly backups and temp voice recordings hold the same data.
       final copiesDeleted = await LocalCopies.deleteAll();
       await VoiceRecordings.cleanOld(age: Duration.zero);
       _s.forgetCache();
-      // The memory copy too: the next error would save the old lines again.
       await ErrorLog.clear();
       SyncService().forgetSyncState();
-      // The same flag main() checks: without it the next start wipes
-      // everything again, with what the user made after this reset.
       await prefs.setBool(SettingsService.cleanSlateKey, true);
 
-      // Same defaults as a new install: app language from the system,
-      // notifications and AI notes in the app language.
       final fresh = SettingsService.freshSettings();
       await _s.saveSettings(fresh);
-      // Personalization lives in memory too: reload it from the cleared store.
       await UiPrefsService().init();
 
       await HabitsStorageService().clearAllHabitsData();
       await TasksStorageService().clearAll();
       await SubjectTasksService().clearAllTasks();
       await KpiScheduleService().clearAllCustomData();
-      // Memory copies that prefs.clear() does not touch.
       ExternalCalendarService().reset();
       ItemCategories.icons.clear();
       ItemCategories.changed.value++;

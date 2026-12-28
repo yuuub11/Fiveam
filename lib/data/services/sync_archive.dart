@@ -1,6 +1,5 @@
 part of 'sync_service.dart';
 
-/// Months of past records: the Supabase archive and its R2 copy.
 extension SyncArchive on SyncService {
   Future<int> _applyArchiveMonths(List<Map<String, dynamic>> months) async {
     final tasks = _archiveTasks(months, markSynced: false);
@@ -29,8 +28,6 @@ extension SyncArchive on SyncService {
     return applied;
   }
 
-  /// Copies Supabase `study_os_archive` months to Cloudflare R2 (the Worker
-  /// merges by `id`). The Supabase rows stay: clients may only read them.
   Future<void> _offloadArchiveMonthsToR2(
     List<Map<String, dynamic>> months,
   ) async {
@@ -62,7 +59,6 @@ extension SyncArchive on SyncService {
     }
   }
 
-  /// Sends the queued deletes to the R2 archive. A failed part stays queued.
   Future<void> _flushR2Deletes(String token) async {
     await _loadTombstones();
     final r2 = R2ArchiveService();
@@ -88,15 +84,12 @@ extension SyncArchive on SyncService {
     if (changed) await _saveTombstones();
   }
 
-  /// Tests: one flush; returns how many deletes still wait.
   @visibleForTesting
   Future<int> flushR2DeletesForTest(String token) async {
     await _flushR2Deletes(token);
     return _pendingR2Deletes.length;
   }
 
-  /// Pulls archived months stored in Cloudflare R2 (dual-read alongside
-  /// Supabase `study_os_archive`; deduplicated by `id` in local stores).
   Future<int> pullR2Archive() async {
     final r2 = R2ArchiveService();
     if (!isConfigured || !r2.isConfigured) return 0;
@@ -109,7 +102,6 @@ extension SyncArchive on SyncService {
       accessToken: token,
       sinceCursor: _cursors['r2_archive'],
     );
-    // Another account signed in meanwhile: these months are not its own.
     if (owner != _activePairKey) return 0;
     final applied =
         res.months.isEmpty ? 0 : await _applyArchiveMonths(res.months);
@@ -120,9 +112,6 @@ extension SyncArchive on SyncService {
     return applied;
   }
 
-  /// Pulls archive rows changed since the last pull: undone past tasks and all
-  /// past plan items. Marked as synced, so they do not go back to the live
-  /// tables.
   Future<int> pullArchive({bool pullR2 = true}) async {
     if (!isConfigured) return 0;
     final supabaseApplied = await _pullKind<Map<String, dynamic>>(
@@ -149,7 +138,6 @@ extension SyncArchive on SyncService {
           List<Map<String, dynamic>> months) =>
       _archiveSlots(months);
 
-  /// Not-done tasks of archive months, marked as synced.
   List<TaskItem> _archiveTasks(
     List<Map<String, dynamic>> months, {
     bool markSynced = true,
@@ -168,8 +156,6 @@ extension SyncArchive on SyncService {
     return list;
   }
 
-  /// Plan items of archive months (done or not: the plan keeps its past),
-  /// marked as synced.
   List<ScheduleSlotItem> _archiveSlots(
     List<Map<String, dynamic>> months, {
     bool markSynced = true,
@@ -186,7 +172,6 @@ extension SyncArchive on SyncService {
     return list;
   }
 
-  /// Subject tasks of archive months, marked as synced.
   List<SubjectTask> _archiveSubjectTasks(
     List<Map<String, dynamic>> months, {
     bool markSynced = true,
@@ -203,7 +188,6 @@ extension SyncArchive on SyncService {
     return list;
   }
 
-  /// The items of [kind] in archive months, without deleted ones.
   Iterable<Map<String, dynamic>> _archiveItems(
       List<Map<String, dynamic>> months, String kind) sync* {
     for (final m in months) {

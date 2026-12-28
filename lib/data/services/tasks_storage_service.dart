@@ -29,18 +29,14 @@ export '../../domain/models/schedule_slot.dart';
 
 
 class TasksStorageService extends ChangeNotifier {
-  // Collections in RecordStore (SQLite on Android and Windows).
   static const String _tasksKey = RecordStore.tasks;
   static const String _slotsKey = RecordStore.slots;
   static const String _taskOrderKey = 'app_task_manual_order_v1';
 
-  /// Task ids in the order the user dragged them (Plan → Tasks).
   List<String> _taskOrder = [];
 
-  /// A read-only view (no copy on every build; setTaskOrder makes a new list).
   List<String> get taskOrder => UnmodifiableListView(_taskOrder);
 
-  /// Changes with every new manual order (screens keep sorted lists).
   Object get taskOrderStamp => _taskOrder;
 
   Future<void> setTaskOrder(List<String> ids) async {
@@ -116,9 +112,6 @@ class TasksStorageService extends ChangeNotifier {
     return _slotById[id];
   }
 
-  /// [pushToCloud]: a backup restore. Each item gets a new change time and
-  /// goes to the cloud, so the older cloud copies do not replace it at the
-  /// next sync.
   Future<void> saveTasks(
     List<TaskItem> tasks, {
     bool pushToCloud = false,
@@ -147,20 +140,15 @@ class TasksStorageService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Full reset: plan items of today and later are removed from Google
-  /// Calendar; earlier ones stay there as history. Returns how many were
-  /// removed. Runs before the local data is cleared (it needs the ids).
   Future<int> deleteUpcomingCalendarEvents() async {
     if (!SettingsService().cachedSettings.isCalendarSyncEnabled) return 0;
     final today = LogicalDateHelper.formatKey(
       LogicalDateHelper.currentLogicalDate(),
     );
-    // All at once with one time limit: offline, the reset does not wait
-    // 10 s per event.
     final ids = [
       for (final s in _slotsCache)
         if ((s.calendarEventId ?? '').isNotEmpty &&
-            s.logicalDate.compareTo(today) >= 0) // the past stays
+            s.logicalDate.compareTo(today) >= 0)
           (s.calendarEventId!, s.id, s.logicalDate),
     ];
     if (ids.isEmpty) return 0;
@@ -179,8 +167,6 @@ class TasksStorageService extends ChangeNotifier {
   }
 
   Future<void> clearAll() async {
-    // Reminders of the old data must not ring after a reset or an account
-    // change.
     if (AlarmService.isReady) {
       for (final s in _slotsCache) {
         unawaited(AlarmService().cancelAlarm(s.alarmId));
@@ -199,7 +185,6 @@ class TasksStorageService extends ChangeNotifier {
     _tasksCache = [];
     _slotsCache = [];
     _invalidateSlotIndexes();
-    // The manual order holds the old task ids: it goes too.
     _taskOrder = [];
     _doneCounts.clear();
     try {
@@ -208,34 +193,23 @@ class TasksStorageService extends ChangeNotifier {
       await p.remove(doneCountsKey);
       await p.remove(_taskEventIdsKey);
     } catch (e, st) {
-      // Not silent: kept in the error log (type and place only).
       ErrorLog.record(e, st);
     }
-    // An explicit reset: the store must be empty, read or not.
     _loadFailed = false;
     await _persist();
     notifyListeners();
   }
 
-  /// Reads tasks and plan items again from storage (after a backup
-  /// restore wrote them there).
   Future<void> reloadFromStorage() async {
-    // A read that started earlier finishes first: its older result must
-    // not land after this one.
     await _initRun;
     _isInitialized = false;
     await init();
   }
 
-  /// The read in progress: calls at the same time share it.
   Future<void>? _initRun;
 
-  /// True when the last read of storage failed. Nothing is written then:
-  /// the memory lists may be empty, and a save would replace the stored
-  /// tasks and plan items with them (RecordStore deletes the missing rows).
   bool _loadFailed = false;
 
-  /// True when the last read failed (the widget taps wait then).
   bool get loadFailed => _loadFailed;
 
   Future<void> init() =>
@@ -246,7 +220,6 @@ class TasksStorageService extends ChangeNotifier {
       final p = await SharedPreferences.getInstance();
       _taskOrder = p.getStringList(_taskOrderKey) ?? [];
     } catch (e, st) {
-      // Not silent: kept in the error log (type and place only).
       ErrorLog.record(e, st);
     }
     if (_isInitialized) return;
@@ -255,9 +228,6 @@ class TasksStorageService extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
 
-      // One broken record must not wipe the list: parse each item on its
-      // own and skip the broken ones. If the whole value is unreadable,
-      // keep a copy of the raw text before anything overwrites it.
       final tasks = await _decodeList(
         prefs,
         _tasksKey,
@@ -273,12 +243,7 @@ class TasksStorageService extends ChangeNotifier {
       if (PhoneCalendarService.supported) {
         await PhoneEventIds.shared.seed(slots);
       }
-      // Both lists change at once, after every await: a save between the
-      // two reads (after a restore) would write the old plan items over
-      // the restored ones.
       _tasksCache = tasks;
-      // By time, as every change keeps them: single-row saves add a new
-      // plan item at the end of the stored list.
       if (!_isSortedByStartTime(slots)) {
         slots.sort(
           (a, b) => LogicalDateHelper.compareTimes(a.startTime, b.startTime),
@@ -291,12 +256,9 @@ class TasksStorageService extends ChangeNotifier {
       final didPurge = purgeCompletedTasksFromPastDays(unsent: unsent);
       if (didMigrate || didPurge) {
         try {
-          // No read back here: this is the read (it would wait for itself).
           await _persist(restore: false, slots: didMigrate);
           await _saveDoneCounts();
         } on StorageWriteException catch (e) {
-          // The lists were read fine; only the clean-up is not stored yet.
-          // The next save writes it.
           ErrorLog.note('TASKS STORAGE: clean-up not saved', e);
         }
       }
@@ -310,15 +272,10 @@ class TasksStorageService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// True when a plan item stands for [task]: linked or made from it. The
-  /// same title is not enough: that deleted the user's own task.
   bool isShadowedBySlot(TaskItem task) => _slotsCache.any(
         (s) => s.linkedTaskId == task.id || s.id == 'slot_${task.id}',
       );
 
-  /// The same test as [isShadowedBySlot] for a whole task list: the slot
-  /// index is built once, so a list costs O(tasks + slots) instead of
-  /// O(tasks x slots). Use it only while the slots do not change.
   bool Function(TaskItem) shadowedBySlotTest() {
     final byId = {for (final t in _tasksCache) t.id: t};
     final shadowed = <String>{};
@@ -330,15 +287,11 @@ class TasksStorageService extends ChangeNotifier {
         if (byId.containsKey(id)) shadowed.add(id);
       }
     }
-    // A task that is not the stored one (another copy): the full test.
     return (t) => identical(byId[t.id], t)
         ? shadowed.contains(t.id)
         : isShadowedBySlot(t);
   }
 
-  /// True when [_migrateAndPurgeTimedTasks] would change something: the
-  /// same conditions, indexed by the few tasks instead of years of plan
-  /// items (it built three strings per plan item on every add and load).
   bool _anyTaskToMigrate() {
     if (_tasksCache.isEmpty) return false;
     final ids = <String>{};
@@ -360,9 +313,6 @@ class TasksStorageService extends ChangeNotifier {
     if (!_anyTaskToMigrate()) return false;
     bool changed = false;
     final tasksToKeep = <TaskItem>[];
-    // Indexes built once: O(tasks + slots) instead of a scan of every slot
-    // per task. Kept up to date below when a slot is added, so the result
-    // is the same as the old per-task scans.
     final linkedIds = <String>{};
     final atTime = <String>{};
     void index(ScheduleSlotItem s) {
@@ -415,9 +365,6 @@ class TasksStorageService extends ChangeNotifier {
     }
 
     if (changed) {
-      // The removed tasks must be deleted in the cloud too: else the next
-      // pull brings them back, this migration removes them again, and so
-      // on. (The new and changed slots go up with the next sync's push.)
       final kept = {for (final t in tasksToKeep) t.id};
       final gone = [
         for (final t in _tasksCache)
@@ -430,8 +377,6 @@ class TasksStorageService extends ChangeNotifier {
         }
       }
       _tasksCache = tasksToKeep;
-      // The linked tasks are gone now: drop only the link. Every other
-      // field (place, guests, Meet, colour) stays.
       _slotsCache =
           _slotsCache
               .map(
@@ -501,9 +446,6 @@ class TasksStorageService extends ChangeNotifier {
       await _keepBackup(prefs, key, raw);
       return <T>[];
     }
-    // The shared per-item parser (one broken item does not drop the list).
-    // A broken item is dropped from memory and the next save removes it
-    // from the store: keep the full text first so nothing is lost for good.
     var broken = false;
     final out = decodeEach<T>(
       decoded,
@@ -517,18 +459,12 @@ class TasksStorageService extends ChangeNotifier {
     return out;
   }
 
-  /// Keeps every different unreadable copy of [key] (corrupt_copy.dart).
   static Future<void> _keepBackup(
     SharedPreferences prefs,
     String key,
     String raw,
   ) => keepCorruptCopy(prefs, key, raw);
 
-  /// Saves the lists; false for one that did not change. Throws
-  /// [StorageWriteException]; with [restore] the memory lists are read back
-  /// first.
-  /// [changedTask] / [removedTaskId], [changedSlot] / [removedSlotId]: write
-  /// only this row. [newTaskOnTop]: a new task that is first in the list.
   Future<void> _persist({
     bool tasks = true,
     bool slots = true,
@@ -540,15 +476,12 @@ class TasksStorageService extends ChangeNotifier {
     String? removedSlotId,
   }) async {
     if (_loadFailed) {
-      // The memory lists may be empty: a save would replace the stored
-      // tasks and plan items with them. Read again; the change is not saved.
       debugPrint('[TASKS STORAGE] not saved: the last read failed');
       RecordStore.reportSkippedSave();
       if (restore) await reloadFromStorage();
       throw const StorageWriteException('tasks', 'the last read failed');
     }
     try {
-      // Only the changed records are written (RecordStore compares).
       List<Map<String, dynamic>> allTasks() => [
         for (final t in _tasksCache) t.toMap(),
       ];
@@ -566,8 +499,6 @@ class TasksStorageService extends ChangeNotifier {
         ]);
       }
       if (slots && (changedSlot != null || removedSlotId != null)) {
-        // The stored order of plan items does not matter: they are sorted
-        // by time on load.
         await RecordStore.writeRows(
           _slotsKey,
           upserts: [?changedSlot?.toMap()],
@@ -581,19 +512,12 @@ class TasksStorageService extends ChangeNotifier {
       }
     } catch (e) {
       ErrorLog.note('TASKS STORAGE SAVE', e);
-      // RecordStore counted the failure (the app shows a message). Back to
-      // the stored state.
       if (restore) await reloadFromStorage();
       throw StorageWriteException('tasks', e);
     }
   }
 
-  // ==========================================
-  // TASK OPERATIONS
-  // ==========================================
-
   Future<void> addTask(TaskItem task) async {
-    // Strict rule: if a task has a scheduledTime, it belongs ONLY in Розклад дня (slots), NEVER in Завдання!
     if (task.scheduledTime != null) {
       final timeStr = hhmm(
         task.scheduledTime!.hour,
@@ -616,8 +540,6 @@ class TasksStorageService extends ChangeNotifier {
       return;
     }
 
-    // A task with the same title, day and deadline is the same task: the old
-    // copy is removed everywhere, so sync does not bring it back.
     final twins = _tasksCache
         .where(
           (t) =>
@@ -632,8 +554,6 @@ class TasksStorageService extends ChangeNotifier {
     _tasksCache.removeWhere((t) => t.id == task.id || twins.contains(t.id));
     _tasksCache.insert(0, task);
 
-    // Saved first: nothing goes to the cloud when the save failed. A new
-    // task alone is one row (on top, as the list has it).
     if (isNew && twins.isEmpty) {
       await _persist(slots: false, changedTask: task, newTaskOnTop: true);
     } else {
@@ -646,7 +566,6 @@ class TasksStorageService extends ChangeNotifier {
       }
     }
     unawaited(SyncPort.instance.pushTask(task));
-    // Guarded (isReady) and with errors caught, like every other reminder.
     if (task.deadline != null && !task.isCompleted) _syncDeadlineAlarm(task);
     notifyListeners();
   }
@@ -670,14 +589,10 @@ class TasksStorageService extends ChangeNotifier {
 
     await _persist(slots: false, changedTask: updated);
     unawaited(SyncPort.instance.pushTask(updated));
-    // Done: cancels the reminder; not done with a deadline: plans it again.
     _syncDeadlineAlarm(updated);
     notifyListeners();
   }
 
-  /// Deletes done tasks of past days; undone ones stay. A done task the cloud
-  /// does not have ([unsent]) waits, [_keepUnsentDays] at most, hidden by the
-  /// screens.
   bool purgeCompletedTasksFromPastDays({bool Function(TaskItem)? unsent}) {
     final today = LogicalDateHelper.currentLogicalDate();
     final todayKey = LogicalDateHelper.formatKey(today);
@@ -701,8 +616,6 @@ class TasksStorageService extends ChangeNotifier {
 
   static const _keepUnsentDays = 30;
 
-  /// Done tasks already deleted at a day change, by month ("2026-12"): the
-  /// statistics still count them.
   static const doneCountsKey = 'tasks_done_by_month_v1';
   final Map<String, int> _doneCounts = {};
 
@@ -711,7 +624,6 @@ class TasksStorageService extends ChangeNotifier {
     return day.length < 7 ? day : day.substring(0, 7);
   }
 
-  /// Tasks done in the month ("2026-12"), the deleted ones too.
   int doneInMonth(String month) =>
       (_doneCounts[month] ?? 0) +
       _tasksCache.where((t) => t.isCompleted && _doneMonthOf(t) == month).length;
@@ -744,7 +656,6 @@ class TasksStorageService extends ChangeNotifier {
     return (t) => test(t.id, t.toMap());
   }
 
-  /// Done on an earlier day: kept only until its upload, not shown.
   static bool isDoneOnPastDay(TaskItem t) =>
       t.isCompleted &&
       _isDoneBefore(
@@ -752,14 +663,12 @@ class TasksStorageService extends ChangeNotifier {
         LogicalDateHelper.formatKey(LogicalDateHelper.currentLogicalDate()),
       );
 
-  /// Done on an earlier logical day (such tasks are purged at day change).
   static bool _isDoneBefore(TaskItem t, String todayKey) {
     if (!t.isCompleted) return false;
     final compDate = t.completedAtDate ?? t.logicalDate;
     return compDate.compareTo(todayKey) < 0;
   }
 
-  /// A new logical day: old done tasks go, and the open screens redraw.
   Future<void> startNewDay() async {
     notifyListeners();
     await checkAndPurgeCompletedPastTasks();
@@ -773,7 +682,6 @@ class TasksStorageService extends ChangeNotifier {
         await _persist(slots: false);
         await _saveDoneCounts();
       } on StorageWriteException catch (e) {
-        // Runs from a timer: nobody waits for it. The app shows a message.
         ErrorLog.note('TASKS STORAGE: day clean-up not saved', e);
       }
       await _pruneTaskOrder();
@@ -795,24 +703,17 @@ class TasksStorageService extends ChangeNotifier {
   Future<void> updateTask(TaskItem task) async {
     final idx = _tasksCache.indexWhere((t) => t.id == task.id);
     if (idx != -1) {
-      // An edit is newer than every other copy: without a new change time
-      // another device keeps its old copy.
       task = task.copyWith(updatedAt: ServerClock.now());
       _tasksCache[idx] = task;
       await _persist(slots: false, changedTask: task);
       unawaited(SyncPort.instance.pushTask(task));
-      // Also cancels the reminder when the deadline was cleared.
       _syncDeadlineAlarm(task);
       notifyListeners();
     }
   }
 
-  /// Applies a task from the cloud. No push and no calendar: the other device
-  /// did that. An older copy is ignored.
   Future<void> applyRemoteTask(TaskItem task) => applyRemoteTasks([task]);
 
-  /// Many cloud tasks at once: one save and one update of the screens.
-  /// Returns how many changed here.
   Future<int> applyRemoteTasks(Iterable<TaskItem> tasks) async {
     final todayKey = LogicalDateHelper.formatKey(
       LogicalDateHelper.currentLogicalDate(),
@@ -827,7 +728,6 @@ class TasksStorageService extends ChangeNotifier {
         if (!task.updatedAt.isAfter(_tasksCache[idx].updatedAt)) continue;
         _tasksCache[idx] = task;
       } else {
-        // A task finished on an earlier day was purged here on purpose.
         if (_isDoneBefore(task, todayKey)) continue;
         index[task.id] = _tasksCache.length;
         _tasksCache.add(task);
@@ -838,7 +738,6 @@ class TasksStorageService extends ChangeNotifier {
     await _persist(slots: false);
     if (AlarmService.isReady) {
       for (final task in changed) {
-        // Also cancels the reminder when the deadline was cleared elsewhere.
         _syncDeadlineAlarm(task);
       }
     }
@@ -846,11 +745,8 @@ class TasksStorageService extends ChangeNotifier {
     return changed.length;
   }
 
-  /// A task or plan item was deleted on another device: drop it here only
-  /// (no cloud delete, no Google Calendar call).
   Future<void> applyRemoteDelete(String id) => applyRemoteDeletes([id]);
 
-  /// Many deletes from other devices: one save and one screen update.
   Future<void> applyRemoteDeletes(Iterable<String> ids) async {
     final gone = ids.toSet();
     if (gone.isEmpty) return;
@@ -860,7 +756,6 @@ class TasksStorageService extends ChangeNotifier {
         unawaited(AlarmService().cancelAlarm(s.alarmId));
       }
     }
-    // A task deleted on another device must not keep its deadline reminder.
     if (AlarmService.isReady) {
       for (final t in _tasksCache.where((t) => gone.contains(t.id))) {
         unawaited(AlarmService().cancelAlarm(kpiReminderId(t.id)));
@@ -877,16 +772,10 @@ class TasksStorageService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Applies a plan item that came from the cloud. No push back, no
-  /// Google Calendar call (see [applyRemoteTask]).
   Future<void> applyRemoteSlot(ScheduleSlotItem slot) =>
       applyRemoteSlots([slot]);
 
-  /// Many cloud plan items at once: one save and one screen update.
-  /// Returns how many changed here.
   Future<int> applyRemoteSlots(Iterable<ScheduleSlotItem> slots) async {
-    // Indexes by id and by (day, start, title), made once: a search of the
-    // whole list per incoming item took 0.5-2 s for 1000 items.
     final byId = <String, ScheduleSlotItem>{
       for (final s in _slotsCache) s.id: s,
     };
@@ -904,7 +793,6 @@ class TasksStorageService extends ChangeNotifier {
       final sig = _slotSig(normalized);
       final old = byId[id];
       if (old != null) {
-        // An older copy from the cloud must not undo a newer local change.
         final local = old.updatedAt;
         final remote = normalized.updatedAt;
         if (local != null && (remote == null || !remote.isAfter(local))) {
@@ -914,8 +802,6 @@ class TasksStorageService extends ChangeNotifier {
         (bySig[sig] ??= {}).add(id);
         byId[id] = normalized;
       } else {
-        // The same item made on two devices: both keep the smaller id, so
-        // they agree without asking each other.
         final twins = bySig[sig] ??= {};
         if (twins.any((t) => t.compareTo(id) < 0)) {
           unawaited(SyncPort.instance.deleteSlot(id));
@@ -951,20 +837,12 @@ class TasksStorageService extends ChangeNotifier {
     return changed.length;
   }
 
-  // ==========================================
-  // SCHEDULE SLOT OPERATIONS
-  // ==========================================
-
-  /// KPI deadline reminder id of a task (same formula as AlarmService).
   static int kpiReminderId(String taskId) =>
       AlarmService.planDeadlineIdBase +
       (stableHash32(taskId) % AlarmService.deadlineIdSpan);
 
-  /// Reminders are planned only this far ahead: Android keeps about 500 alarms
-  /// per app. Each new day plans the next ones.
   static const alarmHorizonDays = 14;
 
-  /// The last logical day (yyyy-MM-dd) whose reminders are planned now.
   static String alarmHorizonEnd() =>
       LogicalDateHelper.formatKey(_alarmHorizonEndDate());
 
@@ -973,17 +851,12 @@ class TasksStorageService extends ChangeNotifier {
     alarmHorizonDays,
   );
 
-  /// The deadline reminder rings the day before the deadline, so a deadline
-  /// one day after the horizon still has its reminder inside it.
   static bool deadlineInHorizon(DateTime deadline) => !DateTime(
     deadline.year,
     deadline.month,
     deadline.day - 1,
   ).isAfter(_alarmHorizonEndDate());
 
-  /// Re-plans the plan-item and deadline reminders from today to the
-  /// horizon. Called at app start, at each new day and after a change of
-  /// the notification switches, lead time or quiet hours.
   void resyncAlarms() {
     if (!AlarmService.isReady) return;
     final today = LogicalDateHelper.formatKey(
@@ -991,7 +864,6 @@ class TasksStorageService extends ChangeNotifier {
     );
     final end = alarmHorizonEnd();
     for (final s in _slotsCache) {
-      // Later items have no alarm yet: nothing to cancel either.
       if (s.logicalDate.compareTo(today) >= 0 &&
           s.logicalDate.compareTo(end) <= 0) {
         _syncSlotAlarm(s);
@@ -1003,11 +875,8 @@ class TasksStorageService extends ChangeNotifier {
     }
   }
 
-  /// Keeps the deadline reminder of a task in step with the task: none for a
-  /// done task or a task without a deadline.
   void _syncDeadlineAlarm(TaskItem t) {
     if (!AlarmService.isReady) return;
-    // Past the horizon: no alarm yet (a moved deadline loses its old one).
     if (t.isCompleted ||
         t.deadline == null ||
         !deadlineInHorizon(t.deadline!)) {
@@ -1029,8 +898,6 @@ class TasksStorageService extends ChangeNotifier {
     );
   }
 
-  /// Plan items get the app's own notification only without a calendar:
-  /// with calendar sync on, the calendar reminds of them (no doubles).
   static bool slotNotifiesHere(ScheduleSlotItem slot, String horizonEnd,
           {required bool calendarSync}) =>
       !calendarSync &&
@@ -1043,12 +910,9 @@ class TasksStorageService extends ChangeNotifier {
       !_outbox.hasWrite(slotId) &&
       !_outbox.isRemoved(slotId);
 
-  /// Keeps the notification of a plan item in step with the item.
   void _syncSlotAlarm(ScheduleSlotItem slot) {
-    if (!AlarmService.isReady) return; // web and tests: no notifications
+    if (!AlarmService.isReady) return;
     final alarms = AlarmService();
-    // Past the horizon: no alarm yet (a moved item loses its old one).
-    // Not in the calendar yet: the calendar cannot remind of it.
     if (!slotNotifiesHere(slot, alarmHorizonEnd(),
         calendarSync: calendarReminds(slot.id))) {
       unawaited(alarms.cancelAlarm(slot.alarmId));
@@ -1069,8 +933,6 @@ class TasksStorageService extends ChangeNotifier {
     ScheduleSlotItem slot) =>
       addScheduleSlots([slot]);
 
-  /// Adds several plan items (a weekly series) with one save and one
-  /// notification: per item it would sort, save and rebuild every time.
   Future<void> addScheduleSlots(List<ScheduleSlotItem> slots) async {
     if (slots.isEmpty) return;
     final now = ServerClock.now();
@@ -1083,7 +945,6 @@ class TasksStorageService extends ChangeNotifier {
         endTime: normalizeTime(slot.endTime),
         updatedAt: now,
       );
-      // The same id again is an edit: keep its Google Calendar event.
       final same = _slotsCache.indexWhere((s) => s.id == toAdd.id);
       if (same != -1) {
         if (_sameTime(_slotsCache[same], toAdd)) sameTime.add(toAdd.id);
@@ -1100,7 +961,6 @@ class TasksStorageService extends ChangeNotifier {
     }
     final migrated = _migrateAndPurgeTimedTasks();
 
-    // One plan item that changed nothing else: only its row is written.
     if (added.length == 1 && !droppedTwins && !migrated) {
       await _persist(tasks: false, changedSlot: added.single);
     } else {
@@ -1122,8 +982,6 @@ class TasksStorageService extends ChangeNotifier {
       a.startTime == b.startTime &&
       a.endTime == b.endTime;
 
-  /// Puts [slot] at its place by start time. The list is sorted in full only
-  /// when it is out of order.
   void _insertSlotSorted(ScheduleSlotItem slot) {
     int cmp(ScheduleSlotItem a, ScheduleSlotItem b) =>
         LogicalDateHelper.compareTimes(a.startTime, b.startTime);
@@ -1151,12 +1009,8 @@ class TasksStorageService extends ChangeNotifier {
   static String _slotSig(ScheduleSlotItem s) =>
       '${s.logicalDate}|${s.startTime}|${s.title.trim().toLowerCase()}';
 
-  /// Removes other plan items with the same day, start and title as [keep],
-  /// everywhere. Returns true when something was removed.
   bool _dropSlotTwins(ScheduleSlotItem keep) {
     final sig = _slotSig(keep);
-    // Day and start first (plain compares): the title is lowercased only
-    // for items at the same day and time, not for every item of years.
     final twins = _slotsCache
         .where((s) =>
             s.id != keep.id &&
@@ -1172,8 +1026,6 @@ class TasksStorageService extends ChangeNotifier {
     return twins.isNotEmpty;
   }
 
-  /// A twin [s] of [keep] left the list: its reminder, cloud row and
-  /// calendar event go too.
   void _dropTwinEverywhere(
     ScheduleSlotItem s, {
     required ScheduleSlotItem keep,
@@ -1191,7 +1043,6 @@ class TasksStorageService extends ChangeNotifier {
     }
   }
 
-  /// Calendar changes that still wait (stored, see CalendarOutbox).
   final CalendarOutbox _outbox = CalendarOutbox.shared;
 
   @visibleForTesting
@@ -1199,8 +1050,6 @@ class TasksStorageService extends ChangeNotifier {
 
   DateTime? _lastOutboxFlush;
 
-  /// Sends the waiting calendar changes (app start, return to the app).
-  /// Stops after a few failures: offline, the others would fail too.
   Future<void> flushCalendarOutbox({bool force = false}) async {
     await init();
     if (!SettingsService().cachedSettings.isCalendarSyncEnabled) return;
@@ -1226,12 +1075,9 @@ class TasksStorageService extends ChangeNotifier {
     }
   }
 
-  /// Failed calendar writes per plan item, for the retries below.
   final Map<String, int> _calendarRetries = {};
   final Map<String, Timer> _calendarRetryTimers = {};
 
-  /// A failed write (no network, Google busy) is tried again later: after
-  /// 30 s, 2 min and 10 min. It was lost until the next edit before.
   void _retrySlotToCalendar(String slotId) {
     final n = _calendarRetries[slotId] ?? 0;
     if (n >= 3 || !SettingsService().cachedSettings.isCalendarSyncEnabled) {
@@ -1252,8 +1098,6 @@ class TasksStorageService extends ChangeNotifier {
     });
   }
 
-  /// One Google Calendar write at a time per plan item: two quick edits
-  /// must not create two events.
   final Map<String, Future<void>> _calendarQueue = {};
 
   Future<void> _pushSlotToCalendar(String slotId,
@@ -1264,8 +1108,6 @@ class TasksStorageService extends ChangeNotifier {
     late final Future<void> next;
     next = prev
         .then((_) => _writeSlotToCalendar(slotId))
-        // A failed write must not leave a failed future in the queue: the
-        // next write of this item would then be skipped.
         .catchError((Object e) => ErrorLog.note('PLAN CALENDAR PUSH', e))
         .whenComplete(() {
           if (identical(_calendarQueue[slotId], next)) {
@@ -1289,7 +1131,7 @@ class TasksStorageService extends ChangeNotifier {
   Future<void> _writeSlotToCalendar(String slotId) async {
     final idx = _slotsCache.indexWhere((s) => s.id == slotId);
     if (idx == -1) {
-      _outbox.doneWrite(slotId); // deleted before its turn
+      _outbox.doneWrite(slotId);
       return;
     }
     final slot = _slotsCache[idx];
@@ -1310,36 +1152,29 @@ class TasksStorageService extends ChangeNotifier {
     }
     if (eventId == null || eventId.isEmpty) {
       _retrySlotToCalendar(slotId);
-      // Meanwhile the app reminds of it itself.
       _resyncSlotAlarm(slotId);
       return;
     }
     _calendarRetries.remove(slotId);
     _outbox.clearRemoved(slotId);
-    // An edit made during the request has its own write in the queue.
     if (_slotUnchanged(slot)) {
       _outbox.doneWrite(slotId);
       _resyncSlotAlarm(slotId);
     }
     final now = _slotsCache.indexWhere((s) => s.id == slotId);
     if (now == -1) {
-      // Deleted while the request ran. A new event has no owner now.
       if (eventId != slot.calendarEventId) {
         unawaited(_deleteSlotFromCalendar(slotId, eventId, slot.logicalDate));
       }
       return;
     }
     if (_slotsCache[now].calendarEventId != eventId) {
-      // A new change time: other devices take the event id only from a
-      // newer copy (else they make a second event on their next edit).
       _slotsCache[now] = _slotsCache[now].copyWith(
         calendarEventId: eventId,
         updatedAt: ServerClock.now(),
       );
       _invalidateSlotIndexes();
       try {
-        // No reload on failure: the id stays in memory and the next save
-        // writes it (a reload would drop it).
         await _persist(
             tasks: false, changedSlot: _slotsCache[now], restore: false);
       } on StorageWriteException catch (e) {
@@ -1364,7 +1199,6 @@ class TasksStorageService extends ChangeNotifier {
     );
     _slotsCache[idx] = updated;
     _invalidateSlotIndexes();
-    // Done/not done changes no title or day: no task migration is needed.
 
     await _persist(tasks: false, changedSlot: updated);
     _syncSlotAlarm(updated);
@@ -1388,8 +1222,6 @@ class TasksStorageService extends ChangeNotifier {
     );
     String? removedTaskId;
     if (slot.id.isNotEmpty) {
-      // Only the task linked to this plan item; never other tasks that
-      // just share the title (they may be on other days).
       final linked = slot.linkedTaskId;
       if (linked != null && _tasksCache.any((t) => t.id == linked)) {
         _tasksCache.removeWhere((t) => t.id == linked);
@@ -1410,13 +1242,10 @@ class TasksStorageService extends ChangeNotifier {
       removedSlotId: slotId,
     );
     unawaited(SyncPort.instance.deleteSlot(slotId));
-    // Deleted in the cloud too, or the next pull brings the task back.
     if (removedTaskId != null) {
       unawaited(SyncPort.instance.deleteTask(removedTaskId));
     }
     notifyListeners();
-    // The Google Calendar event goes in the background, in the same queue as
-    // the writes of this item: the screen does not wait for the network.
     final eventId = slot.calendarEventId;
     if (slot.id.isNotEmpty && eventId != null && eventId.isNotEmpty) {
       unawaited(_deleteSlotFromCalendar(slotId, eventId, slot.logicalDate));
@@ -1435,10 +1264,7 @@ class TasksStorageService extends ChangeNotifier {
     late final Future<void> next;
     next = prev
         .then((_) async {
-          // The item came back (undo): its event stays.
           if (!_outbox.hasDelete(eventId)) return;
-          // Drop inapplicable IDs (wrong target or unsupported platform) so they
-          // cannot poison-pill the outbox for 30 days.
           if (!GoogleCalendarService().canDeleteEventId(eventId)) {
             _outbox.doneDelete(eventId);
             return;
@@ -1448,7 +1274,7 @@ class TasksStorageService extends ChangeNotifier {
             slotId: slotId,
             day: logicalDate,
           );
-          if (!ok) return; // waits in the outbox
+          if (!ok) return;
           _outbox.doneDelete(eventId);
           ExternalCalendarService().markChanged(
             DateTime.tryParse(logicalDate) ??
@@ -1465,14 +1291,10 @@ class TasksStorageService extends ChangeNotifier {
     await next;
   }
 
-  /// The day start moved: items between the two times get a new logical date
-  /// and keep their moment. Only for a change made here; the items sync.
   Future<int> keepSlotMomentsForDayStart(int oldMinutes, int newMinutes) async {
     if (oldMinutes == newMinutes) return 0;
     final lo = oldMinutes < newMinutes ? oldMinutes : newMinutes;
     final hi = oldMinutes < newMinutes ? newMinutes : oldMinutes;
-    // Earlier start (05:00 -> 04:00): 04:30 was the night after the day,
-    // now it starts the next day. Later start: the other way.
     final shift = newMinutes < oldMinutes ? 1 : -1;
     final now = ServerClock.now();
     final moved = <ScheduleSlotItem>[];
@@ -1541,7 +1363,6 @@ class TasksStorageService extends ChangeNotifier {
         await _persist();
       }
       _syncSlotAlarm(slotToUpdate);
-      // An edit must reach other devices now, not at the next full sync.
       unawaited(SyncPort.instance.pushSlot(slotToUpdate));
       notifyListeners();
       unawaited(_pushSlotToCalendar(slotToUpdate.id, restore: !sameTime));
@@ -1631,8 +1452,6 @@ class TasksStorageService extends ChangeNotifier {
         final slot = _slotsCache[i];
         if (idMap.containsKey(slot.id) &&
             idMap[slot.id] != slot.calendarEventId) {
-          // A new change time: other devices take the id only from a newer
-          // copy.
           _slotsCache[i] = slot.copyWith(
             calendarEventId: idMap[slot.id],
             updatedAt: ServerClock.now(),
@@ -1642,7 +1461,6 @@ class TasksStorageService extends ChangeNotifier {
       }
       if (changed.isNotEmpty) {
         _invalidateSlotIndexes();
-        // Only plan items got event ids: the tasks are unchanged.
         await _persist(tasks: false);
         unawaited(SyncPort.instance.pushSlots(changed));
         notifyListeners();
@@ -1661,7 +1479,6 @@ class TasksStorageService extends ChangeNotifier {
     final parts = time.split(':');
     final h = int.tryParse(parts[0]) ?? 12;
     final m = int.tryParse(parts.length > 1 ? parts[1] : '0') ?? 0;
-    // Wrapped into one day both ways: "00:10" - 30 min is "23:40".
     final total = ((h * 60 + m + minutes) % 1440 + 1440) % 1440;
     final resH = total ~/ 60;
     final resM = total % 60;
