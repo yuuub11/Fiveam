@@ -1,7 +1,9 @@
 import '../../core/utils/logical_date_helper.dart';
 import '../../domain/models/planner_entities.dart';
 import 'parsed_voice_item.dart';
+import 'quick_add_list.dart';
 import 'settings_service.dart';
+import 'thing_numbers.dart';
 import 'voice_rules.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/utils/text_fold.dart';
@@ -73,9 +75,30 @@ class FastUkrainianVoiceParser {
     String? targetLanguage,
     String? targetLang,
   }) {
-    final raw = canonical(rawText.trim());
-    if (raw.isEmpty) return [];
     final uiLang = _resolveTargetLanguage(targetLang ?? targetLanguage);
+    final list = QuickAddList.read(rawText);
+    if (list != null) return list.parse(uiLang);
+    final numbers = ThingNumbers.hide(rawText.trim());
+    final items = _parseText(numbers.text, uiLang);
+    if (numbers.isEmpty) return items;
+    return [
+      for (final it in items)
+        if (numbers.show(it.title, split: true) case final t)
+          it.copyWith(title: t.title, description: t.aside),
+    ];
+  }
+
+  static GeminiParsedItem? parseOne(String text, String uiLang) {
+    final numbers = ThingNumbers.hide(text.trim(), withName: true);
+    final item = _parseSingle(canonical(numbers.text), targetUiLang: uiLang);
+    return item?.copyWith(title: numbers.show(item.title).title);
+  }
+
+  static String? dateIn(String text) => _dateWords.stringMatch(text);
+
+  static List<GeminiParsedItem> _parseText(String text, String uiLang) {
+    final raw = canonical(text);
+    if (raw.isEmpty) return [];
 
     final parts = [
       for (final p in splitCompoundText(_markPairs(raw)))
@@ -748,7 +771,7 @@ class FastUkrainianVoiceParser {
     r'формул\p{L}*|теорем\p{L}*|упражнени\p{L}*|пример\p{L}*|'
     r'task|exercise|problem|chapter|section|figure|table|'
     r'python|flutter|dart|java|kotlin|node|android|ios|windows|ubuntu|linux|gradle|unity|blender)'
-    r'(?:\s+(?:до|to))?\s*$',
+    r'\s*$',
     caseSensitive: false,
     unicode: true,
   );
