@@ -178,6 +178,42 @@ void main() {
     await t.pumpAndSettle();
   });
 
+  testWidgets('a swiped row fills the list and comes back clean after undo',
+      (t) async {
+    window(t, const Size(300, 200));
+    var open = true;
+    late StateSetter set;
+    await t.pumpWidget(MaterialApp(
+      home: StatefulBuilder(builder: (_, s) {
+        set = s;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DfSwipeDone(
+              itemKey: const ValueKey('row'),
+              enabled: open,
+              onDone: () => s(() => open = false),
+              child: const DfCard(child: SizedBox(width: 20, height: 80)),
+            ),
+          ],
+        );
+      }),
+    ));
+    expect(t.getSize(find.byType(DfCard)).width, 300);
+    await t.drag(find.byType(DfCard), const Offset(250, 0));
+    await t.pumpAndSettle();
+    expect(open, isFalse);
+    set(() => open = true);
+    await t.pumpAndSettle();
+    expect(t.getTopLeft(find.byType(DfCard)).dx, 0);
+    expect(
+        t
+            .widgetList<Container>(find.descendant(
+                of: find.byType(DfSwipeDone), matching: find.byType(Container)))
+            .where((c) => c.alignment == Alignment.centerLeft),
+        isEmpty);
+  });
+
   testWidgets('a habit goes to the archive from its edit form', (t) async {
     window(t, const Size(400, 1400));
     await HabitsStorageService().upsertHabitWithDeduplication(StoredHabit(

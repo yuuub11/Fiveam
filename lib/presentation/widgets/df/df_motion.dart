@@ -271,6 +271,7 @@ class _DfSwipeDoneState extends State<DfSwipeDone> {
     return ClipRRect(
       borderRadius: BorderRadius.circular(w.radius),
       child: Stack(
+        fit: StackFit.passthrough,
         children: [
           Positioned.fill(
             child: ValueListenableBuilder<bool>(
@@ -312,7 +313,10 @@ class _DfSwipeDoneState extends State<DfSwipeDone> {
   @override
   void didUpdateWidget(DfSwipeDone old) {
     super.didUpdateWidget(old);
-    if (_dismissed && !old.enabled && widget.enabled) _dismissed = false;
+    if (_dismissed && !old.enabled && widget.enabled) {
+      _dismissed = false;
+      _moved.value = false;
+    }
   }
 }
 
