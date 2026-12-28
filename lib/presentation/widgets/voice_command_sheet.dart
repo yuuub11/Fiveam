@@ -960,7 +960,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
             ),
             const SizedBox(height: 14),
 
-            if (_apiKey.isEmpty && !_isRecording) ...[
+            if (_apiKey.isEmpty && !_isRecording && _extractedItems.isEmpty) ...[
               _keyHint(),
               const SizedBox(height: 12),
             ],
