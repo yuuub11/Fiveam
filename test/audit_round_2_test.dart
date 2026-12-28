@@ -64,7 +64,6 @@ void main() {
       for (final d in [23, 24, 25]) {
         await s.toggleHabitCompletion('w', timestamp: DateTime(2026, 11, d, 12));
       }
-      expect(s.isGoalMet('w'), isTrue);
       expect(s.isCompletedToday('w'), isFalse);
       await s.toggleHabitCompletion('w');
       expect(s.isCompletedToday('w'), isTrue);

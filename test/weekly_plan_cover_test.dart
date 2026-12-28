@@ -27,17 +27,10 @@ void main() {
 
   group('coveredDaysOf', () {
     // Week Mon 2026-11-23 .. Sun 2026-11-29.
-    test('covers only the unticked days after the plan is met', () {
+    test('covers every unticked day of a met week', () {
       final done = {'2026-11-23', '2026-11-25', '2026-11-26'};
       expect(HabitsStorageService.coveredDaysOf(done, 3),
-          {'2026-11-27', '2026-11-28', '2026-11-29'});
-    });
-
-    test('days before the plan was met stay misses', () {
-      // Tue 24 is between ticks: not covered.
-      final done = {'2026-11-23', '2026-11-25', '2026-11-26'};
-      expect(HabitsStorageService.coveredDaysOf(done, 3),
-          isNot(contains('2026-11-24')));
+          {'2026-11-24', '2026-11-27', '2026-11-28', '2026-11-29'});
     });
 
     test('a week below the plan covers nothing', () {
@@ -95,11 +88,10 @@ void main() {
       expect(s.getCoveredDateKeys('h_w'), contains('2026-11-26'));
     });
 
-    test('a day missed before the plan is met still breaks it', () async {
-      // Mon, Wed, Thu ticked: Tue is a miss.
+    test('a day missed before the plan is met does not break it', () async {
       final s = await setUpStore(DateTime(2026, 11, 27, 12), _habit('h_w'),
           ['2026-11-23', '2026-11-25', '2026-11-26']);
-      expect(s.calculateCurrentStreak('h_w'), 2);
+      expect(s.calculateCurrentStreak('h_w'), 3);
     });
 
     test('a 7-per-week habit keeps the old rule', () async {
@@ -110,7 +102,7 @@ void main() {
       expect(s.calculateCurrentStreak('h_d'), 0);
     });
 
-    test('a monthly plan met covers the rest of that month', () async {
+    test('a monthly plan met covers the other days of that month', () async {
       // Audit 2026-12-04: "2 times a month" done on the 23rd and 24th is
       // met; the other days of November are not misses.
       final s = await setUpStore(DateTime(2026, 11, 27, 12),
@@ -119,7 +111,7 @@ void main() {
       final covered = s.getCoveredDateKeys('h_m');
       expect(covered, contains('2026-11-25'));
       expect(covered, contains('2026-11-30'));
-      expect(covered, isNot(contains('2026-11-22')));
+      expect(covered, contains('2026-11-22'));
       expect(covered, isNot(contains('2026-12-01')));
     });
 

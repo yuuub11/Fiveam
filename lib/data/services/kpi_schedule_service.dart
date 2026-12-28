@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../core/localization/app_strings.dart';
 import '../../core/utils/clock_age.dart';
 import '../../core/utils/logical_date_helper.dart';
 import '../../core/utils/stable_hash.dart';
@@ -66,8 +67,6 @@ class KpiScheduleService extends ChangeNotifier {
   static const String _examsBaseUrl =
       'https://api.campus.kpi.ua/schedule/exams/group';
 
-  /// api.campus.kpi.ua answers 403 to the default Dart User-Agent: native
-  /// builds send a browser-style one.
   @visibleForTesting
   static Map<String, String> get kpiHeaders => kIsWeb
       ? const {'Accept': 'application/json'}
@@ -279,10 +278,12 @@ class KpiScheduleService extends ChangeNotifier {
         .then(
           (r) {
             _failedAt = r.statusCode >= 500 ? DateTime.now() : null;
+            _refused = r.statusCode == 401 || r.statusCode == 403;
             return r;
           },
           onError: (Object e) {
             _failedAt = DateTime.now();
+            _refused = false;
             throw e;
           },
         );
@@ -292,6 +293,9 @@ class KpiScheduleService extends ChangeNotifier {
       _requests.remove(key);
     });
   }
+
+  bool get refusedByKpi => _refused;
+  bool _refused = false;
 
   /// Time of the last failed KPI request (no network, timeout, 5xx).
   DateTime? _failedAt;
@@ -345,6 +349,7 @@ class KpiScheduleService extends ChangeNotifier {
     );
     // The decoded copies and the API week belong to the removed data.
     _decoded.clear();
+    _copies.clear();
     _parsedCache.clear();
     _lastZoomRaw = null;
     _lastZoomMap = const {};
@@ -690,9 +695,26 @@ class KpiScheduleService extends ChangeNotifier {
   bool scheduleRequestFailed(String groupId) =>
       _serverFailed.contains(cacheKeyForGroup(groupId.trim()));
 
-  /// The schedule of [groupId] could not load and no copy is saved.
   bool scheduleMissing(String groupId) =>
       _missing.contains(cacheKeyForGroup(groupId.trim()));
+
+  ({DateTime? day, bool builtIn})? shownCopy(String groupId) =>
+      _copies[cacheKeyForGroup(groupId.trim())];
+
+  ({DateTime? day, bool builtIn})? shownExamsCopy(String groupId) =>
+      _copies[examsCacheKey(groupId.trim())];
+
+  final Map<String, ({DateTime? day, bool builtIn})> _copies = {};
+
+  static final DateTime builtInCopyDay = DateTime(2026, 12, 1);
+
+  void _setCopy(SharedPreferences prefs, String cacheKey) {
+    final at = prefs.getInt('${cacheKey}_fetched_at');
+    _copies[cacheKey] = (
+      day: at == null ? null : DateTime.fromMillisecondsSinceEpoch(at),
+      builtIn: false,
+    );
+  }
 
   /// The same for the exams of [groupId].
   bool examsMissing(String groupId) =>
@@ -705,6 +727,7 @@ class KpiScheduleService extends ChangeNotifier {
   void _setAnswered(String cacheKey) {
     _serverFailed.remove(cacheKey);
     _missing.remove(cacheKey);
+    _copies.remove(cacheKey);
   }
 
   /// A schedule body, not an error object sent with status 200.
@@ -806,9 +829,16 @@ class KpiScheduleService extends ChangeNotifier {
       try {
         final parsed = _parseKpiJson(_decode(cacheKey, staleJson), zoomLinks);
         if (parsed.isNotEmpty) {
-          _missing.remove(cacheKey);
+          final active = _active(parsed);
+          final failed = _serverFailed.contains(cacheKey);
+          if (failed && active.isEmpty) {
+            _missing.add(cacheKey);
+          } else {
+            _missing.remove(cacheKey);
+          }
+          if (failed) _setCopy(prefs, cacheKey);
           return _filterHidden(
-            _mergeLessons(_active(parsed), customLessons),
+            _mergeLessons(active, customLessons),
             includeHidden: includeHidden,
           );
         }
@@ -816,14 +846,19 @@ class KpiScheduleService extends ChangeNotifier {
     }
 
     // Complete real offline fallback for МА-62 (6342) and МА-61 (6341)
-    final seed = await _getSeedSchedule(zoomLinks, groupId: effectiveGroupId);
+    final seed = _active(
+      await _getSeedSchedule(zoomLinks, groupId: effectiveGroupId),
+    );
     if (seed.isEmpty && _serverFailed.contains(cacheKey)) {
       _missing.add(cacheKey);
     } else {
       _missing.remove(cacheKey);
     }
+    if (seed.isNotEmpty && _serverFailed.contains(cacheKey)) {
+      _copies[cacheKey] = (day: builtInCopyDay, builtIn: true);
+    }
     return _filterHidden(
-      _mergeLessons(_active(seed), customLessons),
+      _mergeLessons(seed, customLessons),
       includeHidden: includeHidden,
     );
   }
@@ -1050,6 +1085,8 @@ class KpiScheduleService extends ChangeNotifier {
       // Their decoded copies go too.
       _decoded.remove(cKey);
       _decoded.remove(eKey);
+      _copies.remove(cKey);
+      _copies.remove(eKey);
     }
     notifyListeners();
   }
@@ -1211,6 +1248,7 @@ class KpiScheduleService extends ChangeNotifier {
         // A saved empty list is an answer too.
         hasCopy = true;
         _missing.remove(cacheKey);
+        _setCopy(prefs, cacheKey);
         if (parsed.isNotEmpty) {
           return _mergeExams(parsed, customExams);
         }
@@ -1969,3 +2007,9 @@ class KpiScheduleService extends ChangeNotifier {
     }
   }
 }
+
+String kpiFailureReason() => KpiScheduleService().refusedByKpi
+    ? tr('КПІ закрив доступ до розкладу для застосунків',
+        'KPI closed the schedule for apps')
+    : tr('КПІ не віддає розклад або немає інтернету',
+        'KPI does not give the schedule or there is no internet');

@@ -80,8 +80,9 @@ void main() {
           if (rnd.nextDouble() < 0.8 || w == 1) w,
       ];
       expect(
-        HabitsStorageService.bestStreakOf(done, active, today,
-            covered: covered),
+        HabitsStorageService.streaksOf(done, active, today, paused: {
+          for (final k in covered) HabitsStorageService.dayNumberOfKey(k)!,
+        }).best,
         _bestStreakSlow(done, active, today, covered: covered),
       );
     }

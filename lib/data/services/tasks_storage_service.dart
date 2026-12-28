@@ -10,9 +10,11 @@ import '../../core/utils/json_list.dart';
 import '../db/record_store.dart';
 import 'corrupt_copy.dart';
 import '../../core/utils/logical_date_helper.dart';
+import '../../core/utils/run_limited.dart';
 import '../../core/utils/stable_hash.dart';
 import 'alarm_service.dart';
 import 'calendar_outbox.dart';
+import 'device_calendar_gateway.dart' show EventRemovedByUser;
 import 'external_calendar_service.dart';
 import 'google_calendar_service.dart';
 import 'phone_calendar_service.dart';
@@ -1036,6 +1038,11 @@ class TasksStorageService extends ChangeNotifier {
       slot.alarmEnabled &&
       slot.logicalDate.compareTo(horizonEnd) <= 0;
 
+  bool calendarReminds(String slotId) =>
+      SettingsService().cachedSettings.isCalendarSyncEnabled &&
+      !_outbox.hasWrite(slotId) &&
+      !_outbox.isRemoved(slotId);
+
   /// Keeps the notification of a plan item in step with the item.
   void _syncSlotAlarm(ScheduleSlotItem slot) {
     if (!AlarmService.isReady) return; // web and tests: no notifications
@@ -1043,9 +1050,7 @@ class TasksStorageService extends ChangeNotifier {
     // Past the horizon: no alarm yet (a moved item loses its old one).
     // Not in the calendar yet: the calendar cannot remind of it.
     if (!slotNotifiesHere(slot, alarmHorizonEnd(),
-        calendarSync:
-            SettingsService().cachedSettings.isCalendarSyncEnabled &&
-                !_outbox.hasWrite(slot.id))) {
+        calendarSync: calendarReminds(slot.id))) {
       unawaited(alarms.cancelAlarm(slot.alarmId));
       return;
     }
@@ -1070,6 +1075,7 @@ class TasksStorageService extends ChangeNotifier {
     if (slots.isEmpty) return;
     final now = ServerClock.now();
     final added = <ScheduleSlotItem>[];
+    final sameTime = <String>{};
     var droppedTwins = false;
     for (final slot in slots) {
       var toAdd = slot.copyWith(
@@ -1080,6 +1086,7 @@ class TasksStorageService extends ChangeNotifier {
       // The same id again is an edit: keep its Google Calendar event.
       final same = _slotsCache.indexWhere((s) => s.id == toAdd.id);
       if (same != -1) {
+        if (_sameTime(_slotsCache[same], toAdd)) sameTime.add(toAdd.id);
         final oldEvent = _slotsCache[same].calendarEventId;
         if ((toAdd.calendarEventId ?? '').isEmpty && oldEvent != null) {
           toAdd = toAdd.copyWith(calendarEventId: oldEvent);
@@ -1105,9 +1112,15 @@ class TasksStorageService extends ChangeNotifier {
     unawaited(SyncPort.instance.pushSlots(added));
     notifyListeners();
     for (final s in added) {
-      unawaited(_pushSlotToCalendar(s.id));
+      unawaited(
+          _pushSlotToCalendar(s.id, restore: !sameTime.contains(s.id)));
     }
   }
+
+  static bool _sameTime(ScheduleSlotItem a, ScheduleSlotItem b) =>
+      a.logicalDate == b.logicalDate &&
+      a.startTime == b.startTime &&
+      a.endTime == b.endTime;
 
   /// Puts [slot] at its place by start time. The list is sorted in full only
   /// when it is out of order.
@@ -1198,6 +1211,7 @@ class TasksStorageService extends ChangeNotifier {
       return;
     }
     _lastOutboxFlush = DateTime.now();
+    await _removeTaskEvents();
     var failed = 0;
     for (final e in _outbox.deletes.entries) {
       if (failed >= 3) return;
@@ -1242,11 +1256,10 @@ class TasksStorageService extends ChangeNotifier {
   /// must not create two events.
   final Map<String, Future<void>> _calendarQueue = {};
 
-  /// Sends a plan item to Google Calendar in the background, so saving never
-  /// waits for the network. The event id is stored when Google answers.
-  Future<void> _pushSlotToCalendar(String slotId, {bool retry = false}) async {
+  Future<void> _pushSlotToCalendar(String slotId,
+      {bool retry = false, bool restore = false}) async {
     if (!SettingsService().cachedSettings.isCalendarSyncEnabled) return;
-    _outbox.addWrite(slotId, retry: retry);
+    _outbox.addWrite(slotId, retry: retry, restore: restore);
     final prev = _calendarQueue[slotId] ?? Future<void>.value();
     late final Future<void> next;
     next = prev
@@ -1285,7 +1298,13 @@ class TasksStorageService extends ChangeNotifier {
       eventId = await GoogleCalendarService().createOrUpdateSlotEvent(
         slot: slot,
         leadMinutes: SettingsService().cachedSettings.alarmLeadMinutes,
+        restore: _outbox.restores(slotId),
       );
+    } on EventRemovedByUser {
+      _calendarRetries.remove(slotId);
+      if (_slotUnchanged(slot)) _outbox.doneWrite(slotId);
+      _eventRemovedByUser(slot);
+      return;
     } catch (e) {
       ErrorLog.note('PLAN CALENDAR PUSH', e);
     }
@@ -1296,6 +1315,7 @@ class TasksStorageService extends ChangeNotifier {
       return;
     }
     _calendarRetries.remove(slotId);
+    _outbox.clearRemoved(slotId);
     // An edit made during the request has its own write in the queue.
     if (_slotUnchanged(slot)) {
       _outbox.doneWrite(slotId);
@@ -1505,6 +1525,7 @@ class TasksStorageService extends ChangeNotifier {
       }
 
       final oldStartTime = _slotsCache[idx].startTime;
+      final sameTime = _sameTime(_slotsCache[idx], slotToUpdate);
       _slotsCache[idx] = slotToUpdate;
       final droppedTwins = _dropSlotTwins(slotToUpdate);
       if (slotToUpdate.startTime != oldStartTime) {
@@ -1523,12 +1544,10 @@ class TasksStorageService extends ChangeNotifier {
       // An edit must reach other devices now, not at the next full sync.
       unawaited(SyncPort.instance.pushSlot(slotToUpdate));
       notifyListeners();
-      unawaited(_pushSlotToCalendar(slotToUpdate.id));
+      unawaited(_pushSlotToCalendar(slotToUpdate.id, restore: !sameTime));
     }
   }
 
-  /// Task id -> its calendar event. Tasks have no field for it, and without
-  /// the id each sync made a new phone event.
   static const _taskEventIdsKey = 'task_calendar_event_ids_v1';
   static const _taskSlotPrefix = 'temp_task_slot_';
 
@@ -1541,7 +1560,38 @@ class TasksStorageService extends ChangeNotifier {
     }
   }
 
-  /// Syncs daily plan items (Today + Tomorrow) to Google Calendar.
+  Future<void> _removeTaskEvents() async {
+    final prefs = await SharedPreferences.getInstance();
+    final calendar = GoogleCalendarService();
+    final events = _taskEventIds(prefs)
+      ..removeWhere((_, id) => !calendar.canDeleteEventId(id));
+    if (events.isEmpty) return;
+    final ofPlan = {for (final s in _slotsCache) ?s.calendarEventId};
+    final done = <String>{};
+    var failed = 0;
+    await runLimited(events.entries.toList(), 4, (e) async {
+      if (failed >= 3) return;
+      final ok = ofPlan.contains(e.value) ||
+          await calendar.deleteTaskEvent(
+              eventId: e.value, slotId: '$_taskSlotPrefix${e.key}');
+      ok ? done.add(e.key) : failed++;
+    });
+    if (done.isEmpty) return;
+    final left = _taskEventIds(prefs)..removeWhere((id, _) => done.contains(id));
+    if (left.isEmpty) {
+      await prefs.remove(_taskEventIdsKey);
+    } else {
+      await prefs.setString(_taskEventIdsKey, jsonEncode(left));
+    }
+    ExternalCalendarService()
+        .markChanged(LogicalDateHelper.currentLogicalDate());
+  }
+
+  void _eventRemovedByUser(ScheduleSlotItem slot) {
+    _outbox.markRemoved(slot.id, slot.logicalDate);
+    _resyncSlotAlarm(slot.id);
+  }
+
   Future<int> syncPlanWithDeviceCalendar({bool includeTomorrow = true}) async {
     await init();
     final today = LogicalDateHelper.currentLogicalDate();
@@ -1556,67 +1606,24 @@ class TasksStorageService extends ChangeNotifier {
       return false;
     }).toList();
 
-    // Also collect tasks that have a deadline or scheduled time for Today/Tomorrow
-    bool inRange(String key) =>
-        key == todayStr || (includeTomorrow && key == tomorrowStr);
-    // The day a task goes to: its own day, else its deadline day (an old
-    // task due today must not land on its past day).
-    String? dayOf(TaskItem t) {
-      if (inRange(t.logicalDate)) return t.logicalDate;
-      if (t.deadline == null) return null;
-      final dKey = LogicalDateHelper.formatKey(t.deadline!);
-      return inRange(dKey) ? dKey : null;
-    }
-
-    // Per day: a plan item today must not hide a task of the same title
-    // tomorrow.
-    final existingSlotTitles = targetSlots
-        .map((s) => '${s.logicalDate}|${s.title.toLowerCase().trim()}')
-        .toSet();
-    final extraTimedTasks = <(TaskItem, String)>[];
-    for (final t in _tasksCache) {
-      if (t.isCompleted) continue;
-      final day = dayOf(t);
-      if (day == null) continue;
-      if (existingSlotTitles.contains('$day|${t.title.toLowerCase().trim()}')) {
-        continue;
-      }
-      extraTimedTasks.add((t, day));
-    }
-
-    final allSlotsToSync = List<ScheduleSlotItem>.from(targetSlots);
-    final prefs = await SharedPreferences.getInstance();
-    final taskEvents = _taskEventIds(prefs);
-    for (final (task, taskDate) in extraTimedTasks) {
-      final timeStr = task.scheduledTime != null
-          ? hhmm(task.scheduledTime!.hour, task.scheduledTime!.minute)
-          : '10:00';
-      final endStr = TasksStorageService.addMinutesToTime(
-        timeStr,
-        task.durationMinutes > 0 ? task.durationMinutes : 45,
-      );
-      allSlotsToSync.add(
-        ScheduleSlotItem(
-          id: '$_taskSlotPrefix${task.id}',
-          calendarEventId: taskEvents[task.id],
-          logicalDate: taskDate,
-          startTime: timeStr,
-          endTime: endStr,
-          title: task.title,
-          category: task.category,
-          iconCodePoint: 0,
-          colorHex: '#6366F1',
-          alarmEnabled: task.alarmRequired,
-        ),
-      );
-    }
-
-    if (allSlotsToSync.isEmpty) return 0;
+    await _removeTaskEvents();
+    if (targetSlots.isEmpty) return 0;
 
     final idMap = await GoogleCalendarService().syncDailySlots(
-      slots: allSlotsToSync,
+      slots: targetSlots,
       leadMinutes: SettingsService().cachedSettings.alarmLeadMinutes,
+      restores: _outbox.restores,
+      onRemoved: _eventRemovedByUser,
     );
+
+    for (final s in targetSlots) {
+      if (!idMap.containsKey(s.id) && !_outbox.isRemoved(s.id)) continue;
+      if (idMap.containsKey(s.id)) _outbox.clearRemoved(s.id);
+      if (_slotUnchanged(s)) {
+        _outbox.doneWrite(s.id);
+        _resyncSlotAlarm(s.id);
+      }
+    }
 
     if (idMap.isNotEmpty) {
       final changed = <ScheduleSlotItem>[];
@@ -1640,15 +1647,6 @@ class TasksStorageService extends ChangeNotifier {
         unawaited(SyncPort.instance.pushSlots(changed));
         notifyListeners();
       }
-      final known = {for (final t in _tasksCache) t.id};
-      final nextEvents = {
-        for (final e in taskEvents.entries)
-          if (known.contains(e.key)) e.key: e.value,
-        for (final e in idMap.entries)
-          if (e.key.startsWith(_taskSlotPrefix))
-            e.key.substring(_taskSlotPrefix.length): e.value,
-      };
-      await prefs.setString(_taskEventIdsKey, jsonEncode(nextEvents));
       final calendar = ExternalCalendarService();
       calendar.markChanged(today);
       final next = LogicalDateHelper.addDays(today, 1);

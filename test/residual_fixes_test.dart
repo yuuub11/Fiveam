@@ -120,7 +120,8 @@ void main() {
     expect(d.description!.split('\n').first, 'Bring laptop');
     expect(d.description, contains('Fiveam Calendar Sync'));
 
-    await GoogleCalendarService().createOrUpdateSlotEvent(slot: _slot());
+    await GoogleCalendarService().createOrUpdateSlotEvent(
+        slot: _slot(), restore: true);
     expect(phone.created.last.location, isNull);
     expect(phone.created.last.description, isNot(contains('Bring laptop')));
   });

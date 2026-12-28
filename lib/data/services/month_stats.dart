@@ -132,8 +132,6 @@ class MonthStats {
         }(),
     };
     final hActive = <String, int>{for (final h in habits) h.id: 0};
-    final hRun = <String, int>{for (final h in habits) h.id: 0};
-    final hBest = <String, int>{for (final h in habits) h.id: 0};
     final todayU = utc(today);
     for (var d = 1; d <= days; d++) {
       final day = DateTime.utc(month.year, month.month, d);
@@ -158,22 +156,11 @@ class MonthStats {
                 false)) {
           continue;
         }
-        if (perPeriod(h) && !isDone) {
-          // Reset run on uncovered misses without penalizing daily rate denominator.
-          if (!habitsSvc.coveredDateKeysView(h.id).contains(key)) {
-            hRun[h.id] = 0;
-          }
-          continue;
-        }
+        if (perPeriod(h) && !isDone) continue;
         dayPossible++;
         if (isDone) {
           dayDone++;
           hActive[h.id] = hActive[h.id]! + 1;
-          final r = hRun[h.id]! + 1;
-          hRun[h.id] = r;
-          if (r > hBest[h.id]!) hBest[h.id] = r;
-        } else {
-          hRun[h.id] = 0;
         }
       }
       wdDone[day.weekday - 1] += dayDone;
@@ -209,7 +196,7 @@ class MonthStats {
         h.id: HabitMonthSummary(
           scores[h.id] ?? HabitScore.zero,
           hActive[h.id] ?? 0,
-          hBest[h.id] ?? 0,
+          habitsSvc.bestStreakInMonth(h.id, month),
         ),
     };
 

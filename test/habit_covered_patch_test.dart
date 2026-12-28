@@ -83,7 +83,6 @@ void main() {
     };
     expect(HabitsStorageService.coveredDaysOf(done, 3),
         {'2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06'});
-    // Month: 2 of 2 done by 2 Feb 2028 (leap year): 3..29 Feb covered.
     final feb = HabitsStorageService.coveredMonthDaysOf(
         {'2028-02-01', '2028-02-02', '2028-02-30'}, 2);
     expect(feb.length, 27);

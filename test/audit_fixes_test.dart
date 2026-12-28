@@ -72,22 +72,22 @@ void main() {
         '2026-11-16', '2026-11-18', '2026-11-20', //
         '2026-11-23', '2026-11-25', '2026-11-27',
       };
-      expect(HabitsStorageService.bestStreakOf(keys, [1, 3, 5], today), 6);
+      expect(HabitsStorageService.streaksOf(keys, [1, 3, 5], today).best, 6);
     });
 
     test('a missed habit day breaks the run; an undone today does not', () {
       final keys = {'2026-11-23', '2026-11-26'}; // Wednesday missed
-      expect(HabitsStorageService.bestStreakOf(keys, [1, 2, 3, 4, 5, 6, 7],
-          DateTime(2026, 11, 26)), 1);
+      expect(HabitsStorageService.streaksOf(keys, [1, 2, 3, 4, 5, 6, 7],
+          DateTime(2026, 11, 26)).best, 1);
       final run = {'2026-11-24', '2026-11-25', '2026-11-26'};
-      expect(HabitsStorageService.bestStreakOf(run, [1, 2, 3, 4, 5, 6, 7],
-          today), 3);
+      expect(HabitsStorageService.streaksOf(run, [1, 2, 3, 4, 5, 6, 7],
+          today).best, 3);
     });
 
     test('the daylight-saving day does not split a run', () {
       final keys = {'2026-03-28', '2026-03-29', '2026-03-30'};
-      expect(HabitsStorageService.bestStreakOf(keys, [1, 2, 3, 4, 5, 6, 7],
-          DateTime(2026, 3, 30)), 3);
+      expect(HabitsStorageService.streaksOf(keys, [1, 2, 3, 4, 5, 6, 7],
+          DateTime(2026, 3, 30)).best, 3);
     });
   });
 

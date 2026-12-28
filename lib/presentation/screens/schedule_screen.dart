@@ -753,6 +753,11 @@ class ScheduleScreenState extends State<ScheduleScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (!_isLoading)
+                    ?_copyNotice(
+                        empty: _selectedWeek == 3
+                            ? _exams.isEmpty
+                            : dayLessons.isEmpty),
                   if (_selectedWeek == 3) ...[
                     DfEnter(
                         index: 3,
@@ -997,6 +1002,50 @@ class ScheduleScreenState extends State<ScheduleScreen>
     );
   }
 
+  void _openKpiSite() => unawaited(launchUrl(
+        Uri.https('schedule.kpi.ua', _selectedWeek == 3 ? '/sessions' : '/',
+            {'groupId': _loadedGroupId}),
+        mode: LaunchMode.externalApplication,
+      ));
+
+  Widget? _copyNotice({required bool empty}) {
+    final exams = _selectedWeek == 3;
+    final missing = exams
+        ? _scheduleService.examsMissing(_loadedGroupId)
+        : _scheduleService.scheduleMissing(_loadedGroupId);
+    final copy = missing
+        ? null
+        : exams
+            ? _scheduleService.shownExamsCopy(_loadedGroupId)
+            : _scheduleService.shownCopy(_loadedGroupId);
+    if (copy == null && (!missing || empty)) return null;
+    final day = copy?.day;
+    final from = day == null
+        ? ''
+        : tr(' від ${day.day} ${DateNames.ukMonthsGen[day.month - 1]}',
+            ' of ${day.day} ${DateNames.enMonths[day.month - 1]}');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: DfBanner(
+        text: copy == null
+            ? tr(
+                '${kpiFailureReason()}. Тут лише те, що ви додали самі.',
+                '${kpiFailureReason()}. Only what you added yourself is here.',
+              )
+            : tr(
+                '${kpiFailureReason()}. Показано ${copy.builtIn ? 'вбудовану' : 'збережену'} копію$from, вона могла застаріти.',
+                '${kpiFailureReason()}. This is a ${copy.builtIn ? 'built-in' : 'saved'} copy$from; it may be out of date.',
+              ),
+        action: DfButton(
+          label: tr('Сайт КПІ', 'KPI site'),
+          small: true,
+          kind: DfButtonKind.secondary,
+          onTap: _openKpiSite,
+        ),
+      ),
+    );
+  }
+
   /// Empty because KPI did not answer, not because there are no classes.
   Widget _kpiFailed(String title) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1004,12 +1053,22 @@ class ScheduleScreenState extends State<ScheduleScreen>
           DfEmpty(
             svg: StudyOsSvgIcons.graduationCapSvg,
             title: title,
-            text: tr(
-              'КПІ не відповідає або немає інтернету. Спробуйте пізніше.',
-              'KPI is not responding or there is no internet. Try again later.',
-            ),
+            text: _scheduleService.refusedByKpi
+                ? tr(
+                    '${kpiFailureReason()}. Розклад можна подивитися на сайті КПІ, а пари й іспити додати вручну.',
+                    '${kpiFailureReason()}. See the schedule on the KPI website; you can add classes and exams by hand.',
+                  )
+                : tr(
+                    '${kpiFailureReason()}. Спробуйте пізніше.',
+                    '${kpiFailureReason()}. Try again later.',
+                  ),
           ),
           const SizedBox(height: 10),
+          DfButton(
+            label: tr('Відкрити сайт КПІ', 'Open the KPI website'),
+            onTap: _openKpiSite,
+          ),
+          const SizedBox(height: 8),
           DfButton(
             label: tr('Спробувати ще раз', 'Try again'),
             kind: DfButtonKind.secondary,

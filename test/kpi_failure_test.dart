@@ -3,6 +3,7 @@ import 'package:daily_tracker_app/core/utils/logical_date_helper.dart';
 import 'package:daily_tracker_app/data/services/kpi_schedule_service.dart';
 import 'package:daily_tracker_app/data/services/settings_service.dart';
 import 'package:daily_tracker_app/data/services/ui_prefs_service.dart';
+import 'package:daily_tracker_app/domain/models/planner_entities.dart';
 import 'package:daily_tracker_app/presentation/screens/schedule_screen.dart';
 import 'package:daily_tracker_app/presentation/screens/settings_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -142,6 +143,85 @@ void main() {
     await t.tap(find.text(tr('Спробувати ще раз', 'Try again')));
     await work(t);
     expect(find.text('Fizyka'), findsOneWidget);
+    await close(t);
+  });
+
+  test('403 is "no access", a network error is not', () async {
+    await kpi.fetchSchedule(groupId: '9005', forceRefresh: true);
+    expect(kpi.refusedByKpi, isTrue);
+    KpiScheduleService.httpForTest =
+        MockClient((_) async => throw http.ClientException('offline'));
+    await kpi.fetchSchedule(groupId: '9005', forceRefresh: true);
+    expect(kpi.refusedByKpi, isFalse);
+  });
+
+  test('the shown copy has its day; a new answer clears it', () async {
+    answer(200, _schedule);
+    await kpi.fetchSchedule(groupId: '9006', forceRefresh: true);
+    expect(kpi.shownCopy('9006'), isNull);
+    answer(403);
+    await kpi.fetchSchedule(groupId: '9006', forceRefresh: true);
+    final copy = kpi.shownCopy('9006')!;
+    expect(copy.builtIn, isFalse);
+    expect(DateTime.now().difference(copy.day!).inMinutes, 0);
+    answer(200, _schedule);
+    await kpi.fetchSchedule(groupId: '9006', forceRefresh: true);
+    expect(kpi.shownCopy('9006'), isNull);
+
+    answer(403);
+    await kpi.fetchSchedule(groupId: '6342', forceRefresh: true);
+    expect(kpi.shownCopy('6342')!.builtIn, isTrue);
+  });
+
+  test('a copy of a finished semester is not a free week', () async {
+    answer(
+        200,
+        '{"scheduleFirstWeek":[{"day":"Пн","pairs":[{"name":"Fizyka",'
+        '"time":"08:30:00","type":"Лек","dates":["2026-12-07"]}]}],'
+        '"scheduleSecondWeek":[]}');
+    await kpi.fetchSchedule(groupId: '9007', forceRefresh: true);
+    expect(kpi.scheduleMissing('9007'), isFalse);
+    LogicalDateHelper.clock = () => DateTime(2027, 2, 8, 12);
+    answer(403);
+    expect(await kpi.fetchSchedule(groupId: '9007', forceRefresh: true),
+        isEmpty);
+    expect(kpi.scheduleMissing('9007'), isTrue);
+  });
+
+  testWidgets('own classes do not hide that the schedule did not load',
+      (t) async {
+    await t.runAsync(() async {
+      await saveGroup('ІО-61', '6346');
+      for (final week in [1, 2]) {
+        await kpi.addCustomLesson(KpiLesson(
+            id: 'own$week',
+            name: 'Own class',
+            type: 'Лек',
+            time: '08:30',
+            endTime: '10:05',
+            dates: const [],
+            day: 'Понеділок',
+            week: week));
+      }
+    });
+    await t.pumpWidget(MaterialApp(
+        home: ScheduleScreen(onOpenSettings: ([_]) {}, onOpenVoice: () {})));
+    await work(t);
+    expect(find.text('Own class'), findsOneWidget);
+    expect(find.textContaining(tr('додали самі', 'added yourself')),
+        findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('the KPI tab says that it shows a built-in copy', (t) async {
+    await t.runAsync(() => saveGroup('МА-62', '6342'));
+    await t.pumpWidget(MaterialApp(
+        home: ScheduleScreen(onOpenSettings: ([_]) {}, onOpenVoice: () {})));
+    await work(t);
+    expect(find.textContaining(tr('вбудовану копію', 'built-in copy')),
+        findsOneWidget);
+    expect(find.textContaining(tr('закрив доступ', 'closed the schedule')),
+        findsOneWidget);
     await close(t);
   });
 }
