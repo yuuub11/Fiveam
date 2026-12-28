@@ -147,6 +147,63 @@ void main() {
     expect(t.takeException(), isNull);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
+  testWidgets('a sheet dragged to the bottom and back still works', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showDfSheet<void>(
+            context,
+            builder: (_) =>
+                const DfSheetBody(children: [SizedBox(height: 400)]),
+          ),
+          child: const Text('open'),
+        ),
+      ),
+    ));
+    await t.tap(find.text('open'));
+    await t.pump();
+    await pumpFor(t, 640);
+    final sheet = find.byType(DfSheetBody);
+    final drag = await t.startGesture(t.getTopLeft(sheet) + const Offset(195, 12));
+    await drag.moveBy(const Offset(0, 40));
+    await drag.moveBy(const Offset(0, 900));
+    await pumpFor(t, 64);
+    await drag.moveBy(const Offset(0, -930));
+    await pumpFor(t, 64);
+    await drag.up();
+    await pumpFor(t, 640);
+    expect(t.takeException(), isNull);
+    expect(t.getBottomLeft(sheet).dy, closeTo(844, 1));
+    await t.drag(sheet, const Offset(0, 420));
+    await pumpFor(t, 800);
+    expect(sheet, findsNothing);
+    expect(t.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('a hovered tab can become the chosen one', (t) async {
+    var hover = true;
+    late StateSetter set;
+    await t.pumpWidget(MaterialApp(
+      home: StatefulBuilder(builder: (_, s) {
+        set = s;
+        return DfPressable(
+            hover: hover, onTap: () {}, child: const Text('tab'));
+      }),
+    ));
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: t.getCenter(find.text('tab')));
+    await t.pump();
+    set(() => hover = false);
+    await t.pump();
+    set(() => hover = true);
+    await t.pump();
+    expect(t.takeException(), isNull);
+    await mouse.removePointer();
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets('a field that the user chose keeps the keyboard', (t) async {
     final first = TextEditingController(), second = TextEditingController();
     addTearDown(first.dispose);

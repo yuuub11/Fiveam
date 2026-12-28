@@ -216,16 +216,24 @@ class _NoSkipVsync implements TickerProvider {
   }
 }
 
-AnimationController _sheetController() {
-  final controller = BottomSheet.createAnimationController(
-    const _NoSkipVsync(),
-    sheetAnimationStyle: AppTheme.sheetAnimation,
-  );
-  controller.addStatusListener((status) {
-    if (status != AnimationStatus.dismissed) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) => controller.dispose());
-  });
-  return controller;
+class _SheetMotion extends StatefulWidget {
+  final AnimationController controller;
+  final Widget child;
+  const _SheetMotion({required this.controller, required this.child});
+
+  @override
+  State<_SheetMotion> createState() => _SheetMotionState();
+}
+
+class _SheetMotionState extends State<_SheetMotion> {
+  @override
+  void dispose() {
+    widget.controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 Future<T?> showDfSheet<T>(BuildContext context,
@@ -252,14 +260,19 @@ Future<T?> showDfSheet<T>(BuildContext context,
       },
     );
   }
+  final controller = BottomSheet.createAnimationController(
+    const _NoSkipVsync(),
+    sheetAnimationStyle: AppTheme.sheetAnimation,
+  );
+  final sheet = _SheetMotion(controller: controller, child: content);
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     barrierColor: AppTheme.scrim,
     sheetAnimationStyle: AppTheme.sheetAnimation,
-    transitionAnimationController: _sheetController(),
-    builder: (_) => content,
+    transitionAnimationController: controller,
+    builder: (_) => sheet,
   );
 }
 
