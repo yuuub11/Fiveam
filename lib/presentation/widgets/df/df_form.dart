@@ -22,7 +22,7 @@ class DfLabeled extends StatelessWidget {
         );
 }
 
-class DfField extends StatelessWidget {
+class DfField extends StatefulWidget {
   final TextEditingController controller;
   final String? label;
   final String? hint;
@@ -51,24 +51,66 @@ class DfField extends StatelessWidget {
   });
 
   @override
+  State<DfField> createState() => _DfFieldState();
+}
+
+class _DfFieldState extends State<DfField> {
+  late final _focus = FocusNode();
+  late bool _waits = widget.autofocus && DfPressable.touch;
+  Animation<double>? _opening;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_waits || _opening != null) return;
+    final opening = ModalRoute.of(context)?.animation;
+    if (opening == null || opening.isCompleted) {
+      _waits = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _askFocus());
+      return;
+    }
+    _opening = opening..addStatusListener(_onOpening);
+  }
+
+  void _onOpening(AnimationStatus status) {
+    if (status != AnimationStatus.completed) return;
+    _opening?.removeStatusListener(_onOpening);
+    _waits = false;
+    _askFocus();
+  }
+
+  void _askFocus() {
+    if (!mounted || FocusScope.of(context).focusedChild != null) return;
+    _focus.requestFocus();
+  }
+
+  @override
+  void dispose() {
+    _opening?.removeStatusListener(_onOpening);
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => DfLabeled(
-    label,
+    widget.label,
     child: TextField(
-      controller: controller,
-      minLines: minLines,
-      maxLines: maxLines,
-      maxLength: maxLength,
-      autofocus: autofocus,
-      enabled: enabled,
-      keyboardType: keyboardType,
+      controller: widget.controller,
+      minLines: widget.minLines,
+      maxLines: widget.maxLines,
+      maxLength: widget.maxLength,
+      focusNode: _focus,
+      autofocus: widget.autofocus && !DfPressable.touch,
+      enabled: widget.enabled,
+      keyboardType: widget.keyboardType,
       style: TextStyle(color: AppTheme.text, fontSize: 16),
       decoration: InputDecoration(
-        hintText: hint,
+        hintText: widget.hint,
         hintMaxLines: 1,
-        suffixText: suffixText,
+        suffixText: widget.suffixText,
         filled: true,
         fillColor: AppTheme.surface,
-        suffixIcon: paste
+        suffixIcon: widget.paste
             ? DfIconButton(
                 svg: StudyOsSvgIcons.pasteSvg,
                 small: true,
@@ -77,7 +119,7 @@ class DfField extends StatelessWidget {
                   final clip = await Clipboard.getData(Clipboard.kTextPlain);
                   final t = clip?.text?.trim() ?? '';
                   if (t.isEmpty || !context.mounted) return;
-                  controller.text = t;
+                  widget.controller.text = t;
                 },
               )
             : null,

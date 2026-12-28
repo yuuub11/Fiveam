@@ -732,7 +732,7 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
       ),
       home: SignInGate(
         enabled: kIsWeb && AppConfig.hasSupabaseConfig,
-        child: WelcomeGate(child: _home),
+        child: DfStillUnderSheet(child: WelcomeGate(child: _home)),
       ),
     );
   }

@@ -67,7 +67,7 @@ class DfPressable extends StatefulWidget {
     this.minTouch = 0,
   });
 
-  static bool get _touch =>
+  static bool get touch =>
       defaultTargetPlatform == TargetPlatform.android ||
       defaultTargetPlatform == TargetPlatform.iOS;
 
@@ -98,7 +98,7 @@ class _DfPressableState extends State<DfPressable>
     _drive(_pressC, _down && _enabled, AppMotion.press,
         () => _pressC = AnimationController(vsync: this));
     _drive(_hoverC, (widget.hover && _hover || _focused) && _enabled,
-        AppMotion.fast, () => _hoverC = AnimationController(vsync: this));
+        Duration.zero, () => _hoverC = AnimationController(vsync: this));
     if (hadPress != (_pressC != null) || hadHover != (_hoverC != null)) {
       setState(() {});
     }
@@ -157,7 +157,8 @@ class _DfPressableState extends State<DfPressable>
           .drive(Tween<double>(begin: 1, end: widget.scale)),
       child: child,
     );
-    if (widget.minTouch > 0 && DfPressable._touch) {
+    if (!DfPressable.touch) child = RepaintBoundary(child: child);
+    if (widget.minTouch > 0 && DfPressable.touch) {
       child = ConstrainedBox(
         constraints: BoxConstraints(
             minWidth: widget.minTouch, minHeight: widget.minTouch),

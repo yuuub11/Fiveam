@@ -268,8 +268,13 @@ class _DfSwipeDoneState extends State<DfSwipeDone> {
     }
     if (!w.enabled) return w.child;
     final c = w.color ?? AppTheme.success;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(w.radius),
+    return ValueListenableBuilder<bool>(
+      valueListenable: _moved,
+      builder: (_, moved, row) => ClipRRect(
+        clipBehavior: moved ? Clip.antiAlias : Clip.none,
+        borderRadius: BorderRadius.circular(w.radius),
+        child: row,
+      ),
       child: Stack(
         fit: StackFit.passthrough,
         children: [
