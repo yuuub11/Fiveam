@@ -2,7 +2,7 @@ class ThingNumbers {
   ThingNumbers._(this.text, this._kept);
 
   final String text;
-  final List<({String number, bool aside})> _kept;
+  final List<({String number, String name, bool aside})> _kept;
 
   static const _letters = 'бвгґджзклмнпрстфхцч';
   static const _one = r'\d+(?:\.\d+)*(?:\(\d+\))?';
@@ -29,10 +29,10 @@ class ThingNumbers {
   static final _several = RegExp(r'[.(]|\d\D+\d');
 
   static ThingNumbers hide(String text, {bool withName = false}) {
-    final kept = <({String number, bool aside})>[];
-    String word(String number, {bool aside = false}) {
+    final kept = <({String number, String name, bool aside})>[];
+    String word(String number, {String name = '', bool aside = false}) {
       if (kept.length >= _letters.length) return number;
-      kept.add((number: number, aside: aside));
+      kept.add((number: number, name: name, aside: aside));
       return 'щжщ${_letters[kept.length - 1]}';
     }
 
@@ -47,10 +47,21 @@ class ThingNumbers {
       }
       final head = m[0]!.substring(0, m[0]!.length - list.length);
       return '$head${head.endsWith(' ') ? '' : ' '}'
-          '${word(list, aside: named)}';
+          '${word(list, name: head.trim(), aside: named)}';
     });
     out = out.replaceAllMapped(_bracketed, (m) => word(m[0]!));
     return ThingNumbers._(out, kept);
+  }
+
+  static String _tidy(String s) => s
+      .replaceAll(RegExp(r'\s*№\s*(?=\s|$)'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .replaceAll(RegExp(r'\s+(?=[,.])'), '')
+      .trim();
+
+  static String without(String title, String number) {
+    final short = _tidy(title.replaceAll(number, ' '));
+    return short.isEmpty ? title : short;
   }
 
   bool get isEmpty => _kept.isEmpty;
@@ -72,13 +83,14 @@ class ThingNumbers {
       if (out == title || out.isEmpty) return (title: out, aside: null);
       return (title: out[0].toUpperCase() + out.substring(1), aside: null);
     }
-    return (
-      title: out
-          .replaceAll(RegExp(r'\s*№\s*(?=\s|$)'), ' ')
-          .replaceAll(RegExp(r'\s+'), ' ')
-          .replaceAll(RegExp(r'\s+(?=[,.])'), '')
-          .trim(),
-      aside: aside.join(', '),
-    );
+    final short = _tidy(out);
+    if (!short.contains(RegExp(r'\p{L}', unicode: true))) {
+      final full = [
+        for (final k in _kept)
+          if (k.aside) '${k.name} ${k.number}',
+      ].join(', ');
+      return (title: full[0].toUpperCase() + full.substring(1), aside: null);
+    }
+    return (title: short, aside: aside.join(', '));
   }
 }

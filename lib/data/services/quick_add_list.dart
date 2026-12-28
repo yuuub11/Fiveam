@@ -11,6 +11,7 @@ class QuickAddList {
 
   static final _number = RegExp(r'^\s*(\d{1,2})[.)]\s*(?!\d)(?=\S)');
   static final _bullet = RegExp(r'^\s*[-–—•*▪]\s+(?=\S)');
+  static final _emptyMark = RegExp(r'^\s*(?:\d{1,2}[.)]|[-–—•*▪])\s*$');
   static final _wordStart = RegExp(r'\p{L}', unicode: true);
   static final _digit = RegExp(r'\d');
   static final _edges = RegExp(r'^[\s,;:.\-–—]+|[\s,;:\-–—]+$');
@@ -40,7 +41,7 @@ class QuickAddList {
   static List<_Group>? _lines(String text) {
     final lines = [
       for (final l in text.split(RegExp(r'[\r\n]+')))
-        if (l.trim().isNotEmpty) l.trim(),
+        if (l.trim().isNotEmpty && !_emptyMark.hasMatch(l)) l.trim(),
     ];
     final marked =
         lines.where((l) => _number.hasMatch(l) || _bullet.hasMatch(l)).length;
@@ -102,13 +103,13 @@ class QuickAddList {
     }
     if (group.items.isEmpty) return null;
     var tail = flat.substring(from).trim();
-    if (head.isEmpty) {
+    if (group._subjectOf(head) == null) {
       final cut = tail.lastIndexOf(' ');
       final word = tail.substring(cut + 1);
       if (cut > 0 &&
           _nominative.hasMatch(word) &&
           tail.substring(0, cut).contains(' ')) {
-        group.header = word;
+        group.header = '$head $word'.trim();
         tail = tail.substring(0, cut);
       }
     }
@@ -195,7 +196,13 @@ class _Group {
   List<GeminiParsedItem> parse(String uiLang) {
     final subject = header.isEmpty ? null : _subjectOf(header);
     final when = header.isEmpty ? null : _when(header);
-    final out = <GeminiParsedItem>[];
+    final out = <GeminiParsedItem>[
+      if (subject == null &&
+          when == null &&
+          !header.endsWith(':') &&
+          FastUkrainianVoiceParser.hasVerb(header))
+        ...FastUkrainianVoiceParser.parse(header, targetLanguage: uiLang),
+    ];
     for (final text in items) {
       final dated = when != null && _when(text) == null ? '$when $text' : text;
       var item = FastUkrainianVoiceParser.parseOne(dated, uiLang) ??

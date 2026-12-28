@@ -91,6 +91,7 @@ class GeminiVoiceService {
   /// whole budget.
   static const _textTimeout = Duration(seconds: 8);
   static const _textBudget = Duration(seconds: 16);
+  static const _ownModelTimeout = Duration(seconds: 15);
 
   @visibleForTesting
   static (Duration model, Duration all) textWait(int length) {
@@ -406,7 +407,7 @@ class GeminiVoiceService {
                     transcript,
                     targetUiLang: uiLang,
                   )
-                : explicitEmpty
+                : explicitEmpty && QuickAddList.read(transcript) == null
                     ? const <GeminiParsedItem>[]
                     : parseOfflineUkrainian(transcript, targetUiLang: uiLang);
             return (transcript: transcript, items: items);
@@ -717,8 +718,11 @@ class GeminiVoiceService {
       override: SettingsService().cachedSettings.customAiModel,
     ));
     final textOnly = !prompt.any((p) => p.containsKey('inline_data'));
-    final (modelWait, textBudget) = textWait(typedLength);
-    final budget = textOnly ? textBudget : _aiBudget;
+    final (shortWait, textBudget) = textWait(typedLength);
+    final ownModel =
+        (SettingsService().cachedSettings.customAiModel ?? '').trim().isNotEmpty;
+    final budget = textOnly && !ownModel ? textBudget : _aiBudget;
+    final modelWait = ownModel ? _ownModelTimeout : shortWait;
 
     dynamic lastError;
     // All models together get one budget: 4 slow models must not keep the
@@ -1038,6 +1042,8 @@ ${VoiceRules.promptRules(now: now)}''';
               decoded['items'] is List &&
               (decoded['items'] as List).isEmpty);
       if (parsed.isEmpty) {
+        final list = QuickAddList.read(transcript);
+        if (list != null) return list.parse(uiLang);
         if (explicitEmpty) return const [];
         lastAiError = Exception('unusable AI answer');
         return parseOfflineUkrainian(transcript, targetUiLang: uiLang);
@@ -1214,9 +1220,11 @@ ${VoiceRules.promptRules(now: now)}''';
 
       final number = localMatch?.description;
       if (number != null &&
-          (item.description ?? '').trim().isEmpty &&
-          localMatch!.title.isNotEmpty) {
-        item = item.copyWith(title: localMatch.title, description: number);
+          (item.description ?? '').trim().isEmpty) {
+        item = item.copyWith(
+          title: ThingNumbers.without(item.title, number),
+          description: number,
+        );
       }
 
       // "хліб купити о 18 забрати сина": the AI gave 18:00 to the other

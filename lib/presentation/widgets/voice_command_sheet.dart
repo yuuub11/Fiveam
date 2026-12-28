@@ -60,6 +60,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
 
   bool _isLoading = false;
   int _textRun = 0;
+  String _sentText = '';
   Timer? _slowTimer;
   bool _aiIsSlow = false;
   bool _isStarting = false;
@@ -602,6 +603,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     // rougher local cards first.
     setState(() => _errorMessage = null);
     final run = ++_textRun;
+    _sentText = text;
     _slowTimer?.cancel();
     _slowTimer = Timer(const Duration(seconds: 3), () {
       if (mounted && run == _textRun) setState(() => _aiIsSlow = true);
@@ -654,7 +656,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
       _stopWaiting();
       _isLoading = false;
       _setExtractedItems(GeminiVoiceService.parseOfflineUkrainian(
-        _inputController.text.trim(),
+        _sentText,
         targetUiLang:
             SettingsService().cachedSettings.resolvedVoiceOutputLanguage,
       ));

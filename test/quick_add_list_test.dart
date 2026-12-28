@@ -177,4 +177,29 @@ void main() {
     expect(FastUkrainianVoiceParser.parse('лаба 5 о 10 завтра').single.scheduledTime,
         DateTime(2026, 12, 29, 10));
   });
+
+  test('nothing around the list is lost', () {
+    expect(run('купити хліб\n1. ЛР 6\n2. ЛР 7').map((i) => i.title),
+        ['Купити хліб', 'ЛР 6', 'ЛР 7']);
+    expect(run('1. ЛР 6\n2. ЛР 7\n3.\nхімія').map((i) => (i.title, i.subjectName)),
+        [('ЛР 6', 'Хімія'), ('ЛР 7', 'Хімія')]);
+    expect(run('завдання: 1. ЛР 5 2. ЛР 6 фізика').map((i) => (i.title, i.subjectName)),
+        [('ЛР 5', 'Загальна фізика'), ('ЛР 6', 'Загальна фізика')]);
+    expect(run('на завтра: 1. ЛР 5 2. ЛР 6 фізика').map((i) => (i.deadline!.day, i.subjectName)),
+        [(29, 'Загальна фізика'), (29, 'Загальна фізика')]);
+  });
+
+  test('a task that is only a number keeps its name', () {
+    final item = run('завтра задача 5.12').single;
+    expect((item.title, item.description), ('Задача 5.12', null));
+    expect(item.deadline!.day, 29);
+  });
+
+  test('an AI title in another language stays', () {
+    final item = GeminiVoiceService.enforceRoutingGuard([
+      GeminiParsedItem(type: 'task', title: 'Solve problem 5.12 (розвʼязати)', logicalDate: '2026-12-28'),
+    ], 'розвʼязати задачу 5.12', targetUiLang: 'en').single;
+    expect(item.title, contains('Solve problem'));
+    expect(item.description, '5.12');
+  });
 }
