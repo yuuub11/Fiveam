@@ -1,6 +1,12 @@
+import 'dart:async';
+
+import 'package:daily_tracker_app/data/services/ai_consent.dart';
+import 'package:daily_tracker_app/data/services/gemini_voice_service.dart';
 import 'package:daily_tracker_app/data/services/settings_service.dart';
 import 'package:daily_tracker_app/presentation/widgets/voice_command_sheet.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -29,8 +35,8 @@ void main() {
     await setKey(t, '');
     var opened = 0;
     await pumpSheet(t, () => opened++);
-    expect(find.textContaining('Додайте ключ ШІ'), findsOneWidget);
-    await t.tap(find.text('Додати ключ'));
+    expect(find.textContaining('потрібен ключ ШІ'), findsOneWidget);
+    await t.tap(find.text('Додати ключ ШІ'));
     expect(opened, 1);
   });
 
@@ -38,7 +44,29 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await setKey(t, 'gsk_test');
     await pumpSheet(t, () {});
-    expect(find.textContaining('Додайте ключ ШІ'), findsNothing);
-    expect(find.text('Додати ключ'), findsNothing);
+    expect(find.textContaining('потрібен ключ ШІ'), findsNothing);
+    expect(find.text('Додати ключ ШІ'), findsNothing);
+  });
+
+  testWidgets('a slow AI: one tap shows the local result', (t) async {
+    SharedPreferences.setMockInitialValues({...AiConsent.allForTest});
+    final late = Completer<http.Response>();
+    GeminiVoiceService.httpForTest = MockClient((_) => late.future);
+    addTearDown(() => GeminiVoiceService.httpForTest = null);
+    await setKey(t, 'AIzaSlowSheet');
+    await pumpSheet(t, () {});
+    await t.enterText(find.byType(TextField).first, 'купити хліб');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('Показати без ШІ'), findsNothing);
+    await t.pump(const Duration(seconds: 3));
+    await t.tap(find.text('Показати без ШІ'));
+    await t.pump();
+    expect(find.text('Купити хліб'), findsOneWidget);
+    expect(find.text('Показати без ШІ'), findsNothing);
+
+    late.complete(http.Response('error', 500));
+    await t.pump(const Duration(seconds: 30));
+    expect(find.text('Купити хліб'), findsOneWidget);
   });
 }

@@ -59,6 +59,9 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
   late final FormDraft _draft;
 
   bool _isLoading = false;
+  int _textRun = 0;
+  Timer? _slowTimer;
+  bool _aiIsSlow = false;
   bool _isStarting = false;
   String? _errorMessage;
   List<GeminiParsedItem> _extractedItems = [];
@@ -189,6 +192,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
   @override
   void dispose() {
     _life.dispose();
+    _slowTimer?.cancel();
     _draft.close();
     // The answer has nowhere to go: no quota and no upload for nothing.
     GeminiVoiceService.cancelRequests();
@@ -597,8 +601,11 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     // With AI: show only its result (a loading state meanwhile), not the
     // rougher local cards first.
     setState(() => _errorMessage = null);
-
-    // 2. AI refinement (Groq LLaMA 3.3 or Gemini 2.5 Flash)
+    final run = ++_textRun;
+    _slowTimer?.cancel();
+    _slowTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted && run == _textRun) setState(() => _aiIsSlow = true);
+    });
 
     try {
       final geminiService = GeminiVoiceService(apiKey: apiKey);
@@ -607,7 +614,8 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
         targetUiLanguage: outLang,
       );
 
-      if (mounted) {
+      if (mounted && run == _textRun) {
+        _stopWaiting();
         _tellAiFallback(geminiService);
         setState(() {
           // The service already falls back to the local parser when the AI
@@ -618,8 +626,10 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
         });
       }
     } catch (e) {
+      if (run != _textRun) return;
       ErrorLog.note('AI REFINEMENT FAILED, USING LOCAL ITEMS', e);
       if (mounted) {
+        _stopWaiting();
         AppToast.showInfo(
             context,
             tr('ШІ не відповів, текст розібрано на пристрої.',
@@ -630,6 +640,25 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
         });
       }
     }
+  }
+
+  void _stopWaiting() {
+    _slowTimer?.cancel();
+    _aiIsSlow = false;
+  }
+
+  void _useLocalResult() {
+    _textRun++;
+    GeminiVoiceService.cancelRequests();
+    setState(() {
+      _stopWaiting();
+      _isLoading = false;
+      _setExtractedItems(GeminiVoiceService.parseOfflineUkrainian(
+        _inputController.text.trim(),
+        targetUiLang:
+            SettingsService().cachedSettings.resolvedVoiceOutputLanguage,
+      ));
+    });
   }
 
   /// The sheet closes at once; an app that closes now waits for the save.
@@ -832,6 +861,60 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     }
   }
 
+  Widget _keyHint() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppTheme.accentSoft,
+        borderRadius: BorderRadius.circular(AppTheme.rCtl),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              StudyOsSvgIcons.icon(
+                StudyOsSvgIcons.micSvg,
+                size: 18,
+                color: AppTheme.primaryAccent,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  kIsWeb
+                      ? tr('У браузері голос працює лише з ключем ШІ',
+                          'In the browser, voice needs an AI key')
+                      : tr('Для голосу потрібен ключ ШІ',
+                          'Voice needs an AI key'),
+                  style: TextStyle(
+                    color: AppTheme.text,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            tr(
+              'З ключем Groq, Gemini або OpenAI текст теж розбирається точніше. Писати можна й без ключа.',
+              'A Groq, Gemini or OpenAI key also makes text parsing more accurate. You can type without a key.',
+            ),
+            style: TextStyle(color: AppTheme.text2, fontSize: 13, height: 1.35),
+          ),
+          if (widget.onOpenAiSettings != null) ...[
+            const SizedBox(height: 12),
+            DfButton(
+              label: tr('Додати ключ ШІ', 'Add an AI key'),
+              onTap: widget.onOpenAiSettings,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return DfSheetBody(
@@ -877,24 +960,8 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
             ),
             const SizedBox(height: 14),
 
-            // No AI key: say what it gives; typed text still works.
             if (_apiKey.isEmpty && !_isRecording) ...[
-              Text(
-                tr(
-                  'Додайте ключ ШІ в налаштуваннях: увімкнеться голос і точніший розбір. Зараз можна писати текстом.',
-                  'Add an AI key in Settings to turn on voice and more accurate parsing. For now you can type.',
-                ),
-                style: TextStyle(color: AppTheme.text2, fontSize: 13, height: 1.35),
-              ),
-              if (widget.onOpenAiSettings != null) ...[
-                const SizedBox(height: 8),
-                DfButton(
-                  kind: DfButtonKind.secondary,
-                  small: true,
-                  label: tr('Додати ключ', 'Add key'),
-                  onTap: widget.onOpenAiSettings,
-                ),
-              ],
+              _keyHint(),
               const SizedBox(height: 12),
             ],
 
@@ -1058,6 +1125,25 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
               Text(
                 _errorMessage!,
                 style: TextStyle(color: AppTheme.danger, fontSize: 12),
+              ),
+            ],
+            if (_isLoading && _aiIsSlow) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      tr('ШІ ще думає…', 'The AI is still thinking…'),
+                      style: TextStyle(color: AppTheme.text2, fontSize: 13),
+                    ),
+                  ),
+                  DfButton(
+                    kind: DfButtonKind.secondary,
+                    small: true,
+                    label: tr('Показати без ШІ', 'Show without AI'),
+                    onTap: _useLocalResult,
+                  ),
+                ],
               ),
             ],
             if (_failedVoice != null && !_isLoading && !_isRecording) ...[
