@@ -63,6 +63,7 @@ import 'core/utils/color_hex.dart';
 import 'core/utils/server_clock.dart';
 import 'core/utils/error_log.dart';
 import 'data/services/corrupt_copy.dart';
+import 'data/services/window_tray.dart';
 
 Future<void> _alarmsStarted = Future<void>.value();
 
@@ -364,6 +365,7 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
     _langSig = SettingsService().cachedSettings.language;
     setHtmlLang(_langSig);
     unawaited(_rememberLaunchTheme());
+    unawaited(WindowTray.setUp());
     unawaited(VoiceRecordings.cleanOld());
     WidgetsBinding.instance.addObserver(this);
     SettingsService().addListener(_onSettingsUpdate);
@@ -629,6 +631,7 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
     final sig = '${AppTheme.resolvedPaletteId}/${AppTheme.effectiveAccentId}';
     final lang = SettingsService().cachedSettings.language;
     setHtmlLang(lang);
+    if (lang != _langSig) unawaited(WindowTray.setUp());
     if (sig != _themeSig) {
       _themeSig = sig;
       _langSig = lang;

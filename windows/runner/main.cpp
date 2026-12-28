@@ -19,6 +19,12 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
         ::ShowWindow(running, SW_RESTORE);
       }
       ::SetForegroundWindow(running);
+    } else if (running != nullptr) {
+      DWORD process = 0;
+      ::GetWindowThreadProcessId(running, &process);
+      ::AllowSetForegroundWindow(process);
+      ::PostMessageW(running, ::RegisterWindowMessageW(L"Fiveam.ShowWindow"),
+                     0, 0);
     }
     ::CloseHandle(single_instance);
     return EXIT_SUCCESS;
