@@ -45,6 +45,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - run: python3 tool/test_code_rules.py
+      - run: python3 tool/code_rules.py check
       # cache: true keeps both the Flutter SDK and the pub cache.
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:

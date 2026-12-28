@@ -1,4 +1,3 @@
-/// Runs [task] for every item, at most [limit] at the same time.
 Future<void> runLimited<T>(
     Iterable<T> items, int limit, Future<void> Function(T) task) async {
   final it = items.iterator;

@@ -2,18 +2,12 @@ import '../../data/services/ui_prefs_service.dart';
 import '../../data/services/settings_service.dart';
 import 'date_names.dart';
 
-/// Fast top-level bilingual selector reading cached language ('uk' or 'en').
-/// Zero async overhead; safe inside any Widget.build() or model helper.
 String tr(String uk, String en) {
   return SettingsService().cachedSettings.language == 'en' ? en : uk;
 }
 
-/// Ukrainian word for "days" after [n]: 1, 21 день; 2-4, 22-24 дні;
-/// 0, 5-20, 25-30 днів (11-14 are always днів).
 String ukDaysWord(int n) => ukPlural(n, 'день', 'дні', 'днів');
 
-/// The Ukrainian word form after [n]: [one] for 1, 21, 31…; [few] for
-/// 2-4, 22-24…; [many] for 0, 5-20, 25-30… (11-14 always take [many]).
 String ukPlural(int n, String one, String few, String many) {
   final a = n.abs(), last = a % 10, last2 = a % 100;
   if (last == 1 && last2 != 11) return one;
@@ -21,20 +15,16 @@ String ukPlural(int n, String one, String few, String many) {
   return many;
 }
 
-/// The English word form after [n]: [one] for 1, else [other].
 String enPlural(int n, String one, String other) => n.abs() == 1 ? one : other;
 
-/// "[n] днів" / "[n] days" with the right word form.
 String daysCount(int n) =>
     tr('$n ${ukDaysWord(n)}', '$n ${n.abs() == 1 ? 'day' : 'days'}');
 
-/// Centralized bilingual string catalog and formatters across all screens.
 class AppStrings {
   AppStrings._();
 
   static bool get isEn => SettingsService().cachedSettings.language == 'en';
 
-  // ── Common / Shared Actions ──────────────────────────────────────────────
   static String get settings => tr('Налаштування', 'Settings');
   static String get cancel => tr('Скасувати', 'Cancel');
   static String get save => tr('Зберегти', 'Save');
@@ -59,9 +49,7 @@ class AppStrings {
   static String shortMonth(int month) =>
       month >= 1 && month <= 12 ? DateNames.monthShort(month) : '';
 
-  // ── main.dart (Navigation & Voice Apply Summary) ─────────────────────────
   static String get navPlan => tr('План', 'Plan');
-  /// The user can rename this tab (Settings → Personalization → Tabs).
   static String get navKpi => UiPrefsService().kpiTabName.isNotEmpty
       ? UiPrefsService().kpiTabName
       : tr('КПІ', 'KPI');
@@ -98,12 +86,10 @@ class AppStrings {
   static String get freeDayJoke =>
       tr('Викладачі сумують. Мабуть.', 'The professors miss you. Probably.');
 
-  // ── HabitsScreen ─────────────────────────────────────────────────────────
   static String get habitsTitle => tr('Звички', 'Habits');
 
   static String get startSession => tr('Почати сесію', 'Start session');
   static String get emergencyExit => tr('Екстрений вихід', 'Emergency Exit');
-
 
   static String get windowGroup =>
       tr('Група та розклад КПІ', 'KPI group & schedule');
@@ -120,7 +106,6 @@ class AppStrings {
   static String get windowArchivedHabits =>
       tr('Архів звичок', 'Archived Habits');
 
-  // ── VoiceCommandSheet & ThemePickerPanel ─────────────────────────────────
   static String get quickAddTitle => tr('Швидке додавання', 'Quick Add');
   static String get sendTextToAi =>
       tr('Надіслати текст в ШІ', 'Send text to AI');
@@ -135,7 +120,6 @@ class AppStrings {
   static String get addToTasks => tr('Додати в задачі', 'Add to Tasks');
   static String get saveAll => tr('Зберегти все', 'Save all');
 
-  // ── Additional Screen Getters ────────────────────────────────────────────
   static String get minutesShort => tr('хв', 'min');
 
   static String get screenLockedNotice => tr(

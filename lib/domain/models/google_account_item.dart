@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 
-/// Represents a Google Account available on device or remembered by the user.
 @immutable
 class GoogleAccountItem {
   final String email;
@@ -13,7 +12,6 @@ class GoogleAccountItem {
     this.isDeviceAccount = false,
   });
 
-  /// The primary initial letter to render inside the Google-style avatar circle
   String get initialLetter {
     final name = displayName.trim();
     if (name.isNotEmpty) {
@@ -26,7 +24,6 @@ class GoogleAccountItem {
     return 'G';
   }
 
-  /// Clean display name, falling back to email user prefix
   String get resolvedDisplayName {
     if (displayName.trim().isNotEmpty &&
         displayName.trim().toLowerCase() != email.trim().toLowerCase()) {

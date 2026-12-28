@@ -902,7 +902,9 @@ class _SqliteBackend extends _RowBackend {
     try {
       db.execute('vacuum');
       db.execute('pragma wal_checkpoint(truncate)');
-    } catch (_) {}
+    } catch (e) {
+      ErrorLog.note('DB VACUUM', e);
+    }
   }
 
   /// Runs [body] in one transaction. `begin` is inside the try, so a busy
@@ -920,7 +922,9 @@ class _SqliteBackend extends _RowBackend {
       if (open) {
         try {
           db.execute('rollback');
-        } catch (_) {}
+        } catch (e) {
+          ErrorLog.note('DB ROLLBACK', e);
+        }
       }
       rethrow;
     }

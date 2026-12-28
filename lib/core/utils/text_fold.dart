@@ -1,5 +1,3 @@
-/// Letters typed as a base letter and a separate mark (some keyboards,
-/// macOS, speech to text) become one letter: "и" + "̆" is "й".
 String composeLetters(String s) {
   if (!_marks.hasMatch(s)) return s;
   return s.replaceAllMapped(_pair, (m) => _composed[m[0]] ?? m[0]!);
@@ -18,13 +16,11 @@ const _composed = {
 
 final _apostrophes = RegExp('[\u2019\u02BC\u2018\u0060\u00B4]');
 
-/// Text for a search: any case, any apostrophe, no outer spaces.
 String searchKey(String s) =>
     composeLetters(s).toLowerCase().replaceAll(_apostrophes, "'").trim();
 
 const _ukAlphabet = 'абвгґдеєжзиіїйклмнопрстуфхцчшщьюя';
 
-/// Compares by the Ukrainian alphabet, any case. Latin and digits go first.
 int compareUk(String a, String b) {
   final x = searchKey(a), y = searchKey(b);
   final n = x.length < y.length ? x.length : y.length;
