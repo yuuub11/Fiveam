@@ -771,6 +771,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
                     ),
                     DfEnter(index: 4, child: animated(lessons())),
                   ],
+                  if (_loadedGroupId.isNotEmpty) _sourceLink(),
                 ],
               ),
             ),
@@ -969,6 +970,16 @@ class ScheduleScreenState extends State<ScheduleScreen>
             {'groupId': _loadedGroupId}),
         mode: LaunchMode.externalApplication,
       ));
+
+  Widget _sourceLink() => Center(
+        child: TextButton(
+          onPressed: _openKpiSite,
+          child: Text(
+            tr('Джерело: schedule.kpi.ua', 'Source: schedule.kpi.ua'),
+            style: TextStyle(fontSize: 12, color: AppTheme.text2),
+          ),
+        ),
+      );
 
   Widget? _copyNotice({required bool empty}) {
     final exams = _selectedWeek == 3;

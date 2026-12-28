@@ -12,6 +12,7 @@ import '../db/record_store.dart';
 import '../../domain/models/planner_entities.dart';
 import 'settings_service.dart';
 import 'google_calendar_service.dart';
+import 'kpi_site_page.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/localization/date_names.dart';
 import '../../core/utils/json_list.dart';
@@ -265,10 +266,12 @@ class KpiScheduleService extends ChangeNotifier {
         .get(uri, headers: kpiHeaders)
         .timeout(const Duration(seconds: 8))
         .then(
-          (r) {
+          (r) async {
             _failedAt = r.statusCode >= 500 ? DateTime.now() : null;
-            _refused = r.statusCode == 401 || r.statusCode == 403;
-            return r;
+            final refused = r.statusCode == 401 || r.statusCode == 403;
+            final fromSite = refused ? await _fromSite(uri) : null;
+            _refused = refused && fromSite == null;
+            return fromSite ?? r;
           },
           onError: (Object e) {
             _failedAt = DateTime.now();
@@ -279,6 +282,58 @@ class KpiScheduleService extends ChangeNotifier {
     return _requests[key] = request.whenComplete(() {
       _requests.remove(key);
     });
+  }
+
+  final Map<Uri, Future<String?>> _sitePages = {};
+
+  Future<String?> _sitePage(Uri page) =>
+      _sitePages[page] ??= _loadSitePage(page).whenComplete(() {
+        _sitePages.remove(page);
+      });
+
+  Future<String?> _loadSitePage(Uri page) async {
+    try {
+      final r = await _http
+          .get(page, headers: {...kpiHeaders, 'Accept': 'text/html'})
+          .timeout(const Duration(seconds: 12));
+      return r.statusCode == 200 ? utf8.decode(r.bodyBytes) : null;
+    } catch (e, st) {
+      ErrorLog.note('KPI SITE PAGE', e, st);
+      return null;
+    }
+  }
+
+  Future<http.Response?> _fromSite(Uri api) async {
+    final groupId =
+        api.queryParameters['groupId'] ??
+        SettingsService().cachedSettings.groupId;
+    final address = '${api.origin}${api.path}';
+    if (address != _groupsUrl && groupId.isEmpty) return null;
+    final html = await _sitePage(switch (address) {
+      _groupsUrl => KpiSitePage.lessonsPage(),
+      _examsBaseUrl => KpiSitePage.examsPage(groupId),
+      _ => KpiSitePage.lessonsPage(groupId),
+    });
+    if (html == null) return null;
+    try {
+      final Object? found = switch (address) {
+        _groupsUrl => KpiSitePage.groups(html),
+        _examsBaseUrl => KpiSitePage.exams(html),
+        _currentWeekApiUrl => KpiSitePage.currentTime(html),
+        _ => KpiSitePage.lessons(html, groupId),
+      };
+      if (found != null) {
+        return http.Response.bytes(
+          utf8.encode(jsonEncode(found)),
+          200,
+          headers: const {'content-type': 'application/json; charset=utf-8'},
+        );
+      }
+      throw const FormatException('the page has no expected data');
+    } catch (e, st) {
+      ErrorLog.note('KPI SITE PAGE', '$address: $e', st);
+      return null;
+    }
   }
 
   bool get refusedByKpi => _refused;
