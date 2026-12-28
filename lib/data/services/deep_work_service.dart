@@ -318,6 +318,7 @@ class DeepWorkService {
             'subtitle': tr('Телефон заблоковано до кінця сесії.',
                 'The phone is locked until the session ends.'),
             'back': tr('Повернутися до фокусу', 'Back to focus'),
+            'phone': tr('Телефон', 'Phone'),
             'apps': tr('Дозволені додатки', 'Allowed apps'),
             'needUsage': tr(
                 'Щоб відкрити додаток, дайте Fiveam доступ до статистики використання',

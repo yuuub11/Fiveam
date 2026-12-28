@@ -44,6 +44,7 @@ object FiveamWidgets {
         val dateText: String,
         val items: List<Item>,
         val stale: Boolean,
+        val allDone: Boolean = false,
     )
 
     fun prefs(context: Context) =
@@ -66,26 +67,27 @@ object FiveamWidgets {
     fun dayFor(context: Context, kind: String): Day {
         val json = prefs(context).getString("${kind}Json", null)
         val key = dayKey(currentDay(context, kind))
-        return NativeLogic.parseDay(json, key) ?: Day("", "", emptyList(), true)
+        val day = NativeLogic.parseDay(json, key) ?: return Day("", "", emptyList(), true)
+        return if (kind == KIND_PLAN) NativeLogic.withoutDone(day) else day
     }
 
-    fun toggleDone(context: Context, id: String, day: String) {
+    fun markDone(context: Context, id: String, day: String) {
         if (id.isEmpty() || day.isEmpty()) return
         val p = prefs(context)
         try {
             val root = JSONObject(p.getString("planJson", null) ?: return)
             val items = root.optJSONObject(day)?.optJSONArray("items") ?: return
-            var newDone: Boolean? = null
+            var found = false
             for (i in 0 until items.length()) {
                 val o = items.getJSONObject(i)
-                if (o.optString("id") == id) {
-                    newDone = o.optString("done").isEmpty()
-                    o.put("done", if (newDone) "1" else "")
+                if (o.optString("id") == id && o.optString("done").isEmpty()) {
+                    found = true
+                    o.put("done", "1")
                 }
             }
-            if (newDone == null) return
+            if (!found) return
             val pending = NativeLogic.appendPendingDone(
-                p.getString("pendingDone", null), id, day, newDone
+                p.getString("pendingDone", null), id, day, true
             )
             p.edit().putString("planJson", root.toString())
                 .putString("pendingDone", pending).commit()
@@ -150,6 +152,7 @@ object FiveamWidgets {
             kind == KIND_KPI -> label(
                 context, "kpiEmpty", if (uk) "Сьогодні пар немає" else "No classes today"
             )
+            day.allDone -> label(context, "planAllDone", if (uk) "Усе зроблено" else "All done")
             else -> label(
                 context, "planEmpty",
                 if (uk) "На сьогодні планів немає" else "Nothing planned today"

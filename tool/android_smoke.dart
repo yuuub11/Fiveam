@@ -60,6 +60,6 @@ Future<void> _seed() async {
   await AndroidWidgetService().updateScheduleWidget();
 
   final locked = await DeepWorkService()
-      .startLockOverlay(timeStr: '4', durationMinutes: 4);
+      .startLockOverlay(timeStr: '7', durationMinutes: 7);
   debugPrint('SMOKE ready lock=$locked');
 }

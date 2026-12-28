@@ -204,6 +204,7 @@ class AndroidWidgetService {
           ? tr('Сьогодні пар немає', 'No classes today')
           : tr('Оберіть групу в Fiveam', 'Choose your group in Fiveam'),
       'planEmpty': tr('На сьогодні планів немає', 'Nothing planned today'),
+      'planAllDone': tr('Усе зроблено', 'All done'),
       'stale': tr('Відкрийте Fiveam, щоб оновити',
           'Open Fiveam to refresh'),
       'kpiTitle': tr('Розклад', 'Schedule'),
@@ -213,7 +214,6 @@ class AndroidWidgetService {
       'kpiPractice': tr('ПРАКТИКА', 'PRACTICE'),
       'widgetOpenLink': tr('Відкрити посилання', 'Open link'),
       'widgetMarkDone': tr('Позначити виконаним', 'Mark done'),
-      'widgetMarkUndone': tr('Зняти позначку', 'Mark not done'),
       'widgetNoApp': tr('Немає додатка для цього посилання',
           'No app can open this link'),
     };

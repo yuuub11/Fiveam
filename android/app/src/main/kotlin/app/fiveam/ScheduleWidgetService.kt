@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.os.Build
-import android.graphics.Paint
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
@@ -100,24 +99,10 @@ class WidgetRowsFactory(
                         .putExtra(FiveamWidgets.EXTRA_DONE_DAY, planDay)
                 )
             }
-            v.setImageViewResource(
-                R.id.item_check,
-                if (item.done) R.drawable.widget_plan_done else R.drawable.widget_plan_open
-            )
+            v.setImageViewResource(R.id.item_check, R.drawable.widget_plan_open)
             v.setContentDescription(
-                R.id.item_check,
-                if (item.done) {
-                    FiveamWidgets.label(context, "widgetMarkUndone", R.string.widget_mark_undone)
-                } else {
-                    FiveamWidgets.label(context, "widgetMarkDone", R.string.widget_mark_done)
-                }
+                R.id.item_check, FiveamWidgets.label(context, "widgetMarkDone", R.string.widget_mark_done)
             )
-            v.setInt(
-                R.id.item_subject, "setPaintFlags",
-                if (item.done) Paint.STRIKE_THRU_TEXT_FLAG or Paint.ANTI_ALIAS_FLAG
-                else Paint.ANTI_ALIAS_FLAG
-            )
-            v.setTextColor(R.id.item_subject, if (item.done) 0xFF6B7280.toInt() else 0xFF16191E.toInt())
             if (compact) {
                 v.setTextViewText(R.id.item_start_time, item.start)
             } else {

@@ -128,6 +128,46 @@ class NativeLogicTest {
             wall(NativeLogic.nextWidgetRefresh(autumn, false, true, 300)!!))
     }
 
+    private fun plan(vararg done: Boolean) = FiveamWidgets.Day(
+        "Monday", "7 December",
+        done.mapIndexed { i, d -> FiveamWidgets.Item("08:00", "", "item $i", "", "", "", d) },
+        false,
+    )
+
+    @Test
+    fun withoutDone_hidesFinishedItems() {
+        val day = NativeLogic.withoutDone(plan(false, true, false))
+        assertEquals(listOf("item 0", "item 2"), day.items.map { it.title })
+        assertEquals(false, day.allDone)
+    }
+
+    @Test
+    fun withoutDone_tellsAFinishedDayFromAnEmptyOne() {
+        assertEquals(true, NativeLogic.withoutDone(plan(true, true)).allDone)
+        assertEquals(false, NativeLogic.withoutDone(plan()).allDone)
+    }
+
+    private fun stays(
+        foreground: String?, inCall: Boolean = false, watched: Boolean = true, openForMs: Long = 600_000L,
+    ) = NativeLogic.staysUnlocked(
+        foreground, NativeLogic.PHONE_APPS + "app.fiveam", inCall, watched, openForMs
+    )
+
+    @Test
+    fun staysUnlocked_onlyWhileThePhoneIsUsed() {
+        assertEquals(true, stays("com.samsung.android.dialer"))
+        assertEquals(true, stays(null))
+        assertEquals(false, stays("com.sec.android.app.launcher"))
+        assertEquals(true, stays("com.sec.android.app.launcher", inCall = true))
+    }
+
+    @Test
+    fun staysUnlocked_withoutUsageAccessGivesOneMinute() {
+        assertEquals(true, stays(null, watched = false, openForMs = 59_000L))
+        assertEquals(false, stays(null, watched = false, openForMs = 60_000L))
+        assertEquals(true, stays(null, watched = false, inCall = true))
+    }
+
     @Test
     fun lockMinutes_roundsUp() {
         assertEquals(0L, NativeLogic.lockMinutes(0L))
