@@ -28,6 +28,8 @@ class Scan(unittest.TestCase):
             ("a.py", "s = '# no'\nt = '''\n# no\n'''\n"),
             ("a.sh", "#!/bin/sh\ncat <<EOF\n# title\nEOF\necho '#'\n"),
             ("a.css", "a { background: url(//x.y/z.png) }"),
+            ("a.ps1", "<#\n.SYNOPSIS\n# a\n#>\n<# b #>\nGet-Item a\n"),
+            ("a.dart", "mixin A on State {}\nextension E on String {}"),
             ("a.md", "// text"),
         ]:
             self.assertEqual(texts(path, text), [], text)
@@ -40,6 +42,7 @@ class Scan(unittest.TestCase):
             ("a.js", "/*\n * a\n */", ["/*", "* a", "*/"]),
             ("a.py", "a = 1  # yes\n", ["# yes"]),
             ("a.sh", "#!/bin/sh\n# yes\n", ["# yes"]),
+            ("a.ps1", "<#\nhelp\n#>\n# yes\n", ["# yes"]),
             ("a.sql", "-- yes\nselect 1;", ["-- yes"]),
         ]:
             self.assertEqual(texts(path, text), want, text)

@@ -37,7 +37,7 @@ TRIPLE = {".dart", ".kt", ".kts", ".swift", ".java"}
 LINE_MARK = {".sh": "#", ".bash": "#", ".ps1": "#", ".psm1": "#", ".sql": "--"}
 BUILT_IN = [
     {"id": "silent-error", "files": ["*.dart", "*.kt", "*.java", "*.js", "*.jsx", "*.ts", "*.tsx", "*.mjs", "*.cjs", "*.cs"],
-     "pattern": r"\bcatch\s*(\([^()]*\)\s*)?\{\s*\}|\bon\s+\w+\s*\{\s*\}|\.catch(Error)?\(\s*\([^()]*\)\s*(=>\s*)?\{\s*\}\s*\)",
+     "pattern": r"\bcatch\s*(\([^()]*\)\s*)?\{\s*\}|\}\s*on\s+\w+\s*\{\s*\}|\.catch(Error)?\(\s*\([^()]*\)\s*(=>\s*)?\{\s*\}\s*\)",
      "message": "An error disappears here. Handle it or write it to the project's log."},
     {"id": "silent-error", "files": ["*.py"], "pattern": r"^[ \t]*except\b[^\n]*:\s*(pass|\.\.\.)[ \t]*$",
      "message": "An error disappears here. Handle it or log it."},
@@ -153,8 +153,10 @@ def line_comments(text, ext):
     for line in text.splitlines(keepends=True):
         s = line.strip()
         if until:
-            if s.startswith(until) if ext in (".ps1", ".psm1") else s == until:
+            if until == "#>" and until in s or (s.startswith(until) if ext in (".ps1", ".psm1") else s == until):
                 until = None
+        elif ext in (".ps1", ".psm1") and s.startswith("<#"):
+            until = None if "#>" in s else "#>"
         elif s.startswith(mark) and not s.startswith("#!"):
             found.append((pos + line.index(mark), pos + len(line.rstrip("\r\n"))))
         elif ext in (".sh", ".bash"):
