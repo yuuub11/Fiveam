@@ -27,19 +27,11 @@ import 'calendar_outbox.dart';
 import 'local_copies.dart';
 import 'voice_recordings.dart';
 
-/// The local side of an account change on one device: the previous
-/// account's tasks, plan, habits and focus history must not go into the
-/// new account. Settings stay. SyncService clears its own sync state.
 class AccountSwitch {
   AccountSwitch._();
 
-  /// The backup key of an account change in progress: set after its backup
-  /// is stored, removed when the new account is saved as the last one.
   static const pendingKey = 'account_switch_pending_v1';
 
-  /// Adds the records of a backup made at an account change. The newest copy
-  /// of each record wins, habit days are only added, records deleted since
-  /// ([isDeleted]) stay deleted. Returns how many records changed.
   static Future<int> mergeBackup(
     String json,
     bool Function(String kind, String id) isDeleted,
@@ -87,7 +79,6 @@ class AccountSwitch {
     }
     n += await habits.applyRemoteYears(years);
 
-    // Focus sessions are kept on the device only: add the missing ones.
     final here = _rows(await RecordStore.readJson(RecordStore.deepWorkSessions));
     final known = {for (final s in here) '${s['id']}'};
     final missing = [
@@ -108,13 +99,8 @@ class AccountSwitch {
   static List<Map<String, dynamic>> _rows(String? json) =>
       decodeEach(jsonDecode(json ?? '[]'), (m) => m, onSkip: (_) {});
 
-  /// Keeps a full backup of the local data under [backupKey], then clears
-  /// the stores. False when the backup failed: then nothing is cleared and
-  /// sync must not start (it would mix the two accounts).
   static Future<bool> backupAndClearLocal(SharedPreferences p,
       String backupKey, void Function(String) log) async {
-    // The app was killed during the wipe: the stored backup is the real one, a
-    // new export would read half-cleared stores.
     if (p.getString(pendingKey) == backupKey) {
       log('[SYNC] finishing an account change that was cut off');
     } else {
@@ -129,22 +115,17 @@ class AccountSwitch {
         );
         await p.setString(pendingKey, backupKey);
       } catch (e) {
-      // No copy: the wipe would lose the edits for good. Keep the data, do
-      // not sync now; the next start tries again.
         ErrorLog.note('SYNC: backup before the account change failed', e);
         RecordStore.reportSkippedSave();
         return false;
       }
     }
-    // The desktop calendar token ends at Google too, not only here.
     final token = (await SettingsService().getSettings())
         .googleCalendarRefreshToken;
     if (token != null && token.isNotEmpty) {
       unawaited(GoogleTokenManager().revoke(token));
     }
-    // A running session belongs to the previous account: no XP for this one.
     await DeepWorkService().abortActiveSession();
-    // Independent stores and keys: cleared at the same time.
     final userKvKeys = <Future<bool>>[
       p.remove(DeepWorkService.xpKey),
       p.remove(DeepWorkService.xpLedgerKey),
@@ -170,7 +151,6 @@ class AccountSwitch {
         userKvKeys.add(p.remove(k));
       }
     }
-    // Scrub user-owned fields stored inside app_user_settings_v1.
     final rawSettings = p.getString(SettingsService.settingsKey);
     if (rawSettings != null && rawSettings.isNotEmpty) {
       try {
@@ -203,7 +183,9 @@ class AccountSwitch {
           }
           userKvKeys.add(p.setString(SettingsService.settingsKey, jsonEncode(m)));
         }
-      } catch (_) {}
+      } catch (e, st) {
+        ErrorLog.note('ACCOUNT SWITCH', e, st);
+      }
     }
     ItemCategories.icons.clear();
     ItemCategories.changed.value++;
@@ -221,19 +203,15 @@ class AccountSwitch {
       }),
       ...userKvKeys,
     ]);
-    // Copies, recordings and unsent calendar changes of the previous account.
     CalendarOutbox.shared.clear();
     await RecordStore.removeTexts((k) => RegExp(r'_backup(_\d+)?$').hasMatch(k));
     await LocalCopies.deleteAll();
     await VoiceRecordings.cleanOld(age: Duration.zero);
     await ErrorLog.clear();
     SettingsService().forgetCache();
-    // The cached calendar events and the tested token go with the account.
     GoogleTokenManager().forgetGood();
     ExternalCalendarService().reset();
-    // Settings and Deep Work stamps belong to the previous account.
     await CloudKvService.forgetSyncMarks(p);
-    // Reads the scrubbed settings and tells the screens and the widget.
     await SettingsService().reloadFromStorage();
     AndroidWidgetService().requestUpdate();
     return true;

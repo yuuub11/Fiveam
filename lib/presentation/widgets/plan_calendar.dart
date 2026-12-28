@@ -1,3 +1,4 @@
+import '../../core/utils/error_log.dart';
 import '../../data/services/settings_service.dart';
 import '../../data/services/tasks_storage_service.dart';
 import '../../data/services/ui_prefs_service.dart';
@@ -42,14 +43,12 @@ Color _onColor(Color c) =>
 Color _eventColor(GoogleCalendarEventItem e) =>
     e.colorValue != null ? Color(e.colorValue!) : AppTheme.accent;
 
-/// Month pill next to the "План" title. Opens the full-screen calendar.
 class PlanCalendarButton extends StatelessWidget {
   const PlanCalendarButton({super.key});
 
   @override
   Widget build(BuildContext context) {
     final now = LogicalDateHelper.currentLogicalDate();
-    // A narrow phone or a large font keeps the icon only.
     final m = MediaQuery.of(context);
     final word =
         m.size.width >= 380 && m.textScaler.scale(10) <= 11.5 ||
@@ -92,7 +91,6 @@ class PlanCalendarButton extends StatelessWidget {
   }
 }
 
-/// Popup route used by the calendar and the day view: fade + soft scale.
 Future<T?> _popup<T>(BuildContext context, WidgetBuilder builder) {
   return showGeneralDialog<T>(
     context: context,
@@ -103,7 +101,6 @@ Future<T?> _popup<T>(BuildContext context, WidgetBuilder builder) {
     pageBuilder: (ctx, _, _) =>
         Material(type: MaterialType.transparency, child: builder(ctx)),
     transitionBuilder: (_, anim, _, child) {
-      // One curve per route (df_ui routeCurve), not a new one per rebuild.
       final a = routeCurve(anim);
       return FadeTransition(
         opacity: a,
@@ -116,7 +113,6 @@ Future<T?> _popup<T>(BuildContext context, WidgetBuilder builder) {
   );
 }
 
-/// Opens the month calendar with the user's Google / phone events.
 Future<void> openCalendarPopup(BuildContext context) =>
     _popup(context, (_) => const _CalendarPopup());
 
@@ -177,7 +173,6 @@ class _CalendarPopupState extends State<_CalendarPopup> {
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
     final desk = dfIsDesktop(context);
-    // Room around the card: a tap there closes the calendar.
     final pad = desk ? 40.0 : 26.0;
     final vpad = desk ? 40.0 : 44.0;
     final now = LogicalDateHelper.currentLogicalDate();
@@ -230,8 +225,6 @@ class _CalendarPopupState extends State<_CalendarPopup> {
                             ),
                           ),
                           const SizedBox(width: 10),
-                          // Mounted only while loading: a hidden spinner
-                          // still asked for a frame on every vsync.
                           SizedBox(
                             width: 14,
                             height: 14,
@@ -338,7 +331,6 @@ class _CalendarPopupState extends State<_CalendarPopup> {
     );
   }
 
-  /// Only the days of the shown month; other cells stay empty.
   Widget _grid() {
     final first = DateTime(_month.year, _month.month, 1);
     final lead = UiPrefsService().weekLead(first);
@@ -348,7 +340,6 @@ class _CalendarPopupState extends State<_CalendarPopup> {
     return LayoutBuilder(
       builder: (context, box) {
         const chipH = 16.0, gap = 2.0, head = 26.0;
-        // Each row gets maxHeight / rows minus vertical padding (2+2 + 5+3 = 12).
         final cellContentH = (box.maxHeight / rows) - 12.0;
         final fit = ((cellContentH - head) / (chipH + gap))
             .floor()
@@ -393,8 +384,6 @@ class _CalendarPopupState extends State<_CalendarPopup> {
     const gap = 2.0;
     final overflow = events.length > fit;
     final shown = overflow ? (fit - 1).clamp(0, 99) : events.length;
-    // Screen readers: the date and how many events it has (no hover
-    // tooltip on every cell).
     return Semantics(
       label: '${_dayLabel(d)}, ${tr('подій', 'events')}: ${events.length}',
       child: DfPressable(
@@ -478,7 +467,6 @@ class _CalendarPopupState extends State<_CalendarPopup> {
     if (t != null) await _svc.ensureMonth(_month, force: true);
   }
 
-  /// One short line when events cannot be shown; nothing when sync is off.
   Widget _issueBar() {
     String? text;
     String action = '';
@@ -507,7 +495,6 @@ class _CalendarPopupState extends State<_CalendarPopup> {
         action = tr('Повторити', 'Retry');
         onTap = () => _svc.ensureMonth(_month, force: true);
       case CalendarIssue.off:
-        // Cloud sign-in does not connect the calendar: offer it here.
         text = tr(
           'Google Календар не підключено',
           'Google Calendar is not connected',
@@ -546,14 +533,11 @@ class _CalendarPopupState extends State<_CalendarPopup> {
   }
 }
 
-/// Day popup: events of one day and "+" to add a new one.
 Future<void> _openDay(BuildContext context, DateTime day) =>
     _popup(context, (_) => _DayPopup(day: day));
 
-/// Adds an event to the connected calendar (Settings → Sync).
 Future<void> addCalendarEvent(BuildContext context, DateTime day) async {
   if (ExternalCalendarService().source == CalendarSource.none) {
-    // No calendar yet: connect Google right here, then add the event.
     final t = await applyCalendarTarget(context, 'google');
     if (t == null || !context.mounted) return;
   }
@@ -698,7 +682,6 @@ class _DayPopupState extends State<_DayPopup> {
 
   Widget _row(GoogleCalendarEventItem e) {
     final day = widget.day;
-    // An event without a start (bad cache data) is shown on this day.
     final s = e.start ?? day;
     final end = e.end ?? s;
     final allDay = e.isAllDay || (!_sameDay(s, day) && !_sameDay(end, day));
@@ -727,7 +710,6 @@ class _DayPopupState extends State<_DayPopup> {
   }
 }
 
-/// Opens the create/edit form. Saves two-way.
 Future<void> openEventEditor(
   BuildContext context, {
   required DateTime day,
@@ -743,7 +725,6 @@ const _ukWdShort = DateNames.ukWeekdays;
 const _ukMonShort = DateNames.ukMonthsAbbr;
 const _enMonShort = DateNames.enMonthsShort;
 
-/// "Пт, 20 лист. 2026" like Google Calendar.
 String _longDate(DateTime d) => tr(
   '${_ukWdShort[d.weekday - 1]}, ${d.day} ${_ukMonShort[d.month - 1]} ${d.year}',
   '${_enWd[d.weekday - 1]}, ${_enMonShort[d.month - 1]} ${d.day}, ${d.year}',
@@ -803,11 +784,8 @@ class _EventEditorState extends State<_EventEditor> {
   GoogleCalendarEventItem? get _e => widget.event;
   bool get _readOnly => (_e?.readOnly ?? false) || _fromPlan;
 
-  /// An event made from a plan item: an edit here would not reach the plan,
-  /// its reminder and the widget.
   late final bool _fromPlan;
 
-  /// The end went past midnight by itself (not a picked end date).
   bool _endWrapped = false;
   bool get _google => ExternalCalendarService().source == CalendarSource.google;
   bool get _instance => _e?.recurringEventId != null;
@@ -824,7 +802,6 @@ class _EventEditorState extends State<_EventEditor> {
     _allDay = e?.isAllDay ?? false;
     _repeat = e?.repeat;
     _guests = [...?e?.attendees];
-    // A new event reminds like the app: Settings → Notifications.
     _reminders = e == null
         ? [SettingsService().cachedSettings.alarmLeadMinutes]
         : (e.reminders == null ? null : [...e.reminders!]);
@@ -832,9 +809,7 @@ class _EventEditorState extends State<_EventEditor> {
     if (e?.start != null) {
       final s = e!.start!;
       var end = e.end ?? s.add(const Duration(hours: 1));
-      // All-day end from the API is exclusive: show the last day.
       if (_allDay && end.isAfter(s)) {
-        // A calendar day back (a DST day has 23 or 25 hours).
         end = DateTime(end.year, end.month, end.day - 1, end.hour, end.minute);
       }
       _startDate = _dateOnly(s);
@@ -846,7 +821,6 @@ class _EventEditorState extends State<_EventEditor> {
       final clock = LogicalDateHelper.clock();
       final now = TimeOfDay.fromDateTime(clock);
       _start = CupertinoWheelTimePicker.snapToNextHour(now);
-      // Today after 23:00 the next full hour is 00:00 of the next day.
       if (_sameDay(widget.day, clock) &&
           _start.hour * 60 + _start.minute < now.hour * 60 + now.minute) {
         _startDate = LogicalDateHelper.addDays(_startDate, 1);
@@ -885,7 +859,6 @@ class _EventEditorState extends State<_EventEditor> {
   );
 
   Future<DateTime?> _pickDate(DateTime initial) {
-    // An event outside 2000..2100 (imported) must not crash the picker.
     final minD = DateTime(2000), maxD = DateTime(2100);
     return pickDateSheet(
       context,
@@ -898,9 +871,6 @@ class _EventEditorState extends State<_EventEditor> {
   Future<void> _pickStartDate() async {
     final d = await _pickDate(_startDate);
     if (d == null || !mounted) return;
-    // Keep the length of the event, like Google Calendar.
-    // Whole calendar days, not hours: a shift over a DST change would
-    // otherwise land the end date one day early.
     final shiftDays = LogicalDateHelper.daysBetween(_startDate, d);
     setState(() {
       _startDate = d;
@@ -944,7 +914,6 @@ class _EventEditorState extends State<_EventEditor> {
           _endWrapped = false;
         }
         if (!_endDt.isAfter(_startDt)) {
-          // Ends after midnight.
           _endDate = LogicalDateHelper.addDays(_startDate, 1);
           _endWrapped = true;
         }
@@ -952,7 +921,6 @@ class _EventEditorState extends State<_EventEditor> {
     });
   }
 
-  /// Personalization → Forms: the add form or the edit form.
   bool _on(String field) => UiPrefsService().fieldOn(
     _e != null ? 'calendar_edit' : 'calendar',
     field,
@@ -987,7 +955,6 @@ class _EventEditorState extends State<_EventEditor> {
   Future<void> _addReminder() async {
     const presets = [0, 5, 10, 15, 30, 60, 1440];
     final custom = TextEditingController();
-    // 0..40320 minutes (4 weeks, the Google Calendar limit); else say why.
     void submitCustom(BuildContext ctx, String v) {
       final m = int.tryParse(v.trim());
       if (m != null && m >= 0 && m <= 40320) {
@@ -1096,7 +1063,6 @@ class _EventEditorState extends State<_EventEditor> {
     }
   }
 
-  /// Adds the typed guest. Returns false (and shows why) for a bad address.
   bool _addGuest() {
     final v = _guest.text.trim();
     if (!emailPattern.hasMatch(v)) {
@@ -1119,7 +1085,6 @@ class _EventEditorState extends State<_EventEditor> {
       _shake.currentState?.shake();
       return;
     }
-    // A typed but bad address stops the save, so it is not lost silently.
     if (_guest.text.trim().isNotEmpty && !_addGuest()) return;
     final start = _allDay ? _startDate : _startDt;
     var end = _allDay ? _endDate : _endDt;
@@ -1184,8 +1149,6 @@ class _EventEditorState extends State<_EventEditor> {
     AppToast.showSuccess(context, tr('Подію видалено', 'Event deleted'));
   }
 
-  // ------------------------------------------------------------ layout
-
   Text _t(String s, {Color? color, double size = 16}) => Text(
     s,
     style: TextStyle(
@@ -1243,8 +1206,6 @@ class _EventEditorState extends State<_EventEditor> {
   Widget build(BuildContext context) {
     final colorDot = _colorId == null
         ? AppTheme.accent
-        // An unknown colour id (another app, an old version) must not break
-        // the editor.
         : Color(
             GoogleCalendarEventItem.planColorValue(_colorId) ??
                 AppTheme.accent.toARGB32(),
@@ -1298,8 +1259,6 @@ class _EventEditorState extends State<_EventEditor> {
         if (_e?.meetLink != null)
           DfFormRow(
             svg: StudyOsSvgIcons.videoCameraSvg,
-                              // The link comes from a calendar event that
-                              // anyone can send: open only web links.
                               onTap: _readOnly ? null : () async {
                                 final u = Uri.tryParse(_e!.meetLink!);
                                 if (u == null ||
@@ -1313,7 +1272,9 @@ class _EventEditorState extends State<_EventEditor> {
                                     u,
                                     mode: LaunchMode.externalApplication,
                                   );
-                                } catch (_) {}
+                                } catch (e, st) {
+                                  ErrorLog.note('LINK OPEN', e, st);
+                                }
                                 if (!ok && context.mounted) {
                                   AppToast.showError(
                                     context,

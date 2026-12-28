@@ -1,5 +1,4 @@
-// DayForge UI kit, part: List and screen motion: animated column, replay, swipe-to-done, theme fade, shown-only.
-// Shared by every screen through df_ui.dart.
+import '../../../core/utils/error_log.dart';
 import '../../../data/services/done_feedback.dart';
 import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
@@ -8,20 +7,14 @@ import '../../../core/theme/app_theme.dart';
 import '../study_os_svg_icons.dart';
 import 'df_layout.dart';
 
-/// Keeps rows in sync with a list: new rows grow in, removed rows collapse
-/// (300ms ease-out), so the rows below glide into place. Rows match by [idOf].
 class DfAnimatedColumn<T> extends StatefulWidget {
   final List<T> items;
   final Object Function(T) idOf;
   final Widget Function(BuildContext, T) itemBuilder;
   final bool dividers;
 
-  /// Each row is its own card with a gap between cards (no outer card,
-  /// no dividers).
   final bool separate;
 
-  /// With [separate]: false when [itemBuilder] makes the card itself (no
-  /// card inside a card).
   final bool wrapInCard;
 
   const DfAnimatedColumn({
@@ -71,7 +64,6 @@ class _DfAnimatedColumnState<T> extends State<DfAnimatedColumn<T>> {
       r.leaving = false;
       next.add(r);
     }
-    // keep leaving rows at their previous position until they collapse
     for (var i = 0; i < _rows.length; i++) {
       final r = _rows[i];
       if (newIds.contains(r.id)) continue;
@@ -101,9 +93,6 @@ class _DfAnimatedColumnState<T> extends State<DfAnimatedColumn<T>> {
             child: widget.separate
                 ? Padding(
                     padding: EdgeInsets.only(top: visibleIndex++ > 0 ? 8 : 0),
-                    // A leaving card (moved to "Done") is hidden at once;
-                    // only its empty slot collapses, so no blank frame
-                    // shows while the list closes the gap.
                     child: Visibility(
                       visible: !r.leaving,
                       maintainSize: true,
@@ -192,7 +181,7 @@ class _DfAppearState extends State<_DfAppear>
 
   @override
   void dispose() {
-    _a.dispose(); // listens to _c: before it
+    _a.dispose();
     _c.dispose();
     super.dispose();
   }
@@ -210,8 +199,6 @@ class _DfAppearState extends State<_DfAppear>
   }
 }
 
-/// Rebuilds [child] from scratch every time the page is shown again (tab
-/// switch), so entry animations inside it (count-up, growing bars) replay.
 class DfReplayRebuild extends StatelessWidget {
   final Widget child;
   const DfReplayRebuild({super.key, required this.child});
@@ -224,7 +211,6 @@ class DfReplayRebuild extends StatelessWidget {
   }
 }
 
-/// Lets a page replay its staggered enter animation (used when a tab is shown again).
 class DfReplayScope extends InheritedNotifier<ValueNotifier<int>> {
   const DfReplayScope({
     super.key,
@@ -236,7 +222,6 @@ class DfReplayScope extends InheritedNotifier<ValueNotifier<int>> {
       context.dependOnInheritedWidgetOfExactType<DfReplayScope>()?.notifier;
 }
 
-/// Swipe right to mark an item done. With [enabled] false it is just [child].
 class DfSwipeDone extends StatefulWidget {
   final Key itemKey;
   final bool enabled;
@@ -244,7 +229,6 @@ class DfSwipeDone extends StatefulWidget {
   final VoidCallback onDone;
   final Widget child;
 
-  /// Corner radius of the card: the swipe background takes the same shape.
   final double radius;
   const DfSwipeDone({
     super.key,
@@ -261,9 +245,6 @@ class DfSwipeDone extends StatefulWidget {
 }
 
 class _DfSwipeDoneState extends State<DfSwipeDone> {
-  // After a swipe the row is already gone from view. While its list slot
-  // collapses, keep it invisible at full size: showing the card again for
-  // that moment made it flash back.
   bool _dismissed = false;
   final _moved = ValueNotifier(false);
 
@@ -331,13 +312,10 @@ class _DfSwipeDoneState extends State<DfSwipeDone> {
   @override
   void didUpdateWidget(DfSwipeDone old) {
     super.didUpdateWidget(old);
-    // The item came back (undo while its row was still collapsing).
     if (_dismissed && !old.enabled && widget.enabled) _dismissed = false;
   }
 }
 
-/// Calls [onReplay] every time the tab of this screen is shown again, so the
-/// screen can go back to "today" / the current month.
 mixin DfReplayListener<T extends StatefulWidget> on State<T> {
   ValueNotifier<int>? _dfReplay;
 
@@ -365,22 +343,17 @@ mixin DfReplayListener<T extends StatefulWidget> on State<T> {
   }
 }
 
-/// A screen on a hidden tab ignores store changes and catches up when shown:
-/// [trackShown] in build reads TickerMode.
 mixin DfShownOnly<T extends StatefulWidget> on State<T> {
   bool _dfShown = true;
   final Map<Object, VoidCallback> _dfPending = {};
 
-  /// False while the tab of this screen is hidden.
   bool get isShown => _dfShown;
 
-  /// Call at the start of build.
   void trackShown() {
     _dfShown = TickerMode.valuesOf(context).enabled;
     if (!_dfShown || _dfPending.isEmpty) return;
     final jobs = _dfPending.values.toList();
     _dfPending.clear();
-    // Not during build: the jobs call setState.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       for (final job in jobs) {
@@ -389,8 +362,6 @@ mixin DfShownOnly<T extends StatefulWidget> on State<T> {
     });
   }
 
-  /// Runs [job] now when the screen is shown, else once when it is shown
-  /// again (the same job waits once, however often it was asked for).
   void whenShown(VoidCallback job) {
     if (!mounted) return;
     if (_dfShown) {
@@ -401,7 +372,6 @@ mixin DfShownOnly<T extends StatefulWidget> on State<T> {
   }
 }
 
-/// Cross-fades the whole app from the previous frame when the theme changes.
 class DfThemeFade extends StatefulWidget {
   final Widget child;
   const DfThemeFade({super.key, required this.child});
@@ -429,13 +399,11 @@ class DfThemeFadeState extends State<DfThemeFade>
           });
         }
       });
-  // Made once, not on every build.
   late final Animation<double> _fadeOut = Tween<double>(
     begin: 1,
     end: 0,
   ).animate(_c);
 
-  /// Captures the current frame; call before the new theme is painted.
   void capture() {
     try {
       final ro = _boundary.currentContext?.findRenderObject();
@@ -448,8 +416,8 @@ class DfThemeFadeState extends State<DfThemeFade>
         _snapshot = img;
       });
       _c.forward(from: 0);
-    } catch (_) {
-      // Snapshot is cosmetic only; ignore if the platform cannot provide it.
+    } catch (e, st) {
+      ErrorLog.note('THEME SNAPSHOT', e, st);
     }
   }
 

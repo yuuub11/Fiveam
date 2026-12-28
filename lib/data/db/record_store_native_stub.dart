@@ -1,6 +1,5 @@
 const int currentSchemaVersion = 1;
 
-/// Web build: no SQLite here (RecordStore uses IndexedDB / SharedPreferences).
 class AppDatabase {
   String? get setAside => null;
   String? get filePath => null;

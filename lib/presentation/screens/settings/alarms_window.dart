@@ -17,14 +17,12 @@ import '../../../data/services/tasks_storage_service.dart';
 import '../../widgets/app_toast.dart';
 import '../../widgets/study_os_svg_icons.dart';
 
-/// "25 хв", "1 год", "1 год 30 хв".
 String leadTimeLabel(int m) {
   if (m < 60) return tr('$m хв', '$m min');
   final h = m ~/ 60, r = m % 60;
   return r == 0 ? tr('$h год', '$h h') : tr('$h год $r хв', '$h h $r min');
 }
 
-/// Settings → Notifications: lead time, kinds, sound and vibration.
 class AlarmsWindow extends StatefulWidget {
   const AlarmsWindow({super.key});
 
@@ -61,7 +59,6 @@ class _AlarmsWindowState extends State<AlarmsWindow> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // No system notifications on Windows in this version.
         if (_windows) ...[
           DfText(tr(
               'На Windows сповіщення не показуються. Ці налаштування діють на телефоні.',
@@ -167,8 +164,6 @@ class _AlarmsWindowState extends State<AlarmsWindow> {
           svg: StudyOsSvgIcons.bellSvg,
           label: tr('Перевірити сповіщення', 'Test notification'),
           onTap: () async {
-            // Nothing is shown when the phone blocks notifications or quiet
-            // hours are on: say so instead of "sent".
             if (!await AlarmService().notificationsAllowed()) {
               if (!context.mounted) return;
               AppToast.showInfo(
@@ -200,7 +195,6 @@ class _AlarmsWindowState extends State<AlarmsWindow> {
   Future<void> _setAlarmLead(int minutes) async {
     final upd = _settings.copyWith(alarmLeadMinutes: minutes);
     await _settingsService.saveSettings(upd);
-    // Plan reminders already set move to the new lead time.
     TasksStorageService().resyncAlarms();
     if (mounted) setState(() {});
   }
@@ -208,8 +202,6 @@ class _AlarmsWindowState extends State<AlarmsWindow> {
   Future<void> _setNotify(NotifyKind k, bool v) async {
     await UiPrefsService().setNotify(k, v);
     if (!AlarmService.isReady) return;
-    // Reminders planned before the change follow the switch at once:
-    // off cancels them, on plans them again.
     switch (k) {
       case NotifyKind.weeklyGoal:
       case NotifyKind.monthlyGoal:
@@ -230,7 +222,6 @@ class _AlarmsWindowState extends State<AlarmsWindow> {
     if (mounted) setState(() {});
   }
 
-  /// Any lead time from 1 minute to 24 hours.
   Future<void> _pickCustomLead() async {
     final current = _settings.alarmLeadMinutes;
     final ctrl = TextEditingController(

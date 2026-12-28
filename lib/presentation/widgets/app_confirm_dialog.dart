@@ -3,8 +3,6 @@ import 'df_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/localization/app_strings.dart';
 
-/// Universal centered confirmation dialog for destructive actions (e.g. deletions).
-/// Matches DayForge dark theme aesthetics (#16161D, #2E2E3E border, AppTheme.danger).
 class AppConfirmDialog extends StatelessWidget {
   final String title;
   final String? message;
@@ -19,7 +17,6 @@ class AppConfirmDialog extends StatelessWidget {
     this.cancelLabel,
   });
 
-  /// Displays the modal dialog and returns `true` if the user confirms, `false` otherwise.
   static Future<bool> show(
     BuildContext context, {
     String? title,

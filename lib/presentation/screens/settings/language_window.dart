@@ -6,8 +6,6 @@ import '../../../data/services/settings_service.dart';
 import '../../widgets/app_toast.dart';
 import '../../widgets/df_ui.dart';
 
-/// Settings → Language: the interface language and the language of
-/// notifications.
 class LanguageWindow extends StatefulWidget {
   const LanguageWindow({super.key});
 

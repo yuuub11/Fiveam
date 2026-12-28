@@ -1,5 +1,3 @@
-// Shared UI kit, split by kind in df/. Colors come from AppTheme, motion from
-// AppMotion.
 export 'df/df_core.dart';
 export 'df/df_controls.dart';
 export 'df/df_form.dart';

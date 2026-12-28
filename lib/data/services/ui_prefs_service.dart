@@ -11,32 +11,26 @@ import '../../core/localization/app_strings.dart';
 import '../../core/localization/date_names.dart';
 import '../../core/utils/time_format.dart';
 
-/// How a list item is marked as done.
 enum CompleteMode { tap, swipe }
 
-/// Lists that can be completed by tap or by swipe.
 enum CompleteSection { habits, plan, tasks, kpiTasks }
 
-/// Kinds of notifications the user can turn off one by one.
 enum NotifyKind { plan, habits, kpiDeadlines, weeklyGoal, monthlyGoal }
 
-/// Analytics cards the user can reorder or hide.
 const analyticsCardIds = [
-  'hero', 'months', 'habits', 'metrics', 'heatmap', 'weekdays', 'plan', //
+  'hero', 'months', 'habits', 'metrics', 'heatmap', 'weekdays', 'plan',
 ];
 
-/// Personal UI choices kept on this device (not synced).
 class UiPrefsService extends ChangeNotifier {
   static final UiPrefsService _instance = UiPrefsService._internal();
   factory UiPrefsService() => _instance;
   UiPrefsService._internal();
 
-  static const _presetKey = 'ui_complete_preset_v1'; // tap | swipe | custom
+  static const _presetKey = 'ui_complete_preset_v1';
   static const _customPrefix = 'ui_complete_mode_v1_';
   static const _weeklyGoalKey = 'ui_show_weekly_goal_v1';
   static const _monthlyGoalKey = 'ui_show_monthly_goal_v1';
   static const _notifyPrefix = 'ui_notify_v1_';
-  // Read by the background notification callback too: keep names stable.
   static const soundPrefix = 'ui_sound_v1_';
   static const vibratePrefix = 'ui_vibrate_v1_';
   static const quietOnKey = 'ui_quiet_on_v1';
@@ -66,16 +60,11 @@ class UiPrefsService extends ChangeNotifier {
   static const _showRoomKey = 'ui_show_room_v1';
   static const _itemColorsKey = 'ui_item_colors_v1';
 
-  /// Own colours of habits and plan items. On at first; when off,
-  /// everything uses the theme accent. The calendar screen always shows
-  /// event colours.
   bool itemColors = true;
 
   Future<void> setItemColors(bool v) =>
       _set(() => itemColors = v, (p) => p.setBool(_itemColorsKey, v));
 
-  /// A colour from [palette] that [used] does not have yet (random among
-  /// them); any palette colour when all are taken.
   static Color pickFreeColor(List<Color> palette, Iterable<Color> used,
       [Random? rnd]) {
     final r = rnd ?? Random();
@@ -85,11 +74,9 @@ class UiPrefsService extends ChangeNotifier {
     return pool[r.nextInt(pool.length)];
   }
 
-  /// Events of the connected calendar shown in the day plan.
   bool calendarInPlan = true;
   bool calendarAllDayInPlan = true;
 
-  /// Teacher name and room of a class (app schedule and widget).
   bool showTeacher = true;
   bool showRoom = true;
 
@@ -102,8 +89,6 @@ class UiPrefsService extends ChangeNotifier {
   Future<void> setShowRoom(bool v) =>
       _set(() => showRoom = v, (p) => p.setBool(_showRoomKey, v));
 
-  /// Teacher names the user hid (Personalization → KPI → Class view). The
-  /// pairs stay in the schedule; only these names are not shown.
   Set<String> hiddenTeachers = {};
 
   bool teacherShown(String name) => !hiddenTeachers.contains(name.trim());
@@ -113,8 +98,6 @@ class UiPrefsService extends ChangeNotifier {
         shown ? hiddenTeachers.remove(n) : hiddenTeachers.add(n);
       }, (p) => p.setStringList(_hiddenTeachersKey, hiddenTeachers.toList()));
 
-  /// Teacher text of a pair for display: '' when names are off; hidden
-  /// names removed from subgroup pairs ("A / B").
   String teacherText(String? lecturer) {
     if (!showTeacher) return '';
     return [
@@ -123,8 +106,6 @@ class UiPrefsService extends ChangeNotifier {
     ].join(' / ');
   }
 
-  /// Optional fields of the add forms (Personalization → Add forms).
-  /// Title and time are always there.
   static const formFields = <String, List<String>>{
     'plan': [
       'end', 'repeat', 'category', 'description', 'guests', 'location',
@@ -135,8 +116,6 @@ class UiPrefsService extends ChangeNotifier {
       'reminders', 'color',
     ],
     'voice': ['description', 'duration', 'category', 'deadline'],
-    // Edit forms (an existing item). A hidden field keeps its value: it is
-    // not cleared and not sent to Google Calendar as empty.
     'plan_edit': [
       'end', 'repeat', 'category', 'description', 'guests', 'location',
       'reminders', 'color',
@@ -147,7 +126,6 @@ class UiPrefsService extends ChangeNotifier {
     ],
   };
 
-  /// "form:field" entries the user switched off.
   Set<String> _hiddenFields = {};
 
   bool fieldOn(String form, String field) =>
@@ -167,7 +145,6 @@ class UiPrefsService extends ChangeNotifier {
   static const _navLabelsKey = 'ui_nav_labels_v1';
   static const _kpiNameKey = 'ui_kpi_tab_name_v1';
   static const _planViewKey = 'ui_plan_view_v1';
-  /// Per-device: cloud sync skips it.
   static const appIconKey = 'ui_app_icon_v1';
 
   SharedPreferences? _prefs;
@@ -187,11 +164,10 @@ class UiPrefsService extends ChangeNotifier {
     for (final k in NotifyKind.values) k: true
   };
 
-  bool quietOn = false; // off by default; the window is 23:00-07:00
-  int quietFrom = 23 * 60; // minutes after midnight
+  bool quietOn = false;
+  int quietFrom = 23 * 60;
   int quietTo = 7 * 60;
 
-  /// Tab indexes in shell order: 0 Plan, 1 KPI, 2 Habits, 3 Deep Work, 4 Analytics.
   List<int> tabOrder = [0, 1, 2, 3, 4];
   Set<int> hiddenTabs = {};
   final Map<int, String> _tabAccent = {};
@@ -200,16 +176,13 @@ class UiPrefsService extends ChangeNotifier {
   bool numericDates = false;
   int dayGoalPercent = 80;
   int defaultDuration = 60;
-  String taskSort = 'deadline'; // deadline | priority | created
+  String taskSort = 'deadline';
   List<String> analyticsOrder = [...analyticsCardIds];
   Set<String> analyticsHidden = {};
   bool showStreaks = true;
-  int streakMin = 0; // 0 = always (also 0-day streaks)
-  bool habitTint = true; // swipe mode: habit card takes the habit colour
-  String animations = 'full'; // full | reduced | off
-  /// Which class links show, and where (app only or app + widget):
-  /// all_everywhere | all_app | lecture_everywhere | lecture_app | off.
-  /// "lecture" = lectures and the user's own (custom) classes.
+  int streakMin = 0;
+  bool habitTint = true;
+  String animations = 'full';
   String lessonLinks = 'all_everywhere';
   static const lessonLinkModes = [
     'all_everywhere',
@@ -218,27 +191,21 @@ class UiPrefsService extends ChangeNotifier {
     'lecture_app',
     'off',
   ];
-  /// Text sizes of the slider, small to large.
   static const textSizes = [0.9, 0.95, 1.0, 1.05, 1.1, 1.15, 1.2];
-  double textScale = 1.0; // one of [textSizes]
-  String doneSound = 'off'; // off | click | bell
-  String swipeHaptic = 'off'; // off | light | strong
-  String gridColor = 'habit'; // habit | accent
-  String navLabels = 'full'; // full | icons
-  String kpiTabName = ''; // empty = "КПІ"
-  String planView = 'list'; // list | hours
-  String appIcon = 'dark'; // dark | light | accent
+  double textScale = 1.0;
+  String doneSound = 'off';
+  String swipeHaptic = 'off';
+  String gridColor = 'habit';
+  String navLabels = 'full';
+  String kpiTabName = '';
+  String planView = 'list';
+  String appIcon = 'dark';
 
   Future<void> init() async {
     final p = _prefs = await SharedPreferences.getInstance();
-    // Typed reads that never throw: a value of another type (an import or
-    // a cloud copy from another version) counts as missing, not a crash at
-    // every start.
     final sp = _TypedPrefs(p);
     preset = sp.getString(_presetKey) ?? 'swipe';
     for (final s in CompleteSection.values) {
-      // Back to the default first: after a reset (prefs cleared) an old
-      // per-section mode must not stay in memory.
       final v = sp.getString('$_customPrefix${s.name}');
       _custom[s] = v == 'tap' ? CompleteMode.tap : CompleteMode.swipe;
     }
@@ -265,7 +232,7 @@ class UiPrefsService extends ChangeNotifier {
     hiddenTabs = (sp.getStringList(_hiddenTabsKey) ?? const [])
         .map(int.tryParse)
         .whereType<int>()
-        .where((i) => i > 0 && i < 5) // Plan (0) is always shown
+        .where((i) => i > 0 && i < 5)
         .toSet();
     _tabAccent.clear();
     for (var i = 0; i < 5; i++) {
@@ -298,8 +265,6 @@ class UiPrefsService extends ChangeNotifier {
         .where((e) => e.isNotEmpty)
         .toSet();
     itemColors = sp.getBool(_itemColorsKey) ?? true;
-    // Off at first: guests with Meet, and location, in the plan and
-    // calendar forms, for adding and editing.
     const offAtFirst = [
       'plan:guests', 'plan:location',
       'plan_edit:guests', 'plan_edit:location',
@@ -308,20 +273,16 @@ class UiPrefsService extends ChangeNotifier {
     ];
     final storedFields = sp.getStringList(_hiddenFieldsKey);
     _hiddenFields = (storedFields ?? offAtFirst).toSet();
-    // Once: users from before the edit forms existed get the new defaults.
     if (!(sp.getBool(_fieldDefaultsV2Key) ?? false)) {
       if (storedFields != null) {
         _hiddenFields.addAll(offAtFirst.where((f) => f.contains('_edit:') ||
             f.startsWith('calendar:')));
         await p.setStringList(_hiddenFieldsKey, _hiddenFields.toList());
       }
-      // Written once, not at every start.
       await p.setBool(_fieldDefaultsV2Key, true);
     }
     final ll = sp.getString(_lessonLinksKey);
     lessonLinks = lessonLinkModes.contains(ll) ? ll! : 'all_everywhere';
-    // Read as a number: an import or another platform can store 1 as int,
-    // and getDouble would throw on it at every start.
     final rawTs = p.get(_textScaleKey);
     final ts = rawTs is num ? rawTs.toDouble() : 1.0;
     textScale = textSizes.contains(ts) ? ts : 1.0;
@@ -336,8 +297,6 @@ class UiPrefsService extends ChangeNotifier {
     notifyListeners();
   }
 
-  // ---------------------------------------------------------------- reads
-
   CompleteMode modeFor(CompleteSection s) => switch (preset) {
         'tap' => CompleteMode.tap,
         'swipe' => CompleteMode.swipe,
@@ -351,24 +310,19 @@ class UiPrefsService extends ChangeNotifier {
   bool vibrate(NotifyKind k) => _vibrate[k] ?? true;
   String? tabAccent(int tab) => _tabAccent[tab];
 
-  /// Tabs shown in the navigation, in the user's order.
   List<int> get visibleTabs =>
       tabOrder.where((i) => i == 0 || !hiddenTabs.contains(i)).toList();
 
-  /// Weekday indexes (0 = Monday) in calendar column order.
   List<int> get weekOrder => weekStartsSunday
       ? const [6, 0, 1, 2, 3, 4, 5]
       : const [0, 1, 2, 3, 4, 5, 6];
 
-  /// Empty cells before day 1 in a month grid that starts on [first].
   int weekLead(DateTime first) =>
       weekStartsSunday ? first.weekday % 7 : first.weekday - 1;
 
-  /// Analytics cards to show, in the user's order.
   List<String> get visibleCards =>
       analyticsOrder.where((c) => !analyticsHidden.contains(c)).toList();
 
-  /// Is [minuteOfDay] inside the quiet hours (window may cross midnight)?
   static bool inQuietWindow(int minuteOfDay, int from, int to) {
     if (from == to) return false;
     return from < to
@@ -379,7 +333,6 @@ class UiPrefsService extends ChangeNotifier {
   bool isQuiet(DateTime t) =>
       quietOn && inQuietWindow(t.hour * 60 + t.minute, quietFrom, quietTo);
 
-  /// Global speed of every animation (Flutter time dilation).
   void applyAnimations() {
     timeDilation = switch (animations) {
       'reduced' => 0.55,
@@ -388,12 +341,9 @@ class UiPrefsService extends ChangeNotifier {
     };
   }
 
-  // ---------------------------------------------------------------- writes
-
   Future<void> _set(void Function() change,
       Future<void> Function(SharedPreferences p) save) async {
     change();
-    // A change made before init() finished must still be saved.
     final p = _prefs ??= await SharedPreferences.getInstance();
     await save(p);
     notifyListeners();
@@ -416,7 +366,6 @@ class UiPrefsService extends ChangeNotifier {
       () => _vibrate[k] = v, (p) => p.setBool('$vibratePrefix${k.name}', v));
   Future<void> setQuiet({bool? on, int? from, int? to}) => _set(() {
         quietOn = on ?? quietOn;
-        // Minutes of the day: 0..1439.
         quietFrom = (from ?? quietFrom).clamp(0, 1439);
         quietTo = (to ?? quietTo).clamp(0, 1439);
       }, (p) => Future.wait([
@@ -427,7 +376,7 @@ class UiPrefsService extends ChangeNotifier {
   Future<void> setTabOrder(List<int> order) => _set(() => tabOrder = [...order],
       (p) => p.setStringList(_tabOrderKey, order.map((e) => '$e').toList()));
   Future<void> setTabHidden(int tab, bool hidden) => _set(() {
-        if (tab == 0) return; // Plan stays
+        if (tab == 0) return;
         hidden ? hiddenTabs.add(tab) : hiddenTabs.remove(tab);
       },
           (p) => p.setStringList(
@@ -472,7 +421,6 @@ class UiPrefsService extends ChangeNotifier {
     return _set(() => lessonLinks = v, (p) => p.setString(_lessonLinksKey, v));
   }
 
-  /// Whether the link of a class is shown [inWidget] or in the app.
   bool lessonLinkVisible(String lessonId, String type,
       {bool inWidget = false}) {
     if (lessonLinks == 'off') return false;
@@ -485,7 +433,6 @@ class UiPrefsService extends ChangeNotifier {
     return true;
   }
   Future<void> setTextScale(double v) {
-    // Only the sizes the screen offers (as init() reads them).
     if (!textSizes.contains(v)) return Future.value();
     return _set(() => textScale = v, (p) => p.setDouble(_textScaleKey, v));
   }
@@ -498,7 +445,6 @@ class UiPrefsService extends ChangeNotifier {
   Future<void> setNavLabels(String v) =>
       _set(() => navLabels = v, (p) => p.setString(_navLabelsKey, v));
   Future<void> setKpiTabName(String v) {
-    // 14 characters as the user sees them: an emoji is not cut in half.
     final t = v.trim();
     final name = t.characters.length > 14 ? t.characters.take(14).toString() : t;
     return _set(() => kpiTabName = name, (p) => p.setString(_kpiNameKey, name));
@@ -509,14 +455,10 @@ class UiPrefsService extends ChangeNotifier {
   Future<void> setAppIcon(String v) =>
       _set(() => appIcon = v, (p) => p.setString(appIconKey, v));
 
-  // ---------------------------------------------------------------- export
-
-  /// Every personal choice as JSON (to copy to another device).
   String exportJson() {
     final p = _prefs;
     if (p == null) return '{}';
     final out = <String, Object?>{};
-    // The app icon is per device (cloud sync skips it too).
     for (final k in p
         .getKeys()
         .where((k) => k.startsWith('ui_') && k != appIconKey)) {
@@ -526,7 +468,6 @@ class UiPrefsService extends ChangeNotifier {
         .convert({'fiveam_settings': 1, 'values': out});
   }
 
-  /// Applies JSON from [exportJson]. Returns the number of values or -1.
   Future<int> importJson(String raw) async {
     final p = _prefs;
     if (p == null || raw.length > 262144) return -1;
@@ -543,8 +484,6 @@ class UiPrefsService extends ChangeNotifier {
         final k = e.key.toString();
         var v = e.value;
         if (!k.startsWith('ui_') || k == appIconKey) continue;
-        // A value of another type than the stored one would make init()
-        // throw at every start: skip it (a whole number may fill a double).
         final cur = p.get(k);
         if (k == _textScaleKey && v is num) v = v.toDouble();
         if (cur is double && v is int) v = v.toDouble();
@@ -570,8 +509,6 @@ class UiPrefsService extends ChangeNotifier {
         }
         n++;
       }
-      // A setting missing in the source was reset there: reset it here too.
-      // The app icon and the migration flag belong to this device.
       final incoming = (data['values'] as Map).map((k, v) => MapEntry('$k', v));
       for (final k in p.getKeys().toList()) {
         if (!k.startsWith('ui_') || k == appIconKey || k == _fieldDefaultsV2Key) {
@@ -590,7 +527,6 @@ class UiPrefsService extends ChangeNotifier {
   }
 }
 
-/// "12 лист." or "12.11", by the user's date format.
 String formatShortDate(DateTime d, {bool? numeric}) {
   if (numeric ?? UiPrefsService().numericDates) {
     return '${pad2(d.day)}.${pad2(d.month)}';
@@ -600,7 +536,6 @@ String formatShortDate(DateTime d, {bool? numeric}) {
   return tr('${d.day} ${uk[d.month - 1]}', '${en[d.month - 1]} ${d.day}');
 }
 
-/// Reads of SharedPreferences that give null for a value of another type.
 class _TypedPrefs {
   const _TypedPrefs(this.p);
   final SharedPreferences p;

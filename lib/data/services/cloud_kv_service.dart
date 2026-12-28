@@ -20,8 +20,6 @@ import 'ui_prefs_service.dart';
 import 'update_service.dart';
 import '../../core/utils/pending_saves.dart';
 
-/// Syncs settings (the newest change wins) and Deep Work XP between devices
-/// (table `study_os_kv`).
 class CloudKvService {
   static final CloudKvService _instance = CloudKvService._internal();
   factory CloudKvService() => _instance;
@@ -29,8 +27,6 @@ class CloudKvService {
     PendingSaves.add(_flushPending);
   }
 
-  /// A settings change or a Deep Work push still waiting in its timer goes
-  /// now: the app is closing (see PendingSaves).
   Future<void> _flushPending() async {
     final settings = _debounce;
     final deepWork = _deepWorkPush;
@@ -50,27 +46,19 @@ class CloudKvService {
   static const settingsKey = 'settings';
   static const deepWorkKey = 'deep_work';
 
-  /// User switch in Settings → Sync. Not synced itself.
   static const enabledPref = 'cloud_settings_sync_v1';
-  // Server time (updated_at) of the copy this device last sent or took.
-  // v2: from the server clock only (v1 held device clock times).
   static const _tsPrefix = 'cloud_kv_ts_v2_';
-  // Set when this device changed a value that the cloud does not have yet.
   static const _dirtyPrefix = 'cloud_kv_dirty_v1_';
 
-  // Local storage keys of the synced data. Each belongs to its service.
   static const _appSettingsKey = SettingsService.settingsKey;
   static const _sessionsKey = DeepWorkService.sessionsKey;
   static const _categoriesKey = ItemCategories.key;
   static const _categoryIconsKey = ItemCategories.iconsKey;
-  // Class links and the user's own classes (KPI tab).
   static const _zoomLinksKey = KpiScheduleService.zoomLinksKey;
   static const _customLessonsKey = KpiScheduleService.customLessonsKey;
 
-  /// App settings that are the same on every device. Secrets, tokens, file
-  /// paths and calendar connections stay on the device.
   static const sharedSettingKeys = [
-    'day_start_hour', 'day_start_minute', 'group_code', 'group_id', //
+    'day_start_hour', 'day_start_minute', 'group_code', 'group_id',
     'group_explicitly_selected', 'alarm_lead_minutes',
     'alarm_vibration', 'color_palette_id', 'accent_color_id',
     'theme_mode_dark_amoled', 'daily_goal', 'weekly_goal', 'monthly_goal',
@@ -78,20 +66,16 @@ class CloudKvService {
     'notification_language', 'custom_ai_model',
   ];
 
-  /// Deep Work data came from another device: screens reload it.
   static final ValueNotifier<int> deepWorkChanged = ValueNotifier(0);
 
   RealtimeChannel? _channel;
   String _user = '';
 
-  /// Sync session: +1 at every start() and stop(). Older work checks it after
-  /// each await and stops, so account A never writes into B.
   int _epoch = 0;
 
   @visibleForTesting
   int get epochForTest => _epoch;
 
-  /// Tests: queue a cloud row as realtime does, for user [user].
   @visibleForTesting
   Future<void> applyRowForTest(Map row, {String user = ''}) {
     _user = user;
@@ -103,7 +87,6 @@ class CloudKvService {
   Timer? _debounce;
 
   SupabaseClient? get _client {
-    // This build must update first: nothing is sent or fetched.
     if (UpdateService().syncBlocked.value) return null;
     try {
       return Supabase.instance.client;
@@ -123,7 +106,6 @@ class CloudKvService {
     if (v) await start();
   }
 
-  /// Called after sign-in (and at app start when signed in).
   Future<void> start() async {
     final client = _client;
     final user = client?.auth.currentUser?.id ?? '';
@@ -142,34 +124,22 @@ class CloudKvService {
     _lastResync = DateTime.now();
     await _pullAll();
     if (_user == user) {
-      // Offline at start: the first connection brings the data.
       _skipInitialSubscribeResync = _hasPulledOnce;
       _subscribe();
     }
   }
 
-  // ------------------------------------------------------------ local side
-
-  /// What the cloud has for the shared settings (last sent or received).
-  /// Many listeners fire for changes that sync nothing (a refreshed Google
-  /// token, the KPI week number): those must not upload.
   String? _syncedSettings;
 
-  /// Comparable text of a JSON value. The server returns jsonb objects
-  /// with their keys in its own order, so keys are sorted first.
   static String _sig(Object? v) => jsonEncode(_canon(v));
 
   static Object? _canon(Object? v) => canonicalJson(v);
 
   void _onLocalSettings() {
     if (_applying) {
-      // Our own writes fire the listeners too; a user change may hide among
-      // them. Checked again after the apply (see _applySettings).
       _changedWhileApplying = true;
       return;
     }
-    // Known at once, before the debounce: a cloud row that arrives in the
-    // next 1.2 s must merge with this change, not overwrite it.
     _localPending = true;
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 1200), _sendLocalSettings);
@@ -182,7 +152,6 @@ class CloudKvService {
         _localPending = false;
         return;
       }
-      // Marked first: if the push does not finish, the next start sends it.
       await _touch(p, settingsKey);
       _localPending = false;
       await pushSettings();
@@ -191,34 +160,24 @@ class CloudKvService {
     }
   }
 
-  /// A local settings change waits in the debounce (not marked dirty yet).
   bool _localPending = false;
 
-  /// Marks a local change that must go to the cloud. No clock is used, so
-  /// a device with a wrong clock cannot win or lose a change.
   Future<void> _touch(SharedPreferences p, String key) {
     _changeCount[key] = (_changeCount[key] ?? 0) + 1;
     return p.setBool('$_dirtyPrefix$key', true);
   }
 
-  /// Local changes per key in this run. An upload clears the dirty flag
-  /// only when no newer change came while it ran.
   final Map<String, int> _changeCount = {};
 
-  /// Forgets which cloud copy this device has and which changes are not
-  /// sent. Called when another account signs in: the stamps belong to the
-  /// previous account's rows.
   static Future<void> forgetSyncMarks(SharedPreferences p) async {
     for (final k in p.getKeys().toList()) {
       if (k.startsWith('cloud_kv_ts_') || k.startsWith('cloud_kv_dirty_')) {
         await p.remove(k);
       }
     }
-    // The merge base and the "in the cloud" mark belong to the old account.
     await p.remove(_baseSettingsKey);
     final kv = CloudKvService();
     kv._syncedSettings = null;
-    // Uploads that still wait belong to the old account too.
     kv._debounce?.cancel();
     kv._deepWorkPush?.cancel();
     kv._localPending = false;
@@ -232,7 +191,6 @@ class CloudKvService {
           jsonDecode(p.getString(_appSettingsKey) ?? '{}')
               as Map<String, dynamic>;
     } catch (e, st) {
-      // Not silent: kept in the error log (type and place only).
       ErrorLog.record(e, st);
     }
     return {
@@ -247,11 +205,8 @@ class CloudKvService {
           k: p.get(k),
       },
       'categories': p.getStringList(_categoriesKey) ?? const <String>[],
-      // Maps, not JSON text: the three-way merge then works per entry, so
-      // two devices that change different links or icons keep both.
       'category_icons': _jsonMap(p.getString(_categoryIconsKey)),
       'kpi_links': _jsonMap(p.getString(_zoomLinksKey)),
-      // Custom classes by id (a list would be merged as a whole).
       'kpi_custom': _lessonsById(p.getString(_customLessonsKey)),
     };
   }
@@ -280,8 +235,6 @@ class CloudKvService {
     }
   }
 
-  /// The stored text of a synced value: a map (this version) or the JSON
-  /// text older versions send. Null when it is neither.
   static String? _storedText(Object? v, {bool asList = false}) {
     if (v is String) return v;
     if (v is Map) return jsonEncode(asList ? v.values.toList() : v);
@@ -301,14 +254,12 @@ class CloudKvService {
               jsonDecode(p.getString(_appSettingsKey) ?? '{}')
                   as Map<String, dynamic>;
         } catch (e, st) {
-          // Not silent: kept in the error log (type and place only).
           ErrorLog.record(e, st);
         }
         for (final k in sharedSettingKeys) {
           if (app.containsKey(k)) local[k] = app[k];
         }
         await p.setString(_appSettingsKey, jsonEncode(local));
-        // Read back without a second write of the same JSON.
         await SettingsService().reloadFromStorage();
       }
       final ui = value['ui'];
@@ -320,7 +271,6 @@ class CloudKvService {
       final cats = value['categories'];
       if (cats is List) {
         await p.setStringList(_categoriesKey, cats.map((e) => '$e').toList());
-        // Pickers read the list again (their copy is old now).
         ItemCategories.changed.value++;
       }
       final icons = _storedText(value['category_icons']);
@@ -340,8 +290,6 @@ class CloudKvService {
         kpiChanged = true;
       }
       if (kpiChanged) KpiScheduleService().changedElsewhere();
-      // An older app version sent no class links: send ours, so the other
-      // devices get them.
       if (!value.containsKey('kpi_links') &&
           (p.getString(_zoomLinksKey) ?? '').length > 2) {
         missingKpi = true;
@@ -349,23 +297,16 @@ class CloudKvService {
     } finally {
       _applying = false;
     }
-    // Listeners were muted while the cloud copy was written: check once for a
-    // change the user made in that moment.
     if (missingKpi || _changedWhileApplying) {
       _changedWhileApplying = false;
       _onLocalSettings();
     }
   }
 
-  /// A settings listener fired while a cloud copy was being applied.
   bool _changedWhileApplying = false;
 
-  // ----------------------------------------------------------- cloud side
-
-  /// The settings are over the cloud limit: they stay on this device.
   static final ValueNotifier<bool> settingsTooBig = ValueNotifier(false);
 
-  /// Returns true when the cloud has [value] now.
   Future<bool> _upsert(String key, Object value) async {
     final client = _client;
     if (client == null || _user.isEmpty) return false;
@@ -380,7 +321,6 @@ class CloudKvService {
     final user = _user;
     final changesBefore = _changeCount[key] ?? 0;
     try {
-      // updated_at is set by the server (one clock for all devices).
       final sentAt = DateTime.now();
       final row = await client
           .from(_table)
@@ -388,17 +328,13 @@ class CloudKvService {
           .select('updated_at')
           .single()
           .timeout(const Duration(seconds: 20));
-      // Signed out or another account meanwhile: its marks must not be
-      // set from this upload of the old account.
       if (epoch != _epoch) return false;
-      // Our own change comes back by realtime: it must not count as newer.
       final p = await SharedPreferences.getInstance();
       final ts = DateTime.tryParse(
         '${row['updated_at']}',
       )?.toUtc().millisecondsSinceEpoch;
       if (ts != null) {
         await p.setInt('$_tsPrefix$key', ts);
-        // How far this device's clock is off (see ServerClock).
         unawaited(
           ServerClock.observe(
             serverTime: DateTime.fromMillisecondsSinceEpoch(ts, isUtc: true),
@@ -407,7 +343,6 @@ class CloudKvService {
           ),
         );
       }
-      // A change made while this upload ran still has to go up.
       if ((_changeCount[key] ?? 0) == changesBefore) {
         await p.remove('$_dirtyPrefix$key');
       }
@@ -418,13 +353,8 @@ class CloudKvService {
     }
   }
 
-  /// Last settings blob known to be in the cloud (the common ancestor for a
-  /// three-way merge when this device and another both changed settings).
   static const String _baseSettingsKey = 'cloud_kv_base_settings_v1';
 
-  /// Three-way merge per field: [local] changes (against [base]) win, other
-  /// [remote] changes stay. A missing field is [_absent], not null, so a
-  /// removed one stays removed.
   static Object? _merge3(Object? base, Object? local, Object? remote) {
     String sig(Object? v) => identical(v, _absent) ? '<absent>' : _sig(v);
     if (sig(local) == sig(base)) return remote;
@@ -455,15 +385,12 @@ class CloudKvService {
 
   static const Object _absent = _Absent();
 
-  /// A delayed upload of focus sessions after a realtime merge.
   Timer? _deepWorkPush;
 
   @visibleForTesting
   static Object? merge3ForTest(Object? base, Object? local, Object? remote) =>
       _merge3(base, local, remote);
 
-  /// Uploads run one after another: two at once could finish in the
-  /// wrong order and leave the older copy as the cloud base.
   Future<void> _pushSettingsQueue = Future<void>.value();
 
   Future<void> pushSettings() {
@@ -482,8 +409,6 @@ class CloudKvService {
     }
   }
 
-  /// Uploads run one after another: two at once could finish in the
-  /// wrong order and leave the older copy as the cloud base.
   Future<void> _pushDeepWorkQueue = Future<void>.value();
 
   Future<void> _serializeDeepWork(Future<void> Function() op) {
@@ -492,7 +417,6 @@ class CloudKvService {
     return run;
   }
 
-  /// Call after a session is saved or XP changes.
   Future<void> pushDeepWork() => _serializeDeepWork(() async {
     final p = await SharedPreferences.getInstance();
     final ledger = DeepWorkService.readLedger(p);
@@ -504,33 +428,25 @@ class CloudKvService {
     });
   });
 
-  /// The local sessions and XP. Throws when the sessions cannot be read:
-  /// an empty list in their place would be sent up (and replace the cloud
-  /// copy) or merged as "no sessions here" (and replace the local ones).
   Future<Map<String, Object?>> _localDeepWork(SharedPreferences p) async {
     final List sessions;
     try {
       sessions =
           jsonDecode(await RecordStore.readJson(_sessionsKey) ?? '[]') as List;
     } catch (e, st) {
-      // Not silent: kept in the error log (type and place only).
       ErrorLog.record(e, st);
       rethrow;
     }
     final ledger = DeepWorkService.readLedger(p);
     return {
       'sessions': sessions,
-      // Older app versions read only this number.
       'xp': ledger.total,
       'ledger': ledger.toJson(),
     };
   }
 
-  /// End time of a stored session (DeepWorkSession.toMap writes
-  /// "ended_at"; old test data used "endedAt").
   static String _endedOf(Map s) => '${s['ended_at'] ?? s['endedAt'] ?? ''}';
 
-  /// Sessions: union by id (newest first). XP: the newer side wins.
   @visibleForTesting
   static Map<String, Object?> mergeDeepWork(
     Map local,
@@ -551,14 +467,11 @@ class CloudKvService {
     return {'sessions': list, 'xp': xp is int ? xp : 0};
   }
 
-  /// Rows are applied one at a time (pull and realtime can deliver at
-  /// once): two runs would share the _applying flag and the stored values.
   Future<void> _rowQueue = Future<void>.value();
 
   Future<void> _applyRowSerial(Map row, {bool fromRealtime = false}) {
     final epoch = _epoch;
     final run = _rowQueue.then((_) {
-      // Queued in a previous session (another account): dropped.
       if (epoch != _epoch) return null;
       final owner = row['sync_user_id'];
       if (owner != null && '$owner' != _user) return null;
@@ -574,7 +487,6 @@ class CloudKvService {
     final key = row['key'];
     final value = row['value'];
     if (value is! Map) return;
-    // The session this row belongs to: checked again after each wait.
     final epoch = _epoch;
     bool stale() => epoch != _epoch;
     final p = await SharedPreferences.getInstance();
@@ -584,7 +496,6 @@ class CloudKvService {
         )?.toUtc().millisecondsSinceEpoch ??
         0;
     final localTs = p.getInt('$_tsPrefix$key') ?? 0;
-    // Both times come from the server clock.
     final remoteNewer = remoteTs > localTs;
     final dirty =
         (p.getBool('$_dirtyPrefix$key') ?? false) ||
@@ -593,24 +504,18 @@ class CloudKvService {
     if (key == settingsKey) {
       if (!await enabled || stale()) return;
       if (remoteNewer && !dirty) {
-        // What the cloud has. When this device holds more (class links an
-        // older app version did not send), the local copy differs and the
-        // debounced upload in _applySettings still goes out.
         _syncedSettings = _sig(value);
         await _applySettings(value);
         await p.setInt('$_tsPrefix$key', remoteTs);
         await p.setString(_baseSettingsKey, jsonEncode(value));
       } else if (dirty && (!fromRealtime || remoteNewer)) {
         if (remoteNewer) {
-          // Both sides changed: merge per field. Without a base local fields
-          // win and remote-only fields stay.
           final base = p.getString(_baseSettingsKey);
           Object? baseValue = const <String, Object?>{};
           if (base != null) {
             try {
               baseValue = jsonDecode(base);
             } catch (e, st) {
-              // Not silent: kept in the error log (type and place only).
               ErrorLog.record(e, st);
             }
           }
@@ -618,12 +523,9 @@ class CloudKvService {
           if (merged is Map) {
             await _applySettings(merged.cast<String, dynamic>());
             await p.setInt('$_tsPrefix$key', remoteTs);
-            // The cloud copy is the new common base, even if the upload
-            // below fails.
             await p.setString(_baseSettingsKey, jsonEncode(value));
           }
         }
-        // Changed here and not sent yet: upload the (merged) local copy.
         if (stale()) return;
         await pushSettings();
       } else {
@@ -654,7 +556,6 @@ class CloudKvService {
             for (final e in (merged['sessions'] as List? ?? const []))
               if (e is Map) Map<String, dynamic>.from(e),
           ]);
-          // XP earned while the sessions were written stays.
           await DeepWorkService.writeLedger(
               p, XpLedger.merge(DeepWorkService.readLedger(p), ledger));
           deepWorkChanged.value++;
@@ -706,7 +607,6 @@ class CloudKvService {
       DateTime? maxAt = _lastKvUpdatedAt == null
           ? null
           : DateTime.tryParse(_lastKvUpdatedAt!);
-      // The cursor never passes a row that failed: it is read again.
       DateTime? failedAt;
       for (final r in rows) {
         keys.add('${r['key']}');
@@ -732,13 +632,11 @@ class CloudKvService {
       }
       if (!incremental) {
         _hasPulledOnce = true;
-        // Nothing in the cloud yet: upload this device's data (both at once).
         await Future.wait([
           if (!keys.contains(settingsKey)) pushSettings(),
           if (!keys.contains(deepWorkKey)) pushDeepWork(),
         ]);
       } else {
-        // A change made offline: no cloud row came, so nothing merged it.
         final p = await SharedPreferences.getInstance();
         bool waits(String key) =>
             !keys.contains(key) && (p.getBool('$_dirtyPrefix$key') ?? false);
@@ -778,10 +676,7 @@ class CloudKvService {
             }
           },
         )
-        // Reconnected after a network drop: get what was missed.
         .subscribe((status, _) {
-          // Rows written between the last pull and the subscription came by no
-          // event: pull now (not right after start(), which pulled already).
           if (status == RealtimeSubscribeStatus.subscribed) {
             if (_skipInitialSubscribeResync) {
               _skipInitialSubscribeResync = false;
@@ -792,8 +687,6 @@ class CloudKvService {
         });
   }
 
-  /// The app went to the background: the live channel closes (no socket
-  /// kept open while hidden).
   Future<void> pauseLive() async {
     _skipInitialSubscribeResync = false;
     final ch = _channel;
@@ -801,8 +694,6 @@ class CloudKvService {
     await ch?.unsubscribe();
   }
 
-  /// Back in the app: the channel opens again; on "subscribed" it pulls
-  /// what changed meanwhile.
   void resumeLive() {
     if (_user.isEmpty || _channel != null) return;
     _subscribe();
@@ -812,9 +703,6 @@ class CloudKvService {
   DateTime? _lastResync;
   bool _skipInitialSubscribeResync = false;
 
-  /// Pulls settings and Deep Work again (return to the app, reconnect).
-  /// Calls at the same time share one run; at most one per 20 s unless
-  /// [force] (the realtime channel has just connected).
   Future<void> resync({bool force = false}) {
     final running = _resyncRun;
     if (running != null) return running;
@@ -835,18 +723,14 @@ class CloudKvService {
     _epoch++;
     _hasPulledOnce = false;
     _lastKvUpdatedAt = null;
-    // that would beat the cloud values at the next sign-in.
     _debounce?.cancel();
     _debounce = null;
     _deepWorkPush?.cancel();
     _deepWorkPush = null;
-    // A change waiting in the debounce belongs to the signed-out account:
-    // it must not count as a local change for the next account.
     _localPending = false;
     _changedWhileApplying = false;
     _skipInitialSubscribeResync = false;
     _changeCount.clear();
-    // The next account may pull at once.
     _resyncRun = null;
     _lastResync = null;
     if (_listening) {
@@ -862,7 +746,6 @@ class CloudKvService {
   }
 }
 
-/// Marks a field that one side of a merge does not have.
 class _Absent {
   const _Absent();
 }

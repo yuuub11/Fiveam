@@ -52,7 +52,13 @@ class ErrorLog {
         await p.setString(_key, jsonEncode(_entries));
         await p.remove(_backgroundKey);
       }
-    } catch (_) {}
+    } catch (e) {
+      _printOnly(e);
+    }
+  }
+
+  static void _printOnly(Object error) {
+    if (kDebugMode) debugPrint('[ERROR LOG] $error');
   }
 
   static final _times = RegExp(r' x(\d+)$');
@@ -97,7 +103,9 @@ class ErrorLog {
         _entries.removeRange(maxEntries, _entries.length);
       }
       _save();
-    } catch (_) {}
+    } catch (e) {
+      _printOnly(e);
+    }
   }
 
   static void _save() {
@@ -133,7 +141,9 @@ class ErrorLog {
       try {
         final code = read()?.toString() ?? '';
         if (_safeCode.hasMatch(code)) return code;
-      } catch (_) {}
+      } catch (_) {
+        continue;
+      }
     }
     return null;
   }
@@ -149,16 +159,16 @@ class ErrorLog {
   }
 
   static Future<void> clear() async {
-    try {
-      await _loading;
-    } catch (_) {}
+    await _loading;
     _entries.clear();
     _loaded = true;
     try {
       final p = await SharedPreferences.getInstance();
       await p.remove(_key);
       await p.remove(_backgroundKey);
-    } catch (_) {}
+    } catch (e) {
+      _printOnly(e);
+    }
   }
 
   static String asText() => _entries.join('\n');

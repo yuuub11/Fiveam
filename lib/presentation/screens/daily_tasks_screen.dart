@@ -63,10 +63,8 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     implements DfCreatesItems, DfShowsMainView {
   final SettingsService _settingsService = SettingsService();
 
-  // 0 = Розклад дня, 1 = Завдання
   int _mainViewMode = 0;
 
-  // 0 = Сьогодні, 1 = Завтра
   int _selectedDayTab = 0;
 
   DateTime get _selectedLogicalDate => _selectedDayTab == 0
@@ -75,7 +73,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
 
   String get _activeDate => LogicalDateHelper.formatKey(_selectedLogicalDate);
 
-  // For tasks sub-mode: 0 = На сьогодні, 1 = На тиждень
   int _tasksSubMode = 0;
   late final AnimationController _switchController;
   late final Animation<double> _fadeAnimation;
@@ -83,13 +80,9 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
 
   String _searchQuery = '';
 
-  /// How many task cards are built per list; more come on scroll. All at once
-  /// took
-  /// 1.4 s with 300 tasks.
   static const _taskPage = 20;
   int _taskLimit = _taskPage;
 
-  /// True when a list has more tasks than are built now.
   bool _moreTasks = false;
 
   bool _maybeShowMoreTasks(ScrollNotification n) {
@@ -97,7 +90,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
         n.depth == 0 &&
         n.metrics.axis == Axis.vertical &&
         n.metrics.extentAfter < 1000) {
-      _moreTasks = false; // one step per frame
+      _moreTasks = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) setState(() => _taskLimit += _taskPage);
       });
@@ -107,8 +100,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
 
   Timer? _searchDebounce;
 
-  /// Redraws at each new minute: the "Зараз" badge and the red time line
-  /// read the clock in build and stood still before.
   Timer? _minuteTicker;
 
   void _startMinuteTicker() {
@@ -118,7 +109,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
       milliseconds: -now.millisecond,
     );
     _minuteTicker = Timer(toNext, () {
-      // Reload if logical day rolled over at dayStartHour (e.g. 05:00).
       if (mounted && isShown) {
         if (_loadedSlotsDate.isNotEmpty && _loadedSlotsDate != _activeDate) {
           _loadFromTasksStorage();
@@ -140,22 +130,17 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
 
   final TextEditingController _searchController = TextEditingController();
 
-  // User goals (Weekly + Monthly shown in tasks tab)
   String _weeklyGoal = SettingsService.defaultWeeklyGoal;
   String _monthlyGoal = SettingsService.defaultMonthlyGoal;
 
-  // Schedule timeline items (clean slate from 0)
   List<_ScheduleSlotModel> _scheduleSlots = [];
   String _loadedSlotsDate = '';
 
-  // Daily & Weekly task items (clean slate from 0)
   List<_DailyTaskViewModel> _displayTasks = [];
 
-  // Animation tracking sets
   final Set<String> _completingTaskIds = {};
   final Set<String> _completingSlotIds = {};
 
-  // Expandable completed sections toggles (visible by default so tasks don't vanish)
   bool _showCompletedSlots = false;
   bool _showCompletedTasks = false;
 
@@ -188,7 +173,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     AndroidWidgetService().requestUpdate();
   }
 
-  /// Widget tap: the day plan.
   @override
   void showMainView() => _switchMainViewMode(0);
 
@@ -200,14 +184,12 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
 
   void _switchTasksSubMode(int mode) {
     if (_tasksSubMode == mode) return;
-    // Only the list below the switch animates; goals, switch and search stay put.
     setState(() {
       _tasksSubMode = mode;
       _taskLimit = _taskPage;
     });
   }
 
-  /// The tab was opened again: show today in the schedule and the tasks.
   @override
   void onReplay() {
     _switchDayTab(0);
@@ -216,7 +198,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
 
   void _switchDayTab(int tab) {
     if (_selectedDayTab == tab) return;
-    // Today <-> tomorrow: the list changes at once, with no fade.
     setState(() {
       _selectedDayTab = tab;
     });
@@ -242,7 +223,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
 
   void _onSettingsChanged() {
     if (!mounted) return;
-    // Goals changed in Settings or by sync show here at once.
     final s = _settingsService.cachedSettings;
     if (_loadedSlotsDate.isNotEmpty && _loadedSlotsDate != _activeDate) {
       _weeklyGoal = SettingsService.sanitizeWeeklyGoal(s.weeklyGoal);
@@ -257,7 +237,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
   }
 
   void _onTasksStorageChanged() {
-    // Hidden tab: the lists are made again when the tab is shown.
     whenShown(_loadFromTasksStorage);
   }
 
@@ -299,11 +278,11 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
           _monthlyGoal = SettingsService.sanitizeMonthlyGoal(s.monthlyGoal);
         });
       }
-    } catch (_) {}
+    } catch (e, st) {
+      ErrorLog.note('GOALS LOAD', e, st);
+    }
   }
 
-  /// Default weekly deadline: the end of the logical day a week from today
-  /// (as a picked date, 23:59).
   static DateTime _defaultWeeklyDeadline() {
     final d = LogicalDateHelper.addDays(
       LogicalDateHelper.currentLogicalDate(),
@@ -312,8 +291,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     return DateTime(d.year, d.month, d.day, 23, 59);
   }
 
-  /// Saves only the goal that was edited: the other one may have changed
-  /// in Settings or by sync since this screen read it.
   Future<void> _saveUserGoal({required bool weekly}) async {
     try {
       final s = await _settingsService.getSettings();
@@ -339,15 +316,13 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
 
   Future<void> _toggleTaskWithAnimation(String taskId) async {
     final i = _displayTasks.indexWhere((t) => t.id == taskId);
-    if (i == -1) return; // removed by a sync reload meanwhile
-    // A second tap during the 260 ms animation must not toggle it back.
+    if (i == -1) return;
     if (_completingTaskIds.contains(taskId)) return;
     final task = _displayTasks[i];
     if (!task.isCompleted) {
       setState(() => _completingTaskIds.add(taskId));
       await Future.delayed(const Duration(milliseconds: 260));
       if (!mounted) {
-        // Closed meanwhile: the tap still counts.
         _completingTaskIds.remove(taskId);
         await _storeToggleTask(taskId);
         return;
@@ -367,17 +342,13 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
 
   bool get _swipePlan => UiPrefsService().swipes(CompleteSection.plan);
 
-  /// Tap mode: "Change order" shows drag handles on the active tasks.
   bool _reorderTasks = false;
 
-  /// A task was dragged in [shown]: the new order is saved and the list
-  /// switches to the manual order (Personalization → Plan → Task order).
   Future<void> _reorderTask(
     List<_DailyTaskViewModel> shown,
     int from,
     int to,
   ) async {
-    // [to] is already the index after removing [from] (onReorderItem).
     final ids = shown.map((t) => t.id).toList();
     final next = reorderedFullList(
       full: [
@@ -388,8 +359,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
       from: from,
       to: to,
     );
-    // setTaskOrder updates the order in memory at once; the rebuild then
-    // shows the dropped task in its new place without a jump back.
     final saved = TasksStorageService().setTaskOrder(next);
     final toManual = UiPrefsService().taskSort != 'manual'
         ? UiPrefsService().setTaskSort('manual')
@@ -407,12 +376,8 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
 
   static const _calPrefix = 'gcal_';
 
-  /// Calendar events by plan-row id (rows that are calendar events).
   final Map<String, GoogleCalendarEventItem> _calEvents = {};
 
-  /// Timed events of the connected calendar as rows of the day plan
-  /// (Personalization → Calendar in the day plan). Fiveam's own events are
-  /// the plan items themselves, so they are left out. No colour.
   List<_ScheduleSlotModel> _calendarSlots(String dayKey) {
     _calEvents.clear();
     final ui = UiPrefsService();
@@ -420,8 +385,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     if (!ui.calendarInPlan || svc.source == CalendarSource.none) return [];
     final day = DateTime.tryParse(dayKey);
     if (day == null) return [];
-    // With the source and reset count: after a switch (Google, phone) or an
-    // account change the month is asked for again.
     final monthKey =
         '${svc.source.name}|${svc.generation}|${day.year}-${day.month}';
     if (_calMonthAsked != monthKey) {
@@ -454,11 +417,9 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
 
   bool _isCalendarRow(_ScheduleSlotModel s) => s.id.startsWith(_calPrefix);
 
-  /// Saves a tick: plan items in the plan, calendar rows on this device.
   Future<void> _toggleSlotStore(_ScheduleSlotModel slot) async {
     if (_isCalendarRow(slot)) {
       await ExternalCalendarService().toggleDone(
-        // The day on the screen: _activeDate moves on at 05:00.
         _loadedSlotsDate.isNotEmpty ? _loadedSlotsDate : _activeDate,
         slot.id.substring(_calPrefix.length),
       );
@@ -472,7 +433,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     _storeToggleTask(task.id);
   }
 
-  /// Deletes a task; false (with a message) when the save failed.
   Future<bool> _storeDeleteTask(String taskId) async {
     try {
       await TasksStorageService().deleteTask(taskId);
@@ -489,8 +449,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     }
   }
 
-  /// Saves a task tick. A failed save puts the stored state back (the
-  /// store reloads and the lists follow); the error must not escape.
   Future<void> _storeToggleTask(String taskId) async {
     try {
       await TasksStorageService().toggleTask(taskId);
@@ -505,7 +463,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
   }
 
   Future<void> _toggleSlotWithAnimation(_ScheduleSlotModel slot) async {
-    // A second tap during the 260 ms animation must not toggle it back.
     if (_completingSlotIds.contains(slot.id)) return;
     if (!slot.isDone) {
       setState(() => _completingSlotIds.add(slot.id));
@@ -532,8 +489,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
   void _editMonthlyGoal() => _editGoal(isWeekly: false);
 
   void _editGoal({required bool isWeekly}) {
-    // Only the real goal goes into the field; the prompt is a hint that
-    // disappears with the first letter.
     final controller = TextEditingController(
       text: isWeekly ? _weeklyGoal : _monthlyGoal,
     );
@@ -554,7 +509,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
           DfButton(
             label: AppStrings.save,
             onTap: () {
-              // An empty field clears the goal.
               final text = controller.text.trim();
               setState(() {
                 if (isWeekly) {
@@ -599,7 +553,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
   void _showEditScheduleSlotDialog(_ScheduleSlotModel slot, int index) =>
       _showScheduleSlotModal(existingSlot: slot, index: index);
 
-  /// Called by the shell "+" button.
   @override
   void openCreate() => _showCreateDialog();
 
@@ -611,8 +564,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     }
   }
 
-  /// The deadline of a general task (add and edit forms). A picked day ends
-  /// at 23:59.
   Widget _deadlineRow(
     BuildContext ctx,
     DateTime? value,
@@ -625,7 +576,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
         final picked = await pickDateSheet(
           ctx,
           initialDate: initial,
-          // An overdue task must still open.
           firstDate: initial.isBefore(today) ? initial : today,
           lastDate: DateTime(today.year + 10),
         );
@@ -651,7 +601,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     _ScheduleSlotModel? existingSlot,
     int? index,
   }) async {
-    // The day the form was opened for: it can stay open past 05:00.
     final curLogDate = existingSlot != null && _loadedSlotsDate.isNotEmpty
         ? _loadedSlotsDate
         : _activeDate;
@@ -671,7 +620,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     if (draft.switchKind == 2) return openNewHabitEditor(context);
 
     if (draft.delete && existingSlot != null) {
-      // deleteScheduleSlot cancels the reminder itself (when alarms work).
       if (!await _saved(
         () => TasksStorageService().deleteScheduleSlot(existingSlot.id),
       )) {
@@ -689,9 +637,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     }
 
     if (existingSlot != null) {
-      // A new series only for an item that is not in one yet: turning
-      // "Щотижня" on again (the editor shows it on for a series item) made
-      // a second series with twin reminders.
       final startSeries = draft.weekly && existingSlot.seriesId == null;
       final newSeriesId = '${DateTime.now().microsecondsSinceEpoch}';
       setState(() {
@@ -710,7 +655,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
         existingSlot.addMeet = draft.addMeet;
         final hadColor = existingSlot.colorId != null;
         existingSlot.colorId = draft.colorId;
-        // The app shows the same colour as Google Calendar.
         final g = GoogleCalendarEventItem.planColorValue(draft.colorId);
         if (g != null) {
           existingSlot.color = Color(g);
@@ -725,9 +669,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
       )) {
         return;
       }
-      // "Щотижня" turned on while editing: this item stays, and the repeats
-      // start from the next chosen day (before, nothing was made, but the
-      // toast said "saved").
       var repeats = 0;
       if (startSeries) {
         final base =
@@ -766,9 +707,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
       return;
     }
 
-    // Personalization → Colours: a colour no other item of the day has.
-    // The colour picked in the form (also sent to Google Calendar);
-    // without one, a colour no other item of the day has.
     final picked = GoogleCalendarEventItem.planColorValue(draft.colorId);
     final newColor = picked != null
         ? Color(picked)
@@ -806,20 +744,16 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
       final series = <ScheduleSlotItem>[];
       for (final d in _seriesDays(draft, baseDt)) {
         final dKey = LogicalDateHelper.formatKey(d);
-        // One id prefix per series: a second weekly series on the same
-        // days must not get the same ids (it would replace the first).
         final slot = make('slot_${seriesId}_${d.millisecondsSinceEpoch}', true);
         series.add(slot.toItem(dKey));
       }
       final added = series.length;
-      // One save for the whole series; the list reloads below.
       if (!await _saved(() => TasksStorageService().addScheduleSlots(series))) {
         return;
       }
       if (!mounted) return;
       _loadFromTasksStorage();
       if (added == 0) {
-        // No chosen weekday falls between today and the end date.
         AppToast.showError(
           context,
           tr(
@@ -862,9 +796,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     }
   }
 
-  /// Runs a plan save. On an error (the device storage failed) the list is
-  /// read again, so it shows what is really saved, and the user is told.
-  /// False: stop (error, or the screen is gone).
   Future<bool> _saved(Future<void> Function() save) async {
     try {
       await save();
@@ -884,8 +815,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     }
   }
 
-  /// Days of a weekly series from [base]: the chosen weekdays until the end
-  /// date (inclusive) or for the chosen number of weeks.
   static Iterable<DateTime> _seriesDays(_SlotDraft draft, DateTime base) sync* {
     final until = draft.until;
     final limit = until != null
@@ -906,9 +835,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     final draft =
         FormDraft('task', {'title': titleController, 'desc': descController});
     int selectedMode = _tasksSubMode.clamp(0, 2);
-    // "General" tasks: deadline date; none picked = one week from today.
     DateTime? pickedDeadline;
-    // A second tap while the first save runs must not add the task twice.
     var saving = false;
     String category = '';
     PriorityLevel priority = PriorityLevel.low;
@@ -1021,8 +948,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                     newTask.toTaskItem(targetDate),
                   );
                 } catch (e) {
-                  // Not saved: the list must not show it, and the
-                  // button must work again.
                   saving = false;
                   if (mounted) {
                     setState(
@@ -1061,7 +986,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
   }
 
   void _showEditTaskModal(_DailyTaskViewModel task) {
-    // A second tap on Save while it runs must not save twice (two slots).
     var saving = false;
     final titleController = TextEditingController(text: task.title);
     final descController = TextEditingController(text: task.description ?? '');
@@ -1076,17 +1000,15 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     );
 
     int selectedMode;
-    // Logical today: right after midnight the calendar date is already
-    // the next day.
     DateTime customDate = LogicalDateHelper.currentLogicalDate();
     if (task.isWeeklyTask || task.deadline != null) {
-      selectedMode = 2; // This week
+      selectedMode = 2;
     } else if (task.logicalDate == tomorrowKey) {
-      selectedMode = 1; // Tomorrow
+      selectedMode = 1;
     } else if (task.logicalDate == todayKey || task.logicalDate.isEmpty) {
-      selectedMode = 0; // Today
+      selectedMode = 0;
     } else {
-      selectedMode = 3; // Custom date
+      selectedMode = 3;
       final parsed = DateTime.tryParse(task.logicalDate);
       if (parsed != null) customDate = parsed;
     }
@@ -1128,8 +1050,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
           ),
           showClose: true,
           children: [
-            // Mode Segment: [Сьогодні] | [Завтра] | [Тиждень] | [Дата]
-            // The shared segmented control (it was a copy of it).
             DfSegmented<int>.small(
               items: [
                 DfSeg(0, tr('Сьогодні', 'Today')),
@@ -1167,7 +1087,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
               _deadlineRow(ctx, deadline, (d) {
                 setModalState(() => deadline = d);
               }),
-            // Title
             DfShake(
               key: editShakeKey,
               controller: titleController,
@@ -1177,19 +1096,16 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                 label: tr('Назва', 'Title'),
               ),
             ),
-            // Description / Notes
             DfField(
               controller: descController,
               label: tr('Опис', 'Description'),
               hint: tr('Необовʼязково', 'Optional'),
               maxLines: 2,
             ),
-            // Category
             CategoryField(
               value: category,
               onChanged: (v) => setModalState(() => category = v),
             ),
-            // Move to Schedule Switch Section ("Поставити в план на день")
             DfGroup(
               color: AppTheme.surface,
               children: [
@@ -1279,7 +1195,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                   ),
                 ],
               ),
-            // Save Button
             DfButton(
               expand: true,
               label: tr('Зберегти зміни', 'Save Changes'),
@@ -1298,7 +1213,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                 } else if (selectedMode == 1) {
                   targetDate = tomorrowKey;
                 } else if (selectedMode == 2) {
-                  // A general task keeps the day it was made.
                   targetDate =
                       task.isWeeklyTask &&
                           !moveToSchedule &&
@@ -1311,8 +1225,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                 final isWeekly = selectedMode == 2;
 
                 if (moveToSchedule) {
-                  // The day runs from its start to its start: 23:00–01:00 is
-                  // fine.
                   if (!LogicalDateHelper.endsLater(
                     hhmm(startTime.hour, startTime.minute),
                     hhmm(endTime.hour, endTime.minute),
@@ -1338,20 +1250,16 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                     iconCodePoint: 0xe84f,
                     colorHex: '#8EA2F7',
                     alarmEnabled: true,
-                    // Current state: sync may have completed it meanwhile.
                     isDone: TasksStorageService().allTasks
                         .where((t) => t.id == task.id)
                         .map((t) => t.isCompleted)
                         .followedBy([task.isCompleted])
                         .first,
-                    // The task is deleted below: its note moves along.
                     description: descController.text.trim().isNotEmpty
                         ? descController.text.trim()
                         : null,
                   );
 
-                  // Both steps or none: a failure after the slot is
-                  // added removes it again, so no duplicate stays.
                   try {
                     await TasksStorageService().addScheduleSlot(newSlot);
                     try {
@@ -1404,14 +1312,11 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                         ? task.timeMinutes
                         : 30,
                     priority: priority,
-                    // Current state, not the copy from when the sheet
-                    // opened: a completion from sync must survive a save.
                     isCompleted: TasksStorageService().allTasks
                         .where((t) => t.id == task.id)
                         .map((t) => t.isCompleted)
                         .followedBy([task.isCompleted])
                         .first,
-                    // Keep the completion day (Today tab, month stats).
                     completedAtDate: TasksStorageService().allTasks
                         .where((t) => t.id == task.id)
                         .map((t) => t.completedAtDate)
@@ -1426,7 +1331,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                   try {
                     await TasksStorageService().updateTask(updatedItem);
                   } catch (e) {
-                    // Not saved: the button must work again.
                     saving = false;
                     if (mounted) {
                       AppToast.showError(
@@ -1460,7 +1364,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     ).whenComplete(() => disposeAfterClose([titleController, descController]));
   }
 
-  // Priority-first sorting helper: High (0) -> Medium (1) -> Low (2)
   int _priorityWeight(PriorityLevel p) {
     switch (p) {
       case PriorityLevel.urgent:
@@ -1477,8 +1380,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     final sorted = List<_DailyTaskViewModel>.from(list);
     final mode = UiPrefsService().taskSort;
     final added = {for (var i = 0; i < list.length; i++) list[i].id: i};
-    // Manual order: position of each id, built once (the first place of an
-    // id wins, as indexOf did).
     final order = mode == 'manual'
         ? TasksStorageService().taskOrder
         : const <String>[];
@@ -1488,11 +1389,9 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     }
     final manualEnd = order.length;
     sorted.sort((a, b) {
-      // Completed items go to the very bottom
       if (a.isCompleted != b.isCompleted) {
         return a.isCompleted ? 1 : -1;
       }
-      // Settings → Personalization → task order.
       if (mode == 'manual') {
         int at(String id) => manualPos[id] ?? manualEnd + added[id]!;
 
@@ -1508,7 +1407,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
         if (p != 0) return p;
       }
 
-      // Primary sort: remaining days / deadline ascending (fewer days / closer deadline on top)
       final deadA = a.effectiveDeadline;
       final deadB = b.effectiveDeadline;
       final comp = deadA.compareTo(deadB);
@@ -1516,14 +1414,12 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
         return comp;
       }
 
-      // Secondary sort: priority level (High > Medium > Low)
       final pA = _priorityWeight(a.priority);
       final pB = _priorityWeight(b.priority);
       if (pA != pB) {
         return pA.compareTo(pB);
       }
 
-      // Tertiary sort: duration in minutes
       return a.timeMinutes.compareTo(b.timeMinutes);
     });
     return sorted;
@@ -1532,7 +1428,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
   @override
   Widget build(BuildContext context) {
     trackShown();
-    // Reset before building; _buildTasksChecklistLists sets it when visible.
     _moreTasks = false;
     final desk = dfIsDesktop(context);
     Widget animated(Widget child) => FadeTransition(
@@ -1598,7 +1493,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     );
   }
 
-  /// The day the open list is about (today for "Later" and on a computer).
   DateTime _shownDay(bool desk) {
     final tomorrow = !desk &&
         (_mainViewMode == 0 ? _selectedDayTab == 1 : _tasksSubMode == 1);
@@ -1616,7 +1510,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     final word = desk
         ? '${tr(_ukMonthsGenPlan[d.month - 1], DateNames.enMonths[d.month - 1])}, $wd'
         : wd;
-    // One line that shrinks when the screen is narrow or the font is large.
     return FittedBox(
       fit: BoxFit.scaleDown,
       alignment: Alignment.centerLeft,
@@ -1659,7 +1552,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
         if (!desk) ...[const PlanCalendarButton(), const SizedBox(width: 6)],
         if (total > 0) ...[
           DfRing(
-            // The ring is full (green) at the user's daily goal.
             value: (done / total) / (UiPrefsService().dayGoalPercent / 100),
             size: 42,
             label: '$done/$total',
@@ -1752,7 +1644,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     ];
   }
 
-  // Goals Section (Weekly + Monthly) shown inside the Tasks tab
   String get _localizedWeeklyGoal => _weeklyGoal.trim().isEmpty
       ? tr('Додати ціль', 'Add a goal')
       : _weeklyGoal;
@@ -1806,7 +1697,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                 ),
               ),
               const SizedBox(height: 2),
-              // No goal yet: the prompt reads as a hint, not as a goal.
               Text(
                 text,
                 maxLines: 2,
@@ -1851,7 +1741,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     );
   }
 
-  /// The "Done" block grows in and out smoothly instead of popping.
   Widget _doneFoldSlot(Widget? fold) => AnimatedSize(
     duration: AppMotion.of(context, AppMotion.slow),
     curve: AppMotion.easeOut,
@@ -1889,7 +1778,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     );
   }
 
-  // Chronological Reorderable Schedule Timeline View
   Widget _buildScheduleTimelineView() {
     final events = _calendarEventsSection();
     final core = _buildScheduleTimelineCore();
@@ -1902,24 +1790,18 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
 
   String _calMonthAsked = '';
 
-  /// Events of the connected calendar for this day (Personalization →
-  /// Calendar in the day plan). Fiveam's own events are the plan items
-  /// above, so they are left out. Tap opens the event.
   Widget? _calendarEventsSection() {
     final ui = UiPrefsService();
     final svc = ExternalCalendarService();
     if (!ui.calendarInPlan || svc.source == CalendarSource.none) return null;
     final day = DateTime.tryParse(_activeDate);
     if (day == null) return null;
-    // With the source and reset count: after a switch (Google, phone) or an
-    // account change the month is asked for again.
     final monthKey =
         '${svc.source.name}|${svc.generation}|${day.year}-${day.month}';
     if (_calMonthAsked != monthKey) {
       _calMonthAsked = monthKey;
       WidgetsBinding.instance.addPostFrameCallback((_) => svc.ensureMonth(day));
     }
-    // Timed events are rows of the plan above; here only all-day ones.
     if (!ui.calendarAllDayInPlan) return null;
     final events = svc
         .eventsOn(day)
@@ -1979,7 +1861,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
       );
     }
 
-    // Personalization → Plan view: hour grid instead of the list.
     if (UiPrefsService().planView == 'hours') {
       return KeyedSubtree(
         key: ValueKey('hours_$_activeDate'),
@@ -1988,12 +1869,10 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     }
 
     final open = _scheduleSlots.where((s) => !s.isDone).toList();
-    // What goes on now stands above the list.
     final liveSlots = open.where((s) => _liveOf(s) != null).toList();
     final activeSlots = open.where((s) => _liveOf(s) == null).toList();
     final completedSlots = _scheduleSlots.where((s) => s.isDone).toList();
 
-    // Keyed by day: another day is a new list (no rows collapsing out).
     Widget group(
       List<_ScheduleSlotModel> slots,
       bool completed, {
@@ -2032,7 +1911,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
           ),
           const SizedBox(height: 10),
         ],
-        // Always mounted (see the tasks list): no jump on the last item.
         group(activeSlots, false),
         _doneFoldSlot(
           completedSlots.isEmpty
@@ -2051,8 +1929,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     );
   }
 
-  /// Day as an hour grid: each item is a block placed by its time; items
-  /// that overlap stand side by side.
   Widget _buildHourGrid() {
     int? toMin(String t) => parseHhmm(_formatTimeDisplay(t));
     final dayStart =
@@ -2065,7 +1941,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
       var b = toMin(s.endTime) ?? a + 30;
       if (a < dayStart) a += 1440;
       if (b < dayStart) b += 1440;
-      // Ends after midnight (23:00-01:00): put the end on the next day.
       if (b <= a) b += 1440;
       items.add((slot: s, a: a, b: b));
     }
@@ -2076,11 +1951,10 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     final first = (items.first.a ~/ 60).clamp(0, 47);
     final last = ((items.map((e) => e.b).reduce(math.max) + 59) ~/ 60).clamp(
       first + 1,
-      48, // an item that crosses midnight extends the grid past 24:00
+      48,
     );
     double y(int min) => (min - first * 60) / 60 * hourH;
 
-    // Lanes for overlapping items.
     final lanes = <int>[];
     final laneOf = <int>[];
     for (final it in items) {
@@ -2098,7 +1972,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     final now = LogicalDateHelper.clock();
     var nowMin = now.hour * 60 + now.minute;
     if (nowMin < dayStart) nowMin += 1440;
-    // After midnight the line belongs to the tail of a midnight-crossing item.
     if (last > 24 && nowMin < first * 60) nowMin += 1440;
     final showNow =
         _selectedDayTab == 0 && nowMin >= first * 60 && nowMin <= last * 60;
@@ -2142,8 +2015,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                     left: labelW + laneOf[i] * laneW + 2,
                     width: laneW - 4,
                     top: y(items[i].a) + 1,
-                    // A short item still fits one line of text at the
-                    // user's text size (26 px cut it at 130 %).
                     height: math.max(
                       MediaQuery.textScalerOf(context).scale(26.0),
                       y(items[i].b) - y(items[i].a) - 2,
@@ -2185,8 +2056,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     return DfPressable(
       scale: 0.98,
       onTap: () {
-        // A calendar event opens its own editor (as in the list): the plan
-        // editor would save a copy of it as a plan item.
         final ev = _calEvents[slot.id];
         if (ev != null) {
           final day =
@@ -2248,7 +2117,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     );
   }
 
-  /// Start and end minutes of a slot that goes on now, else null.
   ({int from, int length, int left})? _liveOf(_ScheduleSlotModel slot) {
     if (slot.isDone || _selectedDayTab != 0) return null;
     final a = parseHhmm(_formatTimeDisplay(slot.startTime));
@@ -2257,7 +2125,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     final now = LogicalDateHelper.clock();
     final nowMin = now.hour * 60 + now.minute;
     if (!isNowInSlot(nowMin, a, b)) return null;
-    // Wraps past midnight: 23:00-01:00 at 23:30 has 1 h 30 left.
     return (
       from: a,
       length: (b - a + 1440) % 1440,
@@ -2288,14 +2155,12 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     final live = _liveOf(slot);
     final calendarRow = _isCalendarRow(slot);
     String meta = ItemCategories.label(slot.category);
-    // Wraps past midnight: 23:00-01:00 is 2 h.
     final mins = a == null || b == null ? 0 : (b - a + 1440) % 1440;
     if (mins > 0) {
       final d = AppStrings.formatDuration(mins ~/ 60, mins % 60);
       meta = meta.isEmpty ? d : '$meta · $d';
     }
     if (calendarRow) {
-      // The whole description from the calendar, under the duration.
       meta = [
         meta,
         if (slot.location.isNotEmpty) slot.location,
@@ -2336,7 +2201,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
         children: [
           if (calendarRow)
             DfTag(tr('Календар', 'Calendar'), color: AppTheme.text3),
-          // Swipe mode: no box on open items; ticked ones can be unticked.
           if (!_swipePlan || slot.isDone)
             DfCheckbox(
               value: done,
@@ -2373,13 +2237,9 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     );
   }
 
-  /// The filtered and sorted lists of the last build, and what they were
-  /// made from: the minute tick and other rebuilds do not filter and sort
-  /// again when nothing they use changed.
   Object? _listsKey;
   (List<_DailyTaskViewModel>, List<_DailyTaskViewModel>)? _lists;
 
-  // Checklist mode with [Сьогодні] vs [Завтра] vs [Цього тижня] + Goals on top
   Widget _buildTasksChecklistView() {
     final todayKey = LogicalDateHelper.formatKey(
       LogicalDateHelper.currentLogicalDate(),
@@ -2454,7 +2314,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
           matchesMode = t.logicalDate == todayKey ||
               t.logicalDate.compareTo(todayKey) < 0;
         } else {
-          // A later task done today shows as done on its own tab only.
           final compDate = t.completedAtDate ?? t.logicalDate;
           matchesMode = t.logicalDate == todayKey ||
               (compDate == todayKey && t.logicalDate.compareTo(todayKey) < 0);
@@ -2483,15 +2342,12 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     String emptyTitle,
     String emptySubtitle,
   ) {
-    // Today is computed once per build, not once per card.
     final logicalNow = LogicalDateHelper.currentLogicalDate();
     final todayDate = DateTime(
       logicalNow.year,
       logicalNow.month,
       logicalNow.day,
     );
-    // Only the first [_taskLimit] cards of each list are built; the counts
-    // still show the whole list.
     final shownActive = activeList.length > _taskLimit
         ? activeList.sublist(0, _taskLimit)
         : activeList;
@@ -2519,9 +2375,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
       ),
     );
 
-    // Active tasks can always be dragged: hold the task and move it (long
-    // press on a phone, a short hold with the mouse on a computer). "Change
-    // order" also shows drag handles.
     Widget activeGroup(List<_DailyTaskViewModel> tasks) {
       final swipe = _swipeTasks;
       return AnimatedSize(
@@ -2540,7 +2393,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
               Material(color: Colors.transparent, child: child),
           itemBuilder: (_, i) {
             final t = tasks[i];
-            // The gap belongs to the item, so it moves with it.
             final gap = EdgeInsets.only(bottom: i < tasks.length - 1 ? 8 : 0);
             if (_reorderTasks) {
               return Padding(
@@ -2595,7 +2447,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
           _buildGoalsSection(),
           const SizedBox(height: 14),
         ],
-        // Search only helps in a long list.
         if (_displayTasks.length >= _searchFrom || _searchQuery.isNotEmpty) ...[
           _buildSearchPill(),
           const SizedBox(height: 14),
@@ -2613,8 +2464,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                       count: activeList.length,
                     ),
                   ),
-                  // Tap mode: dragging needs a button (a long press there
-                  // is not used for it).
                   if (!_swipeTasks && activeList.length > 1)
                     DfLink(
                       _reorderTasks
@@ -2640,9 +2489,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                       : emptySubtitle,
                 )
               else ...[
-                // Always mounted, also when empty: the last row then
-                // collapses with the animation instead of the whole block
-                // vanishing and the page jumping.
                 activeGroup(shownActive),
                 _doneFoldSlot(
                   completedList.isEmpty
@@ -2669,8 +2515,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
 
   Widget _buildSearchPill() {
     return Container(
-      // At least 48: large system text makes it taller instead of cutting
-      // the text.
       constraints: const BoxConstraints(minHeight: 48),
       alignment: Alignment.centerLeft,
       padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -2702,8 +2546,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                 isDense: true,
                 contentPadding: EdgeInsets.zero,
               ),
-              // The list is filtered and sorted in build: one rebuild after
-              // a short pause, not one per letter.
               onChanged: (val) {
                 _searchDebounce?.cancel();
                 _searchDebounce = Timer(const Duration(milliseconds: 180), () {
@@ -2751,7 +2593,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     if (isDone) {
       dueText = '';
     } else if (targetDate != null) {
-      // Calendar days (a DST change makes one day 23 h long).
       final d = LogicalDateHelper.daysBetween(today, targetDate);
       if (d < 0) {
         dueText = d == -1
@@ -2759,7 +2600,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
             : tr('прострочено', 'overdue');
         dueColor = AppTheme.danger;
       } else if (d == 0) {
-        // On the "Today" tab every task is for today: no label.
         dueText = _tasksSubMode == 0 ? '' : tr('сьогодні', 'today');
       } else if (d == 1) {
         dueText = _tasksSubMode == 1 ? '' : tr('завтра', 'tomorrow');
@@ -2773,7 +2613,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
       }
     }
     final dueBelow = dueText.isNotEmpty && dfLargeText(context);
-    // Long press is kept free: it starts the drag that reorders tasks.
     return DfRow(
       key: ValueKey(task.id),
       padding: EdgeInsets.fromLTRB(
@@ -2783,7 +2622,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
         6,
       ),
       onTap: () => _showEditTaskModal(task),
-      // Swipe mode: no box on open tasks; done ones can be unticked.
       leading: _swipeTasks && !task.isCompleted
           ? null
           : DfCheckbox(
@@ -2840,9 +2678,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
   }
 }
 
-/// Starts a reorder drag after the pointer is held still. Phones use the
-/// usual long-press time; on a computer a short hold is enough, so a tap
-/// still opens the task and a quick sideways move still swipes it.
 class _HoldDragStartListener extends ReorderableDragStartListener {
   const _HoldDragStartListener({
     super.key,
@@ -2863,8 +2698,6 @@ class _HoldDragStartListener extends ReorderableDragStartListener {
       );
 }
 
-/// The whole task order after a drag in [shown], a part of [full]: the moved
-/// task goes next to its new neighbour, hidden tasks keep their places.
 @visibleForTesting
 List<String> reorderedFullList({
   required List<String> full,

@@ -4,22 +4,17 @@ import '../../core/utils/error_log.dart';
 import '../../core/utils/logical_date_helper.dart';
 import '../db/record_store.dart';
 
-/// A calendar event to delete: the plan item it was made from and its day.
 typedef PendingEventDelete = ({String slotId, String day, int at});
 
-/// Calendar changes of plan items that are not in the calendar yet. Stored,
-/// so a change made offline is sent after a restart too.
 class CalendarOutbox {
-  /// The queue of the app; tests may make their own.
   static final shared = CalendarOutbox();
 
   static const key = 'calendar_outbox_v1';
 
-  /// A change that failed this long is dropped (no access, another account).
   static const keepDays = 30;
 
-  final Map<String, int> _writes = {}; // plan item id -> queued at (ms)
-  final Map<String, PendingEventDelete> _deletes = {}; // by event id
+  final Map<String, int> _writes = {};
+  final Map<String, PendingEventDelete> _deletes = {};
 
   final Set<String> _restores = {};
 
@@ -123,7 +118,6 @@ class CalendarOutbox {
     _save();
   }
 
-  /// Done when every change so far is stored.
   Future<void> get saved => _saving;
 
   void _save() {

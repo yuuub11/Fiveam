@@ -1,5 +1,3 @@
-// DayForge UI kit, part: Controls: buttons, segmented control, checkbox, switch, chips, tags, colour picker.
-// Shared by every screen through df_ui.dart.
 import '../../../data/services/done_feedback.dart';
 import 'package:flutter/foundation.dart';
 import '../../../data/services/ui_prefs_service.dart';
@@ -12,7 +10,6 @@ import '../../../core/utils/color_hex.dart';
 import 'df_core.dart';
 import 'df_overlays.dart';
 
-/// One option of a [DfSegmented].
 class DfSeg<T> {
   final T value;
   final String label;
@@ -21,7 +18,6 @@ class DfSeg<T> {
   const DfSeg(this.value, this.label, {this.count, this.child});
 }
 
-/// Segmented control: recessed track with a thumb that slides to the selection.
 class DfSegmented<T> extends StatelessWidget {
   final List<DfSeg<T>> items;
   final T? value;
@@ -48,7 +44,6 @@ class DfSegmented<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // No items: nothing to show (1 / 0 would break the layout).
     if (items.isEmpty) return const SizedBox.shrink();
     final n = items.length;
     final idx = items.indexWhere((e) => e.value == value);
@@ -78,8 +73,6 @@ class DfSegmented<T> extends StatelessWidget {
                     color: AppTheme.thumb,
                     borderRadius: BorderRadius.circular(AppTheme.rCtlInner),
                     border: Border.all(color: AppTheme.line),
-                    // Dark themes show depth with the lighter thumb
-                    // surface; a shadow is lost on a dark track.
                     boxShadow: AppTheme.isDark
                         ? null
                         : const [
@@ -141,9 +134,6 @@ class DfSegmented<T> extends StatelessWidget {
   }
 }
 
-/// Checkbox: Flutter's [Checkbox] in the app's look (shape, colours and
-/// border from here and from the theme). It brings focus, Space and Enter,
-/// the screen-reader state and a 48 dp tap area, instead of a hand-made copy.
 class DfCheckbox extends StatelessWidget {
   final bool value;
   final VoidCallback? onTap;
@@ -151,7 +141,6 @@ class DfCheckbox extends StatelessWidget {
   final bool colorBorder;
   final double size;
 
-  /// A circle: plan items and tasks.
   final bool round;
 
   const DfCheckbox({
@@ -167,8 +156,6 @@ class DfCheckbox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = color ?? AppTheme.accentFill;
-    // On a habit's own colour the mark follows that colour's brightness
-    // (a dark blue habit in the dark theme needs a white mark).
     final onColor = color == null
         ? AppTheme.accentFg
         : (c.computeLuminance() > 0.5
@@ -192,8 +179,6 @@ class DfCheckbox extends StatelessWidget {
           : RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
       materialTapTargetSize: MaterialTapTargetSize.padded,
     );
-    // The Material box is 18 px: [size] scales the look; the layout and
-    // the tap area stay 48 dp.
     return SizedBox.square(
       dimension: 48,
       child: size == 18
@@ -205,7 +190,6 @@ class DfCheckbox extends StatelessWidget {
 
 enum DfButtonKind { primary, secondary, danger, ghost }
 
-/// Button. Height 48 (or 34 when [small]). Shows a spinner while [busy].
 class DfButton extends StatelessWidget {
   final String label;
   final VoidCallback? onTap;
@@ -247,8 +231,6 @@ class DfButton extends StatelessWidget {
     final enabled = onTap != null && !busy;
     final iconSize = small ? 16.0 : 18.0;
     return DfPressable(
-      // An action button closes the keyboard first (Save key, Save group,
-      // Send…), so the result is not hidden behind it.
       onTap: enabled
           ? () {
               FocusManager.instance.primaryFocus?.unfocus();
@@ -306,7 +288,6 @@ class DfButton extends StatelessWidget {
   }
 }
 
-/// Square icon button, 40x40 (32 when [small]).
 class DfIconButton extends StatelessWidget {
   final String? svg;
   final IconData? icon;
@@ -330,9 +311,6 @@ class DfIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = small ? 32.0 : 40.0;
-    // A finger needs 48 dp (Material and Android rules): on a phone the
-    // tap area is 48 around the same 40 / 32 look. With a mouse the look
-    // and the area stay the same size.
     final touch = defaultTargetPlatform == TargetPlatform.android ||
         defaultTargetPlatform == TargetPlatform.iOS;
     final hit = touch ? 48.0 : s;
@@ -340,8 +318,6 @@ class DfIconButton extends StatelessWidget {
     final r = BorderRadius.circular(small ? 9 : 12);
     return DfPressable(
       onTap: onTap,
-      // A close button without its own tooltip still says what it does
-      // (screen readers read the tooltip).
       tooltip: tooltip ??
           (svg == StudyOsSvgIcons.closeSvg ? tr('Закрити', 'Close') : null),
       hover: !filled,
@@ -361,7 +337,6 @@ class DfIconButton extends StatelessWidget {
                 border: Border.all(color: AppTheme.line),
               )
             : null,
-        // A new icon (play / pause, search / list) swaps with a blur.
         child: DfIconSwap(
           swapKey: svg ?? icon ?? '',
           child: svg != null
@@ -375,7 +350,6 @@ class DfIconButton extends StatelessWidget {
   }
 }
 
-/// Filter chip. The selected chip is filled with the accent.
 class DfChip extends StatelessWidget {
   final String label;
   final bool selected;
@@ -402,7 +376,6 @@ class DfChip extends StatelessWidget {
         height: 40,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
-          // A tint, not a surface: it shows on the page and in a sheet.
           color: selected ? AppTheme.accentFill : AppTheme.chip,
           borderRadius: BorderRadius.circular(11),
         ),
@@ -438,13 +411,11 @@ class DfChip extends StatelessWidget {
   }
 }
 
-/// Small colored label. Background is the same color at 13%.
 class DfTag extends StatelessWidget {
   final String label;
   final Color? color;
   final String? svg;
 
-  /// Solid fill (KPI pair types); default: a soft tint of [color].
   final Color? background;
   const DfTag(this.label, {super.key, this.color, this.svg, this.background});
 
@@ -484,7 +455,6 @@ class DfTag extends StatelessWidget {
   }
 }
 
-/// Status pill with an optional leading dot.
 class DfPill extends StatelessWidget {
   final String label;
   final Color? color;
@@ -518,25 +488,20 @@ class DfPill extends StatelessWidget {
   }
 }
 
-/// Streak counter. The number bumps when it changes.
 class DfStreak extends StatelessWidget {
   final int days;
 
-  /// Show even when the user hides streaks (settings preview).
   final bool force;
-  /// Color of the zero on a colored card.
   final Color? onCard;
   const DfStreak(
       {super.key, required this.days, this.force = false, this.onCard});
 
   @override
   Widget build(BuildContext context) {
-    // Settings → Personalization → Habits: hide streaks or short ones.
     final ui = UiPrefsService();
     if (!force && (!ui.showStreaks || days < ui.streakMin)) {
       return const SizedBox.shrink();
     }
-    // No streak: a quiet zero, not an empty flame.
     if (AppTheme.streakLevel(days) == 0) {
       return SizedBox(
         width: 24,
@@ -579,8 +544,6 @@ class DfStreak extends StatelessWidget {
   }
 }
 
-/// Switch: Flutter's [Switch] in the app's colours (theme switchTheme):
-/// focus, keyboard and screen-reader state come with it.
 class DfSwitch extends StatelessWidget {
   final bool value;
   final ValueChanged<bool>? onChanged;
@@ -591,7 +554,6 @@ class DfSwitch extends StatelessWidget {
       Switch(value: value, onChanged: onChanged);
 }
 
-/// Radio mark: the inner dot scales in.
 class DfRadio extends StatelessWidget {
   final bool selected;
   const DfRadio({super.key, required this.selected});
@@ -635,7 +597,6 @@ class DfRadio extends StatelessWidget {
   }
 }
 
-/// Section label with an optional count and a trailing action.
 class DfLabel extends StatelessWidget {
   final String text;
   final int? count;
@@ -685,7 +646,6 @@ class DfLabel extends StatelessWidget {
   }
 }
 
-/// Text-style action (accent color), used in labels and rows.
 class DfLink extends StatelessWidget {
   final String label;
   final VoidCallback? onTap;
@@ -718,7 +678,6 @@ class DfLink extends StatelessWidget {
   }
 }
 
-/// Floating action button, 54x54.
 class DfFab extends StatelessWidget {
   final String svg;
   final VoidCallback onTap;
@@ -756,7 +715,6 @@ class DfFab extends StatelessWidget {
   }
 }
 
-/// Free color picker: saturation/brightness square, hue slider, HEX field, preview.
 class DfColorPickerSheet extends StatefulWidget {
   final Color initial;
   final ValueChanged<Color> onPicked;
@@ -768,7 +726,6 @@ class DfColorPickerSheet extends StatefulWidget {
 }
 
 class _DfColorPickerSheetState extends State<DfColorPickerSheet> {
-  // Compiled once, not on every typed character.
   static final RegExp _hexRe = RegExp(r'^[0-9a-fA-F]{6}$');
   late HSVColor _hsv = HSVColor.fromColor(widget.initial);
   late final TextEditingController _hex =
@@ -800,7 +757,6 @@ class _DfColorPickerSheetState extends State<DfColorPickerSheet> {
         LayoutBuilder(builder: (_, box) {
           final w = box.maxWidth;
           const h = 170.0;
-          // A zero width (first layout) would give NaN.
           void pickSv(Offset p) => w <= 0 ? null : _set(_hsv
               .withSaturation((p.dx / w).clamp(0.0, 1.0))
               .withValue(1 - (p.dy / h).clamp(0.0, 1.0)));

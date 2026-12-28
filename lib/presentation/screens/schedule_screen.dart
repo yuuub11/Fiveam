@@ -28,7 +28,6 @@ class ScheduleScreen extends StatefulWidget {
   final void Function([String? window]) onOpenSettings;
   final VoidCallback onOpenVoice;
 
-  /// Called when the selected or current study week changes (hub subtitle).
   final VoidCallback? onWeekChanged;
 
   const ScheduleScreen({
@@ -46,8 +45,8 @@ class ScheduleScreenState extends State<ScheduleScreen>
     with SingleTickerProviderStateMixin {
   final KpiScheduleService _scheduleService = KpiScheduleService();
 
-  int _selectedWeek = 2; // 1, 2, or 3 (Сесія)
-  int _currentKpiWeek = 2; // Real official week (1 or 2)
+  int _selectedWeek = 2;
+  int _currentKpiWeek = 2;
   int get currentKpiWeek => _currentKpiWeek;
   int get selectedWeek => _selectedWeek;
   int _selectedDayIndex = 0;
@@ -57,7 +56,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
   List<KpiLesson> _rawGroupLessons = [];
   List<KpiExam> _exams = [];
   late final AnimationController _switchController;
-  // Redraws once a minute so the "Now" badge follows the clock.
   Timer? _nowTimer;
   late final Animation<double> _fadeAnimation;
   late final Animation<Offset> _slideAnimation;
@@ -72,8 +70,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
   ];
 
   List<int> _computeWeekDates() {
-    // Calendar days, not 24-hour steps (DST weeks have 167 or 169 hours).
-    // Classes follow the calendar day (they change at 00:00).
     final now = LogicalDateHelper.currentCalendarDate();
     final currentMonday = LogicalDateHelper.mondayOf(now);
 
@@ -86,7 +82,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
     if (_selectedWeek == _currentKpiWeek) {
       targetMonday = currentMonday;
     } else {
-      // In semester schedule, alternating week corresponds to next week (+7 days)
       targetMonday = LogicalDateHelper.addDays(currentMonday, 7);
     }
 
@@ -117,22 +112,17 @@ class ScheduleScreenState extends State<ScheduleScreen>
     _selectedDayIndex = _shownDay.weekday <= 6 ? _shownDay.weekday - 1 : 0;
     _scheduleService.addListener(_onScheduleChanged);
     SettingsService().addListener(_onSettingsChanged);
-    // Room, teacher and class-link switches (Personalization) apply at once.
     UiPrefsService().addListener(_onUiPrefs);
     _loadSchedule();
     _refreshWeek();
   }
 
-  /// The calendar day the screen shows as today (classes change at 00:00).
   DateTime _shownDay = DateTime(2000);
 
-  /// Asks the KPI Campus API for the current week (1 or 2).
   void _refreshWeek() {
     _scheduleService.fetchCurrentWeekNumber().then((w) {
       if (mounted && (_currentKpiWeek != w)) {
         setState(() {
-          // Follow the new week only if the user did not pick another view
-          // (another week or the exam session) in the meantime.
           if (_selectedWeek == _currentKpiWeek) _selectedWeek = w;
           _currentKpiWeek = w;
         });
@@ -142,8 +132,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
     }).catchError((Object e) => ErrorLog.note('KPI WEEK', e));
   }
 
-  /// After 00:00 the open screen moves to the new day (and the new week on
-  /// Monday). Returns true when the day changed.
   bool _followCalendarDay() {
     final today = LogicalDateHelper.currentCalendarDate();
     if (today == _shownDay) return false;
@@ -173,7 +161,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
     }
   }
 
-  /// Every time the KPI tab opens: today's day in the current study week.
   void showToday() {
     if (!mounted) return;
     if (_followCalendarDay()) return;
@@ -185,7 +172,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
     widget.onWeekChanged?.call();
   }
 
-  /// The week chips stand in the KPI header.
   void switchWeek(int week) {
     if (_selectedWeek == week) return;
     setState(() => _selectedWeek = week);
@@ -241,15 +227,11 @@ class ScheduleScreenState extends State<ScheduleScreen>
     }
   }
 
-  /// Number of the newest [_loadSchedule] call. An older call that ends
-  /// later (another group, a refresh) must not overwrite newer data.
   int _loadSeq = 0;
 
   Future<void> _loadSchedule({bool forceRefresh = false}) async {
     final seq = ++_loadSeq;
     final groupId = SettingsService().cachedSettings.groupId;
-    // Spinner only for the first load or a new group; a refresh keeps the
-    // shown lessons until the new ones arrive.
     final firstLoad = groupId != _loadedGroupId ||
         (_rawGroupLessons.isEmpty && _exams.isEmpty);
     if (firstLoad) setState(() => _isLoading = true);
@@ -268,7 +250,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
         ),
       ]);
     } catch (e) {
-      // Keep what is shown; only stop the spinner.
       if (mounted && seq == _loadSeq) setState(() => _isLoading = false);
       return;
     }
@@ -341,7 +322,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
     }
     final allSubjects = allSubjectsSet.toList()..sort(compareUk);
 
-    // Group overlapping elective subjects (same week, day, time with different subject names)
     final overlappingSlots =
         KpiScheduleService.findOverlappingElectiveSlots(_rawGroupLessons);
     final electiveGroups = <String, List<String>>{};
@@ -360,7 +340,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           final currentSettings = SettingsService().cachedSettings;
-          // Letter case does not count (as in the schedule filter).
           final hiddenSet = currentSettings.hiddenSubjects
               .map((s) => s.trim().toLowerCase())
               .toSet();
@@ -455,7 +434,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
     );
   }
 
-  /// Shown name of a stored exam type (stored in Ukrainian as data).
   static String _examTypeLabel(String type) => switch (type) {
         'Екзамен' => tr('Екзамен', 'Exam'),
         'Залік' => tr('Залік', 'Credit test'),
@@ -463,9 +441,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
         _ => type,
       };
 
-  /// The class type in its color: lecture blue, practice red, lab amber.
   Widget _typeTag(String raw) {
-    // The full word does not fit next to the room on a 360 px phone.
     final narrow = MediaQuery.sizeOf(context).width < 380;
     final t = raw.trim().toLowerCase();
     final (label, color) = t.startsWith('лек') || t.startsWith('lect')
@@ -495,7 +471,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
     _showSetZoomDialog(lesson);
   }
 
-  /// "Lectures" etc. for the choice of classes in the link editor.
   String _lessonTypePlural(String raw) {
     final t = raw.trim().toLowerCase();
     if (t.startsWith('лек')) return tr('Усі лекції', 'All lectures');
@@ -551,7 +526,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
     );
   }
 
-  /// Asks, then deletes a class the user added. True when it is deleted.
   Future<bool> _deleteCustomLesson(KpiLesson lesson) async {
     final confirmed = await AppConfirmDialog.show(
       context,
@@ -573,8 +547,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
     }
   }
 
-  /// Saves [url] for [lesson] (0), its type this week (1), its type (2) or
-  /// the whole subject (3). All changes go in one batch.
   Future<void> _saveLessonLink(KpiLesson lesson, String url, int scope) async {
     final name = lesson.name.trim();
     final typeKey = KpiScheduleService.buildTypeKey(
@@ -594,7 +566,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
         time: time,
         name: lesson.name,
       );
-      // Old duplicate keys go away. A broader link stays: the exact key wins.
       updates[exact(_hhmm5(lesson.time))] = '';
       updates[KpiScheduleService.buildLessonIdKey(lesson.id)] = '';
       updates[lesson.id] = '';
@@ -604,7 +575,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
         final left = {...existing}
           ..remove(exact(lesson.time))
           ..removeWhere((k, _) => updates.containsKey(k));
-        // A broader link, or the own link of an added class, must not come back.
         if (lesson.id.startsWith('custom_') ||
             KpiScheduleService.resolveZoomLink(
                   left,
@@ -618,7 +588,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
           value = '__NONE__';
         }
       }
-      // The last write wins, also when both keys are the same.
       updates.remove(exact(lesson.time));
       updates[exact(lesson.time)] = value;
     } else {
@@ -650,7 +619,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
             main: '${weekDates[index]}',
             height: 56,
             selected: index == _selectedDayIndex,
-            // Electives at one time are one class slot: one dot.
             dots: {for (final l in weekLessons[index]) _hhmm5(l.time)}.length,
             onTap: () => _switchDay(index),
           ),
@@ -710,8 +678,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
         );
       }
       Widget card(KpiLesson lesson) {
-        // "Now" is the real current week, not the week being viewed:
-        // week 1 viewed during week 2 has no current lesson.
         final active = _scheduleService.isLessonActive(
           lesson,
           now,
@@ -841,11 +807,9 @@ class ScheduleScreenState extends State<ScheduleScreen>
 
   static String _hhmm5(String t) => t.length >= 5 ? t.substring(0, 5) : t;
 
-  /// "name: …" inside an API text value (compiled once).
   static final RegExp _apiNameRe = RegExp(r'name:\s*([^,}]+)');
 
   void showAddExamDialog() {
-    // Own exams are stored per group: without one there is nowhere to save.
     if (SettingsService().cachedSettings.groupId.trim().isEmpty) {
       AppToast.showError(
         context,
@@ -854,7 +818,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
       );
       return;
     }
-    // A second tap on Save while it runs must not add the exam twice.
     var saving = false;
     final subjectCtrl = TextEditingController();
     final lecturerCtrl = TextEditingController();
@@ -977,7 +940,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
                 try {
                   await _scheduleService.addCustomExam(exam);
                 } catch (e) {
-                  // Not saved: the button must work again.
                   saving = false;
                   if (ctx.mounted) {
                     AppToast.showError(
@@ -1046,7 +1008,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
     );
   }
 
-  /// Empty because KPI did not answer, not because there are no classes.
   Widget _kpiFailed(String title) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1115,7 +1076,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
       return raw;
     }
 
-    /// The API sometimes sends a map ("{id: ..., name: ...}") instead of a name.
     String? cleanName(String? raw) {
       if (raw == null) return null;
       final v = raw.trim();
@@ -1129,7 +1089,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
     }
 
     Widget examRow(KpiExam exam) {
-      // Calendar days (a DST change makes one day 23 h long).
       final diffDays = LogicalDateHelper.daysBetween(today, exam.date);
       final passed = diffDays < 0;
       final type = examType(exam.type).toLowerCase();
@@ -1273,7 +1232,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
                       'Synced $count ${enPlural(count, 'exam', 'exams')} to calendar'),
                 );
               } else {
-                // Nothing was written: no calendar connected or no access.
                 AppToast.showError(
                   context,
                   tr('Іспити не додано. Підключіть календар у налаштуваннях і дайте доступ до нього.',
@@ -1305,9 +1263,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
     final now = LogicalDateHelper.clock();
     final nowMin = now.hour * 60 + now.minute;
     final pair = tr('$slotNumber пара', 'Class $slotNumber');
-    // Personalization → KPI classes: teacher and room can be hidden.
     final ui = UiPrefsService();
-    // "онлайн" is a place too, not a room. A phone shows the number only.
     final place = !ui.showRoom || lesson.location?.isNotEmpty != true
         ? ''
         : RegExp(r'\d').hasMatch(lesson.location!)
@@ -1315,12 +1271,10 @@ class ScheduleScreenState extends State<ScheduleScreen>
               ? '${tr('ауд.', 'room')} ${lesson.location}'
               : lesson.location!.trim())
         : lesson.location!;
-    // A phone has room for short names only; the link editor shows them all.
     final teacher = dfIsDesktop(context)
         ? ui.teacherText(lesson.lecturer)
         : KpiScheduleService.shortTeachers(ui.teacherText(lesson.lecturer));
 
-    // Every class has its link; the one that goes on now is filled.
     final zoomBg = isActive ? AppTheme.accentFill : AppTheme.surface2;
     final zoomFg = isActive ? AppTheme.accentFg : AppTheme.primaryAccent;
     final zoom = DfPressable(
@@ -1362,7 +1316,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
     );
     return DfPressable(
       key: ValueKey('lesson_${lesson.id}_${lesson.time}_${lesson.name}'),
-      // The card opens the link editor (also in Settings → Zoom links).
       onTap: showLink ? () => _showSetZoomDialog(lesson) : null,
       scale: 0.99,
       child: DfCard(
@@ -1471,7 +1424,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
                   ),
                 ),
                 if (showLink) ...[const SizedBox(width: 10), zoom],
-                // Without the link button the card opens nothing: delete here.
                 if (!showLink && lesson.id.startsWith('custom_'))
                   DfIconButton(
                     svg: StudyOsSvgIcons.trashSvg,
@@ -1496,7 +1448,6 @@ class ScheduleScreenState extends State<ScheduleScreen>
     );
   }
 
-  /// One line of secondary text on a class card.
   Widget _cardText(String text) => Text(
     text,
     maxLines: 1,

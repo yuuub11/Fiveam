@@ -15,7 +15,6 @@ Future<IdbDriver?> openBrowserIdbDriver() async {
   return driver;
 }
 
-/// Web IndexedDB driver (`fiveam_db`, v1) using `package:web` + `dart:js_interop`.
 class BrowserIdbDriver implements IdbDriver {
   static const String _dbName = 'fiveam_db';
   static const int _dbVersion = 1;
@@ -127,8 +126,6 @@ class BrowserIdbDriver implements IdbDriver {
         db.close();
         if (identical(_db, db)) _db = null;
       }).toJS;
-      // The browser closed it (site data cleared): the next call opens it
-      // again.
       db.onclose = ((web.Event _) {
         if (identical(_db, db)) _db = null;
       }).toJS;
@@ -217,7 +214,6 @@ class BrowserIdbDriver implements IdbDriver {
     final db = await _ensureDb();
     final tx = db.transaction(_recordsStore.toJS, 'readwrite');
     final store = tx.objectStore(_recordsStore);
-    // Enqueue all puts and deletes synchronously in one tick for Safari safety.
     for (final row in upserts) {
       final obj = JSObject();
       obj['coll'] = coll.toJS;
@@ -402,7 +398,6 @@ class BrowserIdbDriver implements IdbDriver {
   }
 }
 
-/// A browser database error by its name (QuotaExceededError, AbortError).
 class IdbException implements Exception {
   const IdbException(this.code);
   final String code;

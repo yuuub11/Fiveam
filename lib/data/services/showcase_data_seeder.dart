@@ -10,8 +10,6 @@ import 'settings_service.dart';
 import '../../core/utils/error_log.dart';
 
 class ShowcaseDataSeeder {
-  /// Set after the first seed: a user who deleted everything (or cleared
-  /// the group and goals) does not get the demo data back.
   static const _doneKey = 'showcase_seeded_v1';
 
   static Future<void> seedIfEmpty() async {
@@ -22,13 +20,11 @@ class ShowcaseDataSeeder {
       final today = LogicalDateHelper.currentLogicalDate();
       final todayStr = LogicalDateHelper.formatKey(today);
 
-      // 1. Seed Settings (Group MA-62 so schedule & KPI tasks have context)
       final settingsService = SettingsService();
       var settings = await settingsService.getSettings();
       if (settings.groupCode.isEmpty) {
         settings = settings.copyWith(
           groupCode: 'МА-62',
-          // The real KPI id of МА-62 (as in KpiScheduleService.builtInGroups).
           groupId: '6342',
           weeklyGoal:
               'Здати 3 лабораторні та закрити модуль з вищої математики',
@@ -37,7 +33,6 @@ class ShowcaseDataSeeder {
         await settingsService.saveSettings(settings);
       }
 
-      // 2. Seed Schedule Slots (План на день -> Розклад дня)
       final tasksStorage = TasksStorageService();
       if (tasksStorage.allSlots.isEmpty) {
         final slots = [
@@ -100,7 +95,6 @@ class ShowcaseDataSeeder {
         }
       }
 
-      // 3. Seed Daily Tasks (План на день -> Завдання дня)
       if (tasksStorage.allTasks.isEmpty) {
         final tasks = [
           TaskItem(
@@ -165,7 +159,6 @@ class ShowcaseDataSeeder {
         }
       }
 
-      // 4. Seed KPI Academic Tasks (КПІ -> Завдання дисциплін)
       final subjectTasksService = SubjectTasksService();
       final currentKpiTasks = await subjectTasksService.getAllTasks();
       if (currentKpiTasks.isEmpty) {
@@ -206,14 +199,12 @@ class ShowcaseDataSeeder {
         }
       }
 
-      // 5. Seed Habits (Трекер звичок)
       final habitsStorage = HabitsStorageService();
       final activeHabits = habitsStorage.activeHabits;
       if (activeHabits.isEmpty) {
         final pack = HabitsStorageService.getPresetPack('kpi_student');
         if (pack.isNotEmpty) {
           await habitsStorage.saveAllHabits(pack);
-          // Mark first habit done today for rich UI representation
           if (pack.isNotEmpty) {
             await habitsStorage.toggleHabitCompletion(pack[0].id);
           }

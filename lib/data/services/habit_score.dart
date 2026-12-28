@@ -1,11 +1,5 @@
 import '../../core/utils/logical_date_helper.dart';
 
-/// Done and possible counts of one habit over a range of logical days.
-/// - Daily: each planned day is done or missed; today is not a miss yet.
-/// - N times a week / month: min(marks, N) of N per period. A current period
-///   counts a miss only when the plan can no longer be met.
-/// - A period gives no more chances than the days the habit lived in.
-/// - A week belongs to the range with its Thursday (ISO).
 class HabitScore {
   final int done;
   final int possible;
@@ -18,10 +12,6 @@ class HabitScore {
 
   double get rate => possible == 0 ? 0 : done / possible;
 
-  /// [from]..[to]: logical days, both included. [created]: the logical day
-  /// the habit was made. [archivedFrom]: the first day it is not expected
-  /// any more (null: not archived). [doneKeys]: 'yyyy-MM-dd' of done days.
-  /// [pauses]: earlier stays in the archive (end not included).
   static HabitScore of({
     required String repeatType,
     required int frequency,
@@ -54,7 +44,6 @@ class HabitScore {
       final end = t < now ? t : now;
       for (var dn = f; dn <= end; dn++) {
         final yes = isDone(dn);
-        // A mark always counts (also one before the habit was made).
         if (!yes && (!lives(dn) || dn == now)) continue;
         possible++;
         if (yes) done++;
@@ -65,7 +54,6 @@ class HabitScore {
     final n = frequency < 1 ? 1 : frequency;
     final periods = <(int, int)>[];
     if (repeatType == 'Weekly') {
-      // Mondays whose Thursday is in the range.
       final fWd = _weekdayOfDayNumber(f);
       var monday = f - (fWd - 1);
       if (monday + 3 < f) {
@@ -75,7 +63,6 @@ class HabitScore {
         periods.add((monday, monday + 6));
       }
     } else {
-      // Months whose first day is in the range.
       final tDate = DateTime.utc(to.year, to.month, to.day);
       for (var m = from.day == 1
               ? DateTime.utc(from.year, from.month)
@@ -90,14 +77,13 @@ class HabitScore {
 
     var done = 0, possible = 0;
     for (final (start, end) in periods) {
-      if (start > now) continue; // not begun yet
+      if (start > now) continue;
       var marks = 0, chances = 0, left = 0;
       for (var dn = start; dn <= end; dn++) {
         final yes = dn <= now && isDone(dn);
         if (yes) marks++;
         if (lives(dn)) {
           chances++;
-          // Days still to come (today too while it is not marked).
           if (dn >= now && !yes) left++;
         }
       }
@@ -105,7 +91,6 @@ class HabitScore {
       var goal = chances < n ? chances : n;
       if (got > goal) goal = got;
       if (goal == 0) continue;
-      // Not over: only what can no longer be made up is missed.
       final missed = end < now
           ? goal - got
           : (goal - got - left).clamp(0, goal);

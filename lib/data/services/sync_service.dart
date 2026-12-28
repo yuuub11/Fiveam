@@ -31,7 +31,6 @@ part 'sync_archive.dart';
 part 'sync_habit_days.dart';
 
 class SyncService implements SyncPort {
-  /// The stores reach sync through [SyncPort].
   static void register() => SyncPort.instance = _instance;
 
   static final SyncService _instance = SyncService._internal();
@@ -40,8 +39,6 @@ class SyncService implements SyncPort {
     PendingSaves.add(_flushStateSave);
   }
 
-  /// The sync cursors waiting in their 3 s timer are saved now: the app is
-  /// closing (see PendingSaves).
   Future<void> _flushStateSave() async {
     final t = _stateSave;
     if (t == null || !t.isActive) return;
@@ -56,21 +53,15 @@ class SyncService implements SyncPort {
   RealtimeChannel? _subscription;
   bool _isInitialized = false;
 
-  /// Why the last connection check failed (null = server answered).
-  /// The Settings screen shows it instead of a false "Connected".
   static final ValueNotifier<String?> lastError = ValueNotifier(null);
   String _activePairKey = '';
 
-  /// False also while this build must update first (UpdateService): an old
-  /// build must not send or fetch data that newer builds changed.
   bool get isConfigured =>
       _isInitialized &&
       _supabase != null &&
       _activePairKey.trim().isNotEmpty &&
       !UpdateService().syncBlocked.value;
 
-  /// Longest wait for one Supabase request: a hung connection must not
-  /// block the per-record write queue or the pull for good.
   static const Duration _requestTimeout = Duration(seconds: 20);
 
   void _log(String message) {
@@ -79,9 +70,6 @@ class SyncService implements SyncPort {
     }
   }
 
-  // ── Write order and own echoes ─────────────────────────────────────────
-  // Writes for one record run one after another, so the server gets them
-  // in the order the user made them (done → undo stays "undo").
   final Map<String, Future<void>> _queues = {};
   final Map<String, int> _keyMutations = {};
 
@@ -97,7 +85,6 @@ class SyncService implements SyncPort {
     return next;
   }
 
-  // What this device sent and deleted in the last minute (realtime echoes).
   final SyncEchoGuard _echo = SyncEchoGuard();
 
   @visibleForTesting
@@ -122,25 +109,20 @@ class SyncService implements SyncPort {
   bool _isOwnEcho(String key, Map<String, dynamic> data) =>
       _echo.isOwnPush(key, data);
 
-  // ── Delete markers (tombstones) ────────────────────────────────────────
   static const _deletedTable = 'study_os_deleted';
-  static const _tombKey = 'sync_tombstones_v1'; // {"kind:id": epoch ms}
-  static const _pendingKey = 'sync_pending_deletes_v1'; // ["kind:id"]
+  static const _tombKey = 'sync_tombstones_v1';
+  static const _pendingKey = 'sync_pending_deletes_v1';
   static const _lastUserKey = 'sync_last_user_id_v1';
   static const _lastEmailKey = 'sync_last_user_email_v1';
-  // "userId|email" of the account the kept backup belongs to.
   static const _backupOwnerKey = 'sync_account_backup_owner_v1';
 
   static const _backupAtKey = 'sync_account_backup_at_v1';
 
-  /// The copy of the previous account is not kept for ever.
   static const accountBackupKeepDays = 90;
 
-  /// Removes a previous account's copy after [accountBackupKeepDays].
   static Future<void> pruneAccountBackup({DateTime? now}) async {
     final p = await SharedPreferences.getInstance();
     if (!p.containsKey(_backupOwnerKey)) return;
-    // An account change that is not finished still needs its copy.
     if (p.containsKey(AccountSwitch.pendingKey)) return;
     final t = (now ?? DateTime.now()).millisecondsSinceEpoch;
     final at = p.getInt(_backupAtKey);
@@ -157,18 +139,13 @@ class SyncService implements SyncPort {
     await p.remove(_backupAtKey);
   }
 
-  /// Local text key of the backup made before an account change.
   static const accountSwitchBackupKey = 'sync_account_switch_backup_v1';
 
-  /// Pulls fetch only new delete markers, so local markers must outlive
-  /// any copy that an old or long-offline device could still send.
   static const _tombKeepDays = 400;
   final Map<String, int> _tombstones = {};
   final Set<String> _pendingDeletes = {};
-  // Records re-created offline whose server marker must still be removed.
   final Set<String> _pendingUndeletes = {};
   static const _undeleteKey = 'sync_pending_undeletes_v1';
-  // Deleted records that may still be in the R2 archive ("kind:id").
   final Set<String> _pendingR2Deletes = {};
   static const _r2DeleteKey = 'sync_pending_r2_deletes_v1';
   static const _archivedKinds = {'task', 'slot', 'subject'};
@@ -183,8 +160,6 @@ class SyncService implements SyncPort {
   Future<void> _loadTombstones() => _tombLoad ??= () async {
     try {
       final p = await SharedPreferences.getInstance();
-      // In RecordStore: the map has a mark per deleted record for 400
-      // days and is saved on every delete.
       final raw = await RecordStore.readText(_tombKey);
       if (raw != null) {
         final m = jsonDecode(raw);
@@ -205,8 +180,6 @@ class SyncService implements SyncPort {
     }
   }();
 
-  /// With [rethrowErrors] a failed save throws, so a pull does not move its
-  /// cursor past markers that are not stored (they would be lost).
   Future<void> _saveTombstones({bool rethrowErrors = false}) async {
     try {
       final p = await SharedPreferences.getInstance();
@@ -218,15 +191,11 @@ class SyncService implements SyncPort {
       ]);
     } catch (e) {
       ErrorLog.note('SYNC TOMBSTONES SAVE', e);
-      // Not silent: a delete marker that is not stored can bring the record
-      // back after a restart (the app shows the save-failure message).
       RecordStore.reportSkippedSave();
       if (rethrowErrors) rethrow;
     }
   }
 
-  /// Tests: a realtime INSERT of a delete marker, [newRecord] as the server
-  /// sends it.
   @visibleForTesting
   void handleRemoteTombstoneForTest(Map<String, dynamic> newRecord) =>
       _handleRemoteTombstone(
@@ -265,12 +234,9 @@ class SyncService implements SyncPort {
   Future<bool> clearIfAccountChangedForTest(String userId, [String? email]) =>
       _clearIfAccountChanged(userId, email);
 
-  /// True when this record was deleted (here or on another device).
   bool _isDeleted(String kind, String id) =>
       _tombstones.containsKey('$kind:$id');
 
-  /// Drops a deleted record from local storage only.
-  /// It runs unawaited, so it must not throw (a storage error is logged).
   Future<void> _applyDeleteLocally(String kind, String id) async {
     _stateVersion++;
     _hashes.remove('$kind:$id');
@@ -297,8 +263,6 @@ class SyncService implements SyncPort {
     }
   }
 
-  /// Loads the server delete markers made since the last pull (all of
-  /// them the first time) and removes those records here in one go.
   Future<int> pullTombstones() async {
     if (!isConfigured) return 0;
     await _loadTombstones();
@@ -314,7 +278,6 @@ class SyncService implements SyncPort {
         if (kind.isEmpty || id.isEmpty) continue;
         final at = DateTime.tryParse(r['deleted_at']?.toString() ?? '');
         final key = '$kind:$id';
-        // Known already, or re-created here and the marker is on its way out.
         if (_pendingUndeletes.contains(key)) continue;
         _stateVersion++;
         _hashes.remove(key);
@@ -326,8 +289,6 @@ class SyncService implements SyncPort {
       try {
         await _applyDeletesLocally(byKind);
       } catch (_) {
-        // The delete did not land: forget these tombstones so the next pull
-        // applies them again instead of skipping them.
         _tombstones.removeWhere((k, _) => addedKeys.contains(k));
         rethrow;
       }
@@ -336,7 +297,6 @@ class SyncService implements SyncPort {
         try {
           await _saveTombstones(rethrowErrors: true);
         } catch (_) {
-          // Not stored: the next pull loads these markers again.
           _tombstones.removeWhere((k, _) => addedKeys.contains(k));
           rethrow;
         }
@@ -350,13 +310,11 @@ class SyncService implements SyncPort {
     }
   }
 
-  /// Drops records deleted elsewhere, one batch per store.
   Future<void> _applyDeletesLocally(Map<String, List<String>> byKind) async {
     final plan = [...?byKind['task'], ...?byKind['slot']];
     final habits = byKind['habit'] ?? const <String>[];
     final logs = byKind['log'] ?? const <String>[];
     final subjects = byKind['subject'] ?? const <String>[];
-    // Three separate stores: at the same time.
     await Future.wait([
       if (plan.isNotEmpty) TasksStorageService().applyRemoteDeletes(plan),
       if (habits.isNotEmpty || logs.isNotEmpty)
@@ -369,8 +327,6 @@ class SyncService implements SyncPort {
     ]);
   }
 
-  /// When a record that had a delete marker was made again here, by key
-  /// (server clock: [deleted_at] is stamped by the server). Memory only.
   final Map<String, DateTime> _recreatedAt = {};
 
   void _noteRecreated(String key) {
@@ -382,9 +338,7 @@ class SyncService implements SyncPort {
   void _handleRemoteTombstone(PostgresChangePayload payload) {
     final r = payload.newRecord;
     if (r.isEmpty) {
-      // Marker removed: the record was created again.
       final old = payload.oldRecord;
-      // Another account's marker (when the event carries the owner).
       final owner = old['sync_user_id'];
       if (owner != null && owner != _activePairKey) return;
       final kind = old['kind']?.toString() ?? '';
@@ -398,8 +352,6 @@ class SyncService implements SyncPort {
     final id = r['id']?.toString() ?? '';
     if (kind.isEmpty || id.isEmpty) return;
     if (_isOwnDeleteEcho('$kind:$id')) return;
-    // A late copy of this device's own old marker (older than 60 s, so the
-    // echo guard forgot it) must not delete a record made again here since.
     final again = _recreatedAt['$kind:$id'];
     final markedAt = DateTime.tryParse(r['deleted_at']?.toString() ?? '');
     if (again != null && markedAt != null && markedAt.isBefore(again)) return;
@@ -408,12 +360,9 @@ class SyncService implements SyncPort {
     unawaited(_applyDeleteLocally(kind, id));
   }
 
-  /// The local backup of [userId], made when another account signed in here.
   static String accountBackupKey(String userId) =>
       '${accountSwitchBackupKey}_$userId';
 
-  /// Returns false when the data could not be backed up: then nothing is
-  /// cleared and sync must not start (it would mix the two accounts).
   Future<bool> _clearIfAccountChanged(String userId, [String? email]) async {
     final p = await SharedPreferences.getInstance();
     final last = p.getString(_lastUserKey) ?? '';
@@ -438,7 +387,6 @@ class SyncService implements SyncPort {
       _tooLarge.clear();
       tooLarge.value = 0;
       _keyMutations.clear();
-      // Day changes of the previous account must not reach this one.
       await _loadDayOps();
       _dayOps.clear();
       await _saveDayOps();
@@ -457,18 +405,12 @@ class SyncService implements SyncPort {
     }
     await p.setString(_lastUserKey, userId);
     if (email != null) await p.setString(_lastEmailKey, email.toLowerCase());
-    // The change is complete: a later switch makes a new backup.
     await p.remove(AccountSwitch.pendingKey);
     return true;
   }
 
-  /// The account was deleted, the data on this device stays. The next
-  /// sign-in (a new user id) must upload it, not wipe it as another account's.
-  /// [dropCopy]: the account is gone, its kept local copy goes too. After a
-  /// cloud-data wipe it stays: "everything stays on your devices".
   Future<void> forgetDeletedAccount({bool dropCopy = false}) async {
     final p = await SharedPreferences.getInstance();
-    // Its own old copy goes too; another person's copy stays theirs.
     final last = p.getString(_lastUserKey) ?? '';
     final owner = (p.getString(_backupOwnerKey) ?? '').split('|');
     final email = p.getString(_lastEmailKey) ?? '';
@@ -509,8 +451,6 @@ class SyncService implements SyncPort {
     await CloudKvService.forgetSyncMarks(p);
   }
 
-  /// Tells which records of [kind] the cloud does not have in their present
-  /// form. Always false when no account was used on this device.
   @override
   Future<bool Function(String id, Map<String, dynamic> data)> unsentTest(
     String kind,
@@ -521,8 +461,6 @@ class SyncService implements SyncPort {
     return (id, data) => _hashes['$kind:$id'] != _hashOf(data);
   }
 
-  /// Why the cloud takes no new data, or null: 'blocked', 'full', 'day' or
-  /// 'server'. The server skips such writes without an error, so the app asks.
   @override
   final ValueNotifier<String?> cloudLimit = ValueNotifier(null);
 
@@ -536,23 +474,17 @@ class SyncService implements SyncPort {
         r is Map ? Map<String, dynamic>.from(r) : null,
       );
     } catch (e) {
-      // An older server without the function, or no network: no message.
       ErrorLog.note('SYNC QUOTA', e);
     }
   }
 
-  /// The reason of [cloudLimit] for a status from study_os_quota_status().
   @visibleForTesting
   static String? quotaReason(Map<String, dynamic>? s) =>
       SyncCodec.quotaReason(s);
 
-  /// The local backup of [userId] made at an account change, or null.
   Future<String?> accountBackupOf(String userId) =>
       RecordStore.readText(accountBackupKey(userId));
 
-  /// The user id of the kept backup when it belongs to the signed-in user:
-  /// the same id, or the same email (an account deleted and made again).
-  /// Another person's copy on this device is never offered.
   Future<String?> ownBackupId() async {
     final p = await SharedPreferences.getInstance();
     final user = p.getString(_lastUserKey) ?? '';
@@ -565,8 +497,6 @@ class SyncService implements SyncPort {
     return await accountBackupOf(id) == null ? null : id;
   }
 
-  /// Puts the kept backup of this user back (see AccountSwitch.mergeBackup)
-  /// and removes it. Null when there is none or it cannot be read.
   Future<int?> mergeOwnBackup() async {
     final id = await ownBackupId();
     final json = id == null ? null : await accountBackupOf(id);
@@ -583,11 +513,8 @@ class SyncService implements SyncPort {
     }
   }
 
-  // Security & Rate Limiting: Max 2 manual syncs per 60 seconds
   final List<DateTime> _syncHistory = [];
 
-  /// Checks if manual sync is allowed under the rate limit (max 2 per minute).
-  /// Returns 0 if allowed, or the remaining seconds until allowed.
   int checkSyncRateLimitSeconds() {
     final now = DateTime.now();
     _syncHistory.removeWhere((t) {
@@ -602,7 +529,6 @@ class SyncService implements SyncPort {
     return 0;
   }
 
-  /// Records a manual sync timestamp for rate limiting.
   void recordSyncAttempt() {
     final now = DateTime.now();
     _syncHistory.removeWhere((t) {
@@ -612,8 +538,6 @@ class SyncService implements SyncPort {
     _syncHistory.add(now);
   }
 
-  /// Asks the server for one row. Returns null when it answers, else a
-  /// short reason for the user.
   Future<String?> checkConnection() async {
     if (_supabase == null) {
       lastError.value = tr(
@@ -645,17 +569,14 @@ class SyncService implements SyncPort {
 
   StreamSubscription<AuthState>? _authSub;
 
-  /// Sign-in starts sync (and uploads this device's data); sign-out stops it.
   void _listenToAuth() {
     if (_authSub != null || _supabase == null) return;
     _authSub = _supabase!.auth.onAuthStateChange.listen((state) async {
       if (state.event == AuthChangeEvent.signedIn) {
         final id = state.session?.user.id ?? '';
         if (id.isEmpty || (id == _activePairKey && _isInitialized)) return;
-        // syncAll pulls itself: no pull inside initialize().
         if (await initialize(pull: false)) unawaited(syncAll());
       } else if (state.event == AuthChangeEvent.signedOut) {
-        // A planned retry must not start sync again after sign-out.
         _retryTimer?.cancel();
         _retryTimer = null;
         _incomingFlush?.cancel();
@@ -674,16 +595,11 @@ class SyncService implements SyncPort {
     });
   }
 
-  /// Initializes Supabase using user-configured or fallback parameters.
-  /// [pull]: false when the caller pulls right after (syncAll), so the
-  /// data is not downloaded twice.
   Future<bool> initialize({
     String? supabaseUrl,
     String? anonKey,
     bool pull = true,
   }) {
-    // One run at a time: sign-in, resume and auto sync can all start it, and
-    // two runs would wipe on an account change twice and subscribe twice.
     final running = _initRun;
     if (running != null) return running;
     final run = _initializeOnce(
@@ -699,14 +615,9 @@ class SyncService implements SyncPort {
 
   Future<bool>? _initRun;
 
-  /// The one place the Supabase client is made (app start and sync use
-  /// it). The session goes to the key store, not to the settings file
-  /// (that file goes into the Android backup); the web keeps the default.
   static Future<void> initSupabaseClient(String url, String key) =>
       Supabase.initialize(
         url: url,
-        // The project's public key: the legacy anon key or the new
-        // sb_publishable_ one, both go here.
         publishableKey: key,
         realtimeClientOptions: const RealtimeClientOptions(eventsPerSecond: 10),
         authOptions: kIsWeb
@@ -723,8 +634,6 @@ class SyncService implements SyncPort {
     String? anonKey,
     required bool pull,
   }) async {
-    // The project from the build keys (config/secrets.json). There is no
-    // own-server setting in the app.
     final effectiveUrl = supabaseUrl?.trim().isNotEmpty == true
         ? supabaseUrl!.trim()
         : fallbackSupabaseUrl;
@@ -740,10 +649,7 @@ class SyncService implements SyncPort {
         _supabase = Supabase.instance.client;
       }
       _listenToAuth();
-      // Back in the app: sync, or (started offline) start sync now.
       _life ??= AppLifecycleListener(
-        // In the background the live channels close (battery, connection
-        // limit). On return they open and catch up.
         onHide: _pauseLive,
         onShow: _resumeLive,
         onResume: () {
@@ -754,20 +660,16 @@ class SyncService implements SyncPort {
           }
         },
       );
-      // Rows belong to the signed-in Google account (same id on all devices).
       _activePairKey = _supabase!.auth.currentUser?.id ?? '';
       if (_activePairKey.isNotEmpty) {
         await _loadTombstones();
         if (!await _clearIfAccountChanged(
             _activePairKey, _supabase!.auth.currentUser?.email)) {
-          // The previous account's data is still here and has no backup:
-          // syncing it would upload it into this account.
           _isInitialized = false;
           return false;
         }
         if (await checkConnection() != null) {
           _isInitialized = false;
-          // Started without network: try again soon, not only at restart.
           _scheduleRetry();
           return false;
         }
@@ -777,8 +679,6 @@ class SyncService implements SyncPort {
         _log('[SYNC] Supabase initialized with pairKey: $_activePairKey');
         subscribeToRemoteChanges();
         await _flushPendingDeletes();
-        // Pull what changed elsewhere and send what was changed here while
-        // offline; again on every return to the app and reconnect.
         if (pull) unawaited(autoSync());
         unawaited(CloudKvService().start());
         return true;
@@ -790,19 +690,15 @@ class SyncService implements SyncPort {
     } catch (e) {
       ErrorLog.note('SYNC: Initialization failed', e);
       _isInitialized = false;
-      // Try again later when a user is signed in (as after a failed
-      // connection check), not only on the next resume.
       try {
         if (_supabase?.auth.currentUser != null) _scheduleRetry();
       } catch (e, st) {
-        // Not silent: kept in the error log (type and place only).
         ErrorLog.record(e, st);
       }
       return false;
     }
   }
 
-  /// Subscribes to real-time streams across connected PC, mobile, and web instances.
   static final RegExp _channelCleanRe = RegExp(r'[^a-zA-Z0-9_]');
   DateTime? _lastR2PullAt;
   static const Duration _r2PullInterval = Duration(minutes: 15);
@@ -824,7 +720,6 @@ class SyncService implements SyncPort {
       for (final kind in ['task', 'slot', 'habit', 'log', 'subject', 'year']) {
         channel = channel
             .onPostgresChanges(
-              // Inserts and updates only: deletes come as delete markers.
               event: PostgresChangeEvent.insert,
               schema: 'public',
               table: _tables[kind]!,
@@ -847,7 +742,6 @@ class SyncService implements SyncPort {
             filter: userFilter,
             callback: _handleRemoteTombstone,
           )
-          // (Re)connected: catch up on changes missed while offline.
           .subscribe((status, _) {
             if (status == RealtimeSubscribeStatus.subscribed && isConfigured) {
               unawaited(autoSync());
@@ -858,9 +752,6 @@ class SyncService implements SyncPort {
       ErrorLog.note('SYNC REALTIME', e);
     }
   }
-
-  // ── Live changes from other devices, in batches ──────────────────────
-  // A burst of events is applied per kind in one go, not row by row.
 
   static const _batchWindow = Duration(milliseconds: 200);
   final Map<String, Map<String, Map<String, dynamic>>> _incoming = {};
@@ -878,9 +769,6 @@ class SyncService implements SyncPort {
 
   void _onRemoteRecord(String kind, Map<String, dynamic> record) {
     try {
-      // A delete event carries no reason: a server job that moves rows to the
-      // archive or into year bits deletes them too. Deletes made by the user
-      // come as delete markers (study_os_deleted), so this event is ignored.
       if (record.isEmpty) return;
       if (record['sync_user_id'] != _activePairKey) return;
       final id = '${record['id'] ?? ''}';
@@ -888,7 +776,6 @@ class SyncService implements SyncPort {
       final data = _dataOf(record['data']);
       if (_isOwnEcho('$kind:$id', data)) return;
       if (_isDeleted(kind, id)) return;
-      // The newest copy of a row in this batch wins.
       (_incoming[kind] ??= {})[id] = data;
       _incomingFlush ??= Timer(_batchWindow, () {
         unawaited(_flushIncoming());
@@ -904,11 +791,9 @@ class SyncService implements SyncPort {
     final batch = Map.of(_incoming);
     _incoming.clear();
     final owner = _activePairKey;
-    // Habits before their days (aliases of merged habits).
     for (final kind in ['task', 'slot', 'habit', 'subject', 'year', 'log']) {
       final rows = batch[kind];
       if (rows == null) continue;
-      // Deleted while it waited in the batch.
       rows.removeWhere((id, _) => _isDeleted(kind, id));
       if (rows.isEmpty) continue;
       if (owner != _activePairKey) return;
@@ -925,7 +810,6 @@ class SyncService implements SyncPort {
     _saveSyncStateSoon();
   }
 
-  /// Applies rows of one kind (parsed one by one: a bad row is skipped).
   Future<int> _applyBatch(String kind, List<Map<String, dynamic>> rows) {
     List<T> parse<T extends Object>(T Function(Map<String, dynamic>) f) => [
       for (final r in rows) ?_tryParse(kind, r, f),
@@ -986,34 +870,23 @@ class SyncService implements SyncPort {
     'archive': 'study_os_archive',
   };
 
-  /// Upserts one record. A push means the record exists now, so a delete
-  /// marker for the same id (for example, a habit day ticked again after
-  /// an undo) is removed first.
   Future<void> _push(String kind, String id, Map<String, dynamic> data) async {
     final key = '$kind:$id';
     _keyMutations[key] = (_keyMutations[key] ?? 0) + 1;
     await _loadTombstones();
-    // Offline too: the record exists again, so its delete marker goes.
     final hadMarker = _tombstones.remove(key) != null;
     if (hadMarker) {
       _noteRecreated(key);
       final wasOnlyLocal = _pendingDeletes.remove(key);
       _pendingR2Deletes.remove(key);
-      // Queued even online: if the marker delete below fails, it runs again
-      // later (the successful delete removes it from the queue).
       if (!wasOnlyLocal) _pendingUndeletes.add(key);
       await _saveTombstones();
     }
     if (!isConfigured) return;
-    // Encode once for echo guard, size check, and sync hash.
     final encoded = SyncCodec.canonicalText(data);
     final hash = SyncCodec.hashOfText(encoded);
     _remember(key, data, text: encoded);
-    // A queued delete may still upload its marker before this push runs,
-    // so remove the marker on the server in the same queue.
     final clearMarker = hadMarker || _pendingUndeletes.contains(key);
-    // The account this change belongs to: a push still queued when another
-    // account signs in must not go into the new account.
     final owner = _activePairKey;
     return _serial(key, () async {
       if (owner != _activePairKey) return;
@@ -1033,20 +906,15 @@ class SyncService implements SyncPort {
           _log('[SYNC $kind] $id is too large for the cloud, kept local only');
           return;
         }
-        // Over a quota the server skips the write and counts another hit: the
-        // record waits here until the limit is lifted.
         if (cloudLimit.value != null) return;
         final sentAt = DateTime.now();
         final row = await _supabase!
             .from(_tables[kind]!)
-            // An object, not JSON text inside JSON (older versions sent
-            // text: ~15 % more bytes, and the server could not read it).
             .upsert({'id': id, 'sync_user_id': _activePairKey, 'data': data})
             .select('updated_at')
             .maybeSingle()
             .timeout(_requestTimeout);
         if (owner != _activePairKey) return;
-        // No row back: the quota trigger skipped it (no error is raised).
         if (row == null) {
           _log('[SYNC PUSH $kind] $id skipped by the server quota');
           unawaited(_checkQuota());
@@ -1057,8 +925,6 @@ class SyncService implements SyncPort {
         _saveSyncStateSoon();
         _log('[SYNC PUSH $kind] $id');
       } on PostgrestException catch (e) {
-        // Newer PostgREST answers "no row" (the quota skip) with this error
-        // instead of an empty result.
         if (e.code == 'PGRST116' ||
             (e.code == '406' && e.message.contains('PGRST116'))) {
           _log('[SYNC PUSH $kind] $id skipped by the server quota');
@@ -1074,7 +940,6 @@ class SyncService implements SyncPort {
     });
   }
 
-  /// Teaches [ServerClock] the server time of a write sent at [sentAt].
   void _observeServerTime(Object? updatedAt, DateTime sentAt) {
     final server = DateTime.tryParse('${updatedAt ?? ''}');
     if (server == null) return;
@@ -1087,9 +952,6 @@ class SyncService implements SyncPort {
     );
   }
 
-  /// Deletes one record and leaves a delete marker on the server, so the
-  /// record does not come back from another device or the next pull.
-  /// Offline, the delete waits in a local queue until sync is up again.
   Future<void> _delete(String kind, String id) async {
     final key = '$kind:$id';
     _keyMutations[key] = (_keyMutations[key] ?? 0) + 1;
@@ -1103,14 +965,10 @@ class SyncService implements SyncPort {
     _queueR2Delete(kind, id);
     await _saveTombstones();
     if (!isConfigured) return;
-    // The account at the time of the delete: if another account signs in
-    // before the queued upload runs, the upload must not go to it.
     final owner = _activePairKey;
     return _serial(key, () => _uploadDelete(kind, id, owner));
   }
 
-  /// Many deletes of one kind: the marker map is stored once, not per id (11
-  /// 000 deletes took about a minute).
   Future<void> _deleteMany(String kind, Iterable<String> ids) async {
     final list = ids.toSet().toList();
     if (list.isEmpty) return;
@@ -1135,13 +993,8 @@ class SyncService implements SyncPort {
     return _uploadDeletes(kind, list, _activePairKey);
   }
 
-  /// Ids in one server request: the delete puts them in the URL
-  /// (`id=in.(...)`), so a chunk stays well under URL length limits.
   static const _deleteChunk = 100;
 
-  /// Uploads the deletes of [ids] in chunks. Runs after every queued push
-  /// or delete of these records (the same order as [_serial]), and later
-  /// operations on them wait for it.
   Future<void> _uploadDeletes(String kind, List<String> ids, String owner) {
     final keys = [for (final id in ids) '$kind:$id'];
     final before = [
@@ -1150,7 +1003,8 @@ class SyncService implements SyncPort {
     ];
     final batch = Future.wait(before)
         .then((_) => _uploadDeleteChunks(kind, ids, owner))
-        .catchError((_) {});
+        .catchError((Object e, StackTrace st) =>
+            ErrorLog.note('CLOUD DELETE', e, st));
     for (final k in keys) {
       _queues[k] = batch;
     }
@@ -1169,8 +1023,6 @@ class SyncService implements SyncPort {
       if (!isConfigured || owner != _activePairKey) break;
       final chunk = ids.sublist(i, math.min(i + _deleteChunk, ids.length));
       try {
-        // Markers and deletes at the same time, as in [_uploadDelete]. A
-        // failed chunk stays queued and goes with the next flush.
         await Future.wait([
           _supabase!
               .from(_deletedTable)
@@ -1206,8 +1058,6 @@ class SyncService implements SyncPort {
     if (!isConfigured || owner != _activePairKey) return;
     final key = '$kind:$id';
     try {
-      // Marker and delete at the same time: one round trip. If one fails,
-      // the delete stays queued and both run again (both are idempotent).
       await Future.wait([
         _supabase!
             .from(_deletedTable)
@@ -1230,8 +1080,6 @@ class SyncService implements SyncPort {
     }
   }
 
-  /// Sends deletes (and marker removals) that were made while offline.
-  /// Waits for all of them, so a pull after it sees the server without them.
   Future<void> _flushPendingDeletes() async {
     await _loadTombstones();
     final owner = _activePairKey;
@@ -1259,8 +1107,6 @@ class SyncService implements SyncPort {
         }),
       );
     }
-    // Grouped by kind: one batch per kind instead of one request (and one
-    // marker save) per record. A long offline clean-up leaves thousands.
     final byKind = <String, List<String>>{};
     for (final key in _pendingDeletes.toList()) {
       final cut = key.indexOf(':');
@@ -1281,43 +1127,32 @@ class SyncService implements SyncPort {
     await Future.wait(ops);
   }
 
-  /// Pushes a local task item to Supabase cloud.
   @override
   Future<void> pushTask(TaskItem task) => _push('task', task.id, task.toMap());
 
-  /// Deletes a task from Supabase cloud.
   @override
   Future<void> deleteTask(String taskId) => _delete('task', taskId);
 
-  /// Deletes many tasks at once (the marker map is stored once).
   @override
   Future<void> deleteTasks(Iterable<String> taskIds) =>
       _deleteMany('task', taskIds);
 
-  /// Pushes a local schedule slot to Supabase cloud.
   @override
   Future<void> pushSlot(ScheduleSlotItem slot) =>
       _push('slot', slot.id, slot.toMap());
 
-  /// Several plan items (a weekly series): one request for all, instead of
-  /// one request per item.
   @override
   Future<void> pushSlots(List<ScheduleSlotItem> slots) =>
       _pushMany('slot', [for (final s in slots) (s.id, s.toMap())]);
 
-  /// Many plan tasks at once (a backup restore): requests of 500.
   @override
   Future<void> pushTasks(List<TaskItem> tasks) =>
       _pushMany('task', [for (final t in tasks) (t.id, t.toMap())]);
 
-  /// Many KPI tasks at once (a backup restore): requests of 500.
   @override
   Future<void> pushSubjectTasks(List<SubjectTask> tasks) =>
       _pushMany('subject', [for (final t in tasks) (t.id, t.toMap())]);
 
-  /// Upserts many records of [kind] in requests of up to 500 rows instead
-  /// of one request each. A record with a delete marker takes the
-  /// one-by-one path, which also removes that marker on the server.
   Future<void> _pushMany(
     String kind,
     List<(String, Map<String, dynamic>)> items,
@@ -1328,8 +1163,6 @@ class SyncService implements SyncPort {
     }
     await _loadTombstones();
     final batch = <(String, Map<String, dynamic>)>[];
-    // These run beside the batch but are awaited at the end: a caller such
-    // as a backup restore must not return before they are on the server.
     final withMarker = <Future<void>>[];
     for (final (id, data) in items) {
       if (_isDeleted(kind, id) || _pendingUndeletes.contains('$kind:$id')) {
@@ -1350,20 +1183,16 @@ class SyncService implements SyncPort {
     await Future.wait(withMarker);
   }
 
-  /// Deletes a schedule slot from Supabase cloud.
   @override
   Future<void> deleteSlot(String slotId) => _delete('slot', slotId);
 
-  /// Pushes a local habit to Supabase cloud.
   @override
   Future<void> pushHabit(StoredHabit habit) =>
       _push('habit', habit.id, habit.toMap());
 
-  /// Deletes a habit from Supabase cloud.
   @override
   Future<void> deleteHabit(String habitId) => _delete('habit', habitId);
 
-  /// A habit day was ticked here: its bit is set in the cloud year row.
   @override
   Future<void> pushHabitLog(HabitLogRecord record) =>
       _queueDay(record.habitId, record.logicalDate, true);
@@ -1374,21 +1203,14 @@ class SyncService implements SyncPort {
     await _mergeHabitYears();
   }
 
-  /// A habit day was unticked here: its bit is cleared in the cloud.
   @override
   Future<void> deleteHabitLog(String habitId, String logicalDate) =>
       _queueDay(habitId, logicalDate, false);
 
-  // ── Habit days: one bit per day in a cloud year row ───────────────────
-  // A tick sets or clears one bit on the server, so devices never overwrite
-  // each other's days. Offline calls wait here.
-
   static const _dayOpsKey = 'sync_habit_day_ops_v1';
 
-  /// Days in one request: the server takes 1000 at most.
   static const dayOpsChunk = 500;
 
-  /// "habitId|yyyy-MM-dd" -> done. The last change of a day wins.
   final Map<String, bool> _dayOps = {};
   Future<void>? _dayOpsLoad;
 
@@ -1396,7 +1218,6 @@ class SyncService implements SyncPort {
 
   bool _mergeYearsBatchUnavailable = false;
 
-  /// KPI tasks (Tasks tab).
   @override
   Future<void> pushSubjectTask(SubjectTask task) =>
       _push('subject', task.id, task.toMap());
@@ -1404,9 +1225,6 @@ class SyncService implements SyncPort {
   @override
   Future<void> deleteSubjectTask(String id) => _delete('subject', id);
 
-  // ── Incremental pulls and changed-only pushes ──────────────────────────
-  // Cursor: the server time of the newest row seen per table. Hash: the copy
-  // the server has, so only differences are sent.
   static const _cursorKey = 'sync_pull_cursor_v1';
   static const _hashKey = 'sync_hashes_v1';
 
@@ -1431,7 +1249,6 @@ class SyncService implements SyncPort {
     await _loadUnparsed();
   }();
 
-  /// Bumped by every change of [_cursors] or [_hashes].
   int _stateVersion = 0;
   int _savedStateVersion = 0;
   Future<void> _stateSaveQueue = Future<void>.value();
@@ -1439,13 +1256,9 @@ class SyncService implements SyncPort {
   Future<void> _saveSyncState() {
     _stateSave?.cancel();
     final run = _stateSaveQueue.then((_) async {
-      // Nothing changed since the last save: the hash map (an entry per
-      // record, about 1 MB for a large account) is not written again.
       final version = _stateVersion;
       if (version == _savedStateVersion) return;
       try {
-        // In RecordStore: this map has an entry per record and is saved
-        // after every push.
         await Future.wait([
           RecordStore.writeText(_cursorKey, jsonEncode(_cursors)),
           RecordStore.writeText(_hashKey, jsonEncode(_hashes)),
@@ -1455,7 +1268,7 @@ class SyncService implements SyncPort {
         ErrorLog.note('SYNC STATE SAVE', e);
       }
     });
-    _stateSaveQueue = run.catchError((_) {});
+    _stateSaveQueue = run;
     return run;
   }
 
@@ -1466,10 +1279,8 @@ class SyncService implements SyncPort {
     });
   }
 
-  /// FNV-1a fingerprint of a record (keys sorted, so order does not count).
   static int _hashOf(Map<String, dynamic> data) => SyncCodec.hashOf(data);
 
-  /// The server now has [data] for [key].
   void _noteSynced(String key, Map<String, dynamic> data, {int? hash}) {
     final h = hash ?? _hashOf(data);
     if (_hashes[key] == h) return;
@@ -1477,17 +1288,10 @@ class SyncService implements SyncPort {
     _stateVersion++;
   }
 
-  /// The hash of each record object seen by [_changedOnly]. Records are
-  /// immutable (an edit makes a new object), so a sync hashes only the
-  /// records made or changed since the last one, not every record.
   final Expando<int> _objHash = Expando('syncHash');
 
-  /// The canonical text of a record map made by [_changedOnly], so the push
-  /// right after does not encode it again. Weak: it dies with the map.
   final Expando<String> _textOf = Expando('syncText');
 
-  /// The records of [kind] whose server copy may differ; [toMap] runs only
-  /// for those.
   List<(String, Map<String, dynamic>)> _changedOnly(
     String kind,
     Iterable<(String, Object, Map<String, dynamic> Function())> items,
@@ -1525,8 +1329,6 @@ class SyncService implements SyncPort {
   void noteSyncedForTest(String key, Map<String, dynamic> data) =>
       _noteSynced(key, data);
 
-  /// Tests: a client on a fake HTTP server, signed in as [owner]; null
-  /// clears it.
   @visibleForTesting
   void useClientForTest(SupabaseClient? client, String owner) {
     _supabase = client;
@@ -1549,16 +1351,11 @@ class SyncService implements SyncPort {
     List<(String, Map<String, dynamic>)> items,
   ) => _pushChanged(kind, items);
 
-  /// True when the server copy of [key] may differ from [data].
   bool _needsPush(String key, Map<String, dynamic> data, {int? hash}) =>
       !_queues.containsKey(key) && _hashes[key] != (hash ?? _hashOf(data));
 
-  /// Rows per request; the server never sends more than 1000 at once.
   static const _pageSize = 1000;
 
-  /// Rows of [table] changed since the last pull of [name] (all rows the
-  /// first time), oldest first, page by page, and the cursor to keep once
-  /// they are applied.
   Future<({List rows, String? cursor})> _changedRows(
     String name,
     String table,
@@ -1568,12 +1365,9 @@ class SyncService implements SyncPort {
     await _loadSyncState();
     final rawSince = _cursors[name];
     final parsedSince = rawSince == null ? null : DateTime.tryParse(rawSince);
-    // Apply overlap only to the query so _cursors keeps the exact max timestamp for digest comparison.
     final since = parsedSince == null
         ? rawSince
         : parsedSince.toUtc().subtract(SyncCodec.cursorOverlap).toIso8601String();
-    // Server-corrected: a device clock behind the server pinned the cursor
-    // behind the newest row, and every pull read those rows again.
     final askedAt = ServerClock.now().toUtc();
     final byId = <String, dynamic>{};
     String? lastTime = since;
@@ -1611,7 +1405,7 @@ class SyncService implements SyncPort {
       for (final r in page) {
         final m = r as Map;
         final key = '${m['kind'] ?? ''}:${m['id']}';
-        byId.remove(key); // keeps the order of the newest copy
+        byId.remove(key);
         byId[key] = r;
       }
       if (page.length < pageSize) break;
@@ -1643,16 +1437,9 @@ class SyncService implements SyncPort {
     return (rows: rows, cursor: exactCursor);
   }
 
-  /// The next cursor: the newest change seen, never later than the time of
-  /// the request (rows written by older app versions carry local time read
-  /// as UTC, hours in the future), minus a small overlap.
   @visibleForTesting
   static String? cursorFor(DateTime? newest, DateTime askedAtUtc) =>
       SyncCodec.cursorFor(newest, askedAtUtc);
-
-  // ── Rows this version could not read ─────────────────────────────────
-  // The cursor moves past them, but the oldest time is kept with the build
-  // number: after an update they are read again.
 
   static const _unparsedKey = 'sync_unparsed_since_v1';
   static const _build = String.fromEnvironment(
@@ -1660,7 +1447,6 @@ class SyncService implements SyncPort {
     defaultValue: '0',
   );
 
-  /// kind -> oldest updated_at of an unread row, and the build that failed.
   final Map<String, String> _unparsedSince = {};
   String _unparsedBuild = _build;
 
@@ -1686,7 +1472,6 @@ class SyncService implements SyncPort {
     }
   }
 
-  /// At start: a new build reads the rows the old one could not.
   Future<void> _loadUnparsed() async {
     try {
       final raw = jsonDecode(await RecordStore.readText(_unparsedKey) ?? '{}');
@@ -1700,7 +1485,6 @@ class SyncService implements SyncPort {
         final at = DateTime.tryParse('$v');
         final cur = DateTime.tryParse(_cursors[kind] ?? '');
         if (at != null && (cur == null || at.isBefore(cur))) {
-          // Just before the row, so it is read again.
           _cursors[kind] = at
               .subtract(const Duration(milliseconds: 1))
               .toUtc()
@@ -1737,8 +1521,6 @@ class SyncService implements SyncPort {
   @visibleForTesting
   Map<String, String> get cursorsForTest => _cursors;
 
-  /// Local data was wiped (full reset): forget what was pulled and sent,
-  /// so the next sync works from scratch.
   void forgetSyncState() {
     _stateSave?.cancel();
     _stateVersion++;
@@ -1746,8 +1528,6 @@ class SyncService implements SyncPort {
     _stateVersion++;
     _hashes.clear();
     _stateLoad = Future.value();
-    // Delete markers and queues of the wiped data: the next save must not
-    // write them back, and a new sign-in must not send old deletes.
     _tombstones.clear();
     _recreatedAt.clear();
     _pendingDeletes.clear();
@@ -1770,21 +1550,18 @@ class SyncService implements SyncPort {
     await _loadSyncState();
     await _forgetPulls();
     if (_activePairKey.isEmpty) return;
-    // A sync already running moves the cursors on: forget them again.
     final running = _syncAllRun;
     if (running != null) {
       try {
         await running;
-      } catch (_) {
-        // It reports its own errors.
+      } catch (e, st) {
+        ErrorLog.note('SYNC RESET', e, st);
       }
       await _forgetPulls();
     }
     await syncAll();
   }
 
-  /// The next pull reads every record. Delete markers are kept: old ones
-  /// must not remove restored records.
   Future<void> _forgetPulls() {
     _cursors.removeWhere((name, _) => name != 'tomb');
     _lastR2PullAt = null;
@@ -1792,9 +1569,6 @@ class SyncService implements SyncPort {
     return _saveSyncState();
   }
 
-  /// Pulls the changed rows of one kind and gives the live ones to [apply] in
-  /// one batch. Bad rows are skipped; hashes are kept only after the batch is
-  /// applied.
   Future<int> _pullKind<T>(
     String kind,
     T Function(Map<String, dynamic>) parse,
@@ -1803,8 +1577,6 @@ class SyncService implements SyncPort {
     bool trackHashes = true,
   }) async {
     if (!isConfigured) return 0;
-    // Another account signed in while the rows loaded: they belong to the
-    // old one and must not reach this account's data.
     final owner = _activePairKey;
     try {
       await _loadTombstones();
@@ -1818,13 +1590,7 @@ class SyncService implements SyncPort {
       if (owner != _activePairKey) return 0;
       final items = <T>[];
       final seen = <(String, Map<String, dynamic>)>[];
-      // Rows held back by a local delete marker. If the server no longer
-      // has that marker, the record was made again on another device
-      // while this one missed the event: the marker goes, the row stays.
       final held = <String, Map<String, dynamic>>{};
-      // A row skipped because a local write of it is in flight: the cursor
-      // must not move past it, or the newer server copy would never be
-      // read again (the local write may be older than it).
       var skippedInFlight = false;
       for (final row in page.rows) {
         if (row['id'] == null || row['data'] == null) continue;
@@ -1835,7 +1601,6 @@ class SyncService implements SyncPort {
           continue;
         }
         if (_isDeleted(kind, id)) {
-          // A delete made here and not sent yet is still the newest.
           if (!_pendingDeletes.contains(key)) held[id] = row;
           continue;
         }
@@ -1850,8 +1615,6 @@ class SyncService implements SyncPort {
       }
       final checked = await _liftedMarkers(kind, held.keys);
       if (owner != _activePairKey) return 0;
-      // The marker check failed: keep the cursor where it is, so the held
-      // rows are read again next time instead of being skipped for good.
       final keepCursor = checked == null || skippedInFlight;
       final lifted = <String>[];
       for (final id in checked ?? const <String>[]) {
@@ -1859,14 +1622,11 @@ class SyncService implements SyncPort {
           '${held[id]?['updated_at'] ?? ''}',
         )?.toUtc().millisecondsSinceEpoch;
         final tombMs = _tombstones['$kind:$id'];
-        // Only lift if the row was updated after our local delete marker, or
-        // if timestamps are unavailable (legacy/mock rows).
         if (rowUpdated == null || tombMs == null || rowUpdated > tombMs) {
           _tombstones.remove('$kind:$id');
           lifted.add(id);
         }
       }
-      // Saved after the removal, so a restart does not bring them back.
       if (lifted.isNotEmpty) {
         await _saveTombstones();
         if (owner != _activePairKey) return 0;
@@ -1898,9 +1658,6 @@ class SyncService implements SyncPort {
     }
   }
 
-  /// Of [ids] (records of [kind] with a local delete marker), the ones whose
-  /// marker is gone from the server. Null when the check failed (network):
-  /// every marker is kept and the caller must not move its cursor.
   Future<List<String>?> _liftedMarkers(
     String kind,
     Iterable<String> ids,
@@ -1936,36 +1693,30 @@ class SyncService implements SyncPort {
     return lifted;
   }
 
-  /// Pulls the tasks changed on other devices.
   Future<int> pullTasks() => _pullKind(
     'task',
     TaskItem.fromMap,
     TasksStorageService().applyRemoteTasks,
   );
 
-  /// Pulls the plan items changed on other devices. Apply only: no push
-  /// back and no Google Calendar call per item (that made duplicates).
   Future<int> pullSlots() => _pullKind(
     'slot',
     ScheduleSlotItem.fromMap,
     TasksStorageService().applyRemoteSlots,
   );
 
-  /// Pulls the habits changed on other devices.
   Future<int> pullHabits() => _pullKind(
     'habit',
     StoredHabit.fromMap,
     HabitsStorageService().applyRemoteHabits,
   );
 
-  /// Pulls the habit days changed on other devices.
   Future<int> pullHabitLogs() => _pullKind(
     'log',
     HabitLogRecord.fromMap,
     HabitsStorageService().applyRemoteLogs,
   );
 
-  /// Pulls KPI tasks; the newer copy of each task wins.
   Future<int> pullSubjectTasks() => _pullKind(
     'subject',
     SubjectTask.fromMap,
@@ -1974,9 +1725,6 @@ class SyncService implements SyncPort {
 
   bool _digestUnavailable = false;
 
-  /// Fetches max updated_at per table in one lightweight ~200 B RPC so
-  /// pullAll() skips HTTP queries for tables unchanged since the last pull.
-  /// Returns null when the RPC is unavailable or fails (falls back to full pull).
   Future<Map<String, dynamic>?> _fetchSyncDigest() async {
     if (!isConfigured || _digestUnavailable) return null;
     try {
@@ -2008,8 +1756,6 @@ class SyncService implements SyncPort {
     }
   }
 
-  /// False when the server has no rows. True when [cursorName] has no local cursor yet, [digest] is unavailable,
-  /// or the server's latest timestamp for [digestKey] is newer than the cursor.
   @visibleForTesting
   bool needsPullFromDigest(
     Map<String, dynamic>? digest,
@@ -2017,7 +1763,6 @@ class SyncService implements SyncPort {
     String cursorName,
   ) {
     if (digest == null) return true;
-    // The server has no rows of this kind: nothing to read.
     if (digest.containsKey(digestKey) && digest[digestKey] == null) {
       return false;
     }
@@ -2031,14 +1776,12 @@ class SyncService implements SyncPort {
     return serverMax.isAfter(cur);
   }
 
-  /// Pulls everything changed since the last pull.
   Future<Map<String, int>> pullAll({
     Map<String, dynamic>? digest,
     bool tombstonesPulled = false,
   }) async {
     await _loadSyncState();
     final d = digest ?? await _fetchSyncDigest();
-    // Delete markers first, so the pulls below skip deleted records.
     if (!tombstonesPulled && needsPullFromDigest(d, 'deleted', 'tomb')) {
       await pullTombstones();
     }
@@ -2089,14 +1832,11 @@ class SyncService implements SyncPort {
     };
   }
 
-  /// Upserts the records of [kind] whose server copy differs, in requests
-  /// of up to 500 rows. Returns how many were sent.
   Future<int> _pushChanged(
     String kind,
     Iterable<(String, Map<String, dynamic>)> items,
   ) async {
     if (!isConfigured) return 0;
-    // Over a quota: see _push. The records stay unsynced for later.
     if (cloudLimit.value != null) return 0;
     final owner = _activePairKey;
     if (owner.isEmpty) return 0;
@@ -2107,13 +1847,9 @@ class SyncService implements SyncPort {
     for (final (id, data) in items) {
       final key = '$kind:$id';
       if (_isDeleted(kind, id)) continue;
-      // One encoding per record: the hash, the size check and the echo
-      // guard all use this text (same key order, so same length as before).
       final encoded = _textOf[data] ?? SyncCodec.canonicalText(data);
       final hash = SyncCodec.hashOfText(encoded);
       if (!_needsPush(key, data, hash: hash)) continue;
-      // The server refuses a record over its size limit, and in a batch
-      // that one record would fail all the others. It stays on this device.
       final fits = fitsServerLimit(kind, encoded);
       _noteSize(key, fits: fits);
       if (!fits) {
@@ -2137,14 +1873,10 @@ class SyncService implements SyncPort {
             .select('id')
             .timeout(_requestTimeout);
         if (owner != _activePairKey) return n;
-        // Only the rows the server returned were written: the quota trigger
-        // skips the others without an error. Those stay unsynced.
         final saved = syncedInBatch(rows.sublist(i, end), back);
         for (var j = i; j < end; j++) {
           if (!saved.contains(j - i)) continue;
           final key = sent[j].$1;
-          // A newer local push/delete started while the batch was in flight:
-          // do not overwrite its hash with the older batch hash.
           if ((_keyMutations[key] ?? 0) != mutationsBefore[j] ||
               _queues.containsKey(key)) {
             continue;
@@ -2163,13 +1895,9 @@ class SyncService implements SyncPort {
         if (owner != _activePairKey) return n;
         _noteFailure(e);
         ErrorLog.note('SYNC BATCH $kind', e);
-        // No network, 5xx or 429: one by one would fail the same way. Stop;
-        // the next sync sends these records again.
         if (e is! PostgrestException || isTransientServerError(e.code)) {
           return n;
         }
-        // The server refused the batch: one bad record must not keep the
-        // rest of it off the cloud, so send them one by one.
         for (var j = i; j < end; j++) {
           if (owner != _activePairKey) return n;
           try {
@@ -2191,10 +1919,8 @@ class SyncService implements SyncPort {
             n++;
           } on PostgrestException catch (e) {
             ErrorLog.note('SYNC $kind', e);
-            // The server got overloaded during the retries: stop.
             if (isTransientServerError(e.code)) return n;
           } catch (e) {
-            // The connection broke during the retries: stop here too.
             ErrorLog.note('SYNC $kind', e);
             return n;
           }
@@ -2204,8 +1930,6 @@ class SyncService implements SyncPort {
     return n;
   }
 
-  /// Indexes of [rows] that the server returned (by id) after an upsert
-  /// with select('id'). A row the quota trigger skipped is not returned.
   @visibleForTesting
   static Set<int> syncedInBatch(
     List<Map<String, dynamic>> rows,
@@ -2222,8 +1946,6 @@ class SyncService implements SyncPort {
     };
   }
 
-  /// Server size check of one record (8192 bytes for habit logs, 32768 for
-  /// others). Server JSON has extra spaces: 1/8 is added.
   @visibleForTesting
   static bool fitsServerLimit(String kind, String encoded) {
     final limit = kind == 'log' ? 8192 : 32768;
@@ -2236,20 +1958,15 @@ class SyncService implements SyncPort {
   bool _retrying = false;
   bool _hidden = false;
 
-  /// Failed starts in a row; each one doubles the wait before the next try.
   int _retryCount = 0;
 
-  /// The wait before start try number [failures] + 1: 1, 2, 4 ... 30 min.
   @visibleForTesting
   static Duration retryDelay(int failures) =>
       Duration(minutes: math.min(30, 1 << math.min(failures, 5)));
 
-  /// Sync could not start (no network at launch). Tries again later, each
-  /// time waiting longer (up to 30 min), and not while the app is hidden:
-  /// a phone without network is not woken every minute.
   void _scheduleRetry() {
     _retryTimer?.cancel();
-    if (_hidden) return; // back in the app, onResume tries at once
+    if (_hidden) return;
     _retryTimer = Timer(retryDelay(_retryCount++), _retryStart);
   }
 
@@ -2290,9 +2007,6 @@ class SyncService implements SyncPort {
   Future<void>? _autoSyncRun;
   DateTime? _lastAutoSync;
 
-  /// Automatic two-way sync (start, return to the app, reconnect). Calls
-  /// at the same time share one run; a new run waits [_autoSyncGap] after
-  /// the last one (start and the first realtime "subscribed" come together).
   Future<void> autoSync() {
     final running = _autoSyncRun;
     if (running != null) return running;
@@ -2313,17 +2027,13 @@ class SyncService implements SyncPort {
 
   static const Duration _autoSyncGap = Duration(seconds: 20);
 
-  /// Full two-way sync: pull, then send what the server lacks. Parallel calls
-  /// share one run.
   Future<Map<String, int>> syncAll() =>
       _syncAllRun ??= _syncAllOnce().whenComplete(() => _syncAllRun = null);
 
   Future<Map<String, int>>? _syncAllRun;
 
-  /// Errors seen during the current syncAll run (pull and push).
   int _runErrors = 0;
 
-  /// The first error of the run: later ones often follow from it.
   SyncFailure? _runFailure;
 
   void _noteFailure(Object e) {
@@ -2331,7 +2041,6 @@ class SyncService implements SyncPort {
     _runFailure ??= SyncFailure.of(e);
   }
 
-  /// Records over the server's size limit: they stay on this device.
   static final ValueNotifier<int> tooLarge = ValueNotifier(0);
   final Set<String> _tooLarge = {};
 
@@ -2341,14 +2050,9 @@ class SyncService implements SyncPort {
     }
   }
 
-  /// True when the last syncAll could not reach the cloud or a part of it
-  /// failed: "nothing new" and "failed" must look different to the user.
   bool get lastSyncFailed => _lastSyncFailed;
   bool _lastSyncFailed = false;
 
-  /// An HTTP status of a temporary server problem (rate limit or 5xx).
-  /// PostgREST puts the HTTP status in the code when the answer has no
-  /// database error; database errors have 5-character SQLSTATE codes.
   @visibleForTesting
   static bool isTransientServerError(String? code) {
     final n = int.tryParse(code ?? '');
@@ -2368,7 +2072,6 @@ class SyncService implements SyncPort {
     _runFailure = null;
     _lastSyncFailed = false;
     if (!isConfigured) {
-      // No pull inside initialize(): it runs below, once.
       final success = await initialize(pull: false);
       if (!success) {
         _lastSyncFailed = true;
@@ -2383,17 +2086,12 @@ class SyncService implements SyncPort {
       }
       await _flushPendingDeletes();
       await _flushDayOps();
-      // Merge local habit year bits before pullAll() so backup-merged days are
-      // OR-merged into the cloud instead of overwritten by pullHabitYears().
       final mergedLogs = await _mergeHabitYears();
       final pulled = await pullAll(digest: digest, tombstonesPulled: true);
-      // A limit seen earlier (yesterday's daily one) may be over: ask now,
-      // else this sync sends nothing and the records wait for the next one.
       if (cloudLimit.value != null) await _checkQuota();
       final tasks = TasksStorageService();
       final habits = HabitsStorageService();
       final pushed = await Future.wait([
-        // Only records new or changed since the last sync are hashed.
         _pushChanged(
           'task',
           _changedOnly('task', [
@@ -2446,7 +2144,6 @@ class SyncService implements SyncPort {
     }
   }
 
-  /// Stops everything this service started (tests; the app keeps it).
   void dispose() {
     _retryTimer?.cancel();
     _retryTimer = null;

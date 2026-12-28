@@ -1,6 +1,5 @@
 import 'dart:async';
 
-/// One stored row in an IndexedDB-backed [RecordStore].
 class IdbRow {
   const IdbRow(this.rid, this.pos, this.data);
 
@@ -9,7 +8,6 @@ class IdbRow {
   final String data;
 }
 
-/// Notification sent across browser tabs when another tab mutates IndexedDB.
 class ExternalStoreChange {
   const ExternalStoreChange({
     this.collections = const <String>{},
@@ -22,8 +20,6 @@ class ExternalStoreChange {
   final bool cleared;
 }
 
-/// Platform-independent driver interface for IndexedDB so [_IdbBackend]
-/// can be unit-tested on the Dart VM without a browser.
 abstract class IdbDriver {
   Future<void> open();
   Future<List<IdbRow>> readRows(String coll);

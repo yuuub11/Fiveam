@@ -6,9 +6,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/utils/pending_saves.dart';
 
-/// Keeps the text of an open "add" form when Android kills the app in the
-/// background. Saved while typing and when the app goes away, filled in when the form opens
-/// again, removed when the form closes.
 class FormDraft {
   FormDraft(String form, this._fields) : _key = '$keyPrefix$form' {
     PendingSaves.add(_save);
@@ -20,7 +17,6 @@ class FormDraft {
 
   Timer? _wait;
 
-  /// A crash gives no warning: a pause in typing saves the draft too.
   void _onEdit() {
     _wait?.cancel();
     _wait = Timer(const Duration(milliseconds: 800), () => unawaited(_save()));
@@ -32,7 +28,6 @@ class FormDraft {
   final Map<String, TextEditingController> _fields;
   bool _closed = false;
 
-  // One after another, so a late save cannot bring a removed draft back.
   late Future<void> _last;
 
   @visibleForTesting
@@ -47,7 +42,6 @@ class FormDraft {
       if (m is! Map) return;
       for (final e in _fields.entries) {
         final text = m[e.key];
-        // Typed already: the new text stays.
         if (text is String && e.value.text.isEmpty) e.value.text = text;
       }
     } on FormatException {
@@ -69,8 +63,6 @@ class FormDraft {
     });
   }
 
-  /// The form was saved or closed by the user. Call before the controllers
-  /// are disposed.
   void close() {
     if (_closed) return;
     _closed = true;

@@ -1,5 +1,3 @@
-// DayForge UI kit, part: Layout: cards, groups, rows, headers, folds, empty states, pages.
-// Shared by every screen through df_ui.dart.
 import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/localization/app_strings.dart';
@@ -9,7 +7,6 @@ import 'df_data.dart';
 import 'df_controls.dart';
 import 'df_motion.dart';
 
-/// Card surface: 1px hairline, 16 radius, no shadow.
 class DfCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry? padding;
@@ -42,7 +39,6 @@ class DfCard extends StatelessWidget {
   }
 }
 
-/// A card that holds rows separated by inset hairlines.
 class DfGroup extends StatelessWidget {
   final List<Widget> children;
   final double dividerIndent;
@@ -76,7 +72,6 @@ class DfGroup extends StatelessWidget {
   }
 }
 
-/// Standard list row: optional leading and trailing widgets around a body.
 class DfRow extends StatelessWidget {
   final Widget? leading;
   final Widget body;
@@ -110,7 +105,6 @@ class DfRow extends StatelessWidget {
         crossAxisAlignment:
             top ? CrossAxisAlignment.start : CrossAxisAlignment.center,
         children: [
-          // A checkbox already carries 8px of invisible tap area on each side.
           if (leading != null) ...[
             leading!,
             SizedBox(width: leading is DfCheckbox ? 4 : 12)
@@ -153,14 +147,11 @@ class DfRow extends StatelessWidget {
         child: row,
       );
     }
-    // A screen reader says the row's name with the state of its switch.
     return trailing is DfSwitch ? MergeSemantics(child: row) : row;
   }
 }
 
-/// Title + optional secondary line. Strikes through and dims when [done].
 class DfRowText extends StatelessWidget {
-  /// Small colored line above the title.
   final String? overline;
   final Color? overlineColor;
   final String title;
@@ -255,7 +246,6 @@ class DfFitText extends StatelessWidget {
       );
 }
 
-/// Start / end time column of a schedule row.
 class DfTimeCol extends StatelessWidget {
   final String start;
   final String end;
@@ -292,7 +282,6 @@ class DfTimeCol extends StatelessWidget {
   }
 }
 
-/// "Now" marker: pulsing dot + accent text.
 class DfNow extends StatefulWidget {
   final String label;
   const DfNow(this.label, {super.key});
@@ -304,15 +293,12 @@ class DfNow extends StatefulWidget {
 class _DfNowState extends State<DfNow> with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 900));
-  // Built once, not on every rebuild.
   late final Animation<double> _pulse =
       Tween<double>(begin: 1, end: 0.35).animate(_c);
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // "Reduce motion": a still dot. Off screen the ticker is muted anyway
-    // (TickerMode), so the pulse costs nothing on hidden tabs.
     if (MediaQuery.disableAnimationsOf(context)) {
       _c.value = 0;
       _c.stop();
@@ -332,8 +318,6 @@ class _DfNowState extends State<DfNow> with SingleTickerProviderStateMixin {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        // The pulse runs all the time while visible: keep it in its own
-        // layer so it does not repaint the list around it.
         RepaintBoundary(
           child: FadeTransition(
             opacity: _pulse,
@@ -364,7 +348,6 @@ class _DfNowState extends State<DfNow> with SingleTickerProviderStateMixin {
   }
 }
 
-/// Card with a title, a short summary and a body that opens on tap.
 class DfFoldCard extends StatelessWidget {
   final String title;
   final String? subtitle;
@@ -417,7 +400,6 @@ class DfFoldCard extends StatelessWidget {
   }
 }
 
-/// Progress of the item that goes on now: a thin bar and the time left.
 class DfLiveLine extends StatelessWidget {
   final double value;
   final String left;
@@ -448,7 +430,6 @@ class DfLiveLine extends StatelessWidget {
   }
 }
 
-/// Collapsible "Done" block: header with count + chevron, animated body.
 class DfFold extends StatelessWidget {
   final String title;
   final int? count;
@@ -527,13 +508,11 @@ class DfFold extends StatelessWidget {
   }
 }
 
-/// Empty state: an icon (or [art]), a title and a hint, with no frame.
 class DfEmpty extends StatelessWidget {
   final String svg;
   final String title;
   final String? text;
 
-  /// Drawn instead of the icon.
   final Widget? art;
   const DfEmpty({
     super.key,
@@ -577,17 +556,14 @@ class DfEmpty extends StatelessWidget {
   }
 }
 
-/// Screen header: large title, optional subtitle, actions on the right.
 class DfHeader extends StatelessWidget {
   final String title;
   final String? subtitle;
   final List<Widget> actions;
   final VoidCallback? onBack;
 
-  /// Shown right after the title on the same line (e.g. a month picker).
   final Widget? titleTrailing;
 
-  /// Drawn instead of [title] (the plan's big day number).
   final Widget? titleWidget;
 
   const DfHeader({
@@ -600,7 +576,6 @@ class DfHeader extends StatelessWidget {
     this.titleWidget,
   });
 
-  /// A tab name shrinks on a narrow phone: "Deep Work" was cut there.
   Widget _title(bool sub) {
     final text = Text(
       title,
@@ -675,7 +650,6 @@ class DfHeader extends StatelessWidget {
   }
 }
 
-/// Inline banner (warning or info).
 class DfBanner extends StatelessWidget {
   final String text;
   final Color? color;
@@ -713,7 +687,6 @@ class DfBanner extends StatelessWidget {
   }
 }
 
-/// Icon tile used at the start of settings rows.
 class DfIconTile extends StatelessWidget {
   final String svg;
   final Color? color;
@@ -738,7 +711,6 @@ class DfIconTile extends StatelessWidget {
   }
 }
 
-/// Wraps page content: phone padding or centered desktop column.
 class DfPage extends StatefulWidget {
   final List<Widget> children;
   final double maxWidth;
@@ -761,7 +733,6 @@ class _DfPageState extends State<DfPage> with DfReplayListener {
   late final ScrollController _own = ScrollController();
   ScrollController get _ctrl => widget.controller ?? _own;
 
-  /// A tab that is shown again starts from the top (prototype behaviour).
   @override
   void onReplay() {
     if (_ctrl.hasClients) _ctrl.jumpTo(0);

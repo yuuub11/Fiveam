@@ -4,18 +4,15 @@ import 'package:flutter/foundation.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/utils/error_log.dart';
 
-/// One calendar on the phone.
 class DeviceCalendarInfo {
   final String id;
   final String name;
   final String? accountName;
   final String? accountType;
 
-  /// The main calendar of its account (Android IS_PRIMARY).
   final bool isDefault;
   final bool readOnly;
 
-  /// ARGB colour, or null.
   final int? color;
 
   const DeviceCalendarInfo({
@@ -29,9 +26,7 @@ class DeviceCalendarInfo {
   });
 }
 
-/// One event read from the phone calendar.
 class DeviceEventInfo {
-  /// The event id (the same for every occurrence of a series).
   final String id;
   final String calendarId;
   final String title;
@@ -39,11 +34,9 @@ class DeviceEventInfo {
   final String? location;
   final DateTime start;
 
-  /// For an all-day event: the day after the last day (exclusive).
   final DateTime end;
   final bool allDay;
 
-  /// 'daily' / 'weekly' / 'monthly' / 'yearly', or null.
   final String? repeat;
   final List<int>? reminders;
 
@@ -61,7 +54,6 @@ class DeviceEventInfo {
   });
 }
 
-/// The data of an event to write.
 class DeviceEventDraft {
   final String calendarId;
   final String title;
@@ -69,14 +61,11 @@ class DeviceEventDraft {
   final String? location;
   final DateTime start;
 
-  /// For an all-day event: the day after the last day (exclusive).
   final DateTime end;
   final bool allDay;
 
-  /// 'daily' / 'weekly' / 'monthly' / 'yearly', or null.
   final String? repeat;
 
-  /// Minutes before the start; null keeps the calendar default.
   final List<int>? reminders;
 
   const DeviceEventDraft({
@@ -98,38 +87,25 @@ class EventRemovedByUser implements Exception {
   const EventRemovedByUser();
 }
 
-/// Access to the phone calendar. The app uses only this class, so the
-/// calendar package can change without changes in the services. Tests set
-/// [instance] to a fake.
 abstract class DeviceCalendarGateway {
   static DeviceCalendarGateway instance = PluginDeviceCalendarGateway();
 
-  /// True when the app can read and write the calendars. No dialog.
   Future<bool> hasAccess();
 
-  /// Shows the system dialog when needed. True when access is granted.
   Future<bool> requestAccess();
 
-  /// All calendars, or null when the list cannot be read.
   Future<List<DeviceCalendarInfo>?> calendars();
 
-  /// Makes a calendar. Returns its id, or null.
   Future<String?> createCalendar(String name,
       {String? colorHex, String? accountName});
 
-  /// Events of [calendarIds] between [from] and [to], or null on error.
   Future<List<DeviceEventInfo>?> events(
       List<String> calendarIds, DateTime from, DateTime to);
 
-  /// Makes an event. Returns its id, or null.
   Future<String?> createEvent(DeviceEventDraft draft);
 
-  /// Changes the event [eventId] (the whole series for a repeating event).
-  /// [DeviceUpdateResult.gone]: the event is not on the phone any more.
   Future<DeviceUpdateResult> updateEvent(String eventId, DeviceEventDraft draft);
 
-  /// Deletes the event [eventId] (the whole series for a repeating event).
-  /// True also when the event was already gone.
   Future<bool> deleteEvent(String eventId);
 
   Future<String?> saveEvent(DeviceEventDraft draft,
@@ -148,7 +124,6 @@ abstract class DeviceCalendarGateway {
     return createEvent(draft);
   }
 
-  /// The package rule for [repeat], or null.
   @visibleForTesting
   static dcp.RecurrenceRule? ruleFor(String? repeat) => switch (repeat) {
         'daily' => const dcp.DailyRecurrence(),
@@ -158,7 +133,6 @@ abstract class DeviceCalendarGateway {
         _ => null,
       };
 
-  /// [repeat] text for a package rule, or null.
   @visibleForTesting
   static String? repeatOf(dcp.RecurrenceRule? rule) => switch (rule) {
         dcp.DailyRecurrence() => 'daily',
@@ -169,13 +143,11 @@ abstract class DeviceCalendarGateway {
       };
 }
 
-/// [DeviceCalendarGateway] on `device_calendar_plus` (Android and iOS).
 class PluginDeviceCalendarGateway extends DeviceCalendarGateway {
   dcp.DeviceCalendar get _p => dcp.DeviceCalendar.instance;
 
   static void _log(String where, Object e) => ErrorLog.note('DEVICE CALENDAR $where', e);
 
-  /// The package refuses an empty title.
   static String _title(String t) =>
       t.trim().isEmpty ? tr('Подія без назви', 'Untitled event') : t.trim();
 
@@ -187,7 +159,6 @@ class PluginDeviceCalendarGateway extends DeviceCalendarGateway {
       ? const dcp.Patch<String>.clear()
       : dcp.Patch<String>.set(v);
 
-  /// The end must not be before the start (the package throws).
   static DateTime _end(DeviceEventDraft d) {
     if (!d.end.isBefore(d.start)) return d.end;
     return d.allDay
@@ -260,7 +231,6 @@ class PluginDeviceCalendarGateway extends DeviceCalendarGateway {
       List<String> calendarIds, DateTime from, DateTime to) async {
     if (calendarIds.isEmpty) return const [];
     try {
-      // A phone calendar provider can hang: a limit, as for Google.
       final list = await _p
           .listEvents(from, to, calendarIds: calendarIds)
           .timeout(const Duration(seconds: 20));
@@ -310,9 +280,6 @@ class PluginDeviceCalendarGateway extends DeviceCalendarGateway {
       String eventId, DeviceEventDraft d) async {
     final end = _end(d);
     final reminders = _reminders(d.reminders);
-    // A one-off event: a plain update. A series (or a one-off that gets a
-    // repeat) needs the series call; the package refuses a series in the
-    // plain update with invalidArguments.
     if (d.repeat == null) {
       try {
         await _p.updateEvent(
@@ -341,7 +308,6 @@ class PluginDeviceCalendarGateway extends DeviceCalendarGateway {
     }
     try {
       final rule = DeviceCalendarGateway.ruleFor(d.repeat);
-      // All-day: whole days (a daylight-saving day has 23 or 25 hours).
       final duration = d.allDay
           ? Duration(
               days: DateTime.utc(end.year, end.month, end.day)
@@ -392,7 +358,6 @@ class PluginDeviceCalendarGateway extends DeviceCalendarGateway {
       _log('DELETE', e);
       return false;
     }
-    // A bare id of a series: delete the whole series.
     try {
       await _p.deleteRecurring(eventId, dcp.EventSpan.allEvents);
       return true;

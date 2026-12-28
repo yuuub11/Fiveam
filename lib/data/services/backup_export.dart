@@ -7,7 +7,6 @@ import '../db/record_store.dart';
 import 'backup_service.dart';
 import 'settings_service.dart';
 
-/// Exports a complete JSON backup covering settings, habits, completion logs, tasks, and schedule slots.
 Future<String> exportBackupJson() async {
   final curSettings = await SettingsService().getSettings();
   final prefs = await SharedPreferences.getInstance();
@@ -41,8 +40,6 @@ Future<String> exportBackupJson() async {
   }
   final backupMap = {
     'app': 'DailyTracker_StudyOS',
-    // 3.1 compact format: "collections" holds RecordStore collections as native
-    // JSON arrays (no double-escaped strings); "prefs" holds SharedPreferences.
     'version': '3.1',
     'exported_at': DateTime.now().toUtc().toIso8601String(),
     'settings': {

@@ -4,14 +4,11 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../../core/theme/app_theme.dart';
 import 'df/df_core.dart';
 
-/// "Sign in with Google" button per Google's branding guidelines.
 class GoogleSignInButton extends StatelessWidget {
   final String label;
   final VoidCallback? onTap;
   final bool busy;
 
-  /// The large main button of the welcome screen: accent fill, the "G" on
-  /// a white circle.
   final bool filled;
 
   const GoogleSignInButton({
@@ -22,7 +19,6 @@ class GoogleSignInButton extends StatelessWidget {
     this.filled = false,
   });
 
-  /// Official standard-colour "G". Do not recolour or resize unevenly.
   static const gLogoSvg =
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">'
       '<path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>'
@@ -33,7 +29,6 @@ class GoogleSignInButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Google's dark and light themes (fill, 1px stroke, text).
     final dark = AppTheme.isDark;
     final bg = filled
         ? AppTheme.accentFill

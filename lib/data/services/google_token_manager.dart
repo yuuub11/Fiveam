@@ -14,9 +14,6 @@ import 'web_google_token.dart';
 import 'settings_service.dart';
 import '../../core/utils/error_log.dart';
 
-/// The one owner of the Google Calendar access token. All calendar code
-/// (plan sync, the calendar screen) asks here, so there is one cache and
-/// one refresh at a time.
 class GoogleTokenManager {
   static const _silentTimeout = Duration(seconds: 20);
 
@@ -35,14 +32,11 @@ class GoogleTokenManager {
     if (kDebugMode) debugPrint(message);
   }
 
-  /// The token known to work and until when (Google tokens live 60 min).
   String? _goodToken;
   DateTime? _goodUntil;
   Future<String?>? _tokenInFlight;
   Future<String?>? _refreshInFlight;
 
-  /// Saved "token works until" stamp, so the next app start sends no test
-  /// request. Holds a hash of the token, not the token.
   static const _goodStampKey = 'google_calendar_token_good_v1';
 
   static String _tokenHash(String token) =>
@@ -57,7 +51,6 @@ class GoogleTokenManager {
         .catchError((Object _) => false));
   }
 
-  /// True when an earlier run saw [token] work and it is still in time.
   Future<bool> _savedGood(String token) async {
     try {
       final p = await SharedPreferences.getInstance();
@@ -75,7 +68,6 @@ class GoogleTokenManager {
     }
   }
 
-  /// Tests: true while a token is cached in memory as working.
   @visibleForTesting
   bool get hasGoodToken => _goodToken != null;
 
@@ -87,9 +79,6 @@ class GoogleTokenManager {
         .catchError((Object _) => false));
   }
 
-  /// A valid access token, refreshed when expired. Parallel calls share one
-  /// refresh. [forceRefresh]: the token just got a 401; [rejected]: that
-  /// token, so a newer saved one is used without a second refresh.
   Future<String?> getValidAccessToken(
       {bool forceRefresh = false, String? rejected}) {
     final token = SettingsService().cachedSettings.googleCalendarAccessToken;
@@ -101,8 +90,6 @@ class GoogleTokenManager {
         return Future.value(token);
       }
       forgetGood();
-      // Not the shared check: it may test (and return) the token that just
-      // got a 401. Forced calls share one refresh among themselves.
       return _refreshInFlight ??=
           _resolveAccessToken(test: false, rejected: token)
               .whenComplete(() => _refreshInFlight = null);
@@ -112,32 +99,22 @@ class GoogleTokenManager {
         DateTime.now().isBefore(_goodUntil!)) {
       return Future.value(token);
     }
-    // A refresh runs already: its new token is the answer. A parallel check
-    // would test the old token that just got a 401.
     final refreshing = _refreshInFlight;
     if (refreshing != null) return refreshing;
     return _tokenInFlight ??= _resolveAccessToken(test: true)
         .whenComplete(() => _tokenInFlight = null);
   }
 
-  /// [rejected]: a token Google just refused (401). It is never returned
-  /// or marked good again.
   Future<String?> _resolveAccessToken(
       {required bool test, String? rejected}) async {
     final settings = SettingsService().cachedSettings;
     var token = settings.googleCalendarAccessToken;
     final refreshToken = settings.googleCalendarRefreshToken;
-    // The account this refresh is for: another account connected meanwhile
-    // must not get its token.
     final email = settings.googleCalendarEmail;
-    // Offline: every step fails the same way. The caller must see a load
-    // error, not a "sign in" prompt.
     var networkFailed = false;
     bool isNetworkError(Object e) =>
         e is SocketException || e is TimeoutException || e is http.ClientException;
 
-    // 1. A saved token of unknown age: one test, then trusted for a while.
-    // An earlier run may have tested it already (saved stamp): no request.
     if (test && token != null && token.isNotEmpty) {
       if (await _savedGood(token)) return token;
       try {
@@ -148,13 +125,10 @@ class GoogleTokenManager {
         ).timeout(_networkTimeout);
 
         if (testRes.statusCode == 200) {
-          // A refresh or a disconnect may have changed the token during
-          // the test: an old token must not become "good" again.
           if (SettingsService().cachedSettings.googleCalendarAccessToken !=
               token) {
             return SettingsService().cachedSettings.googleCalendarAccessToken;
           }
-          // Another request got a 401 with this token: its refresh decides.
           final refreshing = _refreshInFlight;
           if (refreshing != null) return await refreshing;
           markGood(token, const Duration(minutes: 20));
@@ -166,16 +140,10 @@ class GoogleTokenManager {
       }
     }
 
-    // 2. On Android/iOS: refresh without UI (Calendar access granted before)
     if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
       try {
-        // The Calendar account, which can differ from the cloud account.
         final email = settings.googleCalendarEmail;
-        // The narrow scopes; a connection made before this update holds
-        // the full calendar scope, which is still taken without UI.
         var scopes = GoogleScopes.calendar;
-        // Play services can hang: without a limit every calendar call
-        // waited for it until a restart.
         var fresh = await GoogleMobileSignIn.silentAccessToken(scopes, email: email)
             .timeout(_silentTimeout);
         if (fresh == null) {
@@ -183,16 +151,12 @@ class GoogleTokenManager {
           fresh = await GoogleMobileSignIn.silentAccessToken(scopes, email: email)
               .timeout(_silentTimeout);
         }
-        // Play services can hand back the cached token that Google just
-        // refused: drop it from the cache and ask once more.
         if (fresh != null && fresh == rejected) {
           await GoogleMobileSignIn.clearToken(fresh);
           fresh = await GoogleMobileSignIn.silentAccessToken(scopes, email: email)
               .timeout(_silentTimeout);
         }
         if (fresh != null && fresh != rejected && await _saveToken(fresh, email)) {
-          // Its age is unknown (Play services caches tokens): trust it only
-          // briefly; asking again is a local call without UI.
           markGood(fresh, const Duration(minutes: 5));
           return fresh;
         }
@@ -202,9 +166,6 @@ class GoogleTokenManager {
       }
     }
 
-    // 2b. Web: no refresh token in the browser. Google Identity Services
-    // gives a new token without a screen for the account that allowed
-    // Calendar before; when Google needs the user, this is null.
     if (kIsWeb && settings.googleCalendarConnected) {
       try {
         final fresh = await requestWebGoogleToken(
@@ -229,7 +190,6 @@ class GoogleTokenManager {
       }
     }
 
-    // 3. On Desktop: refresh via refreshToken endpoint
     if (refreshToken != null && refreshToken.isNotEmpty) {
       try {
         final refreshRes = await _http.post(
@@ -274,14 +234,11 @@ class GoogleTokenManager {
       }
     }
 
-    // Not marked good: the next call tests it again once the network is back.
     final saved = SettingsService().cachedSettings.googleCalendarAccessToken;
     if (networkFailed && saved != null && saved.isNotEmpty) return saved;
     return null;
   }
 
-  /// Asks Google to cancel [token] (a refresh token cancels its access
-  /// tokens too). Errors are ignored: the local sign-out goes on anyway.
   Future<void> revoke(String token) async {
     try {
       await _http.post(
@@ -294,11 +251,8 @@ class GoogleTokenManager {
     }
   }
 
-  /// Stores a new token in the settings as they are now: they may have changed
-  /// during the request. False when Calendar was disconnected.
   Future<bool> _saveToken(String token, String? forEmail) async {
     final now = SettingsService().cachedSettings;
-    // Disconnect clears both; old installs can have only the email.
     if (!now.googleCalendarConnected &&
         (now.googleCalendarEmail ?? '').isEmpty) {
       return false;

@@ -1,5 +1,3 @@
-// DayForge UI kit, part: Data views: ring, bar, count-up number, voice wave.
-// Shared by every screen through df_ui.dart.
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'dart:math' as math;
@@ -8,7 +6,6 @@ import '../../../core/theme/app_theme.dart';
 import 'df_core.dart';
 import 'df_motion.dart';
 
-/// Ring progress with a label in the middle.
 class DfRing extends StatelessWidget {
   final double value;
   final String label;
@@ -17,7 +14,6 @@ class DfRing extends StatelessWidget {
   final Color? color;
   final Widget? center;
 
-  /// How a change of [value] animates (a live timer uses 1 s, linear).
   final Duration duration;
   final Curve curve;
 
@@ -85,13 +81,11 @@ class _RingPainter extends CustomPainter {
       o.v != v || o.color != color || o.track != track || o.stroke != stroke;
 }
 
-/// Horizontal progress bar. The fill animates to [value].
 class DfBar extends StatelessWidget {
   final double value;
   final Color? color;
   final double height;
 
-  /// Fills from empty when it is first shown.
   final bool fromZero;
   const DfBar({
     super.key,
@@ -132,8 +126,6 @@ class DfBar extends StatelessWidget {
   }
 }
 
-/// Integer that counts up from 0 on first build, on change, and each time
-/// its tab is opened again.
 class DfCountUp extends StatefulWidget {
   final int value;
   final TextStyle style;
@@ -164,9 +156,6 @@ class _DfCountUpState extends State<DfCountUp> with DfReplayListener {
   }
 }
 
-/// Voice waveform. With [level] (0..1, from the microphone) the bars scroll
-/// from right to left: silence draws dots, a louder voice draws taller bars.
-/// Without [level] the bars pulse on their own.
 class DfWave extends StatefulWidget {
   final Color? color;
   final int bars;
@@ -221,7 +210,6 @@ class _DfWaveState extends State<DfWave> with SingleTickerProviderStateMixin {
       _c?.stop();
       _c?.dispose();
       _c = null;
-      // The line moves all the time, also in silence (then it shows dots).
       _tick ??= Timer.periodic(const Duration(milliseconds: 90), (_) => _step());
     }
   }
@@ -299,7 +287,7 @@ class _WavePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (bars <= 0) return;
     const barW = 4.0;
-    const pitch = 8.0; // 4px bar + 2px margin on each side
+    const pitch = 8.0;
     final totalW = bars * pitch;
     final startX = (size.width - totalW) / 2 + 2.0;
     final cy = size.height / 2;

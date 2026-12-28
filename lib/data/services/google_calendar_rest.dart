@@ -9,15 +9,12 @@ import 'device_calendar_gateway.dart' show EventRemovedByUser;
 import 'google_token_manager.dart';
 import '../../core/utils/error_log.dart';
 
-/// Writes app items (plan items, habits) to the primary Google Calendar
-/// over the REST API. Tokens come from [GoogleTokenManager].
 class GoogleCalendarRest {
   static GoogleCalendarRest _instance = GoogleCalendarRest._internal();
   factory GoogleCalendarRest() => _instance;
   GoogleCalendarRest._internal({http.Client? client})
       : _http = client ?? http.Client();
 
-  /// Tests: requests go to [client]; tokens come from [token].
   @visibleForTesting
   static void useClientForTest(http.Client client,
       {Future<String?> Function(bool forceRefresh)? token}) {
@@ -39,7 +36,6 @@ class GoogleCalendarRest {
     if (kDebugMode) debugPrint(message);
   }
 
-  /// [rejected]: the bearer that got a 401 (see getValidAccessToken).
   Future<String?> _token({bool forceRefresh = false, String? rejected}) {
     final t = _tokenForTest;
     if (t != null) return t(forceRefresh);
@@ -49,8 +45,6 @@ class GoogleCalendarRest {
 
   static final RegExp _digitsOnlyRe = RegExp(r'^\d+$');
 
-  /// A Google event id. A number is a phone-calendar event, which Google
-  /// does not know.
   static bool isGoogleEventId(String? id) {
     final s = id?.trim() ?? '';
     return s.isNotEmpty && !_digitsOnlyRe.hasMatch(s);
@@ -61,8 +55,6 @@ class GoogleCalendarRest {
         'Content-Type': 'application/json',
       };
 
-  /// conferenceDataVersion=1 on every write: without it Google ignores a
-  /// Meet request in the body.
   static Uri _eventUri([String? id]) => Uri.parse(id == null
       ? '$eventsBase/primary/events?conferenceDataVersion=1'
       : '$eventsBase/primary/events/${Uri.encodeComponent(id)}'
@@ -81,8 +73,6 @@ class GoogleCalendarRest {
     try {
       var bearer = token;
       var res = await write(bearer);
-      // Too many requests: wait and try again (1 s, then 3 s). The fixed
-      // id keeps a repeat from making a second event.
       for (final wait in const [1, 3]) {
         if (!isRateLimited(res.statusCode, res.body)) break;
         await Future<void>.delayed(Duration(seconds: wait) * backoffScale);
@@ -131,7 +121,6 @@ class GoogleCalendarRest {
               body: jsonEncode({...payload, ...status}))
           .timeout(_timeout);
       if (r.statusCode == 410 && !restore) throw const EventRemovedByUser();
-      // Gone for good: make it again.
       if (r.statusCode != 404 && r.statusCode != 410) return r;
     }
     final create = <String, dynamic>{
@@ -152,19 +141,15 @@ class GoogleCalendarRest {
     return r;
   }
 
-  /// 429, or 403 with a rate-limit reason: Google asks to slow down.
   static bool isRateLimited(int status, String body) =>
       status == 429 ||
       (status == 403 &&
           (body.contains('rateLimitExceeded') ||
               body.contains('userRateLimitExceeded')));
 
-  /// Tests set 0 to skip the waits.
   @visibleForTesting
   static int backoffScale = 1;
 
-  /// The id of a primary-calendar event that starts at [start] and passes
-  /// [mine] (its title); null when there is none.
   Future<String?> findAt({
     required String token,
     required DateTime start,
@@ -194,14 +179,10 @@ class GoogleCalendarRest {
     return null;
   }
 
-  /// Private tag an app event carries (`habit:<id>`): every device finds
-  /// and deletes the same events by it, not by a local id list.
   static Map<String, dynamic> tagFor(String tag) => {
         'private': {'fiveam': tag}
       };
 
-  /// Deletes every primary-calendar event with the private tag [tag].
-  /// Returns how many were deleted, or -1 when the list failed.
   Future<int> deleteTagged(String tag) async {
     try {
       var token = await _token();
@@ -211,13 +192,10 @@ class GoogleCalendarRest {
           '?privateExtendedProperty=${Uri.encodeQueryComponent('fiveam=$tag')}'
           '&maxResults=250&fields=items(id)');
       var n = 0;
-      // A habit can have more than 250 events (one page): the first page is
-      // read again after each round of deletes, until it is empty.
       for (var round = 0; round < 40; round++) {
         var res = await _http
             .get(uri, headers: {'Authorization': 'Bearer $token'})
             .timeout(_timeout);
-        // An expired token: one refresh, as upsert and delete do.
         if (res.statusCode == 401 && !refreshed) {
           refreshed = true;
           token = await _token(forceRefresh: true, rejected: token);
@@ -230,19 +208,13 @@ class GoogleCalendarRest {
         final items = (jsonDecode(res.body)['items'] as List?) ?? const [];
         if (items.isEmpty) return n;
         var gone = 0;
-        // Four at a time, as the slot sync: a habit with hundreds of events
-        // was one request after another.
         await runLimited(items, 4, (e) async {
           final id = (e as Map)['id']?.toString();
           if (id != null && await delete(id, token: token)) gone++;
         });
         n += gone;
-        // Nothing could be deleted: stop, or the same page comes forever.
         if (gone == 0) return -1;
-        // A short page does not prove the end (Google may return fewer
-        // items than asked): the loop ends on an empty page.
       }
-      // Still events after 40 rounds: not done, tried again later.
       return -1;
     } catch (e) {
       ErrorLog.note('GOOGLE REST DELETE TAGGED', e);
@@ -250,9 +222,6 @@ class GoogleCalendarRest {
     }
   }
 
-  /// Deletes a Google event of the primary calendar. True also when it was
-  /// already gone. One retry with a fresh token after a 401.
-  /// 429: waits 1 s, then 3 s. [token]: a token the caller already has.
   Future<bool> delete(String eventId, {String? token}) async {
     if (!isGoogleEventId(eventId)) return false;
     try {

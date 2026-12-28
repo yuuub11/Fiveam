@@ -6,9 +6,6 @@ import 'package:http/http.dart' as http;
 import '../../core/config/app_config.dart';
 import '../../core/utils/error_log.dart';
 
-/// Client of the R2 archive Worker (`server/cloudflare/r2-archive-worker`), a
-/// second copy beside `study_os_archive`. Does nothing without
-/// `R2_ARCHIVE_URL`.
 class R2ArchiveService {
   static final R2ArchiveService _instance = R2ArchiveService._internal();
   factory R2ArchiveService() => _instance;
@@ -83,8 +80,6 @@ class R2ArchiveService {
         results.addAll(await Future.wait(
             batch.map((e) => _pullMonth(client, e.id, headers))));
       }
-      // The cursor stops before the oldest month that failed, so the next
-      // pull asks for it again.
       String? oldestFailed;
       for (var i = 0; i < entries.length; i++) {
         final data = results[i].data;
@@ -113,8 +108,6 @@ class R2ArchiveService {
   static void _noteStatus(String what, int status) =>
       ErrorLog.note('R2 ARCHIVE: $what $status', StateError('http'));
 
-  /// One month. Not ok: read it again later. Ok without data: the month is
-  /// gone (404) or unreadable, a retry gives the same.
   Future<({bool ok, Map<String, dynamic>? data})> _pullMonth(
     http.Client client,
     String id,
@@ -142,8 +135,6 @@ class R2ArchiveService {
     }
   }
 
-  /// Uploads (and server-side deduplicates) a monthly archive chunk to R2.
-  /// Returns true only when the Worker confirms HTTP 200.
   Future<bool> uploadMonth({
     required String accessToken,
     required String kind,
@@ -170,11 +161,8 @@ class R2ArchiveService {
     }
   }
 
-  /// Ids in one [removeItems] request (the Worker takes 1000).
   static const maxDeleteIds = 500;
 
-  /// Removes deleted records from every archived month of [kind]. True when
-  /// the Worker confirmed it; else the caller tries again later.
   Future<bool> removeItems({
     required String accessToken,
     required String kind,
@@ -184,8 +172,6 @@ class R2ArchiveService {
     return _delete('items', accessToken, {'kind': kind, 'ids': ids});
   }
 
-  /// Deletes the whole archive of the signed-in user (account deletion).
-  /// True also when this build has no archive.
   Future<bool> deleteAll({required String accessToken}) async {
     if (!isConfigured) return true;
     if (accessToken.isEmpty) return false;

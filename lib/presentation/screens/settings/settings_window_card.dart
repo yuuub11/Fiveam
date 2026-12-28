@@ -2,8 +2,6 @@ import '../../widgets/df_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_theme.dart';
 
-/// One Settings section: a label (hidden when the page header already shows
-/// the same title) and the content.
 class SettingsWindowCard extends StatelessWidget {
   final String title;
   final String svg;

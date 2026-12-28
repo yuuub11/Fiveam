@@ -27,7 +27,6 @@ import '../../core/utils/time_format.dart';
 import '../../core/utils/text_fold.dart';
 import '../../core/utils/logical_date_helper.dart';
 
-/// Collapsed section: a one-line header with the current value; tap opens it.
 class PrefFold extends StatelessWidget {
   final String title;
   final String? summary;
@@ -62,8 +61,6 @@ class PrefFold extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
                 child: Row(
                   children: [
-                    // Expanded, not Flexible: a long title gets an ellipsis,
-                    // and the summary stays at the right edge.
                     Expanded(
                       flex: 3,
                       child: Text(
@@ -135,7 +132,6 @@ class PrefFold extends StatelessWidget {
   }
 }
 
-/// Small caption above a control inside a fold.
 Widget _cap(String text) => Padding(
   padding: const EdgeInsets.fromLTRB(2, 10, 2, 6),
   child: Text(
@@ -173,7 +169,6 @@ Color _accentColor(String id) {
   return AppTheme.primaryAccent;
 }
 
-/// Extra personal options under the theme picker. Every group is folded.
 class PersonalizationPanel extends StatefulWidget {
   const PersonalizationPanel({super.key});
 
@@ -206,7 +201,6 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
 
   @override
   void dispose() {
-    // A name typed just before closing is still saved.
     if (_kpiNameTimer?.isActive ?? false) {
       _kpiNameTimer!.cancel();
       unawaited(ui.setKpiTabName(_kpiName.text));
@@ -223,7 +217,6 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
 
   void _toggle(String id) => setState(() => _open = _open == id ? null : id);
 
-  /// Which add form the "Add forms" section shows: plan | calendar | voice.
   String _form = 'plan';
   bool _editForm = false;
 
@@ -281,7 +274,6 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
             onToggle: () => _toggle('feedback'),
             builder: (_) => _feedbackSection(),
           ),
-          // Android: launcher icon; Windows: window and taskbar icon.
           PrefFold(
             title: tr('Вкладки', 'Tabs'),
             summary: tr(
@@ -517,7 +509,6 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
                     ),
                   ],
                 ),
-                // Only when the fold is open: it loads the schedule.
                 if (ui.showTeacher && _open == 'kpi_view') _teachersList(ui),
               ],
             ),
@@ -585,9 +576,7 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
         : tr('Сховано: $off', 'Hidden: $off');
   }
 
-  /// Which fields the add forms show. Title and time are always there.
   Widget _formsSection() {
-    // Plan and calendar have an add form and an edit form.
     final key = _form != 'voice' && _editForm ? '${_form}_edit' : _form;
     final fields = UiPrefsService.formFields[key] ?? const <String>[];
     return Column(
@@ -682,8 +671,6 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
     _ => tr('Повні', 'Full'),
   };
 
-  // ------------------------------------------------------------- sections
-
   String _soundLabel(String v) => switch (v) {
     'click' => tr('Клік', 'Click'),
     'bell' => tr('Дзвіночок', 'Bell'),
@@ -722,7 +709,7 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
         value: ui.doneSound,
         onChanged: (v) async {
           await ui.setDoneSound(v);
-          await DoneFeedback.done(); // let the user hear it
+          await DoneFeedback.done();
         },
         items: [
           for (final v in const ['off', 'click', 'bell'])
@@ -762,8 +749,6 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
             DfPressable(
               onTap: () async {
                 if (ui.appIcon == i.$1) return;
-                // Save the choice only when the system took the icon: a
-                // failed change must not show a selected icon that is not there.
                 final ok = await AppIconService().apply(i.$1);
                 if (ok) await ui.setAppIcon(i.$1);
                 if (!mounted) return;
@@ -919,8 +904,6 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
     );
   }
 
-  /// List that is reordered by drag: long press on the row, or drag the
-  /// handle at once (mouse).
   Widget _reorderable({
     required int count,
     required Key Function(int i) keyOf,
@@ -997,7 +980,6 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
           maxLength: 14,
           textCapitalization: TextCapitalization.characters,
           onChanged: (v) {
-            // Saved when typing pauses: each save rebuilds the app shell.
             _kpiNameTimer?.cancel();
             _kpiNameTimer = Timer(
               const Duration(milliseconds: 400),
@@ -1117,7 +1099,6 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
               DfPressable(
                 tooltip: id == null
                     ? tr('Як у темі', 'Like the theme')
-                    // An id from an older version may be gone: no crash.
                     : AppTheme.accents
                           .firstWhere(
                             (a) => a.id == id,
@@ -1231,7 +1212,6 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
     );
   }
 
-  /// Categories are shared by plan items, tasks and habits.
   Future<void> _addCategory() async {
     final v = _newCategory.text.trim();
     if (v.isEmpty) return;
@@ -1260,7 +1240,6 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
   }
 
   Future<void> _deleteCategory(String c) async {
-    // One tap removed it at once before.
     final sure = await AppConfirmDialog.show(
       context,
       title: tr('Видалити категорію «$c»?', 'Delete the category "$c"?'),
@@ -1358,14 +1337,10 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
     ].join(' · ');
   }
 
-  /// The group's schedule (all subjects), loaded once for the teacher list.
   Future<Map<String, Map<String, Set<String>>>>? _teachersFuture;
 
-  /// The group the teacher list was loaded for: a new group loads it again.
   String? _teachersGroup;
 
-  /// Every teacher of the group's schedule, by subject. A switched-off
-  /// teacher's name is not shown in the schedule; the pairs stay.
   Widget _teachersList(UiPrefsService ui) {
     final group = SettingsService().cachedSettings.groupId;
     if (group != _teachersGroup) {
@@ -1382,7 +1357,6 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
         if (snap.connectionState != ConnectionState.done) {
           return _cap(tr('Завантаження викладачів…', 'Loading teachers…'));
         }
-        // A failed load is not "no group": offer to try again.
         if (snap.hasError) {
           return DfPressable(
             onTap: () => setState(() => _teachersFuture = null),
@@ -1477,7 +1451,6 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const SizedBox(height: 6),
-                    // Streak levels: the chip color grows with the streak.
                     Wrap(
                       spacing: 12,
                       runSpacing: 8,
@@ -1525,7 +1498,6 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
           spacing: 6,
           runSpacing: 6,
           children: [
-            // One source of packs: the service (ids cannot drift apart).
             for (final p in HabitsStorageService.presetPacks)
               DfChip(
                 label: tr(p.uk, p.en),
@@ -1544,8 +1516,6 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
 
   Future<void> _addPack(String id, String name) async {
     final service = HabitsStorageService();
-    // Active habits only: an archived preset habit comes back (the upsert
-    // unarchives it), as in Habits → Presets.
     final existing = service.activeHabits
         .map((h) => h.title.trim().toLowerCase())
         .toSet();
@@ -1641,7 +1611,6 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
   Future<void> _import() async {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     if (!mounted) return;
-    // It replaces tabs, quiet hours, notifications and the look at once.
     final sure = await AppConfirmDialog.show(
       context,
       title: tr('Замінити налаштування?', 'Replace settings?'),
@@ -1666,8 +1635,6 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
     }
     if (AlarmService.isReady) {
       await AlarmService().scheduleGoalReminders();
-      // Notification switches and quiet hours may have changed: planned
-      // reminders must follow them.
       TasksStorageService().resyncAlarms();
       HabitsStorageService().resyncReminders();
       unawaited(SubjectTasksService().resyncAlarms());
@@ -1677,7 +1644,6 @@ class _PersonalizationPanelState extends State<PersonalizationPanel> {
   }
 }
 
-/// Quiet hours and sound/vibration per notification kind.
 class NotifyExtrasPanel extends StatefulWidget {
   const NotifyExtrasPanel({super.key});
 
@@ -1701,8 +1667,6 @@ class _NotifyExtrasPanelState extends State<NotifyExtrasPanel> {
     _resyncReminders();
   }
 
-  /// Reminders skipped or planned under the old quiet hours follow the new
-  /// ones at once (scheduling checks quiet hours).
   void _resyncReminders() {
     TasksStorageService().resyncAlarms();
     HabitsStorageService().resyncReminders();
@@ -1870,7 +1834,6 @@ extension on String {
   String ifEmpty(String other) => isEmpty ? other : this;
 }
 
-/// Settings → Sync: keep app settings the same on all devices.
 class SettingsSyncRow extends StatefulWidget {
   const SettingsSyncRow({super.key});
 

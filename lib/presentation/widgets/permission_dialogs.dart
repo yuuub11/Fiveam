@@ -4,7 +4,6 @@ import '../../core/localization/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import 'df_ui.dart';
 
-// Play prominent disclosure: shown before the system permission prompt.
 Future<bool> _confirm(BuildContext context, String title, List<String> lines,
     String go) async {
   final yes = await showAppDialog<bool>(
@@ -28,7 +27,6 @@ Future<bool> _confirm(BuildContext context, String title, List<String> lines,
   return yes == true;
 }
 
-/// Before the microphone prompt of voice quick add.
 Future<bool> confirmMicrophone(BuildContext context) => _confirm(
       context,
       tr('Доступ до мікрофона', 'Microphone access'),
@@ -41,7 +39,6 @@ Future<bool> confirmMicrophone(BuildContext context) => _confirm(
       tr('Дозволити', 'Allow'),
     );
 
-/// Before the Android "Display over other apps" settings screen.
 Future<bool> confirmOverlay(BuildContext context) => _confirm(
       context,
       tr('Показ поверх інших вікон', 'Display over other apps'),

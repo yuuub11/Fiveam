@@ -10,11 +10,9 @@ import '../widgets/fiveam_logo.dart';
 import '../widgets/google_sign_in_button.dart';
 import '../widgets/privacy_link.dart';
 
-/// Shows [child] only with a session; else the Google sign-in screen.
 class SignInGate extends StatefulWidget {
   final Widget child;
 
-  /// False: [child] at once (Android, Windows, no cloud config).
   final bool enabled;
   final bool Function()? isSignedIn;
   final Stream<Object?>? changes;

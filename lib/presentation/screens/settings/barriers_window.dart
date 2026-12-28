@@ -11,9 +11,6 @@ import '../../widgets/study_os_svg_icons.dart';
 import '../../widgets/permission_dialogs.dart';
 import '../../widgets/usage_access_dialog.dart';
 
-/// Settings → Permissions (Android): notifications, battery, and the two
-/// Deep Work permissions. Reads them again when the user comes back from a
-/// system page.
 class BarriersWindow extends StatefulWidget {
   const BarriersWindow({super.key});
 
@@ -32,7 +29,6 @@ class _BarriersWindowState extends State<BarriersWindow> {
   @override
   void initState() {
     super.initState();
-    // Back from a system settings page: show the new state.
     _life = AppLifecycleListener(onResume: () {
       unawaited(_refreshReminderPermissions());
       unawaited(_loadDeepWorkPermissions());
@@ -59,8 +55,6 @@ class _BarriersWindowState extends State<BarriersWindow> {
     }
   }
 
-  /// Notification and battery state, read again when the user comes
-  /// back from the system pages (see _life).
   Future<void> _refreshReminderPermissions() async {
     final allowed = await AlarmService().notificationsAllowed();
     final battery = await _deepWorkService.checkBatteryUnrestricted();
@@ -110,8 +104,6 @@ class _BarriersWindowState extends State<BarriersWindow> {
                   'Without them no reminder shows'),
               _notificationsAllowed,
               () async {
-                // A dialog or the system page; back in the app this
-                // screen reads the new state (_life).
                 await AlarmService().askNotificationsAgain();
                 await _refreshReminderPermissions();
               },

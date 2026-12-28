@@ -4,7 +4,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/localization/app_strings.dart';
 
-/// Why a sync failed, in words that tell the user what to do.
 enum SyncFailure {
   offline,
   noAnswer,
@@ -24,7 +23,6 @@ enum SyncFailure {
       final http = code.length == 3 ? int.tryParse(code) ?? 0 : 0;
       return http == 429 || http >= 500 ? busy : other;
     }
-    // dart:io errors have no shared type with the web build.
     const network = [
       'SocketException',
       'ClientException',

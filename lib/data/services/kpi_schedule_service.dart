@@ -89,7 +89,6 @@ class KpiScheduleService extends ChangeNotifier {
   static String customExamsKey(String groupId) =>
       groupId.trim().isEmpty ? '' : '$_customExamsKeyPrefix${groupId.trim()}';
 
-  /// Built-in dictionary of real KPI groups (IDs verified against api.campus.kpi.ua/schedule/groups)
   static const Map<String, KpiGroupInfo> builtInGroups = {
     'МА-62': KpiGroupInfo(
       groupCode: 'МА-62',
@@ -232,8 +231,6 @@ class KpiScheduleService extends ChangeNotifier {
     '19:50:00': '21:25:00',
   };
 
-  /// End of a pair that starts at [time] ("HH:mm:ss"): known times from the
-  /// table, any other start + 95 min (a KPI pair is 1 h 35 min).
   static String pairEndTime(String time) {
     final known = _pairEndTimes[time];
     if (known != null) return known;
@@ -244,16 +241,11 @@ class KpiScheduleService extends ChangeNotifier {
 
   List<KpiGroupInfo>? _cachedDirectoryGroups;
 
-  /// Requests in flight by URL: screens and the widget asking for the same
-  /// schedule at the same moment share one request.
   final Map<String, Future<http.Response>> _requests = {};
 
-  /// One client for all KPI requests: the connection is reused. Made at the
-  /// first request (late), not when the service is created.
   late final http.Client _defaultHttp = http.Client();
   http.Client get _http => httpForTest ?? _defaultHttp;
 
-  /// Tests: a fake HTTP client for KPI requests.
   @visibleForTesting
   static http.Client? httpForTest;
 
@@ -261,9 +253,6 @@ class KpiScheduleService extends ChangeNotifier {
     final key = uri.toString();
     final have = _requests[key];
     if (have != null) return have;
-    // The KPI server failed a moment ago: do not wait for the same timeout
-    // on every screen open and widget update; the callers use the saved
-    // copy. A refresh the user asks for (force) still tries.
     final failed = _failedAt;
     if (!force &&
         failed != null &&
@@ -287,8 +276,6 @@ class KpiScheduleService extends ChangeNotifier {
             throw e;
           },
         );
-    // Block body: remove() returns this future; an arrow would make
-    // whenComplete wait for itself.
     return _requests[key] = request.whenComplete(() {
       _requests.remove(key);
     });
@@ -297,12 +284,9 @@ class KpiScheduleService extends ChangeNotifier {
   bool get refusedByKpi => _refused;
   bool _refused = false;
 
-  /// Time of the last failed KPI request (no network, timeout, 5xx).
   DateTime? _failedAt;
   static const Duration _failureBackoff = Duration(minutes: 2);
 
-  /// Decoded copies of the cached JSON: about ten screens and the widget read
-  /// it.
   final LruCache<String, (String, Object?)> _decoded = LruCache(16);
 
   Object? _decode(String cacheKey, String raw) {
@@ -327,7 +311,9 @@ class KpiScheduleService extends ChangeNotifier {
           _setApiWeek(cached, savedMonday);
         }
       }
-    } catch (_) {}
+    } catch (e, st) {
+      ErrorLog.note('KPI COPY', e, st);
+    }
     notifyListeners();
   }
 
@@ -342,12 +328,10 @@ class KpiScheduleService extends ChangeNotifier {
         await prefs.remove(k);
       }
     }
-    // The server copies live in RecordStore.
     await RecordStore.removeTexts(
       (k) =>
           k.startsWith(_cacheKeyPrefix) || k.startsWith(_examsCacheKeyPrefix),
     );
-    // The decoded copies and the API week belong to the removed data.
     _decoded.clear();
     _copies.clear();
     _parsedCache.clear();
@@ -360,7 +344,6 @@ class KpiScheduleService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Normalizes KPI API day strings (crucially `"Вв"` -> `"Вт"`).
   static String normalizeDayName(String rawDay) {
     final trimmed = rawDay.trim();
     final upper = trimmed.toUpperCase();
@@ -405,12 +388,10 @@ class KpiScheduleService extends ChangeNotifier {
   static final RegExp _groupIdSplitRe = RegExp(r'[&#\s]');
   static final RegExp _numericGroupIdRe = RegExp(r'^\d{3,6}$');
 
-  /// Normalizes Cyrillic/Latin group codes (e.g. "MA-61", "io 61", "ip-61", "ма62" -> "МА-61", "ІО-61", "ІП-61", "МА-62").
   static String normalizeGroupCode(String input) {
     var s = input.trim().toUpperCase();
     s = s.replaceAll(_sepRe, '-');
 
-    // Insert hyphen if written like "MA61" or "МА62"
     final compactMatch = _compactGroupRe.firstMatch(s);
     if (compactMatch != null) {
       s = '${compactMatch.group(1)}-${compactMatch.group(2)}';
@@ -478,12 +459,10 @@ class KpiScheduleService extends ChangeNotifier {
     return buffer.toString();
   }
 
-  /// Resolves a KPI schedule URL, groupId, or Cyrillic/Latin group code to [KpiGroupInfo].
   Future<KpiGroupInfo?> resolveGroupInput(String input) async {
     final raw = input.trim();
     if (raw.isEmpty) return null;
 
-    // 1. Check if input is a URL containing groupId=... or a pure numeric groupId
     String? extractedGroupId;
     final urlGroupIdMatch = _urlGroupIdRe.firstMatch(raw);
 
@@ -497,13 +476,11 @@ class KpiScheduleService extends ChangeNotifier {
     }
 
     if (extractedGroupId != null && extractedGroupId.isNotEmpty) {
-      // Check built-in dictionary by ID first
       for (final entry in builtInGroups.values) {
         if (entry.groupId == extractedGroupId) {
           return entry;
         }
       }
-      // Query live/cached groups directory to resolve group name from ID
       final groups = await fetchAvailableGroups();
       for (final g in groups) {
         if (g.groupId == extractedGroupId) {
@@ -516,10 +493,8 @@ class KpiScheduleService extends ChangeNotifier {
       );
     }
 
-    // 2. Input is a group code in Cyrillic or Latin (e.g. "МА-61", "MA-61", "ІО-61")
     final normalizedCode = normalizeGroupCode(raw);
 
-    // Check live/cached groups directory first so any KPI group on campus works
     final directoryGroups = await fetchAvailableGroups();
     for (final g in directoryGroups) {
       if (normalizeGroupCode(g.groupCode) == normalizedCode) {
@@ -527,7 +502,6 @@ class KpiScheduleService extends ChangeNotifier {
       }
     }
 
-    // Fallback to built-in KPI groups dictionary
     if (builtInGroups.containsKey(normalizedCode)) {
       return builtInGroups[normalizedCode];
     }
@@ -535,8 +509,6 @@ class KpiScheduleService extends ChangeNotifier {
     return null;
   }
 
-  /// Fetches and caches the full KPI groups directory from `https://api.campus.kpi.ua/schedule/groups`,
-  /// merged with [builtInGroups] so offline resolution always works.
   Future<List<KpiGroupInfo>> fetchAvailableGroups({
     bool forceRefresh = false,
   }) async {
@@ -556,12 +528,13 @@ class KpiScheduleService extends ChangeNotifier {
             _cachedDirectoryGroups = _mergeWithBuiltInGroups(parsed);
             return _cachedDirectoryGroups!;
           }
-        } catch (_) {}
+        } catch (e, st) {
+          ErrorLog.note('KPI COPY', e, st);
+        }
       }
     }
 
     try {
-      // Shared with any other request for the same list at the same moment.
       final response = await _sharedGet(
         Uri.parse(_groupsUrl),
         force: forceRefresh,
@@ -577,11 +550,11 @@ class KpiScheduleService extends ChangeNotifier {
           return _cachedDirectoryGroups!;
         }
       }
-    } catch (_) {}
+    } catch (e, st) {
+      ErrorLog.note('KPI COPY', e, st);
+    }
 
     _groupsFailed = true;
-    // Fallback only for this call: not cached, so the next call asks the
-    // server again (a failed request must not hide the full list for good).
     return builtInGroups.values.toList();
   }
 
@@ -623,7 +596,6 @@ class KpiScheduleService extends ChangeNotifier {
     return merged;
   }
 
-  /// Returns the canonical KPI pair number (1..7) for a given start time string (e.g. '08:30:00' -> 1, '10:25:00' -> 2).
   static int getPairNumber(String rawTime) {
     final clean = rawTime.trim();
     final short = clean.length >= 5 ? clean.substring(0, 5) : clean;
@@ -651,13 +623,10 @@ class KpiScheduleService extends ChangeNotifier {
         if (hour < 14) return 3;
         if (hour < 16) return 4;
         if (hour < 18) return 5;
-        // Pair 6 starts 18:05, pair 7 at 19:50.
         return hour < 19 ? 6 : 7;
     }
   }
 
-  /// Finds time slots (`week|day|time`) where 2 or more distinct subjects overlap at the exact same time
-  /// (KPI elective / selective course blocks, e.g. Ф-каталог / ЗВО).
   static Map<String, List<String>> findOverlappingElectiveSlots(
     List<KpiLesson> lessons,
   ) {
@@ -677,21 +646,14 @@ class KpiScheduleService extends ChangeNotifier {
     return overlapping;
   }
 
-  /// Class links or own classes came from another device: screens and the
-  /// widget reload.
   void changedElsewhere() => notifyListeners();
 
-  /// When a fetch of a group last failed. In memory only: a restart tries
-  /// again.
   final Map<String, DateTime> _failedFetchAt = {};
 
-  /// Cache keys whose last request got no usable answer.
   final Set<String> _serverFailed = {};
 
-  /// Cache keys with no answer and no saved copy: "empty" is not known.
   final Set<String> _missing = {};
 
-  /// The last schedule request of [groupId] failed.
   bool scheduleRequestFailed(String groupId) =>
       _serverFailed.contains(cacheKeyForGroup(groupId.trim()));
 
@@ -716,11 +678,9 @@ class KpiScheduleService extends ChangeNotifier {
     );
   }
 
-  /// The same for the exams of [groupId].
   bool examsMissing(String groupId) =>
       _missing.contains(examsCacheKey(groupId.trim()));
 
-  /// The last group list request failed: a group may exist but not be found.
   bool get groupsRequestFailed => _groupsFailed;
   bool _groupsFailed = false;
 
@@ -730,7 +690,6 @@ class KpiScheduleService extends ChangeNotifier {
     _copies.remove(cacheKey);
   }
 
-  /// A schedule body, not an error object sent with status 200.
   static bool _isScheduleBody(dynamic decoded) =>
       decoded is List ||
       (decoded is Map &&
@@ -751,7 +710,6 @@ class KpiScheduleService extends ChangeNotifier {
     final zoomLinks = await getZoomLinks();
     final customLessons = await getCustomLessons(zoomLinks: zoomLinks);
 
-    // On fresh install before the user selects a group in Settings, return only custom lessons
     if (effectiveGroupId.isEmpty) {
       return _filterHidden(customLessons, includeHidden: includeHidden);
     }
@@ -773,12 +731,12 @@ class KpiScheduleService extends ChangeNotifier {
               includeHidden: includeHidden,
             );
           }
-        } catch (_) {}
+        } catch (e, st) {
+          ErrorLog.note('KPI COPY', e, st);
+        }
       }
     }
 
-    // A failed fetch is not tried again for a while (the widget and the
-    // screens ask often): offline, the saved copy is used without waiting.
     final failedAt = _failedFetchAt[cacheKey];
     final recentlyFailed =
         !forceRefresh &&
@@ -813,7 +771,6 @@ class KpiScheduleService extends ChangeNotifier {
       } catch (e) {
         _failedFetchAt[cacheKey] = DateTime.now();
         ErrorLog.note('KPI SCHEDULE FETCH', e);
-        // No network: the saved copy below is used (one fallback for both).
       }
       if (answered) {
         _setAnswered(cacheKey);
@@ -822,8 +779,6 @@ class KpiScheduleService extends ChangeNotifier {
       }
     }
 
-    // No network, or the server answered with an error: use the last saved
-    // copy if there is one.
     final staleJson = await RecordStore.readText(cacheKey);
     if (staleJson != null && staleJson.trim().isNotEmpty) {
       try {
@@ -842,10 +797,11 @@ class KpiScheduleService extends ChangeNotifier {
             includeHidden: includeHidden,
           );
         }
-      } catch (_) {}
+      } catch (e, st) {
+        ErrorLog.note('KPI COPY', e, st);
+      }
     }
 
-    // Complete real offline fallback for МА-62 (6342) and МА-61 (6341)
     final seed = _active(
       await _getSeedSchedule(zoomLinks, groupId: effectiveGroupId),
     );
@@ -863,9 +819,6 @@ class KpiScheduleService extends ChangeNotifier {
     );
   }
 
-  /// schedule.kpi.ua rule: a pair with a `dates` list happens only on those
-  /// days. When all of them are before [today], the pair is not shown.
-  /// Pairs without dates repeat every week.
   static List<KpiLesson> activeLessons(
     List<KpiLesson> lessons,
     DateTime today,
@@ -896,14 +849,11 @@ class KpiScheduleService extends ChangeNotifier {
         .toList();
   }
 
-  /// Teacher names of one pair; merged subgroup pairs hold "A / B".
   static List<String> splitLecturers(String? lecturer) => [
     for (final p in (lecturer ?? '').split(' / '))
       if (p.trim().isNotEmpty) p.trim(),
   ];
 
-  /// Subject -> teacher -> pair types ("Лек", "Прак", "Лаб") in [lessons],
-  /// for every subject that has a teacher.
   static Map<String, Map<String, Set<String>>> teachersBySubject(
     List<KpiLesson> lessons,
   ) {
@@ -938,7 +888,6 @@ class KpiScheduleService extends ChangeNotifier {
   Map<String, String>? _lastCustomLessonsLinks;
   List<KpiLesson> _lastCustomLessons = const [];
 
-  /// Persistent custom lessons stored under 'kpi_custom_lessons_v1'
   Future<List<KpiLesson>> getCustomLessons({
     Map<String, String>? zoomLinks,
   }) async {
@@ -958,7 +907,6 @@ class KpiScheduleService extends ChangeNotifier {
     }
     try {
       final decoded = jsonDecode(jsonStr);
-      // One broken lesson is skipped; the others still show.
       final lessons = decodeEach(
         decoded,
         KpiLesson.fromMap,
@@ -966,7 +914,6 @@ class KpiScheduleService extends ChangeNotifier {
       );
       final resolved = lessons.map((rawLesson) {
         final normalizedDay = normalizeDayName(rawLesson.day);
-        // The user removed the link of this very class: its own one too.
         bool removed(String time) =>
             links[buildExactLessonKey(
               week: rawLesson.week,
@@ -1010,9 +957,6 @@ class KpiScheduleService extends ChangeNotifier {
     }
   }
 
-  /// The stored custom lessons as saved (no resolved Zoom links, no day
-  /// normalising), for read-change-write. Unreadable text is kept under
-  /// `<key>_backup` before it is replaced.
   Future<List<KpiLesson>> _storedCustomLessons(SharedPreferences prefs) async {
     final raw = prefs.getString(customLessonsKey);
     if (raw == null || raw.trim().isEmpty) return [];
@@ -1028,12 +972,12 @@ class KpiScheduleService extends ChangeNotifier {
       bad = true;
       out = [];
     }
-    // Every different broken copy is kept (not only the first), as the
-    // other stores do: a later write replaces the text.
     if (bad) {
       try {
         await keepCorruptCopy(prefs, customLessonsKey, raw);
-      } catch (_) {}
+      } catch (e, st) {
+        ErrorLog.note('KPI COPY', e, st);
+      }
     }
     return out;
   }
@@ -1065,7 +1009,6 @@ class KpiScheduleService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Clears the cached schedule and exams for a group (e.g. when removed by the user in Settings).
   Future<void> clearGroupSchedule({String? groupId}) async {
     final effectiveGroupId = (groupId != null && groupId.trim().isNotEmpty)
         ? groupId.trim()
@@ -1082,7 +1025,6 @@ class KpiScheduleService extends ChangeNotifier {
         await RecordStore.writeText(eKey, null);
         await prefs.remove('${eKey}_fetched_at');
       }
-      // Their decoded copies go too.
       _decoded.remove(cKey);
       _decoded.remove(eKey);
       _copies.remove(cKey);
@@ -1091,7 +1033,6 @@ class KpiScheduleService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Retrieves custom exams stored locally for a group.
   Future<List<KpiExam>> getCustomExams({String? groupId}) async {
     final effectiveGroupId = groupId?.trim().isNotEmpty == true
         ? groupId!.trim()
@@ -1101,8 +1042,6 @@ class KpiScheduleService extends ChangeNotifier {
     final key = customExamsKey(effectiveGroupId);
     final jsonStr = prefs.getString(key);
     if (jsonStr == null || jsonStr.trim().isEmpty) return [];
-    // Broken text or items: keep every different raw copy, because
-    // add/delete write the readable rest over it (as for the custom lessons).
     Future<void> keepBackup() => keepCorruptCopy(prefs, key, jsonStr);
 
     try {
@@ -1124,7 +1063,6 @@ class KpiScheduleService extends ChangeNotifier {
     }
   }
 
-  /// Adds or updates a custom exam for a group.
   Future<void> addCustomExam(KpiExam exam, {String? groupId}) async {
     final effectiveGroupId = groupId?.trim().isNotEmpty == true
         ? groupId!.trim()
@@ -1145,7 +1083,6 @@ class KpiScheduleService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Deletes a custom exam for a group.
   Future<void> deleteCustomExam(String examId, {String? groupId}) async {
     final effectiveGroupId = groupId?.trim().isNotEmpty == true
         ? groupId!.trim()
@@ -1159,13 +1096,9 @@ class KpiScheduleService extends ChangeNotifier {
       jsonEncode(current.map((e) => e.toMap()).toList()),
     );
     notifyListeners();
-    // The exam's phone calendar event goes too.
     unawaited(GoogleCalendarService().deleteExamEvent(examId));
   }
 
-  /// Fetches exam session schedule for a KPI group from official Campus API,
-  /// with offline caching and custom exam support.
-  /// Saved API answers are used for 6 hours, then fetched again.
   static const Duration _cacheTtl = Duration(hours: 6);
 
   bool _isFresh(SharedPreferences prefs, String cacheKey) {
@@ -1203,10 +1136,10 @@ class KpiScheduleService extends ChangeNotifier {
             _decode(cacheKey, cachedJson),
             zoomLinks,
           );
-          // An empty answer is an answer too (no session now): serve it
-          // from the cache instead of asking the server on every open.
           return _mergeExams(parsed, customExams);
-        } catch (_) {}
+        } catch (e, st) {
+          ErrorLog.note('KPI COPY', e, st);
+        }
       }
     }
 
@@ -1220,8 +1153,6 @@ class KpiScheduleService extends ChangeNotifier {
       if (response.statusCode == 200) {
         final bodyStr = utf8.decode(response.bodyBytes);
         final decoded = _decode(cacheKey, bodyStr);
-        // Only a real exam list is cached: a 200 error object must not
-        // replace the saved exams for 6 hours.
         final isList =
             decoded is List || (decoded is Map && decoded['data'] is List);
         if (isList) {
@@ -1237,7 +1168,6 @@ class KpiScheduleService extends ChangeNotifier {
     }
 
     var hasCopy = false;
-    // Server error, bad answer or no network: the saved (old) exams.
     final cachedJson = await RecordStore.readText(cacheKey);
     if (cachedJson != null && cachedJson.trim().isNotEmpty) {
       try {
@@ -1245,14 +1175,15 @@ class KpiScheduleService extends ChangeNotifier {
           _decode(cacheKey, cachedJson),
           zoomLinks,
         );
-        // A saved empty list is an answer too.
         hasCopy = true;
         _missing.remove(cacheKey);
         _setCopy(prefs, cacheKey);
         if (parsed.isNotEmpty) {
           return _mergeExams(parsed, customExams);
         }
-      } catch (_) {}
+      } catch (e, st) {
+        ErrorLog.note('KPI COPY', e, st);
+      }
     }
 
     if (!hasCopy) _missing.add(cacheKey);
@@ -1264,7 +1195,6 @@ class KpiScheduleService extends ChangeNotifier {
     return [];
   }
 
-  /// By day, then by time: own exams are stored at 00:00 with the time apart.
   static int compareExams(KpiExam a, KpiExam b) {
     int day(KpiExam e) =>
         e.date.year * 10000 + e.date.month * 100 + e.date.day;
@@ -1287,7 +1217,6 @@ class KpiScheduleService extends ChangeNotifier {
     return list;
   }
 
-  /// Public wrapper around [_parseExamsJson] for tests.
   List<KpiExam> parseExamsJson(
     dynamic decoded, [
     Map<String, String> zoomLinks = const {},
@@ -1311,7 +1240,6 @@ class KpiScheduleService extends ChangeNotifier {
               .toString()
               .trim();
       final dateStr = (item['date'] ?? '').toString();
-      // "2026-12-14T08:30:00" is Kyiv time without a zone: keep it as is.
       final parsedDate = DateTime.tryParse(dateStr);
       if (subject.isEmpty || parsedDate == null) continue;
       final id = (item['id'] ?? '$subject|$dateStr').toString();
@@ -1346,8 +1274,6 @@ class KpiScheduleService extends ChangeNotifier {
           : rawType.contains('consult') || lowerSubject.contains('консультац')
           ? 'Консультація'
           : 'Екзамен';
-      // The link is saved under the subject as written (saveZoomLink); the
-      // lower-case key is kept for links saved by older versions.
       final zoom =
           zoomLinks[subject] ??
           zoomLinks[subject.trim()] ??
@@ -1369,7 +1295,6 @@ class KpiScheduleService extends ChangeNotifier {
     return result;
   }
 
-  /// Public wrapper around [_parseKpiJson] for direct testing and inspection.
   List<KpiLesson> parseKpiJson(
     dynamic json, [
     Map<String, String> zoomLinks = const {},
@@ -1377,8 +1302,6 @@ class KpiScheduleService extends ChangeNotifier {
     return _parseKpiJson(json, zoomLinks);
   }
 
-  /// The last parses: the same decoded JSON with the same Zoom links gives the
-  /// same lessons.
   final List<(Object?, Map<String, String>, List<KpiLesson>)> _parsedCache = [];
 
   List<KpiLesson> _parseKpiJson(dynamic json, Map<String, String> zoomLinks) {
@@ -1404,8 +1327,6 @@ class KpiScheduleService extends ChangeNotifier {
       if (weekDays == null) return;
       for (final dayObj in weekDays) {
         if (dayObj is! Map) continue;
-        // A field of an unexpected type skips that day or pair only: a
-        // cast that throws lost the whole schedule before.
         final rawDay = dayObj['day'] is String ? dayObj['day'] as String : '';
         final dayName = normalizeDayName(rawDay);
         final pairs = dayObj['pairs'] is List ? dayObj['pairs'] as List : const [];
@@ -1426,7 +1347,6 @@ class KpiScheduleService extends ChangeNotifier {
           if (existing == null) {
             mergedBySlot[slotKey] = parsed;
           } else {
-            // Merge subgroup lecturers with " / "
             final lecturers = <String>[];
             if (existing.lecturer != null &&
                 existing.lecturer!.trim().isNotEmpty) {
@@ -1446,7 +1366,6 @@ class KpiScheduleService extends ChangeNotifier {
               }
             }
 
-            // Merge locations if different
             final locations = <String>[];
             if (existing.location != null &&
                 existing.location!.trim().isNotEmpty) {
@@ -1458,8 +1377,6 @@ class KpiScheduleService extends ChangeNotifier {
               locations.add(parsed.location!.trim());
             }
 
-            // Merge dates preserving order. If one variant repeats every
-            // week (no dates), the merged pair repeats every week too.
             final mergedDates = <String>[];
             if (existing.dates.isNotEmpty && parsed.dates.isNotEmpty) {
               mergedDates.addAll(existing.dates);
@@ -1547,8 +1464,6 @@ class KpiScheduleService extends ChangeNotifier {
     );
   }
 
-  /// Get distinct subject names strictly from the active group's schedule.
-  /// Does NOT inject arbitrary subjects — strictly reflects the real schedule.
   Future<List<String>> getDistinctSubjects({String? groupId}) async {
     final schedule = await fetchSchedule(groupId: groupId);
     final subjects = schedule
@@ -1560,15 +1475,11 @@ class KpiScheduleService extends ChangeNotifier {
     return subjects;
   }
 
-  /// Fine-grained Zoom link key builders
-  /// Teachers for a narrow card: "Іванюк Олена Володимирівна" gives
-  /// "Іванюк О. В."; of several teachers only the surnames stay.
   static String shortTeachers(String text) {
     final names = [
       for (final n in text.split(' / '))
         if (n.trim().isNotEmpty) n.trim().split(RegExp(r'\s+')),
     ];
-    // Only a plain full name is cut: a title or initials stay as they are.
     bool full(List<String> w) =>
         w.length == 3 && w.every((x) => x.length > 2 && !x.contains('.'));
     return [
@@ -1644,7 +1555,6 @@ class KpiScheduleService extends ChangeNotifier {
     final cleanName = name.trim();
     final types = _typeVariants(type);
 
-    // 0a. Top priority: exact lesson ID (e.g. '2_Чт_10:25:00_Лек_...' or 'id_2_Чт_...')
     if (lessonId != null && lessonId.isNotEmpty) {
       if (zoomLinks.containsKey(lessonId)) {
         final val = zoomLinks[lessonId]!.trim();
@@ -1659,7 +1569,6 @@ class KpiScheduleService extends ChangeNotifier {
       }
     }
 
-    // 0b. Exact lesson time key: week + day + specific time + name
     if (time != null && time.trim().isNotEmpty) {
       final exactKey = buildExactLessonKey(
         week: week,
@@ -1688,8 +1597,6 @@ class KpiScheduleService extends ChangeNotifier {
       }
     }
 
-    // 1. Day + Type + Name (w{week}_{normDay}_{type}_{name}); 'ALL' = a
-    // link for every class type of that subject on that day.
     for (final t in [...types, 'ALL']) {
       final k1 = buildLessonKey(week: week, day: day, type: t, name: cleanName);
       if (zoomLinks.containsKey(k1)) {
@@ -1699,7 +1606,6 @@ class KpiScheduleService extends ChangeNotifier {
       }
     }
 
-    // 2. Week + Type + Name (w{week}_{type}_{name})
     for (final t in types) {
       final k2 = buildWeekTypeKey(week: week, type: t, name: cleanName);
       if (zoomLinks.containsKey(k2)) {
@@ -1709,8 +1615,6 @@ class KpiScheduleService extends ChangeNotifier {
       }
     }
 
-    // 2b. Week + Name, any class type (w{week}_{name}): what Settings saves
-    // for "week N, any day, all types".
     final weekOnlyKey = 'w${week}_$cleanName';
     if (zoomLinks.containsKey(weekOnlyKey)) {
       final val = zoomLinks[weekOnlyKey]!.trim();
@@ -1718,7 +1622,6 @@ class KpiScheduleService extends ChangeNotifier {
       return val;
     }
 
-    // 3. Type + Name across both weeks
     for (final t in types) {
       final k3 = buildTypeKey(type: t, name: cleanName);
       if (zoomLinks.containsKey(k3)) {
@@ -1728,7 +1631,6 @@ class KpiScheduleService extends ChangeNotifier {
       }
     }
 
-    // 4. Fallback subject name
     if (zoomLinks.containsKey(cleanName)) {
       final val = zoomLinks[cleanName]!.trim();
       if (val == '__NONE__' || val.isEmpty) return null;
@@ -1741,7 +1643,6 @@ class KpiScheduleService extends ChangeNotifier {
   String? _lastZoomRaw;
   Map<String, String> _lastZoomMap = const {};
 
-  /// Zoom links map management
   Future<Map<String, String>> getZoomLinks() async {
     final prefs = await SharedPreferences.getInstance();
     final jsonStr = prefs.getString(zoomLinksKey);
@@ -1769,15 +1670,11 @@ class KpiScheduleService extends ChangeNotifier {
   Future<void> saveZoomLinkKey(String key, String url) =>
       saveZoomLinkBatch({key: url});
 
-  /// Several link changes in one read, one write and one screen update (a
-  /// link dialog changes up to eight keys). An empty value removes a key.
-  /// The entries apply in order: a later one wins over an earlier one.
   Future<void> saveZoomLinkBatch(Map<String, String> updates) async {
     if (updates.isEmpty) return;
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(zoomLinksKey);
     final current = await getZoomLinks();
-    // Unreadable links: keep the text before this write replaces it.
     if (raw != null && current.isEmpty) {
       try {
         jsonDecode(raw);
@@ -1796,7 +1693,6 @@ class KpiScheduleService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Determine if a lesson is ongoing right now
   bool isLessonActive(KpiLesson lesson, DateTime now, int currentWeekNumber) {
     if (lesson.week != currentWeekNumber) return false;
     if (lesson.dates.isNotEmpty &&
@@ -1810,8 +1706,6 @@ class KpiScheduleService extends ChangeNotifier {
       return false;
     }
 
-    // "08:30:00" or "08:30": the shared time helpers (no parse that can
-    // throw; a broken time is simply not "now").
     String hm(String t) => t.length >= 5 ? t.substring(0, 5) : t;
     final start = parseHhmm(hm(lesson.time));
     final end = parseHhmm(hm(lesson.endTime));
@@ -1821,7 +1715,6 @@ class KpiScheduleService extends ChangeNotifier {
 
   int? _apiCurrentWeek;
 
-  /// Monday of the calendar week that [_apiCurrentWeek] belongs to.
   DateTime? _apiWeekMonday;
 
   void _setApiWeek(int week, DateTime monday) {
@@ -1829,7 +1722,6 @@ class KpiScheduleService extends ChangeNotifier {
     _apiWeekMonday = monday;
   }
 
-  /// Tests: set or clear (null) the week the KPI API reported.
   @visibleForTesting
   void debugSetApiWeek(int? week, DateTime monday) {
     _apiCurrentWeek = week;
@@ -1849,16 +1741,10 @@ class KpiScheduleService extends ChangeNotifier {
     return atMs != null ? DateTime.fromMillisecondsSinceEpoch(atMs) : null;
   }
 
-  /// Fetches authoritative current week (1 or 2) from official KPI Campus API (`/time/current`)
-  /// with automated in-memory and SharedPreferences caching and fallback to semester calculation.
   Future<int> fetchCurrentWeekNumber({bool forceRefresh = false}) async {
-    // The calendar day, as getCurrentWeekNumber: classes change at 00:00,
-    // so Monday 01:00 is already the new week.
     final now = LogicalDateHelper.currentCalendarDate();
     final thisMonday = LogicalDateHelper.mondayOf(now);
     if (!forceRefresh) {
-      // The number changes once a week: an answer from this week is enough,
-      // also one saved before the app restarted.
       if (_apiCurrentWeek != null && _apiWeekMonday == thisMonday) {
         return _apiCurrentWeek!;
       }
@@ -1872,11 +1758,12 @@ class KpiScheduleService extends ChangeNotifier {
           _setApiWeek(cached!, thisMonday);
           return cached;
         }
-      } catch (_) {}
+      } catch (e, st) {
+        ErrorLog.note('KPI COPY', e, st);
+      }
     }
 
     try {
-      // Shared: screens and the widget ask for the week at the same moment.
       final response = await _sharedGet(
         Uri.parse(_currentWeekApiUrl),
         force: forceRefresh,
@@ -1896,8 +1783,9 @@ class KpiScheduleService extends ChangeNotifier {
                 LogicalDateHelper.formatKey(now),
               );
               await prefs.remove('${_cachedWeekNumberKey}_at');
-            } catch (_) {}
-            // Screens and cloud sync listen: only a real change matters.
+            } catch (e, st) {
+              ErrorLog.note('KPI COPY', e, st);
+            }
             if (changed) notifyListeners();
             return w;
           }
@@ -1907,8 +1795,6 @@ class KpiScheduleService extends ChangeNotifier {
       ErrorLog.note('KPI TIME CURRENT API', e);
     }
 
-    // Fallback 1: SharedPreferences cache (bounded to 21 days so it never
-    // extrapolates across semester breaks).
     try {
       final prefs = await SharedPreferences.getInstance();
       final cached = prefs.getInt(_cachedWeekNumberKey);
@@ -1920,18 +1806,15 @@ class KpiScheduleService extends ChangeNotifier {
           return getCurrentWeekNumber(now);
         }
       }
-    } catch (_) {}
+    } catch (e, st) {
+      ErrorLog.note('KPI COPY', e, st);
+    }
 
-    // Fallback 2: Mathematical semester calculation
     return getCurrentWeekNumber(now);
   }
 
-  /// The calendar day changed (00:00) while the app was open: the class
-  /// screens and the widget show the new day.
   void calendarDayChanged() => notifyListeners();
 
-  /// The semester week (1 or 2) on the calendar day [date], today by default.
-  /// Counted from a week the KPI API gave, else by the semester formula.
   int getCurrentWeekNumber([DateTime? date]) {
     final target = date ?? LogicalDateHelper.currentCalendarDate();
     final api = _apiCurrentWeek, apiMonday = _apiWeekMonday;
@@ -1955,24 +1838,17 @@ class KpiScheduleService extends ChangeNotifier {
     return LogicalDateHelper.mondayOf(firstClassDay);
   }
 
-  /// Week 1 or 2 from the semester start (no API data).
   static int semesterWeekNumber(DateTime target) {
-    // Normalize to Monday first so a week straddling Jan 31 / Feb 1 never
-    // flips parity mid-week, and roll weekend semester starts to next Monday.
     final monday = LogicalDateHelper.mondayOf(target);
     final DateTime semesterStart;
     if (monday.month >= 8) {
       semesterStart = _semesterAnchorMonday(DateTime(monday.year, 9, 1));
     } else if (monday.month == 1) {
-      // January belongs to the autumn semester that began last year.
       semesterStart = _semesterAnchorMonday(DateTime(monday.year - 1, 9, 1));
     } else {
       semesterStart = _semesterAnchorMonday(DateTime(monday.year, 2, 9));
     }
 
-    // Days before the start (early February, late August) count back from
-    // it: the week before week 1 is week 2, so two weeks in a row are never
-    // both week 1 (2 and 9 Feb 2026 were). Dart's % is never negative.
     final diffDays = LogicalDateHelper.daysBetween(semesterStart, monday);
     final weekIndex = (diffDays / 7).floor();
     return (weekIndex % 2 == 0) ? 1 : 2;
@@ -1982,19 +1858,13 @@ class KpiScheduleService extends ChangeNotifier {
 
   static final Map<String, Object?> _seedJson = {};
 
-  /// Returns complete real offline schedule for МА-61 (6341) or МА-62 (6342)
   Future<List<KpiLesson>> _getSeedSchedule(
     Map<String, String> zoomLinks, {
     String groupId = '',
   }) async {
-    // The built-in copies exist only for МА-61 and МА-62; another group gets
-    // nothing rather than a wrong schedule. They are app assets
-    // (assets/kpi/), copied from api.campus.kpi.ua.
     final id = groupId.trim();
     if (id != '6341' && id != '6342') return [];
     try {
-      // Decoded once: offline, every schedule read came here and decoded
-      // the asset again (and the same object lets the parse cache hit).
       final decoded = _seedJson[id] ??= jsonDecode(await rootBundle.loadString(
         id == '6341'
             ? 'assets/kpi/ma61_6341.json'

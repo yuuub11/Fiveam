@@ -7,7 +7,6 @@ import '../../domain/models/planner_entities.dart';
 import 'app_toast.dart';
 import 'df_ui.dart';
 
-/// The form of an own class. [onSaved] runs before the sheet closes.
 void showExtraClassSheet(BuildContext context,
     {Future<void> Function()? onSaved}) {
   final nameCtrl = TextEditingController();
@@ -18,8 +17,7 @@ void showExtraClassSheet(BuildContext context,
   String lessonType = 'Практика';
   String lessonTime = '10:25 - 12:00';
   String lessonDay = 'Пн';
-  int weekScope =
-      0; // 0 = Щотижня (1 та 2 тиждень), 1 = 1-й тиждень, 2 = 2-й тиждень
+  int weekScope = 0;
   var saving = false;
 
   showDfSheet<void>(
@@ -141,7 +139,6 @@ void showExtraClassSheet(BuildContext context,
             label: AppStrings.save,
             onTap: () async {
               final name = nameCtrl.text.trim();
-              // A second tap while saving would add the class twice.
               if (name.isEmpty) {
                 nameShakeKey.currentState?.shake();
                 return;
