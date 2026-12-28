@@ -111,7 +111,6 @@ void main() {
 
     test('comes back for the same email with a new id', () async {
       await fillAndSwitch();
-      // The owner signs in again, the account was made anew.
       final p = await SharedPreferences.getInstance();
       await p.setString('sync_last_user_id_v1', 'a2');
       await p.setString('sync_last_user_email_v1', 'a@x.com');

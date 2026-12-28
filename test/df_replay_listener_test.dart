@@ -9,13 +9,13 @@ class _Probe extends StatefulWidget {
 }
 
 class _ProbeState extends State<_Probe> with DfReplayListener<_Probe> {
-  int month = 10; // user scrolled back to October
+  int month = 10;
   int calls = 0;
 
   @override
   void onReplay() => setState(() {
         calls++;
-        month = 11; // back to the current month
+        month = 11;
       });
 
   @override
@@ -32,13 +32,13 @@ void main() {
     expect(state.calls, 0);
     expect(find.text('10'), findsOneWidget);
 
-    replay.value++; // the shell shows this tab again
+    replay.value++;
     await tester.pump();
     expect(state.calls, 1);
     expect(find.text('11'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
-    replay.value++; // disposed screens do not listen any more
+    replay.value++;
     await tester.pump();
     expect(state.calls, 1);
   });

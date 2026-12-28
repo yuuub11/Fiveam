@@ -133,14 +133,14 @@ void main() {
 
   group('Widget data', () {
     test('week number flips every other week', () {
-      final today = DateTime(2026, 11, 18); // Wednesday
+      final today = DateTime(2026, 11, 18);
       expect(AndroidWidgetService.weekNumberFor(today, today, 1), 1);
       expect(
           AndroidWidgetService.weekNumberFor(DateTime(2026, 11, 22), today, 1),
-          1); // same week (Sunday)
+          1);
       expect(
           AndroidWidgetService.weekNumberFor(DateTime(2026, 11, 23), today, 1),
-          2); // next Monday
+          2);
       expect(
           AndroidWidgetService.weekNumberFor(DateTime(2026, 11, 30), today, 2),
           2);
@@ -281,7 +281,6 @@ void main() {
       final ui = UiPrefsService();
       await ui.init();
       expect(ui.fieldOn('plan', 'description'), isTrue);
-      // Off at first: guests and location in plan and calendar forms.
       expect(ui.fieldOn('plan', 'guests'), isFalse);
       expect(ui.fieldOn('plan', 'location'), isFalse);
       expect(ui.fieldOn('calendar', 'guests'), isFalse);
@@ -293,13 +292,10 @@ void main() {
           reason: 'each form has its own switches');
       await ui.setFieldOn('plan', 'description', true);
       expect(ui.fieldOn('plan', 'description'), isTrue);
-      // Unknown fields are ignored.
       await ui.setFieldOn('plan', 'nope', false);
       expect(ui.fieldOn('plan', 'nope'), isTrue);
     });
 
-    // Audit 2026-12-04: off by default (the user's choice); the window
-    // stays 23:00-07:00 for when the user turns them on.
     test('quiet hours are off by default, window 23:00-07:00', () async {
       final ui = UiPrefsService();
       await ui.init();
@@ -371,7 +367,6 @@ void main() {
       }
       final later = t0.add(const Duration(days: 4));
       expect(await RatingPrompt.recordLaunchAndCheck(now: later), isTrue);
-      // Not shown yet (the app closed before it): it comes next start.
       expect(await RatingPrompt.recordLaunchAndCheck(now: later), isTrue);
       await RatingPrompt.markAsked();
       expect(await RatingPrompt.recordLaunchAndCheck(now: later), isFalse,
@@ -423,7 +418,6 @@ void main() {
       expect(back.guests, ['a@example.com']);
       expect(back.addMeet, isTrue);
       expect(back.colorId, '7');
-      // Old data without the fields still reads.
       final old = ScheduleSlotItem.fromMap({
         'id': 'y',
         'logicalDate': '2026-11-20',
@@ -456,7 +450,6 @@ void main() {
             palette, const [Color(0xFF000001), Color(0xFF000003)]);
         expect(c, const Color(0xFF000002));
       }
-      // All taken: still a palette colour.
       expect(palette, contains(UiPrefsService.pickFreeColor(palette, palette)));
     });
 

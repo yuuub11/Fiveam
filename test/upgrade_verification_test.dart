@@ -63,8 +63,6 @@ void main() {
       expect(ma62.groupId, equals('6342'));
     });
 
-    // From the bundled copies (assets/kpi/), not the live api.campus.kpi.ua:
-    // the test must not fail offline or when the real timetable changes.
     test('Restores full KPI schedule for МА-62 (6342) and МА-61 (6341) including Tuesday ("Вт")', () async {
       final kpi = KpiScheduleService();
       List<KpiLesson> bundled(String file) => kpi.parseKpiJson(
@@ -165,7 +163,6 @@ void main() {
       final emptyLessons = await KpiScheduleService().fetchSchedule(groupId: initial.groupId);
       expect(emptyLessons, isEmpty);
 
-      // Once user selects a group in Settings, it is remembered permanently
       await SettingsService().saveSettings(
         initial.copyWith(
           groupCode: 'МА-61',
@@ -193,7 +190,6 @@ void main() {
       expect(settings.groupId, equals('6341'));
       expect(settings.groupExplicitlySelected, isTrue);
 
-      // User clears group code in settings and saves
       final clearedSettings = settings.copyWith(
         groupCode: '',
         groupId: '',

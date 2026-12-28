@@ -178,7 +178,6 @@ void main() {
       ColorFilter.mode(AppTheme.danger, BlendMode.srcIn),
     );
 
-    // Let the guaranteed dismissal timer complete.
     await tester.pump(const Duration(seconds: 3));
   });
 }

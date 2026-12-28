@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:daily_tracker_app/core/utils/logical_date_helper.dart';
 import 'package:daily_tracker_app/data/services/habits_storage_service.dart';
 
-/// The old best-streak rule, day by day with DateTime (the oracle).
 int _bestStreakSlow(
   Set<String> done,
   List<int> activeDays,

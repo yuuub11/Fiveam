@@ -1,21 +1,3 @@
--- Audit 3, session 2 (applied as migration audit3_quotas).
--- Sign-up is open to anyone with a Google account, so the server limits
--- what one account (and one network) can store:
--- 1. 1 MB of synced data per account (the archive, made by the server, is
---    not counted).
--- 2. 200 KB of new data per account per day (the first day may upload up
---    to the whole 1 MB: an existing phone syncs everything at once).
--- 3. When the database passes 400 MB, accounts younger than 7 days or with
---    more than 512 KB stop growing; the rest keep working.
--- 4. An account that hits a limit 3 times in one day is blocked and listed
---    in study_os_blocked. A network that creates 20+ accounts in an hour
---    is blocked from creating more (before-user-created hook).
--- 5. A deleted account cannot write with a token it still holds.
--- A write over a limit is skipped (the row is not stored), the request does
--- not fail: one bad row must not stop the rest. The app asks
--- study_os_quota_status() and tells the user.
-
--- ── Settings ───────────────────────────────────────────────────────────
 create table if not exists public.study_os_limits (
   key text primary key,
   value bigint not null
@@ -39,7 +21,6 @@ returns bigint language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function public.study_os_limit(text) from public, anon, authenticated;
 
--- ── Usage per account ──────────────────────────────────────────────────
 create table if not exists public.study_os_usage (
   sync_user_id text primary key,
   bytes bigint not null default 0,
@@ -51,15 +32,10 @@ create table if not exists public.study_os_usage (
   blocked boolean not null default false,
   updated_at timestamptz not null default now()
 );
--- When the last strike was counted: one sync can skip hundreds of rows,
--- and that is one limit hit, not hundreds.
 alter table public.study_os_usage add column if not exists strike_at timestamptz;
 alter table public.study_os_usage enable row level security;
 revoke all on public.study_os_usage from anon, authenticated;
 
--- ── Blocked accounts and networks (for the owner, in Table Editor) ─────
--- To unblock: delete the row (and, for an account, set blocked = false in
--- study_os_usage). The IP is erased after 30 days.
 create table if not exists public.study_os_blocked (
   id bigserial primary key,
   sync_user_id text,
@@ -73,7 +49,6 @@ create index if not exists study_os_blocked_user on public.study_os_blocked (syn
 alter table public.study_os_blocked enable row level security;
 revoke all on public.study_os_blocked from anon, authenticated;
 
--- ── Sign-ups per network ───────────────────────────────────────────────
 create table if not exists public.study_os_signups (
   ip inet not null,
   at timestamptz not null default now()
@@ -82,7 +57,6 @@ create index if not exists study_os_signups_ip_at on public.study_os_signups (ip
 alter table public.study_os_signups enable row level security;
 revoke all on public.study_os_signups from anon, authenticated;
 
--- ── The quota trigger ──────────────────────────────────────────────────
 create or replace function public.study_os_quota()
 returns trigger language plpgsql security definer set search_path = '' as $$
 declare
@@ -110,16 +84,12 @@ begin
 
   insert into public.study_os_usage (sync_user_id) values (uid)
   on conflict (sync_user_id) do nothing;
-  -- One write per account at a time: two inserts can no longer both pass
-  -- a limit (the row count check below runs after this lock too).
   select * into u from public.study_os_usage where sync_user_id = uid for update;
   if u.day <> current_date then
     u.day := current_date;
     u.day_bytes := 0;
   end if;
 
-  -- Limits apply to a signed-in user's growing write. Server jobs (no
-  -- user) and writes that shrink or delete are not limited.
   if me is not null and delta > 0 then
     select created_at, email into made, mail from auth.users where id = me;
     if not found then
@@ -139,9 +109,6 @@ begin
     end if;
 
     if reason is not null then
-      -- Strikes count only the user's own limits, not a full database.
-      -- At most one strike per 10 minutes: a batch of skipped rows (and
-      -- the app's retries right after it) counts as one hit.
       if reason in ('account_bytes', 'day_bytes')
          and (u.strike_at is null or u.strike_at < now() - interval '10 minutes') then
         if u.strike_day is distinct from current_date then
@@ -175,7 +142,6 @@ begin
 end $$;
 revoke all on function public.study_os_quota() from public, anon, authenticated;
 
--- "a_quota" runs before "row_limit" (triggers fire by name).
 do $$
 declare t text;
 begin
@@ -190,13 +156,11 @@ begin
   end loop;
 end $$;
 
--- The archive is written by the server job only: clients read it.
 drop policy if exists "own rows" on public.study_os_archive;
 create policy "own rows read" on public.study_os_archive
   for select to authenticated
   using (sync_user_id = (select auth.uid())::text);
 
--- Usage of the data stored before this migration.
 insert into public.study_os_usage (sync_user_id, bytes, first_day)
 select sync_user_id, sum(b), current_date from (
   select sync_user_id, octet_length(to_jsonb(x)::text) b from public.study_os_tasks x
@@ -210,7 +174,6 @@ select sync_user_id, sum(b), current_date from (
 ) s group by sync_user_id
 on conflict (sync_user_id) do update set bytes = excluded.bytes;
 
--- ── What the app shows ─────────────────────────────────────────────────
 create or replace function public.study_os_quota_status()
 returns jsonb language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
@@ -226,7 +189,6 @@ $$;
 revoke all on function public.study_os_quota_status() from public, anon;
 grant execute on function public.study_os_quota_status() to authenticated;
 
--- ── Sign-ups per network (Auth → Hooks → Before User Created) ──────────
 create or replace function public.study_os_before_user_created(event jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
@@ -266,14 +228,12 @@ create policy "auth admin" on public.study_os_signups to supabase_auth_admin usi
 create policy "auth admin" on public.study_os_blocked to supabase_auth_admin using (true) with check (true);
 create policy "auth admin" on public.study_os_limits for select to supabase_auth_admin using (true);
 
--- ── Jobs ───────────────────────────────────────────────────────────────
 create or replace function public.study_os_check_db_size()
 returns void language sql security definer set search_path = '' as $$
   update public.study_os_limits
      set value = (pg_database_size(current_database())
                   > public.study_os_limit('db_guard_bytes'))::int
    where key = 'db_full';
-  -- IPs are personal data: kept 30 days; sign-up log 2 days.
   update public.study_os_blocked set ip = null
    where ip is not null and blocked_at < now() - interval '30 days';
   delete from public.study_os_signups where at < now() - interval '2 days';

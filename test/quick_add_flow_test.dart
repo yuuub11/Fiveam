@@ -14,8 +14,6 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Quick add from the button to the plan. A file of its own: its saves run on
-/// the test clock and would hold the storage of the next test.
 void main() {
   final tasks = TasksStorageService();
   const day = '2026-12-07';
@@ -26,11 +24,8 @@ void main() {
     }
   }
 
-  /// Real time for storage, then frames.
   Future<void> work(WidgetTester t, [Future<void> Function()? op]) async {
     if (op != null) await t.runAsync(op);
-    // A save started by a tap needs both clocks, or the next one waits for it
-    // forever.
     for (var i = 0; i < 10; i++) {
       await t.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 10)));
@@ -56,7 +51,6 @@ void main() {
     await work(t);
   }
 
-  // The quick add sheet makes a recorder at once.
   final messenger = TestWidgetsFlutterBinding.ensureInitialized()
       .defaultBinaryMessenger;
   const recorder = MethodChannel('com.llfbandit.record/messages');

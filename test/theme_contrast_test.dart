@@ -7,7 +7,6 @@ double _contrast(Color a, Color b) {
   return x > y ? (x + 0.05) / (y + 0.05) : (y + 0.05) / (x + 0.05);
 }
 
-/// Contrast of [c] on its own soft tint over [under], as in DfTag.
 double _onSoft(Color c, Color under, [double alpha = 0.13]) =>
     _contrast(c, Color.alphaBlend(AppTheme.soft(c, alpha), under));
 
@@ -33,7 +32,6 @@ void main() {
           ('violet', AppTheme.violet),
           ('cyan', AppTheme.cyan),
         ]) {
-          // 4.47 in graphite is the approved red.
           expect(_onSoft(c, under), greaterThanOrEqualTo(4.45),
               reason: '$name on $under');
         }
@@ -47,7 +45,6 @@ void main() {
         expect(_contrast(AppTheme.accentFg, AppTheme.accentFill),
             greaterThanOrEqualTo(4.5),
             reason: '${a.id} button');
-        // The brand blue is a little lower on tinted surfaces.
         final blue =
             c == const Color(0xFF4C7EFF) || c == const Color(0xFF2B66E6);
         final min = blue ? 3.9 : 4.5;

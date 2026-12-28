@@ -10,10 +10,8 @@ void main() {
           AlarmService.tabForAlarmId(AlarmService.kpiTaskDeadlineIdBase + 5), 1);
       expect(
           AlarmService.tabForAlarmId(AlarmService.planDeadlineIdBase + 5), 0);
-      // Plan items (slot ids) and the goal reminders.
       expect(AlarmService.tabForAlarmId(10000123), 0);
       expect(AlarmService.tabForAlarmId(890001), 0);
-      // The last id of each range still belongs to it.
       expect(
           AlarmService.tabForAlarmId(
               AlarmService.habitIdBase + AlarmService.deadlineIdSpan - 1),

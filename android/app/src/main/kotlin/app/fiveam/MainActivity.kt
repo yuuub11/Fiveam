@@ -40,10 +40,6 @@ class MainActivity : FlutterActivity() {
     private var overlayView: View? = null
     private var timerTextView: TextView? = null
 
-    // End of the focus session (elapsedRealtime: a changed system clock
-    // does not move it). The lock screen counts
-    // down by itself from it: Flutter does not have to send the time every
-    // second through the channel (7200 calls for a 2-hour session).
     private var lockEndMs: Long = 0L
     private val lockTicker = Handler(Looper.getMainLooper())
     private val lockTick = object : Runnable {
@@ -51,8 +47,6 @@ class MainActivity : FlutterActivity() {
             if (expireLockIfDue()) return
             if (lockEndMs <= 0L || overlayView == null) return
             val leftMs = (lockEndMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
-            // Minutes only, rounded up, like the Dart screen: one tick a
-            // minute, at the moment the shown minute changes.
             val minutes = NativeLogic.lockMinutes(leftMs)
             currentRemainingText = "$minutes ${txt("min", "хв")}"
             timerTextView?.text = currentRemainingText
@@ -77,7 +71,6 @@ class MainActivity : FlutterActivity() {
         if (lockEndMs > 0L) lockTicker.post(lockTick)
     }
 
-    // Deep Work lock screen: colours and texts come from the Flutter theme.
     private var lockColors: Map<String, String> = emptyMap()
     private var lockTexts: Map<String, String> = emptyMap()
     private var allowedApps: List<String> = emptyList()
@@ -89,8 +82,6 @@ class MainActivity : FlutterActivity() {
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
-                // Samsung and other makers put background apps to sleep:
-                // reminders then come late. Only the user can lift it.
                 "checkBatteryUnrestricted" -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -100,9 +91,6 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "openBatterySettings" -> {
-                    // The list of apps in battery settings (no special
-                    // permission; the direct request dialog needs one that
-                    // Google Play restricts). Falls back to the app's page.
                     try {
                         startActivity(
                             Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
@@ -124,9 +112,6 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "setLaunchDark" -> {
-                    // Android 13+: the start screen of the next launch in
-                    // the app's palette (dark or light), also when it
-                    // differs from the system theme. null: follow the system.
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         try {
                             val dark = call.argument<Boolean>("dark")
@@ -138,13 +123,12 @@ class MainActivity : FlutterActivity() {
                                 }
                             )
                         } catch (e: Exception) {
+                            Log.w("Fiveam", "start screen theme not set: ${e.javaClass.simpleName}")
                         }
                     }
                     result.success(null)
                 }
                 "openNotificationSettings" -> {
-                    // The app's notification page: after two "no" answers
-                    // Android shows no permission dialog any more.
                     try {
                         val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -289,14 +273,10 @@ class MainActivity : FlutterActivity() {
                         result.error("UPDATE_ERROR", ex.message, null)
                     }
                 }
-                // Read without removing: the app clears them only after it
-                // saved them, so a crash in between loses no tap.
                 "peekPendingDone" -> {
                     result.success(
                         FiveamWidgets.prefs(this).getString("pendingDone", null) ?: "[]")
                 }
-                // Removes the first [count] taps (the ones the app applied);
-                // taps made while the app worked stay queued.
                 "clearPendingDone" -> {
                     try {
                         val p = FiveamWidgets.prefs(this)
@@ -314,7 +294,6 @@ class MainActivity : FlutterActivity() {
                         result.error("CLEAR_ERROR", ex.message, null)
                     }
                 }
-                // A widget tap that started the app: read once.
                 "takeLaunchTarget" -> {
                     result.success(pendingWidgetTarget)
                     pendingWidgetTarget = null
@@ -325,14 +304,11 @@ class MainActivity : FlutterActivity() {
         pendingWidgetTarget = widgetTarget(intent)
     }
 
-    /** "kpi" or "plan" when the app was opened from a widget. */
     private var pendingWidgetTarget: String? = null
     private var widgetChannelRef: MethodChannel? = null
 
     private fun widgetTarget(i: Intent?): String? {
         val t = i?.getStringExtra(FiveamWidgets.EXTRA_OPEN)
-        // Used once: an activity recreated from Recents must not jump to the
-        // widget screen again.
         i?.removeExtra(FiveamWidgets.EXTRA_OPEN)
         return if (t == FiveamWidgets.KIND_KPI || t == FiveamWidgets.KIND_PLAN) t else null
     }
@@ -341,9 +317,6 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         val t = widgetTarget(intent) ?: return
-        // The app is running: switch the screen now. While Flutter is still
-        // starting, its handler is not set yet: the call comes back as
-        // notImplemented, so keep the target for takeLaunchTarget.
         pendingWidgetTarget = t
         val ch = widgetChannelRef ?: return
         ch.invokeMethod("openTarget", t, object : MethodChannel.Result {
@@ -393,7 +366,9 @@ class MainActivity : FlutterActivity() {
                         if (!periodic && startMillis > 0L && startMillis < cutoff) {
                             drop = true
                         }
-                    } catch (_: Exception) {}
+                    } catch (e: Exception) {
+                        Log.w("Fiveam", "saved alarm not readable: ${e.javaClass.simpleName}")
+                    }
                 }
                 if (drop) {
                     editor.remove(idStr)
@@ -413,8 +388,6 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    /** Lock only when a session runs, no allowed app is open, and the
-     *  screen is on. Screen off is not "leaving the app". */
     private fun shouldLock(): Boolean {
         if (expireLockIfDue()) return false
         if (!isDeepWorkLocked || allowedAppOpen) return false
@@ -422,24 +395,18 @@ class MainActivity : FlutterActivity() {
         return pm?.isInteractive ?: true
     }
 
-    // Home or Recents pressed: the user leaves on purpose.
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         if (shouldLock()) showSystemOverlayLock()
     }
 
-    // onPause also fires for a permission dialog, the notification shade,
-    // or an incoming call over the app. Do not lock there.
     override fun onPause() {
         super.onPause()
         isActivityResumed = false
     }
 
-    // The app is fully hidden (another app came to the front).
     override fun onStop() {
         super.onStop()
-        // Not when the screen is closing (Back on the root): onDestroy removes
-        // the overlay right away, so it would only flash.
         if (!isFinishing && shouldLock()) showSystemOverlayLock()
     }
 
@@ -447,15 +414,10 @@ class MainActivity : FlutterActivity() {
         super.onResume()
         isActivityResumed = true
         allowedAppOpen = false
-        // Stops the allowed-app watcher: it is not needed while the app is in
-        // front, and a new one starts with the next allowed app.
         watcher.removeCallbacksAndMessages(null)
         removeSystemOverlayLock()
     }
 
-    /** Runs [work] off the main thread and answers on it. After the screen is
-     *  gone (pool shut down) it answers [fallback] at once instead of
-     *  crashing with a RejectedExecutionException. */
     private fun runInPool(result: MethodChannel.Result, fallback: Any?, work: () -> Any?) {
         if (iconPool.isShutdown) {
             result.success(fallback)
@@ -473,7 +435,6 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    /** The icon the launcher shows now: dark | light | accent. */
     private fun currentLauncherIcon(): String {
         val pm = packageManager
         for ((name, alias) in listOf("light" to "IconLight", "accent" to "IconAccent")) {
@@ -494,9 +455,6 @@ class MainActivity : FlutterActivity() {
         fun component(alias: String) =
             android.content.ComponentName(this, "$packageName.$alias")
         return try {
-            // Enable the new icon first, then disable the others: the app
-            // must never be left without a launcher entry (some launchers
-            // then drop the home-screen shortcut).
             pm.setComponentEnabledSetting(
                 component(target),
                 android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
@@ -527,7 +485,6 @@ class MainActivity : FlutterActivity() {
 
     private fun txt(key: String, fallback: String): String = lockTexts[key] ?: fallback
 
-    /** Geist from the Flutter assets; system sans if it is missing. */
     private fun font(weight: String): Typeface = try {
         Typeface.createFromAsset(assets, "flutter_assets/assets/fonts/Geist-$weight.ttf")
     } catch (_: Exception) {
@@ -564,14 +521,11 @@ class MainActivity : FlutterActivity() {
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
                 layoutType,
-                // No FLAG_KEEP_SCREEN_ON: a 1-2 h session must not keep the
-                // screen (and battery) on; the timer runs with the screen off.
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                         WindowManager.LayoutParams.FLAG_FULLSCREEN,
                 PixelFormat.TRANSLUCENT
             )
             params.gravity = Gravity.CENTER
-            // Over the camera cutout too: no open strip at the top.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 params.layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -651,7 +605,6 @@ class MainActivity : FlutterActivity() {
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER))
 
-            // Small "apps" button at the bottom: opens the allowed apps.
             if (allowedApps.isNotEmpty()) {
                 val bottom = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -676,17 +629,18 @@ class MainActivity : FlutterActivity() {
                         setPadding(dp(8), dp(4), dp(8), dp(4))
                         setOnClickListener { openAllowedApp(pkg, launch) }
                     }
-                    // Loaded beside the main thread: many apps froze the lock.
                     val icon = ImageView(this)
                     try {
                         iconPool.execute {
                             try {
                                 val d = packageManager.getApplicationIcon(info)
                                 icon.post { icon.setImageDrawable(d) }
-                            } catch (_: Exception) {
+                            } catch (e: Exception) {
+                                Log.w("Fiveam", "app icon not loaded: ${e.javaClass.simpleName}")
                             }
                         }
-                    } catch (_: java.util.concurrent.RejectedExecutionException) {
+                    } catch (e: java.util.concurrent.RejectedExecutionException) {
+                        Log.w("Fiveam", "app icons stopped with the screen: ${e.javaClass.simpleName}")
                     }
                     val label = TextView(this).apply {
                         this.text = packageManager.getApplicationLabel(info).toString()
@@ -698,7 +652,6 @@ class MainActivity : FlutterActivity() {
                         maxWidth = dp(64)
                         ellipsize = android.text.TextUtils.TruncateAt.END
                     }
-                    // TalkBack reads the app name for the whole cell.
                     cell.contentDescription = label.text
                     cell.addView(icon, LinearLayout.LayoutParams(dp(44), dp(44)))
                     cell.addView(label)
@@ -737,11 +690,7 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    /** Opens an allowed app over the lock; the lock comes back when the
-     *  user leaves it for an app that is not allowed (needs usage access). */
     private fun openAllowedApp(pkg: String, launch: Intent) {
-        // Without usage access the app cannot see when the user leaves the
-        // allowed app, so the lock would never come back: keep the lock.
         if (!hasUsageAccess()) {
             android.widget.Toast.makeText(
                 this,
@@ -754,18 +703,14 @@ class MainActivity : FlutterActivity() {
             allowedAppOpen = true
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(launch)
-            // Removed only after the launch worked.
             removeSystemOverlayLock()
             watchForeground()
         } catch (_: Exception) {
             allowedAppOpen = false
-            // The launch failed: the lock stays (or comes back).
             if (shouldLock()) showSystemOverlayLock()
         }
     }
 
-    /** True when the user granted usage access (needed to see the
-     *  foreground app). */
     private fun hasUsageAccess(): Boolean {
         return try {
             val appOps = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
@@ -783,8 +728,6 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    // The usage-stats query reads a system log: off the main thread, so the
-    // allowed app on screen does not stutter. One thread, one query at a time.
     private val watchPool = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     private fun watchForeground() {
@@ -813,7 +756,8 @@ class MainActivity : FlutterActivity() {
                             }
                         }
                     }
-                } catch (_: java.util.concurrent.RejectedExecutionException) {
+                } catch (e: java.util.concurrent.RejectedExecutionException) {
+                    Log.w("Fiveam", "app watcher stopped with the screen: ${e.javaClass.simpleName}")
                 }
             }
         }, 1500)
@@ -823,14 +767,11 @@ class MainActivity : FlutterActivity() {
         return try {
             val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
             val now = System.currentTimeMillis()
-            // The window covers two checks: an app switch is not missed.
             val events = usm.queryEvents(now - 6_000, now)
             val e = UsageEvents.Event()
             var last: String? = null
             while (events.hasNextEvent()) {
                 events.getNextEvent(e)
-                // ACTIVITY_RESUMED (the name since Android 10) has the same
-                // value as the old MOVE_TO_FOREGROUND, so older phones match too.
                 if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED) last = e.packageName
             }
             last
@@ -839,7 +780,6 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    /** Launchable apps, names only (fast). Icons come one by one. */
     private fun launchableApps(): List<Map<String, Any>> {
         val pm = packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -858,11 +798,9 @@ class MainActivity : FlutterActivity() {
 
     private val iconPool = java.util.concurrent.Executors.newFixedThreadPool(3)
 
-    /** One app icon as a small PNG (72 px), or empty bytes. */
     private fun appIconBytes(pkg: String): ByteArray = try {
         val d = packageManager.getApplicationIcon(pkg)
         val bmp = Bitmap.createBitmap(72, 72, Bitmap.Config.ARGB_8888)
-        // Freed also when drawing or compressing fails.
         try {
             val c = Canvas(bmp)
             d.setBounds(0, 0, 72, 72)
@@ -877,13 +815,6 @@ class MainActivity : FlutterActivity() {
         ByteArray(0)
     }
 
-    /**
-     * The lock overlay belongs to this Activity's window manager calls: if the
-     * system destroys the Activity during a session, the view must go with
-     * it, or it would stay on screen with nothing able to remove it. The Deep
-     * Work screen starts the lock again from the saved session when the app
-     * comes back.
-     */
     override fun onDestroy() {
         watcher.removeCallbacksAndMessages(null)
         watchPool.shutdownNow()
@@ -892,7 +823,9 @@ class MainActivity : FlutterActivity() {
             try {
                 val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
                 wm.removeView(view)
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                Log.w("Fiveam", "lock screen not removed: ${e.javaClass.simpleName}")
+            }
         }
         overlayView = null
         timerTextView = null
@@ -908,7 +841,9 @@ class MainActivity : FlutterActivity() {
             try {
                 val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
                 wm.removeView(view)
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                Log.w("Fiveam", "lock screen not hidden: ${e.javaClass.simpleName}")
+            }
             overlayView = null
             timerTextView = null
         }

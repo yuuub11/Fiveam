@@ -27,7 +27,6 @@ void main() {
     });
 
     test('an edit made later in another zone wins over an older one', () {
-      // Kyiv 14:00 = 12:00Z; New York 10:30 = 15:30Z (the newer one).
       final kyiv = DateTime.utc(2026, 11, 17, 12);
       final newYork = DateTime.utc(2026, 11, 17, 15, 30);
       final a = StoredHabit.fromMap(
@@ -104,8 +103,7 @@ void main() {
     s.noteUnparsedForTest('task', '2026-11-18T10:00:00.000Z');
     s.noteUnparsedForTest('task', '2026-11-19T10:00:00.000Z');
     expect(s.unparsedForTest['task'], '2026-11-18T10:00:00.000Z');
-    await Future<void>.delayed(Duration.zero);
-    // Same build (tests run with build "0"): nothing moves.
+    await pumpEventQueue();
     await s.loadUnparsedForTest();
     expect(s.cursorsForTest['task'], '2026-11-20T00:00:00.000Z');
   });
@@ -116,7 +114,6 @@ void main() {
       SyncService().resetTombstonesForTest();
       LogicalDateHelper.clock = () => DateTime(2026, 11, 17, 12);
       await TasksStorageService().init();
-      // The singleton keeps the last test's items: read the empty store.
       await TasksStorageService().reloadFromStorage();
     });
     tearDown(() {
@@ -149,7 +146,6 @@ void main() {
       expect(n, 1);
       String dayOf(String id) =>
           store.allSlots.firstWhere((s) => s.id == id).logicalDate;
-      // 04:30 of logical 20 Nov was 21 Nov 04:30; now it starts 21 Nov.
       expect(dayOf('night'), '2026-11-21');
       expect(dayOf('day'), '2026-11-20');
       expect(dayOf('early'), '2026-11-20');

@@ -33,25 +33,20 @@ void main() {
     final futureMs = now.add(const Duration(hours: 6)).millisecondsSinceEpoch;
 
     SharedPreferences.setMockInitialValues({
-      // Expired one-shot alarm -> should be removed
       'alarm_title_101': 'Old slot',
       'alarm_body_101': 'Body',
       'alarm_is_habit_101': false,
       'alarm_at_101': oldMs,
       'alarm_kind_101': 'plan',
-      // Habit alarm with old timestamp -> must be preserved
       'alarm_title_202': 'Daily habit',
       'alarm_is_habit_202': true,
       'alarm_at_202': oldMs,
       'alarm_hm_202': 540,
-      // Future one-shot alarm -> must be preserved
       'alarm_title_303': 'Future slot',
       'alarm_is_habit_303': false,
       'alarm_at_303': futureMs,
-      // Old KPI deadline stamp (>7d) -> removed
       'kpi_deadline_shown_404':
           now.subtract(const Duration(days: 10)).toIso8601String(),
-      // Recent KPI deadline stamp -> preserved
       'kpi_deadline_shown_505':
           now.subtract(const Duration(days: 2)).toIso8601String(),
     });

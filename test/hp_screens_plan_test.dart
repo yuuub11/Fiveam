@@ -49,24 +49,20 @@ void main() {
     ));
     await t.pump(const Duration(milliseconds: 300));
 
-    // Open edit modal for the task.
     await t.tap(find.text('Original Title'));
     await t.pumpAndSettle();
 
-    // Edit description field (0 is title, 1 is desc; search needs a long list).
     final fields = find.byType(TextField);
     expect(fields, findsNWidgets(2));
     await t.enterText(fields.at(1), 'Updated description for slot');
     await t.pump();
 
-    // Toggle "Move to day schedule with time" switch.
     final sw = find.byType(Switch);
     expect(sw, findsOneWidget);
     await t.ensureVisible(sw);
     await t.tap(sw);
     await t.pumpAndSettle();
 
-    // Tap Save Changes button.
     final saveBtn = find.textContaining('Зберегти').last;
     await t.ensureVisible(saveBtn);
     await t.tap(saveBtn);
@@ -80,7 +76,6 @@ void main() {
       TasksStorageService().allTasks.any((x) => x.id == 'hp_plan_task_1'),
       isFalse,
     );
-    // Drain disposeAfterClose (600ms) and AppToast timers.
     await t.pump(const Duration(seconds: 4));
   });
 
@@ -109,7 +104,6 @@ void main() {
     ));
     await t.pump(const Duration(milliseconds: 300));
 
-    // Switch back to Schedule tab (mode 0) and scroll without errors.
     await t.tap(find.textContaining('Розклад').first);
     await t.pump(const Duration(milliseconds: 300));
     await t.drag(find.byType(Scrollable).first, const Offset(0, -300));

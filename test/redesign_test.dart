@@ -18,7 +18,6 @@ void main() {
   for (final p in AppTheme.palettes) {
     test('text reads on habit cards and streak pills: ${p.id}', () {
       AppTheme.paletteId = p.id;
-      // The palette and bright colours a user can pick.
       for (final c in [
         ...AppTheme.habitPalette,
         const Color(0xFFFFFF00),
@@ -50,7 +49,6 @@ void main() {
     expect(AiConsent.kindOf(' sk-proj-abc '), AiKind.openAi);
     expect(AiConsent.kindOf('AIzaabc'), AiKind.gemini);
     expect(AiConsent.kindOf('AQ.abc'), AiKind.gemini);
-    // No speech to text there.
     expect(AiConsent.kindOf('sk-ant-abc'), isNull);
     expect(AiConsent.kindOf(''), isNull);
     expect(GeminiVoiceService.modelsFor('sk-proj-abc'), isNotEmpty);

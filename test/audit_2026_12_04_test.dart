@@ -1,4 +1,3 @@
-// Fixes of the audit of 2026-12-04, section 1 (data loss).
 import 'package:daily_tracker_app/core/utils/server_clock.dart';
 import 'package:daily_tracker_app/core/utils/stable_hash.dart';
 import 'package:daily_tracker_app/data/services/alarm_service.dart';
@@ -21,7 +20,7 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final p = await SharedPreferences.getInstance();
       await keepCorruptCopy(p, 'k', 'one');
-      await keepCorruptCopy(p, 'k', 'one'); // the same text again
+      await keepCorruptCopy(p, 'k', 'one');
       await keepCorruptCopy(p, 'k', 'two');
       expect(p.getString('k_backup'), 'one');
       expect(p.getString('k_backup_2'), 'two');
@@ -62,7 +61,6 @@ void main() {
     expect(s.geminiApiKey, 'fake');
     expect(s.googleCalendarRefreshToken, 'refresh_kept');
 
-    // Any later save must not delete them.
     await SettingsService().saveSettings(s.copyWith(language: 'en'));
     final stored = await SecretStore.readAll();
     expect(stored?['gemini_api_key'], 'fake');
@@ -91,7 +89,6 @@ void main() {
     });
 
     test('a PC clock 2 h fast is corrected to the server time', () async {
-      // Device says 12:00:00 when the server says 10:00:00.
       final sent = DateTime.utc(2026, 12, 5, 12, 0, 0);
       final got = sent.add(const Duration(milliseconds: 400));
       final server = DateTime.utc(2026, 12, 5, 10, 0, 0, 200);
@@ -104,7 +101,6 @@ void main() {
           .difference(DateTime.now().subtract(const Duration(hours: 2)));
       expect(diff.inSeconds.abs(), lessThanOrEqualTo(1));
 
-      // An edit stamped by the fast PC now loses to a later phone edit.
       final pcEdit = ServerClock.now();
       final phoneEditLater = pcEdit.add(const Duration(minutes: 5));
       expect(phoneEditLater.isAfter(pcEdit), isTrue);
@@ -124,21 +120,18 @@ void main() {
     test('slow answers, tiny changes and absurd offsets are ignored',
         () async {
       final sent = DateTime.utc(2026, 12, 5, 12);
-      // Round trip longer than 5 s.
       expect(
           await ServerClock.observe(
               serverTime: sent.add(const Duration(hours: 1)),
               sentAt: sent,
               receivedAt: sent.add(const Duration(seconds: 6))),
           isFalse);
-      // Under a second: network noise.
       expect(
           await ServerClock.observe(
               serverTime: sent.add(const Duration(milliseconds: 600)),
               sentAt: sent,
               receivedAt: sent),
           isFalse);
-      // More than 2 days: a bad answer.
       expect(
           await ServerClock.observe(
               serverTime: sent.add(const Duration(days: 3)),

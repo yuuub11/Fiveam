@@ -51,7 +51,6 @@ void main() {
         expect(store.activeHabits.firstWhere((h) => h.id == 'hb').streakDays,
             3);
 
-        // The same days again (the next pull): nothing to do.
         expect(await store.applyRemoteLogs(days), 0);
         expect(updates, 1);
       } finally {
@@ -105,7 +104,6 @@ void main() {
 
     test('the pull cursor never runs ahead of the request time', () {
       final asked = DateTime.utc(2026, 11, 24, 10);
-      // A row written by an older app version: local time read as UTC.
       expect(SyncService.cursorFor(DateTime.utc(2026, 11, 24, 12), asked),
           '2026-11-24T09:59:30.000Z');
       expect(SyncService.cursorFor(DateTime.utc(2026, 11, 24, 9), asked),

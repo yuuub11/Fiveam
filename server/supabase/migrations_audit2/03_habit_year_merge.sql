@@ -1,9 +1,3 @@
--- Audit 2, run 4 (applied as migration audit2_habit_year_merge).
--- 1. study_os_merge_habit_year: OR-merges the bits of one habit year sent by
---    a device (days that exist only there), returns the merged bits.
--- 2. study_os_set_habit_day: an unmark also deletes the old per-day log row,
---    so an old client cannot bring the day back.
-
 create or replace function public.study_os_merge_habit_year(p_habit_id text, p_year integer, p_bits text)
 returns text language plpgsql set search_path = '' as $$
 declare

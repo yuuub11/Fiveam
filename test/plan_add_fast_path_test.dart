@@ -16,8 +16,6 @@ ScheduleSlotItem _slot(String id, String start, {String title = 'Item'}) =>
       colorHex: '#4F6BFF',
     );
 
-/// Adding a plan item inserts it in order (no full sort) and runs the task
-/// migration only when a task is affected: the results must be the same.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -67,7 +65,6 @@ void main() {
     expect(store.allTasks.any((t) => t.id == 'gym_task'), isTrue);
     await store.addScheduleSlot(_slot('slot_gym_task', '20:00', title: 'Gym'));
     expect(store.allTasks.any((t) => t.id == 'gym_task'), isFalse);
-    // Another day's task with the same title stays.
     await store.addTask(TaskItem(
       id: 'gym_other_day',
       title: 'Gym',

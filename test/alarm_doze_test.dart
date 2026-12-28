@@ -22,7 +22,6 @@ void main() {
 
     final at = DateTime(2099, 1, 1, 7);
     expect(await planAndroidAlarm(at, 5), isTrue);
-    // id, alarmClock, allowWhileIdle, exact, wakeup, time, reboot, ...
     expect((sent!.arguments as List).take(7), [
       5,
       false,

@@ -1,5 +1,3 @@
--- Settings -> Backup -> Delete cloud data: the records go, the account stays.
--- Usage and blocks stay too, so this does not reset the quotas.
 create or replace function public.delete_my_cloud_data()
 returns void language plpgsql security definer set search_path = '' as $$
 declare uid uuid := auth.uid();

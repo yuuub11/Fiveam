@@ -7,8 +7,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:daily_tracker_app/data/services/sync_service.dart';
 
-/// The quota trigger skips a row without an error: the upsert then returns
-/// no row. Such records must stay unsynced, so they go up later.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -65,8 +63,6 @@ void main() {
     expect(SyncService.syncedInBatch(rows, null), isEmpty);
   });
 
-  // PostgREST answers a single-object request with no row with 406. The
-  // client turns the old wording into null and throws on the new one.
   for (final details in [
     'Results contain 0 rows',
     'The result contains 0 rows',
@@ -94,7 +90,6 @@ void main() {
       await s.pushForTest('subject', 's1', data);
       await pumpEventQueue();
       expect(s.needsPushForTest('subject:s1', data), isTrue);
-      // The quota was asked after the skip.
       expect(
         calls.any((c) => c.contains('/rpc/study_os_quota_status')),
         isTrue,

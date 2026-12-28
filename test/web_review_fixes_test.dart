@@ -55,18 +55,15 @@ void main() {
       expect(find.text('APP'), findsNothing);
       expect(find.byType(SignInScreen), findsOneWidget);
 
-      // A cancelled sign-in shows no error and keeps the screen.
       await tester.tap(find.text('Увійти через Google'));
       await tester.pumpAndSettle();
       expect(find.byType(SignInScreen), findsOneWidget);
 
-      // The session comes (web: after the OAuth redirect).
       signedIn = true;
       changes.add(null);
       await tester.pumpAndSettle();
       expect(find.text('APP'), findsOneWidget);
 
-      // Sign-out brings the screen back.
       signedIn = false;
       changes.add(null);
       await tester.pumpAndSettle();
@@ -104,12 +101,10 @@ void main() {
         .toList();
     expect(boxes, isNotEmpty);
     for (final d in boxes) {
-      // No glow ring outside the edge.
       expect(d.boxShadow, isNull);
     }
     expect(tester.getTopLeft(find.text('Системна')).dx,
         lessThan(tester.getTopLeft(find.text('Графіт')).dx));
-    // The text size is a slider with the stored steps.
     expect(find.byType(Slider), findsOneWidget);
   });
 

@@ -1,8 +1,3 @@
--- Fiveam cloud sync schema (Supabase / Postgres).
--- Run once in the Supabase SQL editor of a new project.
--- Every row belongs to one signed-in user (sync_user_id = auth.uid()).
-
--- ── Tables ──────────────────────────────────────────────────────────────
 create table if not exists public.study_os_tasks (
   id text not null,
   sync_user_id text not null,
@@ -43,7 +38,6 @@ create table if not exists public.study_os_habit_logs (
     check (octet_length(data::text) <= 8192 and length(id) <= 260)
 );
 
--- KPI tasks (Tasks tab).
 create table if not exists public.study_os_subject_tasks (
   id text not null,
   sync_user_id text not null,
@@ -54,7 +48,6 @@ create table if not exists public.study_os_subject_tasks (
     check (octet_length(data::text) <= 32768 and length(id) <= 200)
 );
 
--- Settings and focus history (one JSON value per key).
 create table if not exists public.study_os_kv (
   sync_user_id text not null,
   key text not null,
@@ -65,7 +58,6 @@ create table if not exists public.study_os_kv (
     check (octet_length(value::text) <= 262144 and length(key) <= 100)
 );
 
--- Delete markers: a record deleted on one device does not come back.
 create table if not exists public.study_os_deleted (
   sync_user_id text not null,
   kind text not null check (kind in ('task', 'slot', 'habit', 'log', 'subject')),
@@ -75,15 +67,12 @@ create table if not exists public.study_os_deleted (
   constraint study_os_deleted_size check (length(id) <= 260)
 );
 
--- Per-user lookups use the (sync_user_id, updated_at) indexes made below.
--- The old single-column (sync_user_id) indexes were the same prefix.
 drop index if exists public.idx_study_os_tasks_user;
 drop index if exists public.idx_study_os_slots_user;
 drop index if exists public.idx_study_os_habits_user;
 drop index if exists public.idx_study_os_habit_logs_user;
 drop index if exists public.idx_study_os_subject_tasks_user;
 
--- ── Access: only the owner, only when signed in ─────────────────────────
 do $$
 declare t text;
 begin
@@ -101,7 +90,6 @@ begin
   end loop;
 end $$;
 
--- ── In-app account deletion (Google Play requirement) ──────────────────
 create or replace function public.delete_my_account()
 returns void language plpgsql security definer set search_path = '' as $$
 declare uid uuid := auth.uid();
@@ -119,9 +107,6 @@ end $$;
 revoke all on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
 
--- ── Realtime (live sync between devices) ───────────────────────────────
--- One table at a time and an existing entry is skipped: the script can be
--- run again on a project that has them.
 do $$
 declare t text;
 begin
@@ -135,9 +120,6 @@ begin
   end loop;
 end $$;
 
--- ── Server-side change time (incremental pulls) ────────────────────────
--- Clients pull only rows changed since their last pull, so the change
--- time must come from one clock: the server's.
 create or replace function public.study_os_touch_updated_at()
 returns trigger language plpgsql set search_path = '' as $$
 begin
@@ -168,13 +150,10 @@ begin
   end loop;
 end $$;
 
--- Settings and Deep Work: the server clock decides which copy is newer.
 drop trigger if exists touch_updated_at on public.study_os_kv;
 create trigger touch_updated_at before insert or update on public.study_os_kv
   for each row execute function public.study_os_touch_updated_at();
 
--- A deleted habit takes its day logs ("<habitId>_<YYYY-MM-DD>") with it, so
--- they are not downloaded again by a new device. Runs as the caller (RLS).
 create or replace function public.study_os_delete_habit_logs()
 returns trigger language plpgsql set search_path = '' as $$
 begin
@@ -195,13 +174,6 @@ create trigger touch_deleted_at before insert or update on public.study_os_delet
 create index if not exists idx_study_os_deleted_user_deleted
   on public.study_os_deleted (sync_user_id, deleted_at);
 
--- Audit 2, run 3: habit days as year bits, a monthly archive, clean-up.
--- Additive: no existing table or row changes. The jobs that move rows
--- (pack old habit days, archive old tasks) exist here but are scheduled
--- only after the app reads year rows and the archive (run 4).
-
--- ── Read a data value stored as an object or as JSON text ──────────────
--- Older app versions send "data" as a JSON string; newer ones as an object.
 create or replace function public.study_os_obj(d jsonb)
 returns jsonb language plpgsql immutable set search_path = '' as $$
 begin
@@ -214,10 +186,6 @@ exception when others then
 end $$;
 revoke all on function public.study_os_obj(jsonb) from public, anon;
 
--- ── Habit days: one row per user, habit and year ───────────────────────
--- id = "<habitId>_y<year>", data = {"habit_id", "year", "bits"}; bits is
--- base64 of 46 bytes, bit n = day n + 1 of the year, lowest bit first
--- (get_bit / set_bit order; the app: lib/core/utils/year_bits.dart).
 create table if not exists public.study_os_habit_years (
   id text not null,
   sync_user_id text not null,
@@ -227,10 +195,9 @@ create table if not exists public.study_os_habit_years (
   constraint study_os_habit_years_size
     check (octet_length(data::text) <= 1024 and length(id) <= 220)
 );
+comment on table public.study_os_habit_years is
+  'id: <habitId>_y<year>. data.bits: base64 of 46 bytes, bit n is day n + 1 of the year, lowest bit first.';
 
--- ── Archive: one row per user, kind and month ──────────────────────────
--- id = "<kind>_<YYYY-MM>", data = {"kind", "month", "items": [...]}.
--- Postgres compresses large values itself (TOAST).
 create table if not exists public.study_os_archive (
   id text not null,
   sync_user_id text not null,
@@ -265,7 +232,6 @@ begin
   end loop;
 end $$;
 
--- ── Safe date parser & 512 KB archive chunking ─────────────────────────
 create or replace function public.study_os_try_date(p_text text)
 returns date language plpgsql immutable set search_path = '' as $$
 begin
@@ -293,7 +259,6 @@ declare
   add_bytes int := octet_length(p_items::text);
   part int := 1;
 begin
-  -- Remove existing copies of these item ids from all parts for this month.
   update public.study_os_archive a
      set data = jsonb_set(a.data, '{items}', (
        select coalesce(jsonb_agg(e order by e->>p_order), '[]'::jsonb)
@@ -336,8 +301,6 @@ begin
 end $$;
 revoke all on function public.study_os_upsert_archive_chunk(text, text, text, jsonb, text) from public, anon, authenticated;
 
--- ── Server job: habit days older than a year → year bits ───────────────
--- Runs as the owner (cron). Returns how many day rows were packed.
 create or replace function public.study_os_pack_old_habit_days()
 returns integer language plpgsql security definer set search_path = '' as $$
 declare
@@ -388,9 +351,6 @@ begin
 end $$;
 revoke all on function public.study_os_pack_old_habit_days() from public, anon, authenticated;
 
--- ── Server job: tasks of days before yesterday → monthly archive ───────
--- A task moves at 03:00 UTC (05:00 Kyiv) once its logical day is two days
--- old, so the user can still tick yesterday's tasks. Returns how many moved.
 create or replace function public.study_os_archive_old_tasks()
 returns integer language plpgsql security definer set search_path = '' as $$
 declare
@@ -422,7 +382,6 @@ begin
 end $$;
 revoke all on function public.study_os_archive_old_tasks() from public, anon, authenticated;
 
--- ── Server job: delete markers older than 400 days ─────────────────────
 create or replace function public.study_os_prune_deleted()
 returns integer language plpgsql security definer set search_path = '' as $$
 declare n int;
@@ -438,7 +397,6 @@ begin
 end $$;
 revoke all on function public.study_os_prune_deleted() from public, anon, authenticated;
 
--- ── A deleted habit takes its year rows too ────────────────────────────
 create or replace function public.study_os_delete_habit_logs()
 returns trigger language plpgsql set search_path = '' as $$
 begin
@@ -453,7 +411,6 @@ begin
 end $$;
 revoke all on function public.study_os_delete_habit_logs() from public, anon, authenticated;
 
--- ── Account deletion covers the new tables ─────────────────────────────
 create or replace function public.delete_my_account()
 returns void language plpgsql security definer set search_path = '' as $$
 declare uid uuid := auth.uid();
@@ -475,8 +432,6 @@ end $$;
 revoke all on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
 
--- The records go, the account stays. Usage and blocks stay too, so this
--- does not reset the quotas.
 create or replace function public.delete_my_cloud_data()
 returns void language plpgsql security definer set search_path = '' as $$
 declare uid uuid := auth.uid();
@@ -495,20 +450,11 @@ end $$;
 revoke all on function public.delete_my_cloud_data() from public, anon;
 grant execute on function public.delete_my_cloud_data() to authenticated;
 
--- ── Daily jobs (pg_cron) ───────────────────────────────────────────────
--- Delete markers older than 400 days go every day at 03:10 UTC. All other
--- jobs are at the end of this file.
 create extension if not exists pg_cron with schema pg_catalog;
 grant usage on schema cron to postgres;
 select cron.unschedule(jobid) from cron.job where jobname = 'study_os_prune_deleted';
 select cron.schedule('study_os_prune_deleted', '10 3 * * *',
   $$select public.study_os_prune_deleted()$$);
-
--- Audit 2, run 4 (applied as migration audit2_habit_year_merge).
--- 1. study_os_merge_habit_year: OR-merges the bits of one habit year sent by
---    a device (days that exist only there), returns the merged bits.
--- 2. study_os_set_habit_day: an unmark also deletes the old per-day log row,
---    so an old client cannot bring the day back.
 
 create or replace function public.study_os_merge_habit_year(p_habit_id text, p_year integer, p_bits text)
 returns text language plpgsql set search_path = '' as $$
@@ -584,24 +530,6 @@ end $$;
 revoke all on function public.study_os_set_habit_day(text, date, boolean) from public, anon;
 grant execute on function public.study_os_set_habit_day(text, date, boolean) to authenticated;
 
--- Audit 3, session 2 (applied as migration audit3_quotas).
--- Sign-up is open to anyone with a Google account, so the server limits
--- what one account (and one network) can store:
--- 1. 20 MB of synced data per account (the archive, made by the server, is
---    not counted).
--- 2. 200 KB of new data per account per day (the first day may upload up
---    to the whole 20 MB: an existing phone syncs everything at once).
--- 3. When the database passes 400 MB, accounts younger than 7 days or with
---    more than 10 MB stop growing; the rest keep working.
--- 4. An account that hits a limit 3 times in one day is blocked and listed
---    in study_os_blocked. A network that creates 20+ accounts in an hour
---    is blocked from creating more (before-user-created hook).
--- 5. A deleted account cannot write with a token it still holds.
--- A write over a limit is skipped (the row is not stored), the request does
--- not fail: one bad row must not stop the rest. The app asks
--- study_os_quota_status() and tells the user.
-
--- ── Settings ───────────────────────────────────────────────────────────
 create table if not exists public.study_os_limits (
   key text primary key,
   value bigint not null
@@ -625,7 +553,6 @@ returns bigint language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function public.study_os_limit(text) from public, anon, authenticated;
 
--- ── Usage per account ──────────────────────────────────────────────────
 create table if not exists public.study_os_usage (
   sync_user_id text primary key,
   bytes bigint not null default 0,
@@ -638,15 +565,10 @@ create table if not exists public.study_os_usage (
   blocked boolean not null default false,
   updated_at timestamptz not null default now()
 );
--- When the last strike was counted: one sync can skip hundreds of rows,
--- and that is one limit hit, not hundreds.
 alter table public.study_os_usage add column if not exists strike_at timestamptz;
 alter table public.study_os_usage enable row level security;
 revoke all on public.study_os_usage from anon, authenticated;
 
--- ── Blocked accounts and networks (for the owner, in Table Editor) ─────
--- To unblock: delete the row (and, for an account, set blocked = false in
--- study_os_usage). The IP is erased after 30 days.
 create table if not exists public.study_os_blocked (
   id bigserial primary key,
   sync_user_id text,
@@ -659,8 +581,9 @@ create table if not exists public.study_os_blocked (
 create index if not exists study_os_blocked_user on public.study_os_blocked (sync_user_id);
 alter table public.study_os_blocked enable row level security;
 revoke all on public.study_os_blocked from anon, authenticated;
+comment on table public.study_os_blocked is
+  'To unblock: delete the row and, for an account, set blocked = false in study_os_usage.';
 
--- ── Sign-ups per network ───────────────────────────────────────────────
 create table if not exists public.study_os_signups (
   ip inet not null,
   at timestamptz not null default now()
@@ -669,7 +592,6 @@ create index if not exists study_os_signups_ip_at on public.study_os_signups (ip
 alter table public.study_os_signups enable row level security;
 revoke all on public.study_os_signups from anon, authenticated;
 
--- ── The quota trigger ──────────────────────────────────────────────────
 create or replace function public.study_os_quota()
 returns trigger language plpgsql security definer set search_path = '' as $$
 declare
@@ -712,22 +634,17 @@ begin
 
   insert into public.study_os_usage (sync_user_id) values (uid)
   on conflict (sync_user_id) do nothing;
-  -- One write per account at a time: two inserts can no longer both pass
-  -- a limit (the row count check below runs after this lock too).
   select * into u from public.study_os_usage where sync_user_id = uid for update;
   if u.day <> current_date then
     u.day := current_date;
     u.day_bytes := 0;
   end if;
 
-  -- Limits apply to a signed-in user's growing write. Server jobs (no
-  -- user) and writes that shrink or delete are not limited.
   if me is not null and delta > 0 then
     select created_at, email into made, mail from auth.users where id = me;
     if not found then
       raise exception 'account deleted' using errcode = '42501';
     end if;
-    -- Auto-unblock if limits were raised and account is now under limits.
     if u.blocked and u.bytes + delta <= public.study_os_limit('account_bytes')
        and (u.first_day = current_date or u.day_bytes + delta <= public.study_os_limit('day_bytes')) then
       u.blocked := false;
@@ -748,9 +665,6 @@ begin
     end if;
 
     if reason is not null then
-      -- Strikes count only the user's own limits, not a full database.
-      -- At most one strike per 10 minutes: a batch of skipped rows (and
-      -- the app's retries right after it) counts as one hit.
       if reason in ('account_bytes', 'day_bytes')
          and (u.strike_at is null or u.strike_at < now() - interval '10 minutes') then
         if u.strike_day is distinct from current_date then
@@ -784,7 +698,6 @@ begin
 end $$;
 revoke all on function public.study_os_quota() from public, anon, authenticated;
 
--- "a_quota" runs before "row_limit" (triggers fire by name).
 do $$
 declare t text;
 begin
@@ -800,13 +713,11 @@ begin
   drop trigger if exists a_quota on public.study_os_deleted;
 end $$;
 
--- The archive is written by the server job only: clients read it.
 drop policy if exists "own rows" on public.study_os_archive;
 create policy "own rows read" on public.study_os_archive
   for select to authenticated
   using (sync_user_id = (select auth.uid())::text);
 
--- Usage of the data stored before this migration.
 insert into public.study_os_usage (sync_user_id, bytes, first_day)
 select sync_user_id, sum(b), current_date from (
   select sync_user_id, octet_length(to_jsonb(x)::text) b from public.study_os_tasks x
@@ -819,7 +730,6 @@ select sync_user_id, sum(b), current_date from (
 ) s group by sync_user_id
 on conflict (sync_user_id) do update set bytes = excluded.bytes;
 
--- ── What the app shows ─────────────────────────────────────────────────
 create or replace function public.study_os_quota_status()
 returns jsonb language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
@@ -835,7 +745,6 @@ $$;
 revoke all on function public.study_os_quota_status() from public, anon;
 grant execute on function public.study_os_quota_status() to authenticated;
 
--- ── Sign-ups per network (Auth → Hooks → Before User Created) ──────────
 create or replace function public.study_os_before_user_created(event jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
@@ -878,14 +787,12 @@ create policy "auth admin" on public.study_os_blocked to supabase_auth_admin usi
 drop policy if exists "auth admin" on public.study_os_limits;
 create policy "auth admin" on public.study_os_limits for select to supabase_auth_admin using (true);
 
--- ── Jobs ───────────────────────────────────────────────────────────────
 create or replace function public.study_os_check_db_size()
 returns void language sql security definer set search_path = '' as $$
   update public.study_os_limits
      set value = (pg_database_size(current_database())
                   > public.study_os_limit('db_guard_bytes'))::int
    where key = 'db_full';
-  -- IPs are personal data: kept 30 days; sign-up log 2 days.
   update public.study_os_blocked set ip = null
    where ip is not null and blocked_at < now() - interval '30 days';
   delete from public.study_os_signups where at < now() - interval '2 days';
@@ -930,23 +837,6 @@ revoke all on function public.study_os_recalc_usage() from public, anon, authent
 select cron.unschedule(jobid) from cron.job where jobname = 'study_os_recalc_usage';
 select cron.schedule('study_os_recalc_usage', '0 4 * * 0', $$select public.study_os_recalc_usage()$$);
 
--- ══ migrations_audit2/05_app_release.sql ══════════════════════════════
--- Longevity plan, session 1: the newest release per platform.
--- The app reads one row (its platform) at most once a day and shows an
--- "update available" dialog. Nothing here is secret: anyone may read it,
--- also without signing in. Only the owner changes it (dashboard / service
--- key): there is no insert, update or delete policy.
---
--- Columns:
---   platform     'android', 'windows-x64', 'windows-arm64' or 'web'
---   latest       version name shown to the user, for example '1.2.0'
---   latest_build build number of that version (pubspec "+N")
---   min_build    builds below this must update before they sync again
---                (0 = every build may sync)
---   url          what the Update button opens (a direct file link); the
---                link lives here, so it can move without a new app version
---   notes_uk / notes_en  one or two lines about the release (optional)
-
 create table if not exists public.app_release (
   platform text primary key
     check (platform in ('android', 'windows-x64', 'windows-arm64', 'web')),
@@ -961,6 +851,10 @@ create table if not exists public.app_release (
 );
 
 alter table public.app_release enable row level security;
+comment on column public.app_release.min_build is
+  'Builds below this number must update before they sync again. 0: every build may sync.';
+comment on column public.app_release.url is
+  'What the Update button opens. While it is empty, Android and Windows show no dialog.';
 
 drop policy if exists "read releases" on public.app_release;
 create policy "read releases" on public.app_release
@@ -969,10 +863,6 @@ create policy "read releases" on public.app_release
 grant select on public.app_release to anon, authenticated;
 revoke insert, update, delete on public.app_release from anon, authenticated;
 
--- Starting rows: the current release, nobody is forced to update.
--- url stays empty until the download place is chosen (public GitHub repo
--- or Cloudflare): with an empty url Android and Windows do not show the
--- dialog. The web row needs no url: Update reloads the page.
 insert into public.app_release (platform, latest, latest_build, min_build, url)
 values
   ('android', '1.0.0', 1, 0, ''),
@@ -981,26 +871,6 @@ values
   ('web', '1.0.0', 1, 0, '')
 on conflict (platform) do nothing;
 
--- ══ migrations_audit2/06_archive_slots.sql (applied 2026-12-08 as longevity_06_archive_slots; job not scheduled) ══
--- Longevity plan, session 4: old plan items go to the monthly archive.
---
--- Why: plan items (study_os_slots) are never deleted, and they count to
--- the account limit (04_quotas.sql). One row is ~460 bytes, so 6 items
--- a day filled the first limit (1 MB) in about a year; then sync stops ("cloud full").
--- The archive (study_os_archive) does not count. Tasks already move there
--- (study_os_archive_old_tasks); this does the same for plan items.
---
--- Clients: they ignore DELETE events of the live tables (deletes made by
--- the user come as markers in study_os_deleted), so a moved row stays on
--- every device. A new device reads the archive (SyncService.pullArchive;
--- slot months are read from app build with this change on).
-
--- ── Server job: plan items of days before yesterday → monthly archive ──
--- The same rule and row form as study_os_archive_old_tasks: id
--- "slot_<YYYY-MM>", data {"kind": "slot", "month", "items": [...]}. Plan
--- items store their day as "logicalDate" (camelCase). One user's month
--- that fails (for example over the 1 MB archive row limit) is skipped and
--- stays in the live table; the other users still move.
 create or replace function public.study_os_archive_old_slots()
 returns integer language plpgsql security definer set search_path = '' as $$
 declare
@@ -1087,11 +957,7 @@ create trigger unarchive_deleted after insert on public.study_os_deleted
 create index if not exists idx_study_os_archive_items_gin
   on public.study_os_archive using gin ((data->'items') jsonb_path_ops);
 
--- ── Schedule ───────────────────────────────────────────────────────────
--- After the task job (03:05 UTC): see the end of this file.
 
-
--- ── Batch RPCs & Sync Digest (from 08_longevity_10y_v2) ───────────────
 create or replace function public.study_os_set_habit_days(p_ops jsonb)
 returns integer language plpgsql set search_path = '' as $$
 declare
@@ -1182,7 +1048,6 @@ end $$;
 revoke all on function public.study_os_sync_digest() from public, anon;
 grant execute on function public.study_os_sync_digest() to authenticated;
 
--- ── Perf Audit: Statement-level row_limit, fixed quota, KV index, PK ──
 create index if not exists idx_study_os_kv_user_updated
   on public.study_os_kv (sync_user_id, updated_at);
 
@@ -1275,7 +1140,6 @@ begin
   else
     uid := new.sync_user_id;
   end if;
-  -- Reject cross-user writes before any existence check or quota mutation.
   if me is not null and uid is distinct from me::text then
     raise exception 'forbidden' using errcode = '42501';
   end if;
@@ -1302,7 +1166,6 @@ begin
     u.day := current_date;
     u.day_bytes := 0;
   end if;
-  -- Reject deleted accounts for all authenticated writes/deletes, not only delta > 0.
   if me is not null then
     select created_at, email into made, mail from auth.users where id = me;
     if not found then raise exception 'account deleted' using errcode = '42501'; end if;
@@ -1366,9 +1229,6 @@ begin
 end $$;
 revoke all on function public.study_os_quota() from public, anon, authenticated;
 
--- ── Archive and clean-up jobs ──────────────────────────────────────────
--- The same names and times as on the server: cron.schedule replaces a job
--- that has the name already.
 select cron.schedule('study_os_pack_old_habit_days', '0 3 * * *',
   $$select public.study_os_pack_old_habit_days()$$);
 select cron.schedule('study_os_archive_old_tasks', '5 3 * * *',

@@ -313,7 +313,9 @@ void main() {
         audio
             ? await s.transcribeAudio(utf8.encode('x' * 100))
             : await s.parseSpeechToSchedule('завтра о 10 зарядка');
-      } catch (_) {}
+      } catch (_) {
+        return n;
+      }
       return n;
     }
 

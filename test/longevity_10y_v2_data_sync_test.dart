@@ -265,7 +265,6 @@ void main() {
     };
 
     expect(sync.needsPullFromDigest(null, 'tasks', 'task'), isTrue);
-    // No cursor yet: an empty table is not read, an unknown one is.
     expect(sync.needsPullFromDigest({'kv': null}, 'kv', 'none'), isFalse);
     expect(sync.needsPullFromDigest({}, 'kv', 'none'), isTrue);
     expect(sync.needsPullFromDigest(digest, 'tasks', 'task'), isFalse);

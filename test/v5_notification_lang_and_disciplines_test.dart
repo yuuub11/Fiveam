@@ -17,24 +17,19 @@ void main() {
       final settingsService = SettingsService();
       var current = await settingsService.getSettings();
 
-      // A fresh install follows the interface language ('ui' -> 'uk' here).
       expect(current.notificationLanguage, equals('ui'));
       expect(current.resolvedNotificationLanguage, equals('uk'));
 
-      // Switch to English
       await settingsService.saveSettings(current.copyWith(notificationLanguage: 'en'));
       current = await settingsService.getSettings();
       expect(current.notificationLanguage, equals('en'));
 
-      // Switch back to Ukrainian
       await settingsService.saveSettings(current.copyWith(notificationLanguage: 'uk'));
       current = await settingsService.getSettings();
       expect(current.notificationLanguage, equals('uk'));
     });
 
     test('notification language follows the saved setting', () async {
-      // Checks the real rule (resolvedNotificationLanguage), not test-local
-      // copies of the notification texts.
       final settingsService = SettingsService();
       var current = await settingsService.getSettings();
 
@@ -48,7 +43,6 @@ void main() {
       current = await settingsService.getSettings();
       expect(current.resolvedNotificationLanguage, 'en');
 
-      // 'ui': the app language decides.
       await settingsService.saveSettings(
           current.copyWith(notificationLanguage: 'ui', language: 'en'));
       current = await settingsService.getSettings();
@@ -69,7 +63,6 @@ void main() {
       final kpiService = KpiScheduleService();
       final subjects = await kpiService.getDistinctSubjects();
 
-      // Must not contain unprompted algorithm disciplines
       for (final s in subjects) {
         expect(s.toLowerCase().contains('алгоритми'), isFalse,
             reason: 'Distinct subjects should not contain unprompted algorithms');
@@ -79,7 +72,6 @@ void main() {
     test('SubjectTasksService purges nonexistent algorithms and supports custom subjects', () async {
       final tasksService = SubjectTasksService();
 
-      // Add a task with custom subject from "Інше"
       final customTask = SubjectTask(
         id: 'task_custom_1',
         subjectName: 'Філософія',

@@ -8,8 +8,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// The plan's task list builds its cards in steps (not hundreds at once),
-/// and scrolling down shows the rest.
 void main() {
   testWidgets('a long task list grows while scrolling', (t) async {
     SharedPreferences.setMockInitialValues({});
@@ -51,7 +49,6 @@ void main() {
     expect(first, greaterThan(0));
     expect(first, lessThan(70), reason: 'not every card is built at once');
 
-    // Scroll to the end a few times: every task gets built.
     for (var i = 0; i < 30 && built() < 70; i++) {
       await t.drag(find.byType(Scrollable).first, const Offset(0, -3000));
       await frames(3);

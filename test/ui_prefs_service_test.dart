@@ -42,7 +42,7 @@ void main() {
     await ui.setShowMonthlyGoal(false);
     await ui.setNotify(NotifyKind.weeklyGoal, false);
 
-    await ui.init(); // reads the saved values again
+    await ui.init();
     expect(ui.preset, 'custom');
     expect(ui.modeFor(CompleteSection.kpiTasks), CompleteMode.tap);
     expect(ui.showMonthlyGoal, isFalse);
@@ -64,12 +64,12 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final ui = UiPrefsService();
     await ui.init();
-    final nov2026 = DateTime(2026, 11, 1); // a Sunday
+    final nov2026 = DateTime(2026, 11, 1);
     expect(ui.weekLead(nov2026), 6);
     expect(ui.weekOrder.first, 0);
     await ui.setWeekStartsSunday(true);
     expect(ui.weekLead(nov2026), 0);
-    expect(ui.weekLead(DateTime(2026, 12, 1)), 2); // a Tuesday
+    expect(ui.weekLead(DateTime(2026, 12, 1)), 2);
     expect(ui.weekOrder.first, 6);
   });
 
@@ -79,7 +79,7 @@ void main() {
     await ui.init();
     await ui.setTabOrder([2, 0, 1, 3, 4]);
     await ui.setTabHidden(3, true);
-    await ui.setTabHidden(0, true); // ignored
+    await ui.setTabHidden(0, true);
     expect(ui.visibleTabs, [2, 0, 1, 4]);
     await ui.init();
     expect(ui.visibleTabs, [2, 0, 1, 4]);

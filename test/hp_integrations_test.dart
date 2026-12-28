@@ -75,15 +75,12 @@ void main() {
     final kpi = KpiScheduleService();
     kpi.debugSetApiWeek(null, DateTime(2026, 12, 7));
 
-    // First call fails with 500 and sets _failedAt.
     await kpi.fetchCurrentWeekNumber(forceRefresh: true);
     expect(calls, 1);
 
-    // Without forceRefresh, backoff blocks the network call.
     await kpi.fetchCurrentWeekNumber(forceRefresh: false);
     expect(calls, 1);
 
-    // With forceRefresh: true, backoff is bypassed and the new week is fetched.
     final week = await kpi.fetchCurrentWeekNumber(forceRefresh: true);
     expect(calls, 2);
     expect(week, 2);
@@ -98,12 +95,10 @@ void main() {
     final links1 = await kpi.getZoomLinks();
     expect(links1['Математика'], 'https://zoom.us/j/123');
 
-    // Mutating returned map must not corrupt cached map.
     links1['Математика'] = 'https://evil.example';
     final links2 = await kpi.getZoomLinks();
     expect(links2['Математика'], 'https://zoom.us/j/123');
 
-    // External prefs change invalidates memoized raw string.
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
       KpiScheduleService.zoomLinksKey,
@@ -112,7 +107,6 @@ void main() {
     final links3 = await kpi.getZoomLinks();
     expect(links3, {'Фізика': 'https://zoom.us/j/456'});
 
-    // Custom lessons memoization & defensive copy.
     await kpi.addCustomLesson(KpiLesson(
       id: 'c1',
       name: 'Фізика',

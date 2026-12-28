@@ -4,16 +4,15 @@ import 'dart:io';
 import 'package:daily_tracker_app/core/utils/logical_date_helper.dart';
 import 'package:daily_tracker_app/data/services/gemini_voice_service.dart';
 
-/// One expected item of a case.
 class Want {
   final String type;
-  final String? time; // "HH:MM"; null = no time (habit: not checked)
+  final String? time;
   final bool checkTime;
-  final int? day; // days from today; null = not checked
-  final int? deadline; // deadline day from today
+  final int? day;
+  final int? deadline;
   final String? title;
-  final int? perWeek; // habit: times a week
-  final List<int>? days; // habit: 1 = Mon .. 7 = Sun
+  final int? perWeek;
+  final List<int>? days;
   Want.fromJson(Map<String, dynamic> j)
     : type = j['type'] as String,
       time = j['time'] as String?,
@@ -31,7 +30,6 @@ class EvalCase {
   EvalCase(this.text, this.items);
 }
 
-/// The phrase set and its fixed "now".
 ({DateTime now, List<EvalCase> cases}) loadCases([
   String path = 'test/voice_eval/cases.json',
 ]) {
@@ -55,13 +53,11 @@ String _hhmm(DateTime t) =>
 
 int _offset(DateTime now, DateTime d) {
   final today = LogicalDateHelper.getLogicalDate(now);
-  // Calendar days: a clock change night has 23 hours.
   return LogicalDateHelper.daysBetween(today, DateTime(d.year, d.month, d.day));
 }
 
 bool _fits(Want w, GeminiParsedItem g, DateTime now) {
   if (g.type != w.type) return false;
-  // No number said: the app makes a daily habit.
   if (w.perWeek != null && (g.timesPerWeek ?? 7) != w.perWeek) return false;
   if (w.days != null && '${g.repeatDays}' != '${w.days}') return false;
   if (w.deadline != null) {
@@ -74,7 +70,6 @@ bool _fits(Want w, GeminiParsedItem g, DateTime now) {
   }
   if (w.day != null) {
     final d = DateTime.tryParse(g.logicalDate);
-    // A dated task of the local parser keeps its day as the deadline.
     final onDay = d != null && _offset(now, d) == w.day;
     final byDeadline =
         w.type == 'task' &&
@@ -88,7 +83,6 @@ bool _fits(Want w, GeminiParsedItem g, DateTime now) {
   return true;
 }
 
-/// Null when [got] matches [want]; else why not.
 String? mismatch(List<Want> want, List<GeminiParsedItem> got, DateTime now) {
   if (got.length != want.length) {
     return 'count ${got.length} != ${want.length}';
@@ -111,7 +105,6 @@ String describe(GeminiParsedItem g) =>
     '${g.deadline == null ? '' : ' dl ${g.deadline!.toIso8601String()}'}'
     '${g.type == 'habit' ? ' days ${g.repeatDays} x${g.timesPerWeek}' : ''}';
 
-/// A correct model answer for [w] in the schema's JSON shape.
 Map<String, dynamic> idealAnswer(Want w, DateTime now) {
   final today = LogicalDateHelper.getLogicalDate(now);
   String day(int d) =>
@@ -123,7 +116,6 @@ Map<String, dynamic> idealAnswer(Want w, DateTime now) {
     'description': null,
     'logical_date': date,
     'scheduled_time': w.time != null && w.type != 'habit'
-        // Before 05:00 is the night after the logical day.
         ? '${w.time!.compareTo('05:00') < 0 ? day((w.day ?? 0) + 1) : date}T${w.time}:00'
         : null,
     'duration_minutes': null,

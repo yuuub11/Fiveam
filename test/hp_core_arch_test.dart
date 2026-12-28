@@ -67,7 +67,7 @@ void main() {
         <String, dynamic>{'id': 'a', 'habit_id': 'h1', 'logical_date': '2026-12-10'},
         mapDynamic,
         'not_a_map',
-        <String, dynamic>{'id': 123}, // throws in HabitLog.fromMap
+        <String, dynamic>{'id': 123},
       ];
 
       final logs = decodeEach(input, HabitLog.fromMap, onSkip: skips.add);
@@ -100,7 +100,6 @@ void main() {
       }
       expect(ErrorLog.entries.length, ErrorLog.maxEntries);
 
-      // Same error type + frame deduplicates to top.
       ErrorLog.record(StateError('dup'), StackTrace.fromString('package:daily_tracker_app/main.dart:1'));
       expect(ErrorLog.entries.length, ErrorLog.maxEntries);
       expect(ErrorLog.entries.first, contains('StateError at lib/main.dart:1'));

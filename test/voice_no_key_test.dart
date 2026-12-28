@@ -10,7 +10,6 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-// No AI key: the sheet says what a key gives and links to Settings → AI.
 void main() {
   Future<void> setKey(WidgetTester t, String key) => t.runAsync(() async {
         await SettingsService().getSettings();

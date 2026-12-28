@@ -17,8 +17,6 @@ void main() {
   test('KPI task reminder ids stay in their own range', () {
     for (final id in ['a', 'voice_kpi_1', 'task-42', 'Лаба 3']) {
       final r = SubjectTasksService.deadlineReminderId(id);
-      // The wide KPI range (stable_hash.dart): apart from plan items,
-      // plan-task deadlines, goals and habits.
       expect(r, inInclusiveRange(1400000000, 1699999999));
       expect(SubjectTasksService.legacyDeadlineReminderId(id),
           inInclusiveRange(800000, 889999));

@@ -49,8 +49,6 @@ void main() {
     });
 
     test('new plan items get alarm ids below the reserved ranges', () {
-      // The wide plan range (audit 2026-12-04) ends before the deadline
-      // ranges start.
       for (var i = 0; i < 10000; i++) {
         final id = slotAlarmId('slot_$i');
         expect(id,
@@ -64,8 +62,8 @@ void main() {
   group('cloud settings merge', () {
     test('a field removed on one side stays removed (no null)', () {
       final base = {'ui': {'a': 1, 'b': 2}};
-      final local = {'ui': {'a': 1}}; // b reset here
-      final remote = {'ui': {'a': 1, 'b': 2, 'c': 3}}; // c added there
+      final local = {'ui': {'a': 1}};
+      final remote = {'ui': {'a': 1, 'b': 2, 'c': 3}};
       final m = CloudKvService.merge3ForTest(base, local, remote) as Map;
       final ui = m['ui'] as Map;
       expect(ui.containsKey('b'), isFalse);
@@ -111,7 +109,6 @@ void main() {
           colorHex: '#4F6BFF',
           iconCodePoint: 0xe58b);
       SharedPreferences.setMockInitialValues({
-        // Restored data, no clean_slate_habits_reset_v4 flag.
         'app_user_habits_v3': jsonEncode([habit.toMap()]),
       });
       await HabitsStorageService().reloadFromStorage();
@@ -122,11 +119,11 @@ void main() {
   group('personalization', () {
     test('a value of the wrong type does not break init()', () async {
       SharedPreferences.setMockInitialValues({
-        'ui_quiet_on_v1': 'true', // a string where a bool is expected
+        'ui_quiet_on_v1': 'true',
         'ui_day_goal_pct_v1': '80',
       });
       await UiPrefsService().init();
-      expect(UiPrefsService().quietOn, isFalse); // the default (off)
+      expect(UiPrefsService().quietOn, isFalse);
     });
   });
 }

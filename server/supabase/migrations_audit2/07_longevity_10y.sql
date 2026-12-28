@@ -1,8 +1,3 @@
--- Longevity 10-15+ year hardening migration (run in Supabase SQL Editor).
--- Idempotent: safe to re-run.
-
--- 1. Safe date parser: invalid dates (e.g. '2026-02-30') return null instead
---    of aborting the entire archive/pack cron job for all users.
 create or replace function public.study_os_try_date(p_text text)
 returns date language plpgsql immutable set search_path = '' as $$
 begin
@@ -15,8 +10,6 @@ exception when others then
 end $$;
 revoke all on function public.study_os_try_date(text) from public, anon, authenticated;
 
--- 2. Fix study_os_quota() BEFORE INSERT phantom bytes on upsert / ON CONFLICT
---    and exclude study_os_deleted from quota accounting.
 create or replace function public.study_os_quota()
 returns trigger language plpgsql security definer set search_path = '' as $$
 declare
@@ -41,7 +34,6 @@ begin
                      tg_table_name)
         into present using r->>'id', new.sync_user_id;
     end if;
-    -- Existing row in an upsert: BEFORE UPDATE accounts for the exact delta.
     if present then
       return new;
     end if;
@@ -118,10 +110,8 @@ begin
 end $$;
 revoke all on function public.study_os_quota() from public, anon, authenticated;
 
--- Delete markers must never consume quota or block deletions.
 drop trigger if exists a_quota on public.study_os_deleted;
 
--- 3. Weekly usage recalculation (heals any historical drift).
 create or replace function public.study_os_recalc_usage()
 returns void language sql security definer set search_path = '' as $$
   with totals as (
@@ -159,7 +149,6 @@ select public.study_os_recalc_usage();
 select cron.unschedule(jobid) from cron.job where jobname = 'study_os_recalc_usage';
 select cron.schedule('study_os_recalc_usage', '0 4 * * 0', $$select public.study_os_recalc_usage()$$);
 
--- 4. Prune deleted markers after 400 days (matches client) + prune pg_cron logs.
 create or replace function public.study_os_prune_deleted()
 returns integer language plpgsql security definer set search_path = '' as $$
 declare n int;
@@ -175,7 +164,6 @@ begin
 end $$;
 revoke all on function public.study_os_prune_deleted() from public, anon, authenticated;
 
--- 5. Archive helper (512 KB chunking) & hardened archive / pack jobs.
 create or replace function public.study_os_upsert_archive_chunk(
   p_user text,
   p_kind text,
@@ -382,7 +370,6 @@ revoke all on function public.study_os_unarchive_deleted() from public, anon, au
 create index if not exists idx_study_os_archive_items_gin
   on public.study_os_archive using gin ((data->'items') jsonb_path_ops);
 
--- 6. study_os_set_habit_day returns boolean so client knows if quota skipped insert.
 drop function if exists public.study_os_set_habit_day(text, date, boolean);
 create or replace function public.study_os_set_habit_day(p_habit_id text, p_day date, p_done boolean)
 returns boolean language plpgsql set search_path = '' as $$
@@ -426,7 +413,6 @@ end $$;
 revoke all on function public.study_os_set_habit_day(text, date, boolean) from public, anon;
 grant execute on function public.study_os_set_habit_day(text, date, boolean) to authenticated;
 
--- 7. delete_my_account clears usage & blocked rows too.
 create or replace function public.delete_my_account()
 returns void language plpgsql security definer set search_path = '' as $$
 declare uid uuid := auth.uid();

@@ -42,7 +42,6 @@ void main() {
     expect(await kpi.fetchSchedule(groupId: '9001', forceRefresh: true),
         isEmpty);
     expect(kpi.scheduleMissing('9001'), isTrue);
-    // The next call is not sent, the state stays.
     await kpi.fetchSchedule(groupId: '9001');
     expect(kpi.scheduleMissing('9001'), isTrue);
 
@@ -59,7 +58,6 @@ void main() {
     answer(200, '[]');
     await kpi.fetchExams(groupId: '9002', forceRefresh: true);
     expect(kpi.examsMissing('9002'), isFalse);
-    // The saved empty list still answers when KPI fails later.
     answer(403);
     await kpi.fetchExams(groupId: '9002', forceRefresh: true);
     expect(kpi.examsMissing('9002'), isFalse);

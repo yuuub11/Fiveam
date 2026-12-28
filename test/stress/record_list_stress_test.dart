@@ -9,9 +9,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'stress_limits.dart';
 
-/// A whole-list save (RecordStore.writeList) of 5 000 records where one
-/// record is removed from the middle, or one is added at the top. Only the
-/// changed rows may be written; the rows after the change keep their place.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 

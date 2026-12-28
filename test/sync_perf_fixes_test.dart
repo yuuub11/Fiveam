@@ -31,7 +31,6 @@ void main() {
       'b': [1, 2, {'z': 1, 'a': null}],
       'a': 'текст',
     };
-    // The old formula, written out: stored hashes must still match.
     var h = 0x811c9dc5;
     for (final c in jsonEncode(canonicalJson(data)).codeUnits) {
       h = fnvMul((h ^ c) & 0xffffffff);
@@ -45,7 +44,6 @@ void main() {
     await sync.deleteTask('t_marked');
     expect(sync.isDeletedForTest('task', 't_marked'), isTrue);
     await sync.pushTasks([_task('t_marked'), _task('t_other')]);
-    // The push removed the marker before pushTasks returned.
     expect(sync.isDeletedForTest('task', 't_marked'), isFalse);
   });
 
@@ -53,8 +51,7 @@ void main() {
       () async {
     final sync = SyncService();
     await sync.deleteTask('t_late');
-    await sync.pushTask(_task('t_late')); // made again here
-    // The 60 s echo window is over: only the re-creation time protects it.
+    await sync.pushTask(_task('t_late'));
     sync.sweepEchoesForTest(DateTime.now().add(const Duration(minutes: 2)));
     final old = DateTime.now().subtract(const Duration(minutes: 5));
     sync.handleRemoteTombstoneForTest({
@@ -102,7 +99,7 @@ void main() {
 
     await svc.addTask(k('k1'));
     await svc.addTask(k('k2'));
-    expect(await stored(), ['k2:T k2', 'k1:T k1']); // new on top
+    expect(await stored(), ['k2:T k2', 'k1:T k1']);
     await svc.updateTask(k('k1').copyWith(title: 'Renamed'));
     expect(await stored(), ['k2:T k2', 'k1:Renamed']);
     await svc.deleteTask('k2');

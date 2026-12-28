@@ -25,16 +25,15 @@ void main() {
 
       expect(score.done, 1825);
       expect(score.possible, 3653);
-      // Only a hang fails here; the time limits are in test/stress.
       expect(sw.elapsedMilliseconds, lessThan(5000));
     });
 
     test('weekly habit respects frequency cap per ISO week', () {
       final doneKeys = {
-        '2026-11-02', // Mon
-        '2026-11-03', // Tue
-        '2026-11-04', // Wed
-        '2026-11-05', // Thu
+        '2026-11-02',
+        '2026-11-03',
+        '2026-11-04',
+        '2026-11-05',
       };
       final score = HabitScore.of(
         repeatType: 'Weekly',

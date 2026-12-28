@@ -21,7 +21,7 @@ void main() {
     await s.init();
     final t0 = DateTime(2026, 11, 17, 12);
     await s.applyRemoteHabit(habit('#111111', t0.add(const Duration(minutes: 5))));
-    await s.applyRemoteHabit(habit('#222222', t0)); // stale
+    await s.applyRemoteHabit(habit('#222222', t0));
     expect(s.allHabits.firstWhere((h) => h.id == 'hm1').colorHex, '#111111');
     await s.applyRemoteHabit(habit('#333333', t0.add(const Duration(minutes: 9))));
     expect(s.allHabits.firstWhere((h) => h.id == 'hm1').colorHex, '#333333');
@@ -33,7 +33,6 @@ void main() {
     final t0 = DateTime(2026, 11, 17, 12);
     await s.applyRemoteHabit(habit('#444444', t0.add(const Duration(hours: 1))));
     final stamp = s.allHabits.firstWhere((h) => h.id == 'hm1').updatedAt;
-    // A screen saves the list with a copy that has no stamp and no change.
     await s.saveAllHabits(
         [for (final h in s.allHabits) h.id == 'hm1' ? habit('#444444', null) : h]);
     expect(s.allHabits.firstWhere((h) => h.id == 'hm1').updatedAt, stamp);

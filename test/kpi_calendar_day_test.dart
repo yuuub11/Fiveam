@@ -12,7 +12,6 @@ void main() {
   test('the calendar date changes at 00:00, the logical date at day start',
       () {
     LogicalDateHelper.dayStartHour = 5;
-    // Monday 7 December 2026, 01:00.
     LogicalDateHelper.clock = () => DateTime(2026, 12, 7, 1);
     expect(LogicalDateHelper.currentCalendarDate(), DateTime(2026, 12, 7));
     expect(LogicalDateHelper.currentLogicalDate(), DateTime(2026, 12, 6));

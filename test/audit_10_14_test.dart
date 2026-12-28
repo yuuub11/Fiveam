@@ -234,7 +234,7 @@ void main() {
   });
 
   testWidgets('a week from Sunday starts with the past Sunday', (tester) async {
-    LogicalDateHelper.clock = () => DateTime(2026, 12, 22, 12); // Tuesday
+    LogicalDateHelper.clock = () => DateTime(2026, 12, 22, 12);
     addTearDown(() => LogicalDateHelper.clock = DateTime.now);
     final habits = HabitsStorageService();
     await tester.runAsync(() async {

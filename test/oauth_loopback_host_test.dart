@@ -2,11 +2,6 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// The desktop sign-in servers (cloud_auth_service, google_calendar_service)
-/// accept a redirect only when `request.headers.host` is "localhost" or
-/// "127.0.0.1". In dart:io that getter is the host part only: the port is in
-/// `headers.port`. This test checks it with a real loopback request, the way
-/// the browser sends it (`Host: localhost:PORT`).
 void main() {
   test('HttpHeaders.host has no port for a loopback redirect', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

@@ -36,7 +36,6 @@ void main() {
       var p = await SharedPreferences.getInstance();
       await WelcomeGate.prepare(p);
       expect(WelcomeGate.pending.value, isTrue);
-      // Closed before the end: shown again at the next start.
       await p.setBool(SettingsService.cleanSlateKey, true);
       WelcomeGate.pending.value = false;
       await WelcomeGate.prepare(p);
@@ -74,7 +73,7 @@ void main() {
       await t.tap(find.byType(GoogleSignInButton));
       await t.pumpAndSettle();
       await t.tap(find.text(AppStrings.navKpi));
-      await t.tap(find.text(AppStrings.navPlan)); // the plan always stays
+      await t.tap(find.text(AppStrings.navPlan));
       await t.pump();
       await t.tap(find.text(tr('Почати', 'Start')));
       await t.pumpAndSettle();
@@ -123,7 +122,6 @@ void main() {
       expect(find.text(tr('Почати', 'Start')), findsOneWidget);
       expect(find.text('late error'), findsNothing);
 
-      // Back returns to step 1.
       await t.binding.handlePopRoute();
       await t.pumpAndSettle();
       expect(find.byType(GoogleSignInButton), findsOneWidget);

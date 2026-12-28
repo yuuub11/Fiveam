@@ -17,14 +17,12 @@ void main() {
   tearDown(() => LogicalDateHelper.clock = DateTime.now);
 
   test('an offline delete leaves a marker and waits in the queue', () async {
-    // Not signed in: nothing goes to the server yet.
     await SyncService().deleteTask('t_off');
     expect(SyncService().isDeletedForTest('task', 't_off'), isTrue);
     expect(SyncService().hasPendingDeleteForTest('task', 't_off'), isTrue);
 
-    // The marker survives an app restart.
     SyncService().resetTombstonesForTest();
-    await SyncService().deleteSlot('other'); // forces a reload from prefs
+    await SyncService().deleteSlot('other');
     expect(SyncService().isDeletedForTest('task', 't_off'), isTrue);
   });
 
@@ -33,7 +31,6 @@ void main() {
     SyncService().dayOpsForTest.clear();
     await SyncService().deleteHabitLog('h_1_x', '2026-11-17');
     expect(SyncService().dayOpsForTest['h_1_x|2026-11-17'], isFalse);
-    // A habit day is a bit, not a record: no delete marker.
     expect(SyncService().isDeletedForTest('log', 'h_1_x_2026-11-17'), isFalse);
     await SyncService().pushHabitLog(HabitLogRecord(
       id: 'l1',
@@ -56,13 +53,10 @@ void main() {
       logicalDate: '2026-11-17',
       updatedAt: DateTime(2026, 11, 17, 12),
     ));
-    // Same account again: data stays.
     await SyncService().clearIfAccountChangedForTest('user_a');
     expect(s.allTasks.any((t) => t.id == 'a_task'), isTrue);
     SyncService().cursorsForTest['task'] = '2026-11-17T10:00:00.000Z';
     SyncService().noteSyncedForTest('task:a_task', {'id': 'a_task'});
-    // Different account: data of user_a is gone, and so are its pull
-    // cursors and fingerprints (the next sync starts from scratch).
     await SyncService().clearIfAccountChangedForTest('user_b');
     expect(s.allTasks.any((t) => t.id == 'a_task'), isFalse);
     expect(SyncService().cursorsForTest, isEmpty);

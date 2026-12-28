@@ -12,7 +12,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Errors in the form Google sends them.
 http.Response googleError(int code, String reason) => http.Response(
       jsonEncode({
         'error': {
@@ -295,7 +294,6 @@ void main() {
     expect(box.writes, ['good', 'bad']);
     expect(box.deletes.keys, ['evgood', 'evbad']);
     expect(box.deletes['evbad']!.at, at);
-    // An edit of the item is a new change.
     box.addDelete('evbad', slotId: 's1', day: '2026-10-21');
     expect(box.deletes['evbad']!.at, greaterThan(at));
     await box.saved;
