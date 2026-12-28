@@ -1,11 +1,8 @@
-/// The fixed answer shape of the AI quick add (structured output).
-/// No category: the user picks it (user's rule 2026-12-21).
 class VoiceSchema {
   VoiceSchema._();
 
   static const types = ['scheduled_event', 'task', 'kpi_task', 'habit'];
 
-  /// Item fields, in answer order.
   static const fields = [
     'type',
     'title',
@@ -35,7 +32,6 @@ class VoiceSchema {
     _ => 'string',
   };
 
-  /// Gemini `responseSchema` (OpenAPI subset).
   static Map<String, dynamic> gemini({bool withTranscript = false}) {
     Map<String, dynamic> prop(String f) => {
       'type': _kind(f).toUpperCase(),
@@ -62,7 +58,6 @@ class VoiceSchema {
     };
   }
 
-  /// Groq `response_format` with a strict JSON schema.
   static Map<String, dynamic> groq() {
     Map<String, dynamic> prop(String f) {
       final k = _kind(f);

@@ -24,12 +24,6 @@
   "android/app/src/main/kotlin/app/fiveam/WidgetClickActivity.kt": 8,
   "android/app/src/test/kotlin/app/fiveam/NativeLogicTest.kt": 8,
   "android/build.gradle.kts": 4,
-  "lib/data/services/fast_ukrainian_voice_parser.dart": 359,
-  "lib/data/services/gemini_voice_service.dart": 183,
-  "lib/data/services/parsed_voice_item.dart": 22,
-  "lib/data/services/voice_rules.dart": 59,
-  "lib/data/services/voice_schema.dart": 5,
-  "lib/presentation/widgets/voice_command_sheet.dart": 117,
   "server/cloudflare/r2-archive-worker/src/index.js": 36,
   "server/cloudflare/r2-archive-worker/test/index.test.mjs": 1,
   "server/supabase/migrations_audit2/01_years_archive.sql": 25,
@@ -210,7 +204,6 @@
  "silent-error": {
   "android/app/src/main/kotlin/app/fiveam/FiveamWidgets.kt": 1,
   "android/app/src/main/kotlin/app/fiveam/MainActivity.kt": 7,
-  "lib/presentation/widgets/voice_command_sheet.dart": 8,
   "server/cloudflare/r2-archive-worker/src/index.js": 2,
   "test/audit_round_2_test.dart": 1,
   "web/flutter_service_worker.js": 1
