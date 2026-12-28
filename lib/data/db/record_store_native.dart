@@ -46,7 +46,9 @@ class AppDatabase {
       try {
         final tmp = File(tmpPath);
         if (tmp.existsSync()) tmp.deleteSync();
-      } catch (_) {}
+      } catch (e) {
+        ErrorLog.note('DB COPY CLEANUP', e);
+      }
       return false;
     }
   }
@@ -66,7 +68,9 @@ class AppDatabase {
       for (var i = 2; i < matches.length; i++) {
         matches[i].deleteSync();
       }
-    } catch (_) {}
+    } catch (e) {
+      ErrorLog.note('DB OLD COPIES', e);
+    }
   }
 
   void execute(String sql, [List<Object?> args = const []]) =>
@@ -209,7 +213,9 @@ void _pruneBrokenFiles(Directory dir, String baseName) {
         if (f.existsSync()) f.deleteSync();
       }
     }
-  } catch (_) {}
+  } catch (e) {
+    ErrorLog.note('DB DELETE', e);
+  }
 }
 
 void _setPragmas(Database db) {
@@ -224,7 +230,9 @@ void _setPragmas(Database db) {
   db.execute('pragma cache_size = -8000');
   try {
     db.execute('pragma mmap_size = 33554432');
-  } catch (_) {}
+  } catch (e) {
+    ErrorLog.note('DB MMAP', e);
+  }
 }
 
 AppDatabase openInMemoryDatabase() => AppDatabase(sqlite3.openInMemory());
@@ -271,7 +279,9 @@ void runSchemaMigrations(
     if (open) {
       try {
         db.execute('rollback');
-      } catch (_) {}
+      } catch (e) {
+        ErrorLog.note('DB ROLLBACK', e);
+      }
     }
     rethrow;
   }

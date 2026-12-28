@@ -64,7 +64,6 @@ class AppPalettePreset {
 
   String get nameEn => subtitleEn.isNotEmpty ? subtitleEn : subtitle;
 
-  /// The theme name in the interface language.
   String get localizedName => tr(name, nameEn);
 }
 
@@ -88,7 +87,6 @@ class AppAccentPreset {
   String get localizedName => tr(name, nameEn.isNotEmpty ? nameEn : name);
 }
 
-/// Motion tokens shared by every animation in the app (see showcase/REDESIGN.md, section 6).
 class AppMotion {
   static const Curve easeOut = Cubic(0.23, 1, 0.32, 1);
   static const Curve drawer = Cubic(0.32, 0.72, 0, 1);
@@ -100,31 +98,21 @@ class AppMotion {
   static const Duration sheet = Duration(milliseconds: 420);
   static const Duration sheetOut = Duration(milliseconds: 240);
 
-  /// Blur of an icon that is swapped out (DfIconSwap).
   static const double swapBlur = 4;
 
-  /// True when the system asks for reduced motion, or the app's own
-  /// switch (Personalization → Animations → Off) does: the app's builder
-  /// sets disableAnimations for both.
   static bool reduced(BuildContext context) =>
       MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
-  /// [d], or no animation at all with reduced motion.
   static Duration of(BuildContext context, Duration d) =>
       reduced(context) ? Duration.zero : d;
 }
 
-/// Semantic design tokens: every UI color comes from here.
-/// [bg] screen, [surface] card, [surface2] nested block, [surface3] tracks,
-/// [line] hairlines, [lineStrong] control borders, [text] / [text2] / [text3].
 class AppTheme {
   static String paletteId = 'graphite';
   static String accentId = 'auto';
 
-  /// Accent of the open tab (Personalization → tab accents). Null = [accentId].
   static final ValueNotifier<String?> accentOverride = ValueNotifier(null);
 
-  /// The accent id in use now: the tab's own, else the global one.
   static String get effectiveAccentId => accentOverride.value ?? accentId;
 
   static const List<AppPalettePreset> palettes = [
@@ -340,8 +328,6 @@ class AppTheme {
     ),
   ];
 
-  /// In an accent preset: [AppAccentPreset.accent] is the value for dark
-  /// themes, [AppAccentPreset.light] is the value for light themes.
   static const List<AppAccentPreset> accents = [
     AppAccentPreset(
         id: 'auto',
@@ -408,7 +394,6 @@ class AppTheme {
         tint: Color(0xFFE9EBEE)),
   ];
 
-  /// Theme ids shown in the picker. 'auto' follows the system brightness.
   static const List<String> pickerPaletteIds = [
     'auto',
     'graphite',
@@ -430,8 +415,6 @@ class AppTheme {
         _ => palette,
       };
 
-  /// [amoledOverride] is not used any more (the AMOLED look is the
-  /// 'amoled_pitch' palette); it stays so callers and tests keep working.
   static void applySettings({
     required String palette,
     required String accent,
@@ -445,7 +428,6 @@ class AppTheme {
     accentId = accents.any((a) => a.id == acc) ? acc : 'auto';
   }
 
-  /// The palette id after 'auto' is resolved against the system brightness.
   static String get resolvedPaletteId {
     if (paletteId != 'auto') return paletteId;
     final b = WidgetsBinding.instance.platformDispatcher.platformBrightness;
@@ -459,8 +441,6 @@ class AppTheme {
     return palettes.first;
   }
 
-  // Cached resolved theme snapshot: avoids linear palette/accent scans and
-  // Color.withValues() allocations on every getter access during build().
   static String? _cachePalKey;
   static String? _cacheAccKey;
   static AppPalettePreset _cachePal = palettes.first;
@@ -513,13 +493,10 @@ class AppTheme {
     return _cachePal.isDark;
   }
 
-  // ---- Core roles ----
   static Color get bg => currentPalette.canvas;
   static Color get surface => currentPalette.cardSurface;
   static Color get surface2 => currentPalette.surfaceContainer;
   static Color get surface3 => currentPalette.cardSurfaceActive;
-  /// Borders are the text colour with alpha, so they blend with any surface
-  /// (DESIGN.md, UI rules).
   static Color get line {
     _ensureCache();
     return _cacheLine;
@@ -528,9 +505,6 @@ class AppTheme {
     _ensureCache();
     return _cacheLineStrong;
   }
-  /// Border of an empty checkbox or radio and the off switch track: a
-  /// control, not a hairline, so it needs 3:1 against the card (WCAG
-  /// 1.4.11). lineStrong gave 1.6:1.
   static Color get control {
     _ensureCache();
     return _cacheControl;
@@ -545,14 +519,11 @@ class AppTheme {
   static Color get text2 => currentPalette.textSecondary;
   static Color get text3 => currentPalette.textTertiary;
 
-  /// Recessed fill for inputs.
   static Color get field => currentPalette.surfaceLowest;
 
-  /// Segmented control track and thumb.
   static Color get track => isDark ? surface : surface3;
   static Color get thumb => isDark ? surface3 : surface;
 
-  /// Sheets and dialogs.
   static Color get elev => isDark ? surface2 : surface;
   static Color get scrim =>
       isDark ? const Color(0x99000000) : const Color(0x5C14161C);
@@ -561,10 +532,8 @@ class AppTheme {
     return _cacheHover;
   }
 
-  /// Fill of a chip that is not chosen.
   static Color get chip => text.withValues(alpha: isDark ? 0.08 : 0.07);
 
-  // ---- Accent ----
   static Color get primaryAccent {
     _ensureCache();
     return _cacheAccent;
@@ -572,26 +541,22 @@ class AppTheme {
 
   static Color get accent => primaryAccent;
 
-  /// The blue accent on dark themes: too light under white text.
   static const Color _blueAccent = Color(0xFF4C7EFF);
   static bool get _blueOnDark => isDark && primaryAccent == _blueAccent;
 
-  /// Fill of buttons and chosen chips: [accentFg] on it reads at 4.5:1.
   static Color get accentFill => _blueOnDark
       ? const Color(0xFF3A69E6)
       : _lightFills[primaryAccent.toARGB32()] ?? primaryAccent;
 
-  /// Light themes: accent text is deeper than the button fill.
   static const Map<int, Color> _lightFills = {
-    0xFF623DDE: Color(0xFF6D4AE0), // violet
-    0xFF126C43: Color(0xFF168653), // emerald
-    0xFF865308: Color(0xFFA66809), // amber
-    0xFFAE2941: Color(0xFFD23F59), // rose
-    0xFF0A677A: Color(0xFF0D8098), // cyan
-    0xFF984625: Color(0xFFB4532C), // terracotta, paper
+    0xFF623DDE: Color(0xFF6D4AE0),
+    0xFF126C43: Color(0xFF168653),
+    0xFF865308: Color(0xFFA66809),
+    0xFFAE2941: Color(0xFFD23F59),
+    0xFF0A677A: Color(0xFF0D8098),
+    0xFF984625: Color(0xFFB4532C),
   };
 
-  /// Text and icons placed on [accentFill].
   static Color get accentFg => isDark && !_blueOnDark
       ? const Color(0xFF0B0D10)
       : const Color(0xFFFFFFFF);
@@ -600,11 +565,9 @@ class AppTheme {
     return _cacheAccentSoft;
   }
 
-  // ---- Semantic ----
   static Color get success => currentPalette.secondaryLive;
   static Color get warning => currentPalette.streak;
   static Color get danger => currentPalette.dangerRose;
-  /// Text on a [danger] fill.
   static Color get dangerFg =>
       isDark ? const Color(0xFF0B0D10) : const Color(0xFFFFFFFF);
   static Color get info => currentPalette.badgeLek;
@@ -613,19 +576,13 @@ class AppTheme {
   static Color get cyan =>
       isDark ? const Color(0xFF4CC3D9) : const Color(0xFF0A6375);
 
-  /// Soft tinted background for a tag, pill or banner of color [c].
   static Color soft(Color c, [double alpha = 0.13]) =>
       c.withValues(alpha: alpha);
 
-
-  // ---- Streak levels ----
-  // The streak color shows how long the run is:
-  // 0 = none, 1-6 = start, 7-29 = week, 30-99 = month, 100+ = hundred.
   static const int streakWeekDays = 7;
   static const int streakMonthDays = 30;
   static const int streakHundredDays = 100;
 
-  /// Level 0..4 of a streak of [days] days. Negative values count as 0.
   static int streakLevel(int days) {
     if (days >= streakHundredDays) return 4;
     if (days >= streakMonthDays) return 3;
@@ -647,13 +604,11 @@ class AppTheme {
     Color(0xFF7E3BCB),
   ];
 
-  /// Fire color of a streak of [days] days.
   static Color streakColor(int days) {
     final l = streakLevel(days);
     return l == 0 ? text3 : (isDark ? _fireDark : _fireLight)[l - 1];
   }
 
-  /// Text on a [streakColor] pill.
   static Color get streakFg =>
       isDark ? const Color(0xFF1A1206) : const Color(0xFFFFFFFF);
 
@@ -670,42 +625,30 @@ class AppTheme {
     BoxShadow(color: Color(0x29000000), offset: Offset(0, 6), blurRadius: 18),
   ];
 
-  /// The only shadows in the design: FAB, sheets, dialogs.
   static List<BoxShadow> get floatShadow =>
       isDark ? _floatShadowDark : _floatShadowLight;
   static List<BoxShadow> get fabShadow =>
       isDark ? _fabShadowDark : _fabShadowLight;
 
-  // ---- Shape ----
   static const double rCard = 18;
   static const double rCtl = 12;
 
-  /// Width of the faded edge of a horizontal list.
   static const double fadeEdge = 24;
 
-  /// Gap between a control's track and its thumb.
   static const double ctlInset = 3;
 
-  /// Radius of a thumb or chip inside a track: nested corners keep one
-  /// curve when the inner radius is the outer one minus the gap.
   static const double rCtlInner = rCtl - ctlInset;
 
-  /// Inner radius for any nested shape: [outer] minus the [gap] between.
   static double rInner(double outer, double gap) =>
       outer - gap < 2 ? 2 : outer - gap;
   static const double rBtn = 14;
   static const double rSheet = 24;
 
-  // ---- Typography ----
-  /// The whole interface uses Geist (user choice), including codes and numbers.
   static const String uiFontFamily = 'Geist';
 
-  /// Code strings only: keys, ids, urls. Numbers use the UI font + [tabular].
   static const String monoFontFamily = 'Geist';
   static const List<FontFeature> tabular = [FontFeature.tabularFigures()];
 
-  // Lesson type badges: text color; background is soft(color).
-  // KPI pair types: the colours of the KPI schedule and the home widget.
   static Color get tagLectureText => const Color(0xFF4B3FB5);
   static Color get tagLabText => const Color(0xFFA0521C);
   static Color get tagPracText => const Color(0xFFC62836);
@@ -713,19 +656,17 @@ class AppTheme {
   static const Color tagLabBg = Color(0xFFF6EBCB);
   static const Color tagPracBg = Color(0xFFFCE6EA);
 
-  /// Habit colors for the color picker (saved per habit as hex).
   static const List<Color> habitPalette = [
-    Color(0xFF8F7CF0), // violet
-    Color(0xFF3FB67F), // green
-    Color(0xFF35AFC6), // cyan
-    Color(0xFF5B8DEF), // blue
-    Color(0xFFD9A441), // amber
-    Color(0xFFE5677A), // rose
-    Color(0xFFD9805C), // terracotta
-    Color(0xFF7C8794), // slate
+    Color(0xFF8F7CF0),
+    Color(0xFF3FB67F),
+    Color(0xFF35AFC6),
+    Color(0xFF5B8DEF),
+    Color(0xFFD9A441),
+    Color(0xFFE5677A),
+    Color(0xFFD9805C),
+    Color(0xFF7C8794),
   ];
 
-  // Palette colors as shown: lighter in dark themes, deeper in light ones.
   static const Map<int, (int, int)> _habitTones = {
     0xFF8F7CF0: (0xFFA594FF, 0xFF6D57E0),
     0xFF3FB67F: (0xFF4FD394, 0xFF1F9A63),
@@ -737,7 +678,6 @@ class AppTheme {
     0xFF7C8794: (0xFF9AA6B4, 0xFF5C6875),
   };
 
-  /// [c] of a habit for the current theme.
   static Color habitTone(Color c) {
     final t = _habitTones[c.toARGB32()];
     return t == null ? c : Color(isDark ? t.$1 : t.$2);
@@ -748,8 +688,6 @@ class AppTheme {
     return x > y ? (x + 0.05) / (y + 0.05) : (y + 0.05) / (x + 0.05);
   }
 
-  /// Fill, border and text of a habit card. The fill gets darker until white
-  /// text reads on it (a bright custom color).
   static ({Color fill, Color border, Color fg, Color fg2}) habitCard(Color c) {
     final t = habitTone(c);
     if (!isDark) {
@@ -790,8 +728,6 @@ class AppTheme {
   static String? _cachedThemeKey;
   static ThemeData? _cachedThemeData;
 
-  /// The theme for the current palette and accent. Built once per look
-  /// (it is large) and reused until a colour it is made from changes.
   static ThemeData get darkTheme {
     final key = '$resolvedPaletteId|$isDark|${primaryAccent.toARGB32()}|'
         '${accentFg.toARGB32()}|${bg.toARGB32()}|${surface.toARGB32()}|'
@@ -1151,8 +1087,6 @@ class _SmoothPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    // drive() adds no listener that must be disposed (a CurvedAnimation made
-    // on every call would).
     final curved = animation.drive(CurveTween(curve: AppMotion.easeOut));
     return FadeTransition(
       opacity: Tween<double>(begin: 0.0, end: 1.0).animate(curved),

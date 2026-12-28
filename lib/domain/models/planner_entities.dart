@@ -4,17 +4,12 @@ import '../../core/utils/time_format.dart';
 
 enum PriorityLevel { low, medium, high, urgent }
 
-/// Date from stored or synced text; null when missing or broken.
-/// A stored time with an offset ("...Z") comes back as local time, so hours
-/// and the logical day read the same as before.
 DateTime? _parseDate(Object? v) =>
     v == null ? null : DateTime.tryParse(v.toString())?.toLocal();
 
-/// Whole number from an int, a double (JSON from the server) or text.
 int? _parseInt(Object? v) =>
     v is num ? v.toInt() : (v == null ? null : int.tryParse(v.toString()));
 
-/// Text field: a string as is, a number as text, anything else null.
 String? _parseStr(Object? v) =>
     v is String ? v : (v is num || v is bool ? v.toString() : null);
 
@@ -26,13 +21,13 @@ class TaskItem {
   final DateTime? deadline;
   final int durationMinutes;
   final bool isCompleted;
-  final String logicalDate; // format: 'YYYY-MM-DD'
+  final String logicalDate;
   final PriorityLevel priority;
   final String category;
   final bool alarmRequired;
   final int? alarmId;
   final DateTime updatedAt;
-  final String? completedAtDate; // format: 'YYYY-MM-DD'
+  final String? completedAtDate;
 
   TaskItem({
     required this.id,
@@ -66,7 +61,6 @@ class TaskItem {
     int? alarmId,
     DateTime? updatedAt,
     String? completedAtDate,
-    // completedAtDate == null keeps the date; this flag removes it.
     bool clearCompletedAtDate = false,
   }) {
     return TaskItem(
@@ -129,8 +123,6 @@ class TaskItem {
       alarmRequired:
           (map['alarm_required'] == 1 || map['alarm_required'] == true),
       alarmId: _parseInt(map['alarm_id']),
-      // A broken time must not drop the task: the oldest time lets any
-      // copy from another device win.
       updatedAt: _parseDate(map['updated_at']) ??
           DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
       completedAtDate: _parseStr(map['completed_at_date']),
@@ -141,7 +133,7 @@ class TaskItem {
 class HabitLog {
   final String id;
   final String habitId;
-  final String logicalDate; // format: 'YYYY-MM-DD'
+  final String logicalDate;
 
   HabitLog({
     required this.id,
@@ -169,14 +161,14 @@ class HabitLog {
 class KpiLesson {
   final String id;
   final String name;
-  final String type; // Лек, Прак, Лаб
-  final String time; // e.g. "08:30:00"
-  final String endTime; // e.g. "10:05:00"
+  final String type;
+  final String time;
+  final String endTime;
   final String? lecturer;
   final String? location;
   final List<String> dates;
-  final int week; // 1 or 2
-  final String day; // Пн, Вт, Ср, Чт, Пт, Сб
+  final int week;
+  final String day;
   final String? zoomUrl;
 
   KpiLesson({
@@ -238,8 +230,6 @@ class KpiLesson {
         if (map['dates'] is List)
           for (final d in map['dates'] as List) d.toString(),
       ],
-      // A week given as text ("2") is read; a missing week stays an error,
-      // so the list skips this lesson instead of putting it in a wrong week.
       week: _parseInt(map['week']) ??
           (throw const FormatException('KpiLesson without week')),
       day: map['day'] as String,
@@ -255,7 +245,7 @@ class KpiExam {
   final String? time;
   final String? lecturerName;
   final String? room;
-  final String type; // 'Іспит', 'Залік', 'Консультація'
+  final String type;
   final String? zoomUrl;
 
   KpiExam({
@@ -305,8 +295,6 @@ class KpiExam {
   }
 
   factory KpiExam.fromMap(Map<String, dynamic> map) {
-    // A broken date is a broken exam: decodeEach skips it (a "today"
-    // exam would be wrong). Same rule as SubjectTask.fromMap.
     final parsedDate = LogicalDateHelper.parseStrict('${map['date'] ?? ''}');
     if (parsedDate == null) {
       throw FormatException('KpiExam without a valid date: ${map['date']}');
@@ -344,7 +332,6 @@ class SubjectTask {
   final SubjectTaskStatus status;
   final DateTime createdAt;
 
-  /// Last local change; the newer copy wins in sync.
   final DateTime updatedAt;
 
   SubjectTask({
@@ -367,7 +354,6 @@ class SubjectTask {
     SubjectTaskStatus? status,
     DateTime? createdAt,
     DateTime? updatedAt,
-    // A null [description] keeps the old one; this removes it.
     bool clearDescription = false,
   }) {
     return SubjectTask(
@@ -392,8 +378,6 @@ class SubjectTask {
       'due_date': dueDate.toIso8601String(),
       if (status != SubjectTaskStatus.notStarted) 'status': status.name,
       'created_at': createdAt.toIso8601String(),
-      // UTC with "Z": devices in other time zones compare the same moment
-      // (a local time without an offset let an older edit win).
       'updated_at': updatedAt.toUtc().toIso8601String(),
     };
   }
@@ -404,7 +388,6 @@ class SubjectTask {
       subjectName: map['subject_name'] as String,
       title: map['title'] as String,
       description: _parseStr(map['description']),
-      // Without a due date the task cannot be shown: the list skips it.
       dueDate: _parseDate(map['due_date']) ??
           (throw const FormatException('SubjectTask without due date')),
       status: switch (map['status']) {
@@ -412,8 +395,6 @@ class SubjectTask {
         'completed' => SubjectTaskStatus.completed,
         _ => SubjectTaskStatus.notStarted,
       },
-      // Without a stored creation time: the change time, or epoch-0 UTC so
-      // the record's sync hash stays deterministic across reads.
       createdAt: _parseDate(map['created_at']) ??
           _parseDate(map['updated_at']) ??
           DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
@@ -459,7 +440,6 @@ class DeepWorkSession {
       taskGoal: _parseStr(map['task_goal']) ?? '',
       durationMinutes: _parseInt(map['duration_minutes']) ?? 25,
       completedMinutes: _parseInt(map['completed_minutes']) ?? 0,
-      // Without any time the session cannot be placed: the list skips it.
       startedAt: _parseDate(map['started_at']) ??
           _parseDate(map['ended_at']) ??
           (throw const FormatException('DeepWorkSession without time')),
@@ -478,7 +458,7 @@ class UserSettings {
   final String groupId;
   final bool groupExplicitlySelected;
   final bool googleCalendarSync;
-  final String calendarSyncTarget; // 'none' | 'device' | 'google'
+  final String calendarSyncTarget;
   final bool googleCalendarConnected;
   final String? googleCalendarEmail;
   final String? googleCalendarAccessToken;
@@ -500,11 +480,10 @@ class UserSettings {
   final String weeklyGoal;
   final String monthlyGoal;
   final List<String> hiddenSubjects;
-  final String language; // 'uk' or 'en'
-  final String voiceOutputLanguage; // 'ui' (default: app language) | 'uk' | 'en'
-  final String notificationLanguage; // 'ui' (default: as interface) | 'uk' | 'en'
+  final String language;
+  final String voiceOutputLanguage;
+  final String notificationLanguage;
 
-  /// The notification language after 'ui' is resolved: 'uk' or 'en'.
   String get resolvedNotificationLanguage {
     final mode = notificationLanguage.trim().toLowerCase();
     if (mode == 'en') return 'en';
@@ -515,8 +494,6 @@ class UserSettings {
   final String? selectedCalendarName;
   final String? customAiModel;
 
-  /// Resolves the effective language code ('uk' or 'en') for AI & Voice
-  /// Assistant output. A stored 'ru' (removed option) follows the interface.
   String get resolvedVoiceOutputLanguage {
     final mode = voiceOutputLanguage.trim().toLowerCase();
     if (mode == 'uk' || mode == 'en') return mode;

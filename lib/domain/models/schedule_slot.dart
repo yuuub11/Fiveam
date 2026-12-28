@@ -3,9 +3,9 @@ import '../../core/utils/time_format.dart';
 
 class ScheduleSlotItem {
   final String id;
-  final String logicalDate; // YYYY-MM-DD
-  final String startTime; // "08:30"
-  final String endTime; // "10:05"
+  final String logicalDate;
+  final String startTime;
+  final String endTime;
   final String title;
   final String category;
   final int iconCodePoint;
@@ -17,23 +17,16 @@ class ScheduleSlotItem {
   final String? calendarEventId;
   final String? description;
 
-  /// Last local change; decides which copy wins in sync (null = old data).
   final DateTime? updatedAt;
 
-  /// Google Calendar extras (Personalization → Add forms).
   final String? location;
   final List<String> guests;
   final bool addMeet;
 
-  /// Google event colour "1".."11"; null = the calendar colour.
   final String? colorId;
 
-  /// The weekly series this item belongs to ("Щотижня"); null when it does
-  /// not repeat. Items made by older versions keep the series in their id
-  /// (`slot_<series>_<day>`): [fromMap] reads it from there.
   final String? seriesId;
 
-  /// Weekdays of the series (1 = Mon .. 7 = Sun); empty when not known.
   final List<int> repeatDays;
 
   ScheduleSlotItem({
@@ -58,9 +51,7 @@ class ScheduleSlotItem {
     this.colorId,
     this.seriesId,
     this.repeatDays = const [],
-  }) // New items get an id outside the reserved alarm ranges; a stored id
-    // (older items, other devices) is kept, or its alarm could not be
-    // cancelled.
+  })
     : alarmId = alarmId ?? slotAlarmId(id);
 
   ScheduleSlotItem copyWith({
@@ -85,7 +76,6 @@ class ScheduleSlotItem {
     String? colorId,
     String? seriesId,
     List<int>? repeatDays,
-    // linkedTaskId == null keeps the link; this flag removes it.
     bool clearLinkedTask = false,
     bool clearSeries = false,
   }) => ScheduleSlotItem(
@@ -112,7 +102,6 @@ class ScheduleSlotItem {
     repeatDays: clearSeries ? const [] : (repeatDays ?? this.repeatDays),
   );
 
-  /// The series in an old series item's id (`slot_<series>_<day ms>`).
   static final _seriesInId = RegExp(r'^slot_(\d+)_\d+$');
 
   static String? seriesOfId(String id) => _seriesInId.firstMatch(id)?.group(1);
@@ -132,7 +121,6 @@ class ScheduleSlotItem {
     if (linkedTaskId != null) 'linkedTaskId': linkedTaskId,
     if (calendarEventId != null) 'calendarEventId': calendarEventId,
     if (description != null) 'description': description,
-    // UTC with "Z": the same moment on every device and time zone.
     if (updatedAt != null) 'updatedAt': updatedAt!.toUtc().toIso8601String(),
     if (location != null && location!.isNotEmpty) 'location': location,
     if (guests.isNotEmpty) 'guests': guests,
@@ -140,7 +128,6 @@ class ScheduleSlotItem {
     if (colorId != null) 'colorId': colorId,
     if (seriesId != null)
       'seriesId': seriesId
-    // Out of its series: the old id would put it back in (fromMap).
     else if (seriesOfId(id) != null)
       'seriesId': '',
     if (repeatDays.isNotEmpty) 'repeatDays': repeatDays,
@@ -160,9 +147,6 @@ class ScheduleSlotItem {
         colorHex: map['colorHex'] as String? ?? '#4F6BFF',
         isDone: (map['isDone'] as bool?) ?? false,
         alarmEnabled: (map['alarmEnabled'] as bool?) ?? true,
-        // An id of the old narrow range is dropped: the item then gets
-        // one of the wide range (slotAlarmId). The old alarm is cancelled
-        // by the one-time move in main.dart.
         alarmId: switch ((map['alarmId'] as num?)?.toInt()) {
           final int a when !isLegacySlotAlarmId(a) => a,
           _ => null,
@@ -177,8 +161,6 @@ class ScheduleSlotItem {
             : const [],
         addMeet: map['addMeet'] == true,
         colorId: map['colorId'] as String?,
-        // Not stored by older versions: the id still tells the series. An
-        // item taken out of a series stores "" (not in a series any more).
         seriesId: switch (map['seriesId']) {
           final String s when s.isNotEmpty => s,
           final String _ => null,

@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/utils/color_hex.dart';
 
-/// Represents an event fetched from or pushed to Google Calendar.
 @immutable
 class GoogleCalendarEventItem {
   final String id;
@@ -13,31 +12,22 @@ class GoogleCalendarEventItem {
   final bool isAllDay;
   final String? location;
 
-  /// Calendar that holds the event (Google calendar id or device calendar id).
   final String? calendarId;
 
-  /// True when the user cannot change the event (shared/subscribed calendar).
   final bool readOnly;
 
-  /// ARGB colour of the event (event colour, else its calendar colour).
   final int? colorValue;
 
-  /// Google colorId ("1".."11"), null = calendar colour.
   final String? colorId;
 
-  /// Set when this is one occurrence of a repeating event.
   final String? recurringEventId;
 
-  /// 'daily' | 'weekly' | 'monthly' | 'yearly' for a repeating event.
   final String? repeat;
 
-  /// Guest emails (Google only).
   final List<String> attendees;
 
-  /// Google Meet link, if the event has one.
   final String? meetLink;
 
-  /// Reminder minutes before start. null = the calendar's default reminders.
   final List<int>? reminders;
 
   const GoogleCalendarEventItem({
@@ -59,7 +49,6 @@ class GoogleCalendarEventItem {
     this.reminders,
   });
 
-  /// RRULE frequency -> 'daily' / 'weekly' / 'monthly' / 'yearly'.
   static String? repeatFromRrule(List<dynamic>? rules) {
     for (final r in rules ?? const []) {
       final m = RegExp(r'FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)').firstMatch('$r');
@@ -68,36 +57,31 @@ class GoogleCalendarEventItem {
     return null;
   }
 
-  /// Google Calendar event colours (colorId 1..11), as shown in Google apps.
   static const Map<String, int> googleEventColors = {
-    '1': 0xFF7986CB, // Lavender
-    '2': 0xFF33B679, // Sage
-    '3': 0xFF8E24AA, // Grape
-    '4': 0xFFE67C73, // Flamingo
-    '5': 0xFFF6BF26, // Banana
-    '6': 0xFFF4511E, // Tangerine
-    '7': 0xFF039BE5, // Peacock
-    '8': 0xFF616161, // Graphite
-    '9': 0xFF3F51B5, // Blueberry
-    '10': 0xFF0B8043, // Basil
-    '11': 0xFFD50000, // Tomato
+    '1': 0xFF7986CB,
+    '2': 0xFF33B679,
+    '3': 0xFF8E24AA,
+    '4': 0xFFE67C73,
+    '5': 0xFFF6BF26,
+    '6': 0xFFF4511E,
+    '7': 0xFF039BE5,
+    '8': 0xFF616161,
+    '9': 0xFF3F51B5,
+    '10': 0xFF0B8043,
+    '11': 0xFFD50000,
   };
 
-  /// Extra plan colours (app only). Google Calendar has 11 event colours,
-  /// so each is sent to Google as its nearest one (second value).
   static const Map<String, (int, String)> extraPlanColors = {
-    'x1': (0xFFEC407A, '4'), // Pink -> Flamingo
-    'x2': (0xFF7E57C2, '3'), // Deep purple -> Grape
-    'x3': (0xFF26C6DA, '7'), // Cyan -> Peacock
-    'x4': (0xFF9CCC65, '2'), // Lime -> Sage
-    'x5': (0xFFFFA000, '5'), // Amber -> Banana
-    'x6': (0xFF8D6E63, '8'), // Brown -> Graphite
-    'x7': (0xFF5C6BC0, '9'), // Indigo -> Blueberry
-    'x8': (0xFF00897B, '10'), // Teal -> Basil
+    'x1': (0xFFEC407A, '4'),
+    'x2': (0xFF7E57C2, '3'),
+    'x3': (0xFF26C6DA, '7'),
+    'x4': (0xFF9CCC65, '2'),
+    'x5': (0xFFFFA000, '5'),
+    'x6': (0xFF8D6E63, '8'),
+    'x7': (0xFF5C6BC0, '9'),
+    'x8': (0xFF00897B, '10'),
   };
 
-  /// Ukrainian and English names of every plan colour id. Pickers show the
-  /// Google ids (Google events) or all ids (plan items) from this table.
   static const Map<String, (String, String)> planColorNames = {
     '1': ('Лаванда', 'Lavender'),
     '2': ('Шавлія', 'Sage'),
@@ -120,34 +104,26 @@ class GoogleCalendarEventItem {
     'x8': ('Морська хвиля', 'Teal'),
   };
 
-  /// All plan colour ids in picker order: Google colours, then extras.
   static final List<String> planColorIds = List.unmodifiable(
     [...googleEventColors.keys, ...extraPlanColors.keys],
   );
 
-  /// ARGB of a plan colour id (Google "1".."11" or extra "x1".."x8").
   static int? planColorValue(String? id) =>
       googleEventColors[id] ?? extraPlanColors[id]?.$1;
 
-  /// The Google colorId to send for a plan colour id.
   static String? googleColorIdFor(String? id) =>
       googleEventColors.containsKey(id) ? id : extraPlanColors[id]?.$2;
 
-  /// Parses "#rrggbb" into ARGB.
   static int? parseHex(String? hex) => colorFromHex(hex)?.toARGB32();
 
-  /// Created by this app (schedule, task or habit sync), not by the user.
   bool get isFromApp {
     final d = description ?? '';
-    // Only the app's own markers: a user's event that just mentions
-    // "Fiveam" is theirs. Old builds marked events with the former name.
     return d.contains('Fiveam Google Calendar Sync') ||
         d.contains('Fiveam Calendar Sync') ||
         d.contains('Fiveam Habit Tracker') ||
         d.contains('DayForge');
   }
 
-  /// Parses event from Google Calendar v3 REST API JSON response.
   factory GoogleCalendarEventItem.fromGoogleApiJson(Map<String, dynamic> json,
       {String? calendarId, bool readOnly = false, int? calendarColor}) {
     final id = (json['id'] as String?) ?? '';
@@ -215,7 +191,6 @@ class GoogleCalendarEventItem {
     );
   }
 
-  /// Every field, for the on-device event cache (see ExternalCalendarService).
   Map<String, dynamic> toCacheJson() => {
         'id': id,
         'summary': summary,
