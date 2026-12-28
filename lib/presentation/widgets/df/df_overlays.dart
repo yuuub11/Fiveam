@@ -208,6 +208,118 @@ Future<T?> showDfSheet<T>(BuildContext context,
   );
 }
 
+/// A small menu beside [anchor] over a dimmed page. [lit] is drawn above the
+/// dim in the place of [anchor]. MenuAnchor has no dim, so this is a dialog
+/// route: Back, Escape and a tap outside close it.
+Future<T?> showDfPopover<T>(
+  BuildContext context, {
+  required BuildContext anchor,
+  required String label,
+  required WidgetBuilder builder,
+  WidgetBuilder? lit,
+}) {
+  final overlay = Navigator.of(context, rootNavigator: true)
+      .overlay!
+      .context
+      .findRenderObject()! as RenderBox;
+  final box = anchor.findRenderObject()! as RenderBox;
+  final rect = box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
+  final page = overlay.size;
+  return showGeneralDialog<T>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+    barrierColor: AppTheme.scrim,
+    transitionDuration: AppMotion.of(context, AppMotion.base),
+    pageBuilder: (ctx, _, _) => Stack(
+      children: [
+        // After a resize the old place is wrong: only the menu stays.
+        if (lit != null && MediaQuery.sizeOf(ctx) == page)
+          Positioned.fromRect(
+            rect: rect,
+            child: ExcludeFocus(
+              child: ExcludeSemantics(
+                child: IgnorePointer(
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: lit(ctx),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        Positioned.fill(
+          child: CustomSingleChildLayout(
+            delegate: _PopoverLayout(rect, MediaQuery.paddingOf(ctx)),
+            child: Semantics(
+              scopesRoute: true,
+              namesRoute: true,
+              explicitChildNodes: true,
+              label: label,
+              child: Container(
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: AppTheme.elev,
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: AppTheme.floatShadow,
+                ),
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: AppTheme.lineStrong),
+                ),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: SingleChildScrollView(child: builder(ctx)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+    transitionBuilder: (_, anim, _, child) =>
+        FadeTransition(opacity: routeCurve(anim), child: child),
+  );
+}
+
+/// Under the anchor at its right edge; above it when there is no room.
+class _PopoverLayout extends SingleChildLayoutDelegate {
+  final Rect anchor;
+  final EdgeInsets safe;
+  const _PopoverLayout(this.anchor, this.safe);
+
+  static const double _gap = 8, _edge = 12, _width = 300;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints c) {
+    final w = math.min(_width, math.max(0.0, c.maxWidth - _edge * 2));
+    return BoxConstraints(
+      minWidth: w,
+      maxWidth: w,
+      maxHeight: math.max(0.0, c.maxHeight - safe.vertical - _edge * 2),
+    );
+  }
+
+  @override
+  Offset getPositionForChild(Size page, Size child) {
+    final top = safe.top + _edge;
+    final bottom = page.height - safe.bottom - _edge - child.height;
+    var y = anchor.bottom + _gap;
+    if (y > bottom && anchor.top - _gap - child.height >= top) {
+      y = anchor.top - _gap - child.height;
+    }
+    final right = math.max(_edge, page.width - _edge - child.width);
+    return Offset(
+      (anchor.right - child.width).clamp(_edge, right),
+      y.clamp(top, math.max(top, bottom)),
+    );
+  }
+
+  @override
+  bool shouldRelayout(_PopoverLayout old) =>
+      old.anchor != anchor || old.safe != safe;
+}
+
 /// Centered dialog card (confirmations, help).
 class DfDialog extends StatelessWidget {
   final String title;

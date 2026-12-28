@@ -511,36 +511,51 @@ class DfFold extends StatelessWidget {
   }
 }
 
-/// Empty state inside a card.
+/// Empty state: an icon (or [art]), a title and a hint, with no frame.
 class DfEmpty extends StatelessWidget {
   final String svg;
   final String title;
   final String? text;
-  const DfEmpty({super.key, required this.svg, required this.title, this.text});
+
+  /// Drawn instead of the icon.
+  final Widget? art;
+  const DfEmpty({
+    super.key,
+    this.svg = '',
+    required this.title,
+    this.text,
+    this.art,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return DfCard(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          StudyOsSvgIcons.icon(svg, color: AppTheme.text3, size: 26),
-          const SizedBox(height: 8),
-          Text(title,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500,
-                  color: AppTheme.text)),
-          if (text != null) ...[
-            const SizedBox(height: 4),
-            Text(text!,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                    fontSize: 13, height: 1.4, color: AppTheme.text3)),
-          ],
-        ],
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 34, 20, 26),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 300),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              art ?? StudyOsSvgIcons.icon(svg, color: AppTheme.text3, size: 30),
+              SizedBox(height: art == null ? 10 : 18),
+              Text(title,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      fontSize: 18,
+                      height: 1.35,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.text)),
+              if (text != null) ...[
+                const SizedBox(height: 6),
+                Text(text!,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        fontSize: 15, height: 1.35, color: AppTheme.text2)),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

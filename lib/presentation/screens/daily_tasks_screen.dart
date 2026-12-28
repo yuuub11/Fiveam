@@ -1778,11 +1778,11 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
 
   // Goals Section (Weekly + Monthly) shown inside the Tasks tab
   String get _localizedWeeklyGoal => _weeklyGoal.trim().isEmpty
-      ? tr('Вкажіть ціль на цей тиждень...', 'Set your weekly goal...')
+      ? tr('Додати ціль', 'Add a goal')
       : _weeklyGoal;
 
   String get _localizedMonthlyGoal => _monthlyGoal.trim().isEmpty
-      ? tr('Вкажіть ціль на цей місяць...', 'Set your monthly goal...')
+      ? tr('Додати ціль', 'Add a goal')
       : _monthlyGoal;
 
   Widget _buildGoalsSection() {
@@ -1790,7 +1790,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     final lastDayOfMonth = DateTime(now.year, now.month + 1, 0).day;
     String left(int d) => d == 0
         ? tr('останній день', 'last day')
-        : tr('$d ${ukDaysWord(d)}', '$d ${d == 1 ? 'day' : 'days'}');
+        : tr('ще $d ${ukDaysWord(d)}', '$d ${d == 1 ? 'day' : 'days'} left');
 
     Widget goal(
       String label,
@@ -1800,43 +1800,58 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
       required bool empty,
       required Color tone,
     }) {
-      return DfRow(
+      return DfPressable(
         onTap: onTap,
-        color: AppTheme.soft(tone, 0.07),
-        padding: const EdgeInsets.fromLTRB(16, 11, 16, 11),
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: TextStyle(fontSize: 13, color: tone)),
-            const SizedBox(height: 2),
-            // No goal yet: the prompt reads as a hint, not as a goal.
-            Text(
-              text,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 16,
-                height: 1.3,
-                fontWeight: empty ? FontWeight.w400 : FontWeight.w600,
-                letterSpacing: -0.15,
-                color: empty ? AppTheme.text3 : AppTheme.text,
+        scale: 0.99,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text.rich(
+                TextSpan(
+                  text: label,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: tone,
+                  ),
+                  children: [
+                    TextSpan(
+                      text: '   $badge',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w400,
+                        color: AppTheme.text3,
+                        fontFeatures: AppTheme.tabular,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
-        ),
-        trailing: Text(
-          badge,
-          style: TextStyle(
-            fontSize: 14,
-            color: AppTheme.text2,
-            fontFeatures: AppTheme.tabular,
+              const SizedBox(height: 2),
+              // No goal yet: the prompt reads as a hint, not as a goal.
+              Text(
+                text,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 17,
+                  height: 1.3,
+                  fontWeight: empty ? FontWeight.w400 : FontWeight.w600,
+                  letterSpacing: -0.15,
+                  color: empty ? AppTheme.text3 : AppTheme.text,
+                ),
+              ),
+            ],
           ),
         ),
       );
     }
 
     final ui = UiPrefsService();
-    return DfGroup(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (ui.showWeeklyGoal)
           goal(
@@ -1941,10 +1956,10 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
       children: [
         DfLabel(tr('З календаря', 'From the calendar'), count: events.length),
         const SizedBox(height: 8),
-        DfGroup(
-          children: [
-            for (final e in events)
-              DfRow(
+        for (final (i, e) in events.indexed) ...[
+          if (i > 0) const SizedBox(height: 8),
+          DfCard(
+            child: DfRow(
                 onTap: () => openEventEditor(context, day: day, event: e),
                 leading: Container(
                   width: 10,
@@ -1966,8 +1981,8 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                       : '${hm(e.start)}–${hm(e.end)}',
                 ),
               ),
-          ],
-        ),
+          ),
+        ],
       ],
     );
   }
@@ -2016,12 +2031,10 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
           child: DfAnimatedColumn<_ScheduleSlotModel>(
             items: slots,
             idOf: (s) => s.id,
-            separate: live,
-            joined: !live,
+            separate: true,
             wrapInCard: false,
             itemBuilder: (_, s) => DfSwipeDone(
               itemKey: ValueKey('swipe_slot_${s.id}'),
-              radius: live ? AppTheme.rCard : 0,
               enabled: _swipePlan && !completed && !s.isDone,
               onDone: () => _slotSwiped(s),
               child: _buildScheduleSlotCard(s),
@@ -2358,7 +2371,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
         ],
       ),
     );
-    if (live == null) return KeyedSubtree(key: ValueKey(slot.id), child: row);
+    if (live == null) return DfCard(key: ValueKey(slot.id), child: row);
     return DfPressable(
       key: ValueKey(slot.id),
       onTap: () => _openSlot(slot),
@@ -2519,13 +2532,13 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
       child: DfAnimatedColumn<_DailyTaskViewModel>(
         items: tasks,
         idOf: (t) => t.id,
-        joined: true,
+        separate: true,
+        wrapInCard: false,
         itemBuilder: (_, t) => DfSwipeDone(
           itemKey: ValueKey('swipe_task_${t.id}'),
-          radius: 0,
           enabled: _swipeTasks && !t.isCompleted,
           onDone: () => _taskSwiped(t),
-          child: _buildTaskCard(t, todayDate),
+          child: DfCard(child: _buildTaskCard(t, todayDate)),
         ),
       ),
     );
@@ -2541,64 +2554,60 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
         alignment: Alignment.topCenter,
         child: tasks.isEmpty
             ? const SizedBox(width: double.infinity)
-            : DfCard(child: ReorderableListView.builder(
+            : ReorderableListView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           buildDefaultDragHandles: false,
           itemCount: tasks.length,
           onReorderItem: (from, to) => _reorderTask(tasks, from, to),
-          proxyDecorator: (child, _, _) => Material(
-            color: AppTheme.surface2,
-            elevation: 6,
-            shadowColor: Colors.black45,
-            borderRadius: BorderRadius.circular(AppTheme.rCtl),
-            child: child,
-          ),
+          proxyDecorator: (child, _, _) =>
+              Material(color: Colors.transparent, child: child),
           itemBuilder: (_, i) {
             final t = tasks[i];
-            final card = Container(
-              decoration: BoxDecoration(
-                border: i == 0
-                    ? null
-                    : Border(top: BorderSide(color: AppTheme.line)),
-              ),
-              child: DfSwipeDone(
-                itemKey: ValueKey('swipe_task_${t.id}'),
-                radius: 0,
-                enabled: swipe && !_reorderTasks && !t.isCompleted,
-                onDone: () => _taskSwiped(t),
-                child: _buildTaskCard(t, todayDate),
-              ),
-            );
+            // The gap belongs to the item, so it moves with it.
+            final gap = EdgeInsets.only(bottom: i < tasks.length - 1 ? 8 : 0);
             if (_reorderTasks) {
-              return Row(
+              return Padding(
                 key: ValueKey('order_${t.id}'),
-                children: [
-                  ReorderableDragStartListener(
-                    index: i,
-                    child: MouseRegion(
-                      cursor: SystemMouseCursors.grab,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
-                        child: StudyOsSvgIcons.icon(
-                          StudyOsSvgIcons.dragHandleSvg,
-                          color: AppTheme.text3,
-                          size: 20,
+                padding: gap,
+                child: DfCard(
+                  child: Row(
+                    children: [
+                      ReorderableDragStartListener(
+                        index: i,
+                        child: MouseRegion(
+                          cursor: SystemMouseCursors.grab,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
+                            child: StudyOsSvgIcons.icon(
+                              StudyOsSvgIcons.dragHandleSvg,
+                              color: AppTheme.text3,
+                              size: 20,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                      Expanded(child: _buildTaskCard(t, todayDate)),
+                    ],
                   ),
-                  Expanded(child: card),
-                ],
+                ),
               );
             }
             return _HoldDragStartListener(
               key: ValueKey('order_${t.id}'),
               index: i,
-              child: card,
+              child: Padding(
+                padding: gap,
+                child: DfSwipeDone(
+                  itemKey: ValueKey('swipe_task_${t.id}'),
+                  enabled: swipe && !t.isCompleted,
+                  onDone: () => _taskSwiped(t),
+                  child: DfCard(child: _buildTaskCard(t, todayDate)),
+                ),
+              ),
             );
           },
-        )),
+        ),
       );
     }
 

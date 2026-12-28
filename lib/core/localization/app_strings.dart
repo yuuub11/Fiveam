@@ -82,21 +82,21 @@ class AppStrings {
   static String get emptyScheduleTitle =>
       tr('Розклад дня порожній', 'Day schedule is empty');
   static String get emptyScheduleSubtitle => tr(
-        'Додайте пари, лекції або заплановані справи за часом',
-        'Add classes, lectures, or time-blocked events',
+        'Додайте пари, лекції чи справи з часом',
+        'Add classes, lectures or events with a time',
       );
-  static String get emptyTasksTitle => tr('Задач ще немає', 'No tasks yet');
+  static String get emptyTasksTitle => tr('Задач немає', 'No tasks');
   static String get emptyTasksSubtitle => tr(
-        'Створіть справи на сьогодні або на тиждень з високим, середнім чи звичайним пріоритетом',
-        'Create daily or weekly tasks with high, medium, or normal priority',
+        'Нові задачі зʼявляться тут',
+        'New tasks will appear here',
       );
   static String get searchTasksHint =>
       tr('Пошук задач...', 'Search tasks...');
 
   static String get noClassesToday =>
       tr('У цей день пар немає', 'No classes on this day');
-  static String get freeDayOrSelfStudy =>
-      tr('Вільний день або самостійна робота', 'Free day or self-study');
+  static String get freeDayJoke =>
+      tr('Викладачі сумують. Мабуть.', 'The professors miss you. Probably.');
 
   // ── HabitsScreen ─────────────────────────────────────────────────────────
   static String get habitsTitle => tr('Звички', 'Habits');

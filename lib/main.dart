@@ -37,6 +37,7 @@ import 'data/services/subject_tasks_service.dart';
 import 'data/services/kpi_schedule_service.dart';
 
 import 'presentation/widgets/fiveam_logo.dart';
+import 'presentation/screens/welcome_screen.dart';
 import 'presentation/screens/sign_in_gate.dart';
 import 'data/services/feedback_service.dart';
 import 'presentation/widgets/feedback_panel.dart';
@@ -131,6 +132,10 @@ void main() async {
     () async {
       try {
         final prefs = await SharedPreferences.getInstance();
+        // On the web the sign-in screen is the first one.
+        if (!kIsWeb || !AppConfig.hasSupabaseConfig) {
+          await WelcomeGate.prepare(prefs);
+        }
         if (!prefs.containsKey(SettingsService.cleanSlateKey)) {
           await prefs.setBool(SettingsService.cleanSlateKey, true);
         }
@@ -255,7 +260,9 @@ void main() async {
   if (!kIsWeb) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       background('PERMISSIONS',
-          _alarmsStarted.then((_) => AlarmService().requestPermissions()));
+          _alarmsStarted
+              .then((_) => WelcomeGate.finished())
+              .then((_) => AlarmService().requestPermissions()));
     });
   }
 
@@ -842,7 +849,7 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
       // Web: the app opens only after Google sign-in.
       home: SignInGate(
         enabled: kIsWeb && AppConfig.hasSupabaseConfig,
-        child: _home,
+        child: WelcomeGate(child: _home),
       ),
     );
   }

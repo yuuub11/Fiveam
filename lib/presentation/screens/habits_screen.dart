@@ -764,7 +764,7 @@ class _HabitsScreenState extends State<HabitsScreen>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         DfEmpty(
-          svg: StudyOsSvgIcons.habitsSvg,
+          svg: StudyOsSvgIcons.habitsNavSvg,
           title: tr('Звичок ще не створено', 'No habits created yet'),
           text: tr('Створіть першу звичку або імпортуйте готові шаблони',
               'Create your first habit or import ready templates'),
@@ -789,6 +789,7 @@ class _HabitsScreenState extends State<HabitsScreen>
       {bool isReorderMode = false,
       int? reorderIndex}) {
     final done = h.isCompletedToday || _completingHabitIds.contains(h.id);
+    BuildContext? card; // the menu opens beside it
     final ui = UiPrefsService();
     // Personalization → Habits: the card in the habit's colour, or a plain
     // card with a coloured mark.
@@ -857,21 +858,30 @@ class _HabitsScreenState extends State<HabitsScreen>
               small: true,
               color: fg2,
               tooltip: tr('Опції звички', 'Habit options'),
-              onTap: () => _showHabitOptionsSheet(h),
+              onTap: () => _showHabitMenu(
+                h,
+                card!,
+                lit: (h) => _buildHabitCard(h),
+              ),
             )
           else
             const SizedBox(width: 8),
         ],
       ),
     );
-    return Opacity(
+    return Builder(
       key: ValueKey(h.id),
-      opacity: done && h.isCompletedToday ? 0.6 : 1,
-      child: DfCard(
-        color: toned ? look.fill : null,
-        borderColor: toned ? look.border : null,
-        child: row,
-      ),
+      builder: (ctx) {
+        card = ctx;
+        return Opacity(
+          opacity: done && h.isCompletedToday ? 0.6 : 1,
+          child: DfCard(
+            color: toned ? look.fill : null,
+            borderColor: toned ? look.border : null,
+            child: row,
+          ),
+        );
+      },
     );
   }
 
@@ -1012,10 +1022,12 @@ class _HabitsScreenState extends State<HabitsScreen>
                     key: ValueKey('weekly_${entry.value.id}'),
                     children: [
                       Expanded(
-                        child: DfPressable(
+                        child: Builder(builder: (row) => DfPressable(
                           onTap: () => _openEditHabit(entry.value),
-                          onLongPress: () =>
-                              _showHabitOptionsSheet(entry.value),
+                          onLongPress: () => _showHabitMenu(
+                            entry.value,
+                            row,
+                          ),
                           scale: 0.99,
                           child: Text(
                             entry.value.title,
@@ -1027,7 +1039,7 @@ class _HabitsScreenState extends State<HabitsScreen>
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                        ),
+                        )),
                       ),
                     ],
                   ),
@@ -1160,10 +1172,13 @@ class _HabitsScreenState extends State<HabitsScreen>
             return DfEnter(
               key: ValueKey('overall_${h.id}'),
               index: i,
-              child: DfPressable(
+              child: Builder(builder: (card) => DfPressable(
                 scale: 0.99,
                 onTap: () => _openHabitDetail(h),
-                onLongPress: () => _showHabitOptionsSheet(h),
+                onLongPress: () => _showHabitMenu(
+                  h,
+                  card,
+                ),
                 child: DfCard(
                   padding: const EdgeInsets.fromLTRB(18, 14, 14, 18),
                   child: Column(
@@ -1218,7 +1233,7 @@ class _HabitsScreenState extends State<HabitsScreen>
                     ],
                   ),
                 ),
-              ),
+              )),
             );
           }),
           const SizedBox(height: 12),
@@ -1227,157 +1242,189 @@ class _HabitsScreenState extends State<HabitsScreen>
     );
   }
 
-  void _showHabitOptionsSheet(StoredHabit initial) {
-    var habit = initial;
-    showDfSheet(
+  void _setHabitColor(ValueNotifier<StoredHabit> open, Color c) {
+    final before = open.value;
+    final habit =
+        _mergeEdit(before, before.copyWith(colorHex: colorToHex(c)));
+    open.value = habit;
+    setState(() {
+      final i = _habitsData.indexWhere((x) => x.id == habit.id);
+      if (i != -1) _habitsData[i] = habit;
+    });
+    _saveHabit(habit);
+  }
+
+  Future<void> _addHabitToCalendar(StoredHabit habit) async {
+    final rawHabits = HabitsStorageService().activeHabits;
+    final stored = rawHabits.firstWhere(
+      (h) => h.id == habit.id,
+      orElse: () => StoredHabit(
+        id: habit.id,
+        title: habit.title,
+        description: habit.description,
+        category: habit.category,
+        colorHex: colorToHex(habit.accentColor),
+        iconCodePoint: habit.icon.codePoint,
+      ),
+    );
+    final eventId = await GoogleCalendarService()
+        .createHabitEvent(
+            habit: stored,
+            time: stored.reminderEnabled
+                ? stored.reminderTime
+                : null);
+    if (mounted) {
+      if (eventId != null && eventId.isNotEmpty) {
+        AppToast.showSuccess(
+            context,
+            tr('Звичку додано в Google Календар!',
+                'Habit added to Google Calendar!'));
+      } else {
+        // No id: calendar sync is off or the request failed.
+        AppToast.showError(
+            context,
+            tr('Не вдалося додати в календар. Перевірте підключення в налаштуваннях.',
+                'Could not add to calendar. Check the connection in Settings.'));
+      }
+    }
+  }
+
+  Future<void> _confirmDeleteHabit(StoredHabit habit) async {
+    final confirmed = await AppConfirmDialog.show(
       context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) {
-          Widget row(String svg, String title, String? sub, VoidCallback onTap,
-                  {bool danger = false}) =>
-              DfRow(
-                onTap: onTap,
-                leading:
-                    DfIconTile(svg, color: danger ? AppTheme.danger : null),
-                body: DfRowText(title: title, subtitle: sub, titleLines: 1),
-              );
-          final colors = <Color>{
-            ...AppTheme.habitPalette,
-          }.toList();
-          return DfSheetBody(
-            title: habit.title,
-            // Habits saved before the fix still hold "7 р / день".
-            subtitle: [
-              if (habit.category.trim().isNotEmpty) habit.category.trim(),
-              habitFrequencyText(habit),
-            ].join(' · '),
-            children: [
-              if (UiPrefsService().itemColors)
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    for (final c in colors)
-                      DfPressable(
-                        minTouch: 48,
-                        scale: 0.9,
-                        onTap: () {
-                          final before = habit;
-                          setSheetState(() => habit = _mergeEdit(before,
-                              before.copyWith(colorHex: colorToHex(c))));
-                          setState(() {
-                            final i = _habitsData
-                                .indexWhere((x) => x.id == habit.id);
-                            if (i != -1) _habitsData[i] = habit;
-                          });
-                          _saveHabit(habit);
-                        },
-                        child: AnimatedContainer(
-                          duration: AppMotion.of(context, AppMotion.fast),
-                          width: 34,
-                          height: 34,
-                          padding: const EdgeInsets.all(3),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color:
-                                  habit.accentColor.toARGB32() == c.toARGB32()
-                                      ? c
-                                      : Colors.transparent,
-                              width: 2,
-                            ),
-                          ),
-                          child: Container(
-                            decoration:
-                                BoxDecoration(color: c, shape: BoxShape.circle),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              DfGroup(
-                color: AppTheme.field,
+      title: tr('Ви точно хочете видалити?', 'Are you sure you want to delete?'),
+      message: habit.title,
+    );
+    if (confirmed != true) return;
+    if (mounted) {
+      setState(() => _habitsData.removeWhere((x) => x.id == habit.id));
+    }
+    await HabitsStorageService().deleteHabitPermanently(habit.id);
+  }
+
+  /// The menu of a habit beside [anchor]; [lit] draws its card over the dim.
+  void _showHabitMenu(
+    StoredHabit initial,
+    BuildContext anchor, {
+    Widget Function(StoredHabit)? lit,
+  }) {
+    // The colour changes while the menu is open.
+    final open = ValueNotifier(initial);
+    showDfPopover<void>(
+      context,
+      anchor: anchor,
+      label: initial.title,
+      lit: lit == null
+          ? null
+          : (_) => ValueListenableBuilder(
+              valueListenable: open, builder: (_, h, _) => lit(h)),
+      builder: (ctx) {
+        Widget item(String svg, String title, VoidCallback run,
+            {bool danger = false}) {
+          final c = danger ? AppTheme.danger : AppTheme.text;
+          return DfPressable(
+            scale: 1,
+            hover: true,
+            onTap: () {
+              Navigator.pop(ctx);
+              run();
+            },
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 50),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(
                 children: [
-                  row(StudyOsSvgIcons.editPencilSvg,
-                      tr('Редагувати звичку', 'Edit habit'), null, () {
-                    Navigator.pop(ctx);
-                    _openEditHabit(habit);
-                  }),
-                  row(
-                      StudyOsSvgIcons.calendarSvg,
-                      tr('Додати в Google Календар', 'Add to Google Calendar'),
-                      null, () async {
-                    Navigator.pop(ctx);
-                    final rawHabits = HabitsStorageService().activeHabits;
-                    final stored = rawHabits.firstWhere(
-                      (h) => h.id == habit.id,
-                      orElse: () => StoredHabit(
-                        id: habit.id,
-                        title: habit.title,
-                        description: habit.description,
-                        category: habit.category,
-                        colorHex: colorToHex(habit.accentColor),
-                        iconCodePoint: habit.icon.codePoint,
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
+                        color: c,
                       ),
-                    );
-                    final eventId = await GoogleCalendarService()
-                        .createHabitEvent(
-                            habit: stored,
-                            time: stored.reminderEnabled
-                                ? stored.reminderTime
-                                : null);
-                    if (mounted) {
-                      if (eventId != null && eventId.isNotEmpty) {
-                        AppToast.showSuccess(
-                            context,
-                            tr('Звичку додано в Google Календар!',
-                                'Habit added to Google Calendar!'));
-                      } else {
-                        // No id: calendar sync is off or the request failed.
-                        AppToast.showError(
-                            context,
-                            tr('Не вдалося додати в календар. Перевірте підключення в налаштуваннях.',
-                                'Could not add to calendar. Check the connection in Settings.'));
-                      }
-                    }
-                  }),
-                  row(StudyOsSvgIcons.swapVertSvg,
-                      tr('Змінити порядок', 'Reorder'), null, () {
-                    Navigator.pop(ctx);
-                    setState(() => _isReorderMode = true);
-                    _triggerSwitchAnimation();
-                  }),
-                  row(
-                      StudyOsSvgIcons.archiveBoxSvg,
-                      tr('Перенести в архів', 'Move to archive'),
-                      tr('Прогрес збережеться', 'Progress is kept'), () {
-                    Navigator.pop(ctx);
-                    _archiveHabit(habit);
-                  }),
-                  row(StudyOsSvgIcons.trashSvg,
-                      tr('Видалити звичку', 'Delete habit'), null, () async {
-                    final confirmed = await AppConfirmDialog.show(
-                      ctx,
-                      title: tr('Ви точно хочете видалити?',
-                          'Are you sure you want to delete?'),
-                      message: habit.title,
-                    );
-                    if (confirmed != true) return;
-                    if (!ctx.mounted) return;
-                    Navigator.pop(ctx);
-                    if (mounted) {
-                      setState(() {
-                        _habitsData.removeWhere((x) => x.id == habit.id);
-                      });
-                    }
-                    await HabitsStorageService()
-                        .deleteHabitPermanently(habit.id);
-                  }, danger: true),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  StudyOsSvgIcons.icon(svg, color: c, size: 21),
                 ],
               ),
-            ],
+            ),
           );
-        },
+        }
+
+        final line = Container(height: 1, color: AppTheme.line);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (UiPrefsService().itemColors) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: ValueListenableBuilder(
+                  valueListenable: open,
+                  builder: (_, h, _) => Row(
+                    children: [
+                      for (final (i, c) in AppTheme.habitPalette.indexed)
+                        Expanded(
+                          child: Semantics(
+                            selected: h.accentColor.toARGB32() == c.toARGB32(),
+                            label: tr('Колір ${i + 1}', 'Colour ${i + 1}'),
+                            child: DfPressable(
+                              scale: 0.9,
+                              onTap: () => _setHabitColor(open, c),
+                              child: SizedBox(
+                                height: 48,
+                                child: Center(child: _colorDot(h, c)),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              line,
+            ],
+            item(StudyOsSvgIcons.editPencilSvg, tr('Редагувати', 'Edit'),
+                () => _openEditHabit(open.value)),
+            line,
+            item(
+                StudyOsSvgIcons.calendarSvg,
+                tr('У Google Календар', 'To Google Calendar'),
+                () => _addHabitToCalendar(open.value)),
+            line,
+            item(StudyOsSvgIcons.reorderSvg, tr('Змінити порядок', 'Reorder'),
+                () {
+              setState(() => _isReorderMode = true);
+              _triggerSwitchAnimation();
+            }),
+            line,
+            item(StudyOsSvgIcons.archiveBoxSvg, tr('В архів', 'Archive'),
+                () => _archiveHabit(open.value)),
+            Container(height: 6, color: AppTheme.bg),
+            item(StudyOsSvgIcons.trashSvg, tr('Видалити', 'Delete'),
+                () => _confirmDeleteHabit(open.value),
+                danger: true),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _colorDot(StoredHabit h, Color c) {
+    final on = h.accentColor.toARGB32() == c.toARGB32();
+    final shown = AppTheme.habitTone(c);
+    return AnimatedContainer(
+      duration: AppMotion.of(context, AppMotion.fast),
+      width: 28,
+      height: 28,
+      padding: EdgeInsets.all(on ? 3 : 2),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: on ? shown : Colors.transparent, width: 2),
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: shown, shape: BoxShape.circle),
       ),
     );
   }

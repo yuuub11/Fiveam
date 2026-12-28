@@ -117,7 +117,7 @@ class _KpiHubScreenState extends State<KpiHubScreen>
           main: '$w',
           selected: week == w,
           // The dot marks the study week that goes on now.
-          dot: sched?.currentKpiWeek == w,
+          dots: sched?.currentKpiWeek == w ? 1 : 0,
           semantic: tr('Тиждень $w', 'Week $w'),
           onTap: () => _scheduleKey.currentState?.switchWeek(w),
         );
