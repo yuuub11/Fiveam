@@ -30,7 +30,7 @@ void main() {
       'endTime': '11:00',
       'title': 'T',
       'iconCodePoint': 58763.0,
-      'alarmId': 12345678.0, // a current (wide) id; old small ids are dropped
+      'alarmId': 12345678.0,
     });
     expect(s.iconCodePoint, 58763);
     expect(s.alarmId, 12345678);
@@ -103,7 +103,7 @@ void main() {
 
   group('voice tasks: dates ahead', () {
     test('on Sunday, "tomorrow" is added', () {
-      LogicalDateHelper.clock = () => DateTime(2026, 11, 15, 12); // Sunday
+      LogicalDateHelper.clock = () => DateTime(2026, 11, 15, 12);
       final items = FastUkrainianVoiceParser.parse('завтра купити хліб');
       expect(items, isNotEmpty);
       expect(items.first.logicalDate, '2026-11-16');
@@ -134,7 +134,6 @@ void main() {
   });
 
   test('voice "day after tomorrow" is two calendar days on a DST night', () {
-    // 25 Oct 2026 is the night the clocks go back in Ukraine (a 25 h day).
     LogicalDateHelper.clock = () => DateTime(2026, 10, 24, 12);
     final items = FastUkrainianVoiceParser.parse('післязавтра зустріч о 10:00');
     expect(items, isNotEmpty);
@@ -150,7 +149,7 @@ void main() {
   });
 
   test('voice: "у неділю" goes to Sunday, "на цьому тижні" does not', () {
-    LogicalDateHelper.clock = () => DateTime(2026, 11, 11, 12); // Wednesday
+    LogicalDateHelper.clock = () => DateTime(2026, 11, 11, 12);
     final sunday = FastUkrainianVoiceParser.parse('прибрати в кімнаті у неділю');
     expect(sunday.first.logicalDate, '2026-11-15');
     final week =

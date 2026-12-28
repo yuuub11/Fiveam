@@ -8,7 +8,6 @@ void main() {
     test('nested corners: inner radius is the outer minus the gap', () {
       expect(AppTheme.rCtlInner, AppTheme.rCtl - AppTheme.ctlInset);
       expect(AppTheme.rInner(16, 8), 8);
-      // Never a sharp corner from a big gap.
       expect(AppTheme.rInner(12, 20), 2);
     });
 
@@ -39,7 +38,6 @@ void main() {
       await tester.pumpWidget(app('a'));
       await tester.pumpWidget(app('b'));
       await tester.pump(const Duration(milliseconds: 40));
-      // Mid-swap: both icons, the filters on.
       expect(find.text('a'), findsOneWidget);
       expect(find.text('b'), findsOneWidget);
       expect(
@@ -94,7 +92,6 @@ void main() {
       ),
     ));
     await tester.pump();
-    // The mask is always in the tree, so scrolling keeps the list state.
     expect(find.byType(ShaderMask), findsOneWidget);
     controller.jumpTo(100);
     await tester.pump();

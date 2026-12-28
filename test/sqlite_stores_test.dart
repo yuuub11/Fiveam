@@ -11,7 +11,6 @@ import 'package:daily_tracker_app/domain/models/planner_entities.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// The stores on SQLite (as on Android and Windows), in memory.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -37,7 +36,6 @@ void main() {
         id: 's1', logicalDate: '2026-11-11', startTime: '10:00',
         endTime: '11:00', title: 'Read', category: '',
         iconCodePoint: 0xe58b, colorHex: '#4F6BFF'));
-    // Nothing in SharedPreferences: the database holds them.
     final p = await SharedPreferences.getInstance();
     expect(p.getString(RecordStore.tasks), isNull);
 

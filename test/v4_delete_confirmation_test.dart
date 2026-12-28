@@ -30,21 +30,17 @@ void main() {
         ),
       );
 
-      // Tap to open dialog
       await tester.tap(find.text('Open Dialog'));
       await tester.pumpAndSettle();
 
-      // Verify centered dialog contents
       expect(find.text('Ви точно хочете видалити?'), findsOneWidget);
       expect(find.text('Тестове завдання'), findsOneWidget);
       expect(find.text('Скасувати'), findsOneWidget);
       expect(find.text('Видалити'), findsOneWidget);
 
-      // Confirm deletion
       await tester.tap(find.text('Видалити'));
       await tester.pumpAndSettle();
 
-      // Dialog closed and returned true
       expect(dialogResult, isTrue);
       expect(find.text('Ви точно хочете видалити?'), findsNothing);
     });
@@ -73,11 +69,9 @@ void main() {
       await tester.tap(find.text('Open Dialog'));
       await tester.pumpAndSettle();
 
-      // Cancel deletion
       await tester.tap(find.text('Скасувати'));
       await tester.pumpAndSettle();
 
-      // Dialog closed and returned false
       expect(dialogResult, isFalse);
     });
   });
@@ -103,7 +97,6 @@ void main() {
         accountType: 'com.google',
       );
 
-      // The real filters of the app (not a copy of them).
       const isSamsung = PhoneCalendarService.isSamsungCalendar;
       const isGoogle = PhoneCalendarService.isGoogleCalendar;
 

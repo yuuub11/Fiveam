@@ -15,7 +15,6 @@ void main() {
   group('habit reminders keep to the planned days', () {
     test('weekdays of the calendar for a logical day', () {
       expect(reminderWeekdays([4, 2], 19, 0), [2, 4]);
-      // 01:00 of Tuesday and Sunday is on Wednesday and Monday.
       expect(reminderWeekdays([2, 7], 1, 0), [1, 3]);
       expect(reminderWeekdays([1, 2, 3, 4, 5, 6, 7], 19, 0), isEmpty);
       expect(reminderWeekdays(const [], 19, 0), isEmpty);
@@ -23,13 +22,11 @@ void main() {
     });
 
     test('the next one skips the other days', () {
-      // Thursday 24 December 2026.
       final thu = DateTime(2026, 12, 24, 19);
       expect(
           nextHabitReminder(thu, thu, 19 * 60, days: [2, 4]),
           DateTime(2026, 12, 29, 19));
       expect(nextHabitReminder(thu, thu, 19 * 60), DateTime(2026, 12, 25, 19));
-      // One day a week, over the clock change of 28 March 2027.
       final sun = DateTime(2027, 3, 21, 3, 30);
       expect(nextHabitReminder(sun, sun, 9 * 60, days: [7]),
           DateTime(2027, 3, 28, 9));

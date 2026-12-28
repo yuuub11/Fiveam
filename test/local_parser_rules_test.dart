@@ -4,7 +4,6 @@ import 'package:daily_tracker_app/data/services/gemini_voice_service.dart';
 import 'package:daily_tracker_app/data/services/voice_rules.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// Rules agreed with the user on 2026-12-21. Now: Monday 2026-12-21 10:00.
 void main() {
   setUp(() => LogicalDateHelper.clock = () => DateTime(2026, 12, 21, 10));
   tearDown(() => LogicalDateHelper.clock = DateTime.now);

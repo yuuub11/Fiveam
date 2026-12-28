@@ -38,13 +38,11 @@ void main() {
       expect(loaded.length, equals(2));
       expect(loaded[0].title, equals('Лабораторні КПІ'));
 
-      // Test active vs archived
       var active = service.activeHabits;
       var archived = await service.getArchivedHabits();
       expect(active.length, equals(2));
       expect(archived.length, equals(0));
 
-      // Archive h_1
       await service.archiveHabit('h_1', true);
       active = service.activeHabits;
       archived = await service.getArchivedHabits();
@@ -52,14 +50,12 @@ void main() {
       expect(archived.length, equals(1));
       expect(archived.first.id, equals('h_1'));
 
-      // Unarchive h_1
       await service.archiveHabit('h_1', false);
       active = service.activeHabits;
       archived = await service.getArchivedHabits();
       expect(active.length, equals(2));
       expect(archived.length, equals(0));
 
-      // Delete h_2
       await service.deleteHabitPermanently('h_2');
       final afterDelete = service.allHabits;
       expect(afterDelete.length, equals(1));
@@ -85,7 +81,6 @@ void main() {
 
   group('GeminiVoiceService Fallback Tests', () {
     test('parseOfflineUkrainian adds nothing for empty or meaningless input', () {
-      // Strict mode: no task is made from silence or a lone word.
       expect(GeminiVoiceService.parseOfflineUkrainian(''), isEmpty);
       expect(GeminiVoiceService.parseOfflineUkrainian('математика'), isEmpty);
 

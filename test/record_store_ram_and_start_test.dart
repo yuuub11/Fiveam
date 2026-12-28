@@ -33,7 +33,6 @@ void main() {
     expect(jsonDecode(rows1[0])['id'], 'a');
     expect(jsonDecode(rows1[2])['id'], 'c');
 
-    // Modify 'b', delete 'a', keep 'c'
     await RecordStore.writeList(RecordStore.tasks, [
       {'id': 'b', 'title': 'Two updated'},
       {'id': 'c', 'title': 'Three'},
@@ -44,7 +43,6 @@ void main() {
     expect(jsonDecode(rows2[0])['title'], 'Two updated');
     expect(jsonDecode(rows2[1])['id'], 'c');
 
-    // writeRows single update + prepend
     await RecordStore.writeRows(
       RecordStore.tasks,
       upserts: [
@@ -78,11 +76,10 @@ void main() {
       ],
       all: () => const [],
     );
-    // Inject a corrupt row directly into SQLite via writeRows raw-ish map
     await RecordStore.writeRows(
       RecordStore.slots,
       upserts: [
-        {'id': 'bad_slot', 'title': 12345}, // missing startTime -> fromMap fails
+        {'id': 'bad_slot', 'title': 12345},
       ],
       all: () => const [],
     );

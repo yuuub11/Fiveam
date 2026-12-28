@@ -6,9 +6,6 @@ import 'package:daily_tracker_app/data/services/kpi_schedule_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Longevity plan, session 2: dates the app will meet in the next years
-/// (2026 to 2031): leap day 2028-02-29, year ends at the 05:00 day start,
-/// and the habit year bits of every year.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -24,7 +21,7 @@ void main() {
   ];
 
   test('every day of 2026-2031: key, strict parse, next day, day start', () {
-    expect(everyDay.length, 365 * 6 + 1); // 2028 is a leap year
+    expect(everyDay.length, 365 * 6 + 1);
     for (var i = 0; i < everyDay.length; i++) {
       final d = everyDay[i];
       final key = LogicalDateHelper.formatKey(d);
@@ -33,7 +30,6 @@ void main() {
         expect(LogicalDateHelper.daysBetween(everyDay[i - 1], d), 1,
             reason: key);
       }
-      // 04:59 still belongs to the day before, 05:00 starts this day.
       expect(
           LogicalDateHelper.getLogicalDate(
               DateTime(d.year, d.month, d.day, 4, 59)),
@@ -78,7 +74,6 @@ void main() {
       expect(YearBits.days(y, bits), keys, reason: '$y');
       expect(YearBits.decode(YearBits.encode(bits)), bits, reason: '$y');
       expect(YearBits.indexOfKey('$y-12-31', y), keys.length - 1);
-      // A key of another year is not mixed in.
       expect(YearBits.indexOfKey('${y + 1}-01-01', y), isNull);
     }
   });
@@ -125,7 +120,6 @@ void main() {
 
     test('20 Dec 2029 to 5 Jan 2030, checked at 04:30 on 6 Jan: 17 days',
         () async {
-      // 04:30 on 6 January is still the logical day of 5 January.
       LogicalDateHelper.clock = () => DateTime(2030, 1, 6, 4, 30);
       expect(
           await streakOf(DateTime(2029, 12, 20), DateTime(2030, 1, 5)), 17);
@@ -151,7 +145,7 @@ void main() {
     });
 
     test('semesterWeekNumber never flips parity mid-week across 2026-2036', () {
-      var d = DateTime(2026, 1, 5); // Monday
+      var d = DateTime(2026, 1, 5);
       final end = DateTime(2036, 12, 28);
       while (!d.isAfter(end)) {
         final mon = KpiScheduleService.semesterWeekNumber(d);

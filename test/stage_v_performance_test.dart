@@ -42,13 +42,10 @@ void main() {
       expect(notified, 1);
       final ids = store.allSlots.map((s) => s.id).toSet();
       expect(ids.containsAll(['s1', 's2', 's3']), isTrue);
-      // Times are normalized as for one item.
       expect(store.allSlots.firstWhere((s) => s.id == 's2').startTime,
           '08:00');
-      // Sorted by start time.
       final starts = [for (final s in store.allSlots) s.startTime];
       expect(starts, [...starts]..sort());
-      // On disk too.
       final saved = jsonDecode(
           (await RecordStore.readJson(RecordStore.slots))!) as List;
       expect(saved.map((e) => e['id']).toSet().containsAll(['s1', 's2', 's3']),

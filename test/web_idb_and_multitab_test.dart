@@ -200,7 +200,7 @@ void main() {
       RecordStore.tasks,
       [const IdbRow('t2', 1, '{"id":"t2","title":"From Tab B"}')],
     );
-    await Future<void>.delayed(Duration.zero);
+    await pumpEventQueue();
 
     expect(RecordStore.externalChanges.value, greaterThan(before));
     final rows = await RecordStore.readRowStrings(RecordStore.tasks);

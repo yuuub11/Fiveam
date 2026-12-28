@@ -20,7 +20,6 @@ class ScheduleWidgetService : RemoteViewsService() {
     }
 }
 
-/** Rows of one widget for the current day. */
 class WidgetRowsFactory(
     private val context: Context,
     private val kind: String,
@@ -28,7 +27,6 @@ class WidgetRowsFactory(
 ) : RemoteViewsService.RemoteViewsFactory {
     private var items: List<FiveamWidgets.Item> = emptyList()
     private var compact = false
-    // Once per load, not per row: each read builds a Calendar and reads prefs.
     private var planDay = ""
     private var badges: Map<String, String> = emptyMap()
 
@@ -66,7 +64,6 @@ class WidgetRowsFactory(
         v.setTextViewText(R.id.item_subject, item.title)
 
         if (kpi) {
-            // Card and label colours by pair type, as in the KPI schedule.
             val (bg, accent, label) = kpiStyle(item.type)
             tintCard(v, bg)
             v.setTextViewText(R.id.item_start_time, item.start)
@@ -80,8 +77,6 @@ class WidgetRowsFactory(
                 v.setTextViewText(R.id.item_room, item.room)
                 v.setViewVisibility(R.id.item_room, if (item.room.isEmpty()) View.GONE else View.VISIBLE)
             }
-            // The link button is its own tap target: it opens the link
-            // directly; the rest of the row opens the app.
             if (item.url.isNotEmpty()) {
                 v.setViewVisibility(R.id.item_link, View.VISIBLE)
                 v.setContentDescription(
@@ -95,11 +90,9 @@ class WidgetRowsFactory(
                 v.setViewVisibility(R.id.item_link, View.GONE)
             }
         } else {
-            // The item's own colour: a light card with a coloured stripe.
             val c = if (item.color != 0) item.color else 0xFF6C8CFF.toInt()
             tintCard(v, tint(c))
             v.setInt(R.id.item_stripe, "setColorFilter", c)
-            // The circle is its own tap target: it marks the item done.
             if (item.id.isNotEmpty()) {
                 v.setOnClickFillInIntent(
                     R.id.item_check,
@@ -134,24 +127,20 @@ class WidgetRowsFactory(
             }
         }
 
-        // Row tap: open the matching screen in the app.
         v.setOnClickFillInIntent(
             R.id.item_root, Intent().putExtra(FiveamWidgets.EXTRA_OPEN, kind)
         )
         return v
     }
 
-    /** Tints the rounded card; Android 11 and older keep the white card. */
     private fun tintCard(v: RemoteViews, color: Int) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             v.setColorStateList(R.id.item_card, "setBackgroundTintList", ColorStateList.valueOf(color))
         }
     }
 
-    /** Background, label colour and label of a KPI pair type. */
     private fun kpiStyle(type: String): Triple<Int, Int, String> {
         val t = type.lowercase()
-        // Badge text in the app language (sent by the app with the data).
         val ukrainian = java.util.Locale.getDefault().language == "uk"
         fun badge(key: String, uk: String, en: String) = badges[key] ?: if (ukrainian) uk else en
         return when {
@@ -162,7 +151,6 @@ class WidgetRowsFactory(
         }
     }
 
-    /** A light card colour from an item colour (88% white). */
     private fun tint(c: Int): Int {
         fun mix(x: Int) = (x + (255 - x) * 0.86).toInt().coerceIn(0, 255)
         val r = mix((c shr 16) and 0xFF)

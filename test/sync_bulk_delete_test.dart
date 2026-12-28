@@ -6,9 +6,6 @@ import 'package:daily_tracker_app/domain/models/planner_entities.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// SyncService.deleteTasks: many deletes stored with one marker save,
-/// with the same result as one deleteTask per id. No network in tests:
-/// every delete must wait in the queue.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -36,8 +33,7 @@ void main() {
 
   test('the markers are stored: they come back after a restart', () async {
     await SyncService().deleteTasks([for (var i = 0; i < 50; i++) 'x$i']);
-    SyncService().resetTombstonesForTest(); // as after a restart
-    // Any delete loads the stored markers first.
+    SyncService().resetTombstonesForTest();
     await SyncService().deleteTask('y');
     expect(SyncService().isDeletedForTest('task', 'x0'), isTrue);
     expect(SyncService().isDeletedForTest('task', 'x49'), isTrue);
@@ -72,7 +68,6 @@ void main() {
       ),
     ]);
     await store.checkAndPurgeCompletedPastTasks();
-    // The batch runs unawaited; a delete after it runs after its save.
     await SyncService().deleteTask('flush');
     expect(store.allTasks.map((t) => t.id), ['open']);
     for (final i in [0, 29]) {

@@ -31,7 +31,6 @@ void main() {
       expect(BackupService.isBackedUpKey(SettingsService.cleanSlateKey), isFalse);
       expect(BackupService.isBackedUpKey('clean_slate_habits_reset_v4'), isFalse);
       expect(BackupService.isBackedUpKey(SettingsService.settingsKey), isTrue);
-      // Device state right now is not restored on another device.
       expect(BackupService.isBackedUpKey('alarm_at_900123'), isFalse);
       expect(BackupService.isBackedUpKey('kpi_deadline_shown_800001'), isFalse);
       expect(BackupService.isBackedUpKey('deep_work_active_end_epoch_ms'),
@@ -64,19 +63,18 @@ void main() {
   });
 
   group('Best streak', () {
-    final today = DateTime(2026, 11, 27); // Friday
+    final today = DateTime(2026, 11, 27);
 
     test('days outside the habit days do not break the run', () {
-      // Mon / Wed / Fri habit, done on all of them for two weeks.
       final keys = {
-        '2026-11-16', '2026-11-18', '2026-11-20', //
+        '2026-11-16', '2026-11-18', '2026-11-20',
         '2026-11-23', '2026-11-25', '2026-11-27',
       };
       expect(HabitsStorageService.streaksOf(keys, [1, 3, 5], today).best, 6);
     });
 
     test('a missed habit day breaks the run; an undone today does not', () {
-      final keys = {'2026-11-23', '2026-11-26'}; // Wednesday missed
+      final keys = {'2026-11-23', '2026-11-26'};
       expect(HabitsStorageService.streaksOf(keys, [1, 2, 3, 4, 5, 6, 7],
           DateTime(2026, 11, 26)).best, 1);
       final run = {'2026-11-24', '2026-11-25', '2026-11-26'};
@@ -96,7 +94,6 @@ void main() {
     tearDown(() => kpi.debugSetApiWeek(null, DateTime(2026)));
 
     test('semester formula is right on the Monday after DST', () {
-      // Spring semester starts on Monday 9 Feb 2026; 6 Apr is 8 weeks on.
       expect(KpiScheduleService.semesterWeekNumber(DateTime(2026, 4, 6)), 1);
       expect(KpiScheduleService.semesterWeekNumber(DateTime(2026, 4, 13)), 2);
     });
@@ -155,7 +152,6 @@ void main() {
             updatedAt: DateTime(2026),
           );
       expect(store.isShadowedBySlot(task('2026-11-24')), isFalse);
-      // The same title is not enough: the task is the user's own.
       expect(store.isShadowedBySlot(task('2026-01-05')), isFalse);
     });
   });
@@ -175,7 +171,7 @@ void main() {
           iconCodePoint: 0xe838,
         ),
       ]);
-      await store.toggleHabitCompletionForWeekdayIndex('h_day', 1); // Tue
+      await store.toggleHabitCompletionForWeekdayIndex('h_day', 1);
       expect(
           store.activeHabits.firstWhere((h) => h.id == 'h_day').isCompletedToday,
           isTrue);

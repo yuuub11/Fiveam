@@ -1,7 +1,6 @@
 import 'package:daily_tracker_app/data/services/kpi_schedule_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Rules that make the app match schedule.kpi.ua (group МА-62, Nov 2026).
 void main() {
   final svc = KpiScheduleService();
 
@@ -26,7 +25,6 @@ void main() {
           pair('10:25:00', 'Вища математика', 'Прак',
               dates: ['2026-11-09', '2026-11-23', '2026-12-07']),
           pair('14:15:00', 'Вища математика', 'Прак'),
-          // One-off pair on 14 September: gone from the site.
           pair('16:10:00', 'Вища математика', 'Прак', dates: ['2026-09-14']),
         ],
       },
@@ -36,7 +34,6 @@ void main() {
         'day': 'Пн',
         'pairs': [
           pair('08:30:00', 'ТКМ', 'Прак'),
-          // Lab only on 19 October: must not show in November.
           pair('14:15:00', 'Загальна фізика', 'Лаб',
               lecturer: 'А', dates: ['2026-10-19']),
           pair('14:15:00', 'Загальна фізика', 'Лаб',
@@ -46,7 +43,6 @@ void main() {
       {
         'day': 'Вв',
         'pairs': [
-          // Two subgroups, one weekly and one dated: stays weekly.
           pair('10:25:00', 'Інформатика', 'Прак', lecturer: 'А'),
           pair('10:25:00', 'Інформатика', 'Прак',
               lecturer: 'Б', dates: ['2026-09-01']),

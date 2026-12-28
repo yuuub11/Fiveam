@@ -3,8 +3,6 @@ import 'package:daily_tracker_app/data/services/alarm_service.dart';
 import 'package:daily_tracker_app/data/services/kpi_schedule_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Day edges. CI runs this file in UTC and in Europe/Kyiv, where 29 March has
-/// no 03:00-03:59 and 25 October has it twice.
 void main() {
   String day(DateTime t) =>
       LogicalDateHelper.formatKey(LogicalDateHelper.getLogicalDate(t));
@@ -24,8 +22,6 @@ void main() {
         expect(day(DateTime(date.year, date.month, date.day, 2, 59)),
             LogicalDateHelper.formatKey(LogicalDateHelper.addDays(date, -1)));
         expect(day(DateTime(date.year, date.month, date.day, 23, 59)), key);
-        // Every minute until the next start belongs to one of two days, in
-        // order.
         var last = day(from);
         final end = LogicalDateHelper.getDayStartTime(
             LogicalDateHelper.addDays(date, 1));
@@ -60,7 +56,6 @@ void main() {
 
   test('goal reminders: exact time, year end, clock change', () {
     final f = AlarmService.goalReminderTimes;
-    // At 07:30 sharp the next one is planned.
     expect(f(DateTime(2026, 11, 22, 7, 30)).week, DateTime(2026, 11, 29, 7, 30));
     expect(f(DateTime(2026, 11, 22, 7, 29)).week, DateTime(2026, 11, 22, 7, 30));
     expect(f(DateTime(2026, 12, 1, 7, 30)).month, DateTime(2027, 1, 1, 7, 30));
@@ -75,7 +70,6 @@ void main() {
     final f = AlarmService.deadlineReminderTime;
     expect(f(DateTime(2026, 12, 5, 23, 59)), DateTime(2026, 12, 4, 10));
     expect(f(DateTime(2027, 1, 1, 23, 59)), DateTime(2026, 12, 31, 10));
-    // The day before has 23 or 25 hours in Kyiv.
     expect(f(DateTime(2026, 3, 30, 23, 59)), DateTime(2026, 3, 29, 10));
     expect(f(DateTime(2026, 10, 26, 8)), DateTime(2026, 10, 25, 10));
 
@@ -90,7 +84,6 @@ void main() {
     const f = KpiScheduleService.semesterWeekNumber;
     expect(f(DateTime(2026, 9, 1)), 1);
     expect(f(DateTime(2026, 9, 7)), 2);
-    // 9 February 2026 is a Monday.
     expect(f(DateTime(2026, 2, 9)), 1);
     expect(f(DateTime(2026, 2, 8)), 2);
     for (final sunday in [

@@ -24,7 +24,6 @@ void main() {
       final service = GoogleCalendarService();
       expect(service.isConnected, isFalse);
 
-      // Rejects invalid email without '@'
       final invalidRes = await service.connectGoogleCalendar(email: 'invalid_email');
       expect(invalidRes, isFalse);
       expect(service.isConnected, isFalse);
@@ -126,7 +125,6 @@ void main() {
         alarmEnabled: true,
       );
 
-      // In test / desktop environment without mock HTTP server, returns null / false without crashing
       final eventId = await service.createOrUpdateSlotEvent(slot: slot);
       expect(eventId, isNull);
 
@@ -155,8 +153,6 @@ void main() {
       expect(event.summary, equals('Погуляти з собакою'));
       expect(event.description, equals('В парку біля дому'));
       expect(event.isAllDay, isFalse);
-      // The app shows events in the device time zone: compare with the same
-      // moment in local time (CI machines run in UTC, not in Kyiv).
       expect(event.start,
           equals(DateTime.parse('2026-10-22T10:00:00+03:00').toLocal()));
       expect(event.end,
@@ -218,7 +214,6 @@ void main() {
     });
 
     test('Clean event title has no square bracket prefixes like [План] or [Plan]', () {
-      // Simulate raw task item
       final rawTask = TaskItem(
         id: 'task_dog',
         title: 'Погуляти з собакою',
@@ -228,7 +223,6 @@ void main() {
       expect(rawTask.title.startsWith('['), isFalse);
       expect(rawTask.title.trim(), equals('Погуляти з собакою'));
 
-      // Simulate raw habit item
       final rawHabit = StoredHabit(
         id: 'habit_water',
         title: 'Випити склянку води',
@@ -252,15 +246,13 @@ void main() {
     });
 
     test('Week dates shift dynamically when switching between current and alternate week', () {
-      final now = DateTime(2026, 10, 21); // Wednesday
+      final now = DateTime(2026, 10, 21);
       final currentMonday = now.subtract(Duration(days: now.weekday - 1));
       const currentKpiWeek = 2;
       expect(currentKpiWeek, inInclusiveRange(1, 2));
 
-      // When viewing current week (Week 2):
       final week2Dates = List.generate(6, (i) => currentMonday.add(Duration(days: i)).day);
 
-      // When viewing alternate week (Week 1):
       final targetMonday = currentMonday.add(const Duration(days: 7));
       final week1Dates = List.generate(6, (i) => targetMonday.add(Duration(days: i)).day);
 

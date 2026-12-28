@@ -79,7 +79,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Read 20m'), findsOneWidget);
-    // Switch to previous month and verify stats remain rendered without errors.
     await tester.tap(find.byTooltip('Попередній місяць'));
     await tester.pumpAndSettle();
     expect(find.text('Read 20m'), findsOneWidget);

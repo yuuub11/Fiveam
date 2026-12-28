@@ -9,7 +9,6 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Settings → Sync → Calendars.
 void main() {
   final svc = ExternalCalendarService();
 

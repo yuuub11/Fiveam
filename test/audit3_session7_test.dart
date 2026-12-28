@@ -11,7 +11,6 @@ import 'package:daily_tracker_app/data/services/alarm_service.dart'
     show deadlineReminderBody, habitReminderBody;
 import 'package:daily_tracker_app/data/services/habits_storage_service.dart';
 
-/// WCAG relative luminance.
 double _lum(Color c) {
   double g(double v) =>
       v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4).toDouble();
@@ -48,7 +47,6 @@ void main() {
         'Due today');
     expect(deadlineReminderBody(due, DateTime(2026, 11, 17, 9), 'en'),
         'Due soon');
-    // Across the autumn clock change (a 25-hour day) it is still "tomorrow".
     expect(
         deadlineReminderBody(DateTime(2026, 10, 26, 12),
             DateTime(2026, 10, 25, 10), 'en'),

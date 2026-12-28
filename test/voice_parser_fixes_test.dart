@@ -3,7 +3,6 @@ import 'package:daily_tracker_app/data/services/fast_ukrainian_voice_parser.dart
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  // Wednesday 11 Nov 2026, 12:00.
   setUp(() => LogicalDateHelper.clock = () => DateTime(2026, 11, 11, 12));
   tearDown(() => LogicalDateHelper.clock = DateTime.now);
 
@@ -14,8 +13,6 @@ void main() {
   });
 
   test('"через тиждень" moves a timed event 7 days ahead', () {
-    // A plain task past this Sunday is not added (a product rule), so the
-    // check uses an event with a time.
     final items =
         FastUkrainianVoiceParser.parse('зустріч з деканом через тиждень о 10:00');
     expect(items, isNotEmpty);
@@ -59,7 +56,6 @@ void main() {
     expect(a.first.scheduledTime!.hour, 8);
     final b = FastUkrainianVoiceParser.parse('з 08:00 до 10:00 пари');
     expect(b.first.scheduledTime!.hour, 8);
-    // A one-digit hour keeps the old rule: "о 7:30" is the evening.
     final c = FastUkrainianVoiceParser.parse('о 7:30 сніданок');
     expect(c.first.scheduledTime!.hour, 19);
   });

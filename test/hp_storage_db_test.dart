@@ -134,7 +134,6 @@ void main() {
       createdAt: DateTime(2026, 12, 1, 10, 0),
     );
     await habits.saveAllHabits([h]);
-    // 2026-12-10 is Thursday (4). Mark Mon(7), Tue(8), Wed(9) done; Thu(10) open.
     await habits.saveAllLogs([
       HabitLogRecord(id: 'h_streak_2026-12-07', habitId: 'h_streak', logicalDate: '2026-12-07'),
       HabitLogRecord(id: 'h_streak_2026-12-08', habitId: 'h_streak', logicalDate: '2026-12-08'),

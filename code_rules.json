@@ -97,6 +97,30 @@
       "message": "remove() returns the stored future, so whenComplete waits for itself and never ends. Use a block body: whenComplete(() { _map.remove(key); })."
     },
     {
+      "id": "widget-tap-commit",
+      "files": [
+        "android/app/src/main/kotlin/app/fiveam/FiveamWidgets.kt"
+      ],
+      "pattern": "\\.apply\\(\\)",
+      "message": "The tap activity closes at once and Android can stop the process, so apply() loses the mark. Use commit()."
+    },
+    {
+      "id": "lock-battery",
+      "files": [
+        "android/app/src/main/kotlin/*.kt"
+      ],
+      "pattern": "FLAG_KEEP_SCREEN_ON",
+      "message": "A focus session lasts up to 2 hours: the lock must let the screen turn off. The timer runs without it."
+    },
+    {
+      "id": "play-permissions",
+      "files": [
+        "android/app/src/main/AndroidManifest.xml"
+      ],
+      "pattern": "\\b(SCHEDULE_EXACT_ALARM|USE_EXACT_ALARM|REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)\\b",
+      "message": "Google Play restricts this permission. Reminders use inexact alarms, and the app opens the battery settings page instead."
+    },
+    {
       "id": "state-library",
       "files": [
         "pubspec.yaml"

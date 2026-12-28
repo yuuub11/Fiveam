@@ -41,7 +41,6 @@ void main() {
   test('habit alias chains resolve to the last habit', () {
     expect(HabitsStorageService.resolveAlias({'x': 't', 't': 'w'}, 'x'), 'w');
     expect(HabitsStorageService.resolveAlias({'x': 't'}, 'y'), isNull);
-    // A loop stops instead of running forever.
     expect(HabitsStorageService.resolveAlias({'a': 'b', 'b': 'a'}, 'a'),
         isNotNull);
   });
@@ -54,16 +53,14 @@ void main() {
   });
 
   test('a plan item with a broken date uses the logical day', () {
-    LogicalDateHelper.clock = () => DateTime(2026, 11, 12, 2); // 02:00
+    LogicalDateHelper.clock = () => DateTime(2026, 11, 12, 2);
     addTearDown(() => LogicalDateHelper.clock = DateTime.now);
     expect(GoogleCalendarService.slotDate('2026-11-20'), DateTime(2026, 11, 20));
-    // Before 05:00 the logical day is still the 11th.
     expect(GoogleCalendarService.slotDate(''), DateTime(2026, 11, 11));
     expect(GoogleCalendarService.slotDate('2026-11'), DateTime(2026, 11, 11));
   });
 
   test('January weeks count from the autumn semester', () {
-    // Autumn 2026 starts Monday 31 Aug 2026 (week of 1 Sep).
     final w1 = KpiScheduleService.semesterWeekNumber(DateTime(2027, 1, 11));
     final w2 = KpiScheduleService.semesterWeekNumber(DateTime(2027, 1, 18));
     expect({w1, w2}, {1, 2});

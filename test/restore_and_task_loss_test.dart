@@ -97,7 +97,6 @@ void main() {
             a = json({'tasks': '2026-12-24T09:00:00Z'});
           } else if (r.method == 'GET' &&
               r.url.path.endsWith('/study_os_tasks')) {
-            // With a cursor the server has nothing newer.
             final full = !r.url.query.contains('updated_at=');
             if (full) fullReads++;
             a = json(full
@@ -130,7 +129,6 @@ void main() {
     }
     expect(store.allTasks.map((t) => t.id).toSet(), {'old', 'later'});
     expect(fullReads, greaterThan(0));
-    // Old delete markers are not read again.
     expect(s.cursorsForTest['tomb'], isNotNull);
   });
 

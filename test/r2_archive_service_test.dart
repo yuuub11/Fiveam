@@ -98,7 +98,6 @@ void main() {
     expect(seenPaths.first,
         'GET /manifest?since=2026-01-01T00%3A00%3A00.000Z');
 
-    // Applying the same archive twice produces zero duplicates in TasksStorageService.
     final store = TasksStorageService();
     await store.clearAll();
     final items = [
@@ -216,7 +215,7 @@ void main() {
     await sync.deleteTasks(['s1', 's2']);
     await sync.deleteHabit('h1');
 
-    expect(await sync.flushR2DeletesForTest('jwt'), 2); // failed: kept
+    expect(await sync.flushR2DeletesForTest('jwt'), 2);
     status = 200;
     expect(await sync.flushR2DeletesForTest('jwt'), 0);
     expect(await sync.flushR2DeletesForTest('jwt'), 0);

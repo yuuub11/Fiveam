@@ -36,7 +36,6 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('habit score per period: min(marks, N) of N', () {
-    // Mon 16 .. Sun 22 Nov 2026.
     final mon = DateTime(2026, 11, 16), sun = DateTime(2026, 11, 22);
     final later = DateTime(2026, 12, 2);
 
@@ -86,7 +85,6 @@ void main() {
     });
 
     test('a week not over misses only what can no longer be made', () {
-      // Wednesday, nothing yet: 5 days left for 3 marks.
       final wed = _score(
         'Weekly',
         3,
@@ -96,7 +94,6 @@ void main() {
         today: DateTime(2026, 11, 18),
       );
       expect((wed.done, wed.possible), (0, 0));
-      // Saturday, nothing yet: 2 days left for 3 marks, 1 is lost.
       final sat = _score(
         'Weekly',
         3,
@@ -134,7 +131,6 @@ void main() {
     });
 
     test('a week across two months counts in the month of its Thursday', () {
-      // Mon 30 Nov .. Sun 6 Dec 2026: Thursday is 3 Dec.
       final done = ['2026-11-30', '2026-12-01'];
       final nov = _score(
         'Weekly',
@@ -225,8 +221,6 @@ void main() {
       final b = KpiScheduleService.semesterWeekNumber(
         LogicalDateHelper.addDays(d, 7),
       );
-      // A repeat only where one semester's count meets the next one's (the
-      // winter and summer breaks), never inside a semester.
       if (a == b) {
         expect(LogicalDateHelper.addDays(d, 7).month, anyOf(2, 8, 9),
             reason: '$d');
@@ -235,7 +229,6 @@ void main() {
   });
 
   test('a drag in search results keeps hidden tasks in their places', () {
-    // Search shows b and d; d is dragged above b.
     final order = reorderedFullList(
       full: ['a', 'b', 'c', 'd', 'e'],
       shown: ['b', 'd'],
@@ -243,7 +236,6 @@ void main() {
       to: 0,
     );
     expect(order, ['a', 'd', 'b', 'c', 'e']);
-    // Dragged to the end of the shown list: right after its new neighbour.
     expect(
       reorderedFullList(
         full: ['a', 'b', 'c', 'd', 'e'],

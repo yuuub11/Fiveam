@@ -42,7 +42,6 @@ void main() {
   });
 
   group('class cards', () {
-    // Real letter widths: the test font is much wider.
     setUpAll(() async {
       final f = FontLoader('Geist');
       for (final w in ['Regular', 'Medium', 'SemiBold']) {
@@ -94,7 +93,6 @@ void main() {
       await open(t);
       final a = t.getRect(card('Хімія'));
       final b = t.getRect(card('Технологія конструкційних матеріалів'));
-      // A short name does not get the height of a long one.
       expect(a.height, lessThan(96));
       for (final (i, r) in [a, b].indexed) {
         expect(t.getCenter(find.text('Zoom').at(i)).dy,
@@ -135,7 +133,6 @@ void main() {
       await t.pumpAndSettle();
       await press('Прибрати');
       expect(await links(), isEmpty);
-      // The link typed when the class was added is gone too.
       final all = await t.runAsync(() => s.getCustomLessons());
       expect(all!.firstWhere((l) => l.id == 'custom_a1').zoomUrl, isNull);
       await t.pump(const Duration(seconds: 5));

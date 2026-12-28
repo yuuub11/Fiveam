@@ -3,11 +3,9 @@ import 'package:daily_tracker_app/data/services/fast_ukrainian_voice_parser.dart
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  // Monday.
   setUp(() => LogicalDateHelper.clock = () => DateTime(2026, 12, 21, 12));
   tearDown(() => LogicalDateHelper.clock = DateTime.now);
 
-  // Phrase, title, start, end.
   final phrases = <(String, String, DateTime, String?)>[
     ('пятница в 10 встреча', 'Встреча', DateTime(2026, 12, 25, 10), null),
     ('среда в 10 встреча', 'Встреча', DateTime(2026, 12, 23, 10), null),

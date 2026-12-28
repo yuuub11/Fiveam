@@ -14,7 +14,7 @@ class FakeBucket {
   async list({ prefix, cursor, limit }) {
     const keys = [...this.map.keys()].filter((k) => k.startsWith(prefix)).sort();
     const from = Number(cursor ?? 0);
-    const size = Math.min(limit, 2); // small pages: paging is tested too
+    const size = Math.min(limit, 2);
     return {
       objects: keys.slice(from, from + size).map((key) => {
         const o = this.map.get(key);

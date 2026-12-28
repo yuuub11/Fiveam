@@ -7,13 +7,9 @@ import 'package:daily_tracker_app/data/services/voice_rules.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Many everyday actions in every joint: a word must not break the split,
-/// the date or the time.
 void main() {
-  // Monday, 04 January 2027, 05:10.
   final now = DateTime(2027, 1, 4, 5, 10);
 
-  // Verb phrases. `*` marks the word the title must hold.
   const verbs = [
     'купити *хліб', 'подзвонити *мамі', 'помити *посуд', 'винести *сміття',
     'забрати *посилку', 'відправити *лист', 'написати *звіт',
@@ -48,7 +44,7 @@ void main() {
     'потренувати *удар', 'поговорити з *директором',
     'домовитися з *майстром', 'обговорити *бюджет',
     'скасувати *підписку', 'перенести *візит', 'викликати *майстра',
-    'здати *проєкт', 'завершити *роботу', 'відсвяткувати *річницю', //
+    'здати *проєкт', 'завершити *роботу', 'відсвяткувати *річницю',
   ];
   const events = [
     '*зустріч з Олею', '*нарада', '*тренування', '*йога', '*масаж',
@@ -57,7 +53,7 @@ void main() {
     '*дзвінок з клієнтом', '*вебінар', '*репетиція', '*прогулянка',
     '*день народження Олега', '*весілля', '*екскурсія', '*урок гітари',
     '*консультація', '*прибирання', '*виставка', '*батьківські збори',
-    '*пробіжка', '*спортзал', '*побачення', //
+    '*пробіжка', '*спортзал', '*побачення',
   ];
   final all = [...verbs, ...events];
   String say(String a) => a.replaceAll('*', '');
@@ -110,7 +106,7 @@ void main() {
       for (final a in all) ...[
         for (final (pre, d) in [
           ('завтра ', 1), ('в суботу ', 5), ('треба завтра ', 1),
-          ('слухай нагадай мені завтра ', 1), ('15 січня ', 11), //
+          ('слухай нагадай мені завтра ', 1), ('15 січня ', 11),
         ])
           (
             '$pre${say(a)}',
@@ -156,9 +152,7 @@ void main() {
           for (final sep in [', ', ' і ', ' та ', ' потім ', ' а потім ', ' '])
             if (() {
               final a = all[i], b = all[(i + step) % all.length];
-              // Two bare nouns in a row need a joint word.
               final nouns = events.contains(a) || events.contains(b);
-              // "піти в банк забрати довідку": where and what for.
               final way =
                   sep == ' ' &&
                   RegExp('^(?:сходити|піти|поїхати|заїхати)').hasMatch(a) &&
@@ -167,7 +161,6 @@ void main() {
                           'випити|поговорити|пограти|погуляти|замовити|'
                           'оплатити|поміняти|привезти)')
                       .hasMatch(b);
-              // "домовитися з майстром прибрати": what they agree on.
               final deal = sep == ' ' && a.startsWith('домовитися');
               return !way && !deal && (!nouns || sep.contains('потім'));
             }())

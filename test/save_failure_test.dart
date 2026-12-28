@@ -8,9 +8,6 @@ import 'package:daily_tracker_app/data/services/sync_service.dart';
 import 'package:daily_tracker_app/data/services/tasks_storage_service.dart';
 import 'package:daily_tracker_app/domain/models/planner_entities.dart';
 
-/// Audit 2, section 1, items 1–4: a failed save is not silent, the memory
-/// lists go back to the stored state, and nothing is lost at an account
-/// change when its backup could not be written.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -48,12 +45,10 @@ void main() {
     );
     RecordStore.failWritesForTest = false;
 
-    // Back to the stored state: the day is not marked, and the app was told.
     expect(store.isCompletedToday('h_fail'), isFalse);
     expect(store.completedDateKeysView('h_fail'), isEmpty);
     expect(RecordStore.saveFailures.value, greaterThan(failuresBefore));
 
-    // The next mark works.
     await store.toggleHabitCompletion('h_fail');
     expect(store.isCompletedToday('h_fail'), isTrue);
   });
@@ -97,7 +92,6 @@ void main() {
     RecordStore.failWritesForTest = false;
     expect((await store.getAllTasks()).any((t) => t.id == 'kpi_fail'), isFalse);
 
-    // A retry adds exactly one copy.
     await store.addTask(task);
     expect(
       (await store.getAllTasks()).where((t) => t.id == 'kpi_fail').length,
@@ -121,8 +115,6 @@ void main() {
     RecordStore.failWritesForTest = false;
     expect(tasks.allTasks.any((t) => t.id == 'a_task'), isTrue);
 
-    // With storage working again the change goes through, and the backup
-    // of user_a is kept under its own key.
     expect(await SyncService().clearIfAccountChangedForTest('user_b'), isTrue);
     expect(tasks.allTasks.any((t) => t.id == 'a_task'), isFalse);
     final backup = await SyncService().accountBackupOf('user_a');

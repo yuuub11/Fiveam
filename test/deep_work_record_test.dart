@@ -4,9 +4,6 @@ import 'package:daily_tracker_app/domain/models/planner_entities.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// DeepWorkService.recordSession on both stores: SQLite adds one row on
-/// top; the one-text store (web) writes the whole list. Both keep the
-/// newest session first and lose nothing.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 

@@ -23,7 +23,6 @@ void main() {
     final file = p.getString(SettingsService.settingsKey)!;
     expect(file.contains('gsk_test_key'), isFalse);
 
-    // A save keeps them out of the file; a clear removes them.
     await SettingsService().saveSettings(s.copyWith(obsidianVaultPath: ''));
     expect(p.getString(SettingsService.settingsKey)!.contains('gsk_'), isFalse);
     final again = await SettingsService().getSettings();

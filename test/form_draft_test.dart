@@ -6,7 +6,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Like Android 14+: text above 20 px does not grow.
 class _Curve extends TextScaler {
   const _Curve();
   @override
@@ -22,7 +21,7 @@ void main() {
   test('text typed before a kill is back, closing the form removes it',
       () async {
     final a = TextEditingController(text: 'Звіт');
-    FormDraft('t', {'title': a}); // killed: never closed
+    FormDraft('t', {'title': a});
     await PendingSaves.flushAll();
 
     final b = TextEditingController();
@@ -30,7 +29,6 @@ void main() {
     await second.ready;
     expect(b.text, 'Звіт');
     second.close();
-    // A save after the close must not bring it back.
     await second.ready;
     final p = await SharedPreferences.getInstance();
     expect(p.getKeys().where((k) => k.startsWith(FormDraft.keyPrefix)), isEmpty);

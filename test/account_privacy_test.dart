@@ -18,7 +18,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Text that belongs to the first account.
 const _mine = 'MINE';
 
 const _userSettings = {
@@ -67,7 +66,7 @@ void main() {
 
     expect((await secrets()).toString(), isNot(contains(_mine)));
     for (final k in p.getKeys()) {
-      if (k == backup) continue; // the copy the first account can get back
+      if (k == backup) continue;
       expect('${p.get(k)}', isNot(contains(_mine)), reason: k);
     }
     final copy = await RecordStore.readText(backup);
@@ -79,7 +78,6 @@ void main() {
     expect(now.groupCode, isNot(_mine));
     expect(now.isCalendarSyncEnabled, isFalse);
     expect(now.geminiApiKey ?? '', isEmpty);
-    // A choice of this device stays.
     expect(now.language, 'en');
   });
 
@@ -98,8 +96,6 @@ void main() {
           'selected_calendar_name',
         }),
         isEmpty);
-    // A new synced field is a decision: add it here after a look at what it
-    // holds.
     for (final k in shared) {
       expect(k, isNot(matches(RegExp('secret|email|token|key|path|account'))));
     }
@@ -139,7 +135,6 @@ void main() {
 
   test('a restore that fails on the way puts the old data back', () async {
     SharedPreferences.setMockInitialValues({'deep_work_total_xp_v1': 7});
-    // The record lists are written after the settings.
     RecordStore.failWritesForTest = true;
     addTearDown(() => RecordStore.failWritesForTest = false);
     final ok = await AppDataService().restoreFullBackupJson(jsonEncode({
