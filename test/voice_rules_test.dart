@@ -15,7 +15,7 @@ KpiLesson _lesson(String name, String? who, String type) => KpiLesson(
     endTime: '10:05:00', lecturer: who, dates: const [], week: 1, day: 'Пн');
 
 void main() {
-  final now = DateTime(2026, 11, 23, 12, 0); // Monday, logical day 23rd
+  final now = DateTime(2026, 11, 23, 12, 0);
   setUp(() => LogicalDateHelper.clock = () => now);
   tearDown(() => LogicalDateHelper.clock = DateTime.now);
 

@@ -20,7 +20,6 @@ import 'wait_for.dart';
 
 void main() {
   setUp(() async {
-    // A Monday: the class screen has no Sunday.
     LogicalDateHelper.clock = () => DateTime(2026, 12, 7, 12);
     SharedPreferences.setMockInitialValues({});
     KpiScheduleService.httpForTest = MockClient((r) async =>

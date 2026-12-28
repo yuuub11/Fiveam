@@ -26,7 +26,6 @@ void main() {
   tearDown(() => LogicalDateHelper.clock = DateTime.now);
 
   group('coveredDaysOf', () {
-    // Week Mon 2026-11-23 .. Sun 2026-11-29.
     test('covers every unticked day of a met week', () {
       final done = {'2026-11-23', '2026-11-25', '2026-11-26'};
       expect(HabitsStorageService.coveredDaysOf(done, 3),
@@ -73,7 +72,6 @@ void main() {
     }
 
     test('covered days neither break nor add to the streak', () async {
-      // Friday 2026-11-27; Mon..Wed ticked with a plan of 3.
       final s = await setUpStore(DateTime(2026, 11, 27, 12), _habit('h_w'),
           ['2026-11-23', '2026-11-24', '2026-11-25']);
       expect(s.calculateCurrentStreak('h_w'), 3);
@@ -103,8 +101,6 @@ void main() {
     });
 
     test('a monthly plan met covers the other days of that month', () async {
-      // Audit 2026-12-04: "2 times a month" done on the 23rd and 24th is
-      // met; the other days of November are not misses.
       final s = await setUpStore(DateTime(2026, 11, 27, 12),
           _habit('h_m', frequency: 2, repeatType: 'Monthly'),
           ['2026-11-23', '2026-11-24']);

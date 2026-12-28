@@ -20,7 +20,6 @@ void main() {
       final s = fitWindowSize(const Size(1100, 780), const Size(1092.8, 614.4));
       expect(s.width, lessThan(1093));
       expect(s.height, lessThanOrEqualTo(614.4 - 100));
-      // The minimum never exceeds the start size.
       final m = fitMinimumSize(const Size(380, 600), s);
       expect(m.height, lessThanOrEqualTo(s.height));
       expect(m.width, 380);
@@ -69,7 +68,6 @@ void main() {
           {'sb-abcd-auth-token': '{"s":1}'});
       final s = SecureSessionStorage('sb-abcd-auth-token');
       await s.initialize();
-      // Tests have no key store plugin: the settings file stays in use.
       expect(s.usesKeyStore, isFalse);
       expect(await s.accessToken(), '{"s":1}');
       await s.persistSession('{"s":2}');

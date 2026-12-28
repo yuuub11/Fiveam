@@ -51,7 +51,6 @@ void main() {
     final second = await export(report('new'));
     expect(second, isNot(path));
     expect(await File(path).readAsString(), mine);
-    // The next export goes into the same second file.
     expect(await export(report('newer')), second);
   });
 

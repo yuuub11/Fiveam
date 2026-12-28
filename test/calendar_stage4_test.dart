@@ -16,7 +16,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// A phone calendar in memory.
 class FakeGateway extends DeviceCalendarGateway {
   final stored = <String, DeviceEventDraft>{};
   final created = <DeviceEventDraft>[];
@@ -318,7 +317,7 @@ void main() {
       final first = await phone.saveEvent(draft);
       expect(await phone.saveEvent(draft, eventId: first), first);
       expect(phone.created, hasLength(1));
-      phone.stored.clear(); // deleted in the calendar app
+      phone.stored.clear();
       final again = await phone.saveEvent(draft, eventId: first);
       expect(again, isNot(first));
       expect(phone.created, hasLength(2));
@@ -347,7 +346,6 @@ void main() {
       phone.stored.clear();
       final second = await GoogleCalendarService().syncExamEvent(exam: exam);
       expect(second, isNot(first));
-      // A third sync updates the new event.
       final third = await GoogleCalendarService().syncExamEvent(exam: exam);
       expect(third, second);
       expect(phone.created, hasLength(2));
@@ -361,7 +359,6 @@ void main() {
       expect(id, isNotNull);
       expect(phone.created.single.start, DateTime(2026, 10, 22, 1, 30));
       expect(phone.created.single.end, DateTime(2026, 10, 22, 2));
-      // A second tap the same logical day updates it.
       final again = await GoogleCalendarService()
           .createHabitEvent(habit: _habit(), date: day, time: '01:30');
       expect(again, id);
@@ -406,12 +403,10 @@ void main() {
       final google = GoogleCalendarService();
       final other = _slot(id: 'other', title: 'Other');
       final here = await google.createOrUpdateSlotEvent(slot: other);
-      // The same number came with an item of the other phone.
       final foreign = _slot(id: 'foreign', calendarEventId: here);
       final made = await google.createOrUpdateSlotEvent(slot: foreign);
       expect(made, isNot(here));
       expect(phone.updated, isEmpty);
-      // The other phone writes its own number back: ours is still known.
       expect(
           await google.createOrUpdateSlotEvent(
               slot: _slot(id: 'foreign', calendarEventId: '9999')),
@@ -434,7 +429,6 @@ void main() {
           id);
       expect(phone.created, hasLength(1));
 
-      // An event the user made is not ours.
       await PhoneEventIds.shared.clear();
       phone.stored['7'] = DeviceEventDraft(
           calendarId: '1',

@@ -1,22 +1,3 @@
--- Longevity plan, session 4: old plan items go to the monthly archive.
---
--- Why: plan items (study_os_slots) are never deleted, and they count to
--- the 1 MB per account (04_quotas.sql). One row is ~460 bytes, so 6 items
--- a day fill the quota in about a year; then sync stops ("cloud full").
--- The archive (study_os_archive) does not count. Tasks already move there
--- (study_os_archive_old_tasks); this does the same for plan items.
---
--- Clients: they ignore DELETE events of the live tables (deletes made by
--- the user come as markers in study_os_deleted), so a moved row stays on
--- every device. A new device reads the archive (SyncService.pullArchive;
--- slot months are read from app build with this change on).
-
--- ── Server job: plan items of days before yesterday → monthly archive ──
--- The same rule and row form as study_os_archive_old_tasks: id
--- "slot_<YYYY-MM>", data {"kind": "slot", "month", "items": [...]}. Plan
--- items store their day as "logicalDate" (camelCase). One user's month
--- that fails (for example over the 1 MB archive row limit) is skipped and
--- stays in the live table; the other users still move.
 create or replace function public.study_os_archive_old_slots()
 returns integer language plpgsql security definer set search_path = '' as $$
 declare
@@ -40,7 +21,6 @@ begin
       values ('slot_' || r.month, r.sync_user_id,
               jsonb_build_object('kind', 'slot', 'month', r.month, 'items', r.items))
       on conflict (id, sync_user_id) do update
-        -- An item archived before and changed again: the new copy wins.
         set data = jsonb_set(a.data, '{items}', (
           select coalesce(jsonb_agg(e order by e->>'logicalDate', e->>'startTime'), '[]'::jsonb)
             from (
@@ -62,11 +42,6 @@ begin
 end $$;
 revoke all on function public.study_os_archive_old_slots() from public, anon, authenticated;
 
--- ── A delete marker also removes the item from the archive ─────────────
--- Markers older than 90 days are pruned (study_os_prune_deleted). Without
--- this, a device set up later would bring a deleted, archived task or plan
--- item back from the archive. Runs as the owner: clients may only read
--- the archive.
 create or replace function public.study_os_unarchive_deleted()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
@@ -87,8 +62,3 @@ drop trigger if exists unarchive_deleted on public.study_os_deleted;
 create trigger unarchive_deleted after insert on public.study_os_deleted
   for each row execute function public.study_os_unarchive_deleted();
 
--- ── Schedule ───────────────────────────────────────────────────────────
--- After the task job (03:05 UTC). Scheduled by a separate step, only when
--- the owner says so (it changes stored data):
---   select cron.schedule('study_os_archive_old_slots', '7 3 * * *',
---     $$select public.study_os_archive_old_slots()$$);

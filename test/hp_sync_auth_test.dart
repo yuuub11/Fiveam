@@ -71,7 +71,6 @@ void main() {
       'sync_user_id': 'user_a',
       'data': task.toMap(),
     });
-    // Simulate sign-out before the 200 ms batch timer fires.
     sync.useClientForTest(null, '');
     await sync.flushRemoteRowsForTest();
 
@@ -102,7 +101,6 @@ void main() {
     sync.useClientForTest(client, 'user_a');
 
     final pullFuture = sync.pullTasks();
-    // Account switches while the HTTP request is in flight.
     await Future<void>.delayed(const Duration(milliseconds: 10));
     sync.useClientForTest(client, 'user_b');
     gate.complete();
@@ -116,7 +114,6 @@ void main() {
   test('HP-DATA-002: pullTasks loads persisted tombstones before filtering',
       () async {
     final sync = SyncService();
-    // Persist a tombstone, then reset in-memory state (simulating fresh start).
     await sync.deleteTask('t_deleted');
     sync.resetTombstonesForTest();
 
@@ -143,7 +140,6 @@ void main() {
     });
     sync.useClientForTest(client, 'user_a');
 
-    // Call pullTasks directly without calling pullTombstones() first.
     final pulled = await sync.pullTasks();
     expect(pulled, 0);
     expect(sync.isDeletedForTest('task', 't_deleted'), isTrue);
@@ -184,12 +180,10 @@ void main() {
 
     final batchFuture = sync.pushChangedForTest('task', [('t_race', v1)]);
     await Future<void>.delayed(const Duration(milliseconds: 10));
-    // A newer single-item push happens while the batch upsert is in flight.
     final singleFuture = sync.pushForTest('task', 't_race', v2);
     batchGate.complete();
     await Future.wait([batchFuture, singleFuture]);
 
-    // Hash must reflect v2, not be overwritten by v1.
     expect(sync.needsPushForTest('task:t_race', v2), isFalse);
     expect(sync.needsPushForTest('task:t_race', v1), isTrue);
   });

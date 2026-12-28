@@ -24,7 +24,6 @@ void main() {
   setUp(() async {
     LogicalDateHelper.clock = () => DateTime(2026, 12, 7, 12);
     SharedPreferences.setMockInitialValues({});
-    // The stores live as long as the app: each test starts with empty ones.
     await HabitsStorageService().clearAllHabitsData();
     await TasksStorageService().clearAll();
   });
@@ -52,7 +51,6 @@ void main() {
 
       await tasksService.addTask(task);
 
-      // Must exist ONLY in allSlots, NEVER in allTasks
       expect(tasksService.allTasks.any((t) => t.id == 'test_task_1'), isFalse);
       expect(
           tasksService.allSlots.any((s) => s.id == 'slot_test_task_1'), isTrue);
@@ -63,7 +61,6 @@ void main() {
       expect(slot.endTime, equals('15:00'));
       expect(slot.isDone, isFalse);
 
-      // Toggle slot directly
       await tasksService.toggleScheduleSlot('slot_test_task_1');
       final updatedSlot =
           tasksService.allSlots.firstWhere((s) => s.id == 'slot_test_task_1');
@@ -79,7 +76,6 @@ void main() {
 
       final dateKey = LogicalDateHelper.formatKey(LogicalDateHelper.clock());
 
-      // 1. Timed plan slot -> ONLY ScheduleSlotItem
       final slot = ScheduleSlotItem(
         id: 'slot_only_1',
         logicalDate: dateKey,
@@ -95,7 +91,6 @@ void main() {
       expect(
           tasksService.allTasks.any((t) => t.title == 'Тренування'), isFalse);
 
-      // 2. Untimed task -> ONLY TaskItem
       final untimedTask = TaskItem(
         id: 'task_only_1',
         title: 'Купити молоко',
@@ -151,7 +146,6 @@ void main() {
       final todayKey = LogicalDateHelper.formatKey(LogicalDateHelper.currentLogicalDate());
       final tomorrowKey = LogicalDateHelper.formatKey(LogicalDateHelper.nextLogicalDate());
 
-      // 1. Add today slot and tomorrow slot
       final todaySlot = ScheduleSlotItem(
         id: 'slot_today_1',
         logicalDate: todayKey,
@@ -176,17 +170,14 @@ void main() {
       await tasksService.addScheduleSlot(todaySlot);
       await tasksService.addScheduleSlot(tomorrowSlot);
 
-      // Verify today slots filter
       final todaySlots = tasksService.allSlots.where((s) => s.logicalDate == todayKey).toList();
       expect(todaySlots.any((s) => s.id == 'slot_today_1'), isTrue);
       expect(todaySlots.any((s) => s.id == 'slot_tomorrow_1'), isFalse);
 
-      // Verify tomorrow slots filter
       final tomorrowSlots = tasksService.allSlots.where((s) => s.logicalDate == tomorrowKey).toList();
       expect(tomorrowSlots.any((s) => s.id == 'slot_tomorrow_1'), isTrue);
       expect(tomorrowSlots.any((s) => s.id == 'slot_today_1'), isFalse);
 
-      // 2. Add today task and tomorrow task
       final todayTask = TaskItem(
         id: 'task_today_1',
         title: 'Зробити звіт сьогодні',
@@ -275,7 +266,6 @@ void main() {
       await habitsService.upsertHabitWithDeduplication(habit1);
       expect(habitsService.activeHabits.length, equals(1));
 
-      // Try adding similar title "Пити воду щодня" or identical
       final habitDuplicate = StoredHabit(
         id: 'h_water_dup',
         title: 'Пити воду',
@@ -285,7 +275,6 @@ void main() {
       );
 
       await habitsService.upsertHabitWithDeduplication(habitDuplicate);
-      // Still only 1 habit
       expect(habitsService.activeHabits.length, equals(1));
     });
 
@@ -305,7 +294,6 @@ void main() {
 
       await habitsService.upsertHabitWithDeduplication(habit);
 
-      // Toggle habit completion for today
       await habitsService.toggleHabitCompletion('h_reading');
 
       expect(habitsService.isCompletedToday('h_reading'), isTrue);
@@ -318,14 +306,12 @@ void main() {
     test(
         'Habit: the word "звичка" or a repetition ("щодня")',
         () {
-      // Explicit habit keyword -> habit
       final explicitHabit =
           FastUkrainianVoiceParser.parse('звичка пити 2 літри води щодня');
       expect(explicitHabit.isNotEmpty, isTrue);
       expect(explicitHabit.first.type, equals('habit'));
       expect(explicitHabit.first.title.toLowerCase().contains('води'), isTrue);
 
-      // A repetition is a habit too; a one-off is not.
       final repeated =
           FastUkrainianVoiceParser.parse('пити 2 літри води щодня');
       expect(repeated.single.type, equals('habit'));
@@ -415,7 +401,6 @@ void main() {
       const ruTranscript =
           'Так дивись, додай звичку, те що мені треба ходити в зал кожен день, потім мені на 3 години треба зустрітися з другом та доробити лабу з фізики сьогодні.';
 
-      // 1. Default ('uk') -> keeps Ukrainian speech as clean Ukrainian
       final ukItems =
           FastUkrainianVoiceParser.parse(ruTranscript, targetLanguage: 'uk');
       expect(ukItems.length, equals(3));
@@ -429,7 +414,6 @@ void main() {
       expect(ukItems[2].title, equals('Доробити лабу з фізики'));
       expect(ukItems[2].subjectName, equals('Загальна фізика'));
 
-      // 2. English ('en') -> translates into clean English
       final enItems =
           FastUkrainianVoiceParser.parse(ruTranscript, targetLanguage: 'en');
       expect(enItems.length, equals(3));
@@ -440,10 +424,8 @@ void main() {
       expect(enItems[2].type, equals('kpi_task'));
       expect(enItems[2].title, equals('Finish physics lab'));
 
-      // 3. SettingsService voiceOutputLanguage persistence & 'ui' resolution
       final settingsService = SettingsService();
       await settingsService.getSettings();
-      // A fresh install follows the interface language ('ui').
       expect(settingsService.cachedSettings.voiceOutputLanguage, equals('ui'));
       expect(settingsService.cachedSettings.resolvedVoiceOutputLanguage,
           equals('uk'));
@@ -610,7 +592,6 @@ void main() {
       expect(
           tasksService.allTasks.any((t) => t.title == 'Піти в зал'), isFalse);
 
-      // Mark slot as completed -> must NEVER create or duplicate into allTasks
       await tasksService.toggleScheduleSlot('slot_gym_15');
       expect(
           tasksService.allSlots.firstWhere((s) => s.id == 'slot_gym_15').isDone,
@@ -810,7 +791,6 @@ void main() {
       await habitsService.init();
       await tasksService.init();
 
-      // Setup initial state
       await habitsService.saveAllHabits([
         StoredHabit(
           id: 'test_backup_h1',
@@ -839,25 +819,21 @@ void main() {
         ),
       );
 
-      // Export full backup
       final backupJson = await AppDataService().exportFullBackupJson();
       expect(backupJson, contains('DailyTracker_StudyOS'));
       expect(backupJson, contains('Тестова звичка бекапу'));
       expect(backupJson, contains('Тестове завдання бекапу'));
       expect(backupJson, contains('Унікальна ціль для перевірки бекапу'));
 
-      // Modify state to simulate loss or reset
       await habitsService.saveAllHabits([]);
       await tasksService.saveTasks([]);
       expect(habitsService.allHabits.isEmpty, isTrue);
       expect(tasksService.allTasks.isEmpty, isTrue);
 
-      // Restore full backup
       final restoreSuccess =
           await AppDataService().restoreFullBackupJson(backupJson);
       expect(restoreSuccess, isTrue);
 
-      // Validate restored state
       expect(
           habitsService.allHabits
               .any((h) => h.title == 'Тестова звичка бекапу'),
@@ -999,7 +975,6 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final service = KpiScheduleService();
 
-      // Custom exam addition
       final customExam = KpiExam(
         id: 'custom_exam_test_1',
         subject: 'Теорія алгоритмів',
@@ -1013,11 +988,9 @@ void main() {
       expect(customs.length, 1);
       expect(customs.first.subject, 'Теорія алгоритмів');
 
-      // Fetch exams falls back gracefully when API returns []
       final allExams = await service.fetchExams(groupId: 'group_123');
       expect(allExams.any((e) => e.subject == 'Теорія алгоритмів'), isTrue);
 
-      // Deletion of custom exam
       await service.deleteCustomExam('custom_exam_test_1', groupId: 'group_123');
       final afterDelete = await service.getCustomExams(groupId: 'group_123');
       expect(afterDelete.isEmpty, isTrue);
@@ -1026,17 +999,16 @@ void main() {
 
   group('Android Home Screen Widget Tests', () {
     test('AndroidWidgetService formats Ukrainian dates accurately', () {
-      final testDate = DateTime(2026, 10, 12); // 12 жовтня, понеділок
+      final testDate = DateTime(2026, 10, 12);
       expect(AndroidWidgetService.formatUkrainianDate(testDate), '12 жовтня');
 
-      final friday = DateTime(2026, 5, 1); // 1 травня, п'ятниця
+      final friday = DateTime(2026, 5, 1);
       expect(AndroidWidgetService.formatUkrainianDate(friday), '1 травня');
     });
 
     test('AndroidWidgetService updateScheduleWidget executes safely across platforms', () async {
       SharedPreferences.setMockInitialValues({});
       final service = AndroidWidgetService();
-      // On non-Android test runner, returns false safely without exceptions
       final result = await service.updateScheduleWidget();
       expect(result, isFalse);
     });
@@ -1048,11 +1020,11 @@ void main() {
       expect(service.checkSyncRateLimitSeconds(), 0);
       
       service.recordSyncAttempt();
-      expect(service.checkSyncRateLimitSeconds(), 0); // 1st attempt in window allowed
+      expect(service.checkSyncRateLimitSeconds(), 0);
 
       service.recordSyncAttempt();
       final waitSeconds = service.checkSyncRateLimitSeconds();
-      expect(waitSeconds, greaterThan(0)); // 3rd attempt blocked
+      expect(waitSeconds, greaterThan(0));
       expect(waitSeconds, lessThanOrEqualTo(60));
     });
 
@@ -1061,7 +1033,6 @@ void main() {
       final service = SyncService();
       expect(service.isConfigured, isFalse);
 
-      // syncAll returns zeroed counts without throwing unhandled exceptions
       final counts = await service.syncAll();
       expect(counts['tasks'], 0);
       expect(counts['slots'], 0);

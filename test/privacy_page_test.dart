@@ -3,10 +3,6 @@ import 'dart:io';
 import 'package:daily_tracker_app/core/config/app_config.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// web/privacy.html and web/delete-account.html are built from their
-/// Markdown in docs/ by tool/make_privacy_page.py. A change of the text
-/// without new pages would put an old text on Cloudflare and behind the
-/// Play Console links.
 void main() {
   const pages = {
     'docs/privacy.md': 'web/privacy.html',

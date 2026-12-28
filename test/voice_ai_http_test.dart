@@ -13,7 +13,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 http.Response reply(Object body, [int code = 200, Map<String, String>? h]) =>
     http.Response.bytes(utf8.encode(jsonEncode(body)), code, headers: h ?? {});
 
-/// An answer of a chat model (Groq, OpenAI).
 http.Response chat(String? content, {String finish = 'stop', String? refusal}) =>
     reply({
       'id': 'chatcmpl-1',
@@ -32,7 +31,6 @@ http.Response chat(String? content, {String finish = 'stop', String? refusal}) =
       'usage': {'prompt_tokens': 900, 'completion_tokens': 60},
     });
 
-/// Gemini over its free limit.
 http.Response geminiLimit(String delay) => reply({
       'error': {
         'code': 429,
@@ -120,7 +118,6 @@ void main() {
   });
 
   group('errors', () {
-    // Answer -> how many requests, what the user reads.
     final cases = <String, (String, http.Response Function(), int, String)>{
       'Groq, bad key': (
         'gsk_a',
@@ -187,7 +184,6 @@ void main() {
         final (ai, items) = await ask(key);
         expect(seen, hasLength(asked));
         expect(GeminiVoiceService.aiErrorText(ai.lastAiError!), text);
-        // The parser on the device still gives the item.
         expect(items.single.title, 'Купити хліб');
       });
     }
@@ -219,7 +215,6 @@ void main() {
       final ai = GeminiVoiceService(apiKey: 'gsk_d');
       final done =
           ai.parseSpeechToSchedule('купити хліб', targetUiLanguage: 'uk');
-      // Four models, 15 s each at most.
       for (var i = 0; i < 6; i++) {
         await t.pump(const Duration(seconds: 16));
       }
@@ -285,14 +280,12 @@ void main() {
       return GeminiVoiceService.parseOfflineUkrainian(t, targetUiLang: 'uk');
     }
 
-    // Tuesday 10 November, a minute before and after the day start.
     final night = DateTime(2026, 11, 10, 4, 59);
     final morning = DateTime(2026, 11, 10, 5);
 
     test('today and tomorrow at the day start', () {
       expect(parse('сьогодні купити хліб', night).single.logicalDate, '2026-11-09');
       expect(parse('сьогодні купити хліб', morning).single.logicalDate, '2026-11-10');
-      // A task: made today, due tomorrow.
       expect(parse('завтра купити хліб', night).single.deadline,
           DateTime(2026, 11, 10, 23, 59));
       expect(parse('завтра купити хліб', morning).single.deadline,
@@ -318,8 +311,7 @@ void main() {
           DateTime(2026, 11, 10, 5, 59));
     });
 
-    final noon = DateTime(2026, 11, 9, 12); // Monday
-    // Phrase -> day, time.
+    final noon = DateTime(2026, 11, 9, 12);
     for (final (text, date, time) in [
       ('завтра в 10 встреча', '2026-11-10', '10:00'),
       ('послезавтра купить билеты', '2026-11-11', null),

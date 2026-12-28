@@ -3,9 +3,7 @@ import 'package:daily_tracker_app/data/services/fast_ukrainian_voice_parser.dart
 import 'package:daily_tracker_app/data/services/gemini_voice_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Voice fixes from the 4 Dec 2026 audit.
 void main() {
-  // Monday 9 Nov 2026, 12:00.
   setUp(() => LogicalDateHelper.clock = () => DateTime(2026, 11, 9, 12));
   tearDown(() => LogicalDateHelper.clock = DateTime.now);
 

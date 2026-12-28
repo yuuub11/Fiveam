@@ -1,13 +1,3 @@
--- Audit 2, longevity 10y v2:
--- 1. Fix study_os_archive_old_subject_tasks filter (status = 'completed').
--- 2. Schedule all 4 archive/pack pg_cron jobs idempotently.
--- 3. Relax single-user quota (account_bytes = 20 MB, big_account_bytes = 10 MB,
---    auto-unblock when under limit, study_os_row_limit = 100k).
--- 4. Fix study_os_upsert_archive_chunk dedup across _p* parts.
--- 5. Add batch RPCs: study_os_set_habit_days(jsonb),
---    study_os_merge_habit_years(jsonb), and study_os_sync_digest().
-
--- 1. Quotas & row limit
 update public.study_os_limits set value = 20971520 where key = 'account_bytes';
 update public.study_os_limits set value = 10485760 where key = 'big_account_bytes';
 
@@ -56,7 +46,6 @@ begin
 end $$;
 revoke all on function public.study_os_row_limit() from public, anon, authenticated;
 
--- 2. Auto-unblock when under account_bytes & day_bytes
 create or replace function public.study_os_quota()
 returns trigger language plpgsql security definer set search_path = '' as $$
 declare
@@ -111,7 +100,6 @@ begin
     raise exception 'account deleted' using errcode = '42501';
   end if;
 
-  -- Auto-unblock if limits were raised and account is now under account_bytes
   if u.blocked and u.bytes + delta <= public.study_os_limit('account_bytes')
      and (u.first_day = current_date or u.day_bytes + delta <= public.study_os_limit('day_bytes')) then
     u.blocked := false;
@@ -168,7 +156,6 @@ begin
 end $$;
 revoke all on function public.study_os_quota() from public, anon, authenticated;
 
--- 3. Fix study_os_upsert_archive_chunk dedup across _p* parts
 create or replace function public.study_os_upsert_archive_chunk(
   p_user text,
   p_kind text,
@@ -183,8 +170,6 @@ declare
   add_bytes int := octet_length(p_items::text);
   part int := 1;
 begin
-  -- Remove any existing copies of these item ids from all parts for this month
-  -- so updates/re-archives never leave duplicates across _p* parts.
   update public.study_os_archive a
      set data = jsonb_set(a.data, '{items}', (
        select coalesce(jsonb_agg(e order by e->>p_order), '[]'::jsonb)
@@ -227,7 +212,6 @@ begin
 end $$;
 revoke all on function public.study_os_upsert_archive_chunk(text, text, text, jsonb, text) from public, anon, authenticated;
 
--- 4. Fix study_os_archive_old_subject_tasks filter
 create or replace function public.study_os_archive_old_subject_tasks()
 returns integer language plpgsql security definer set search_path = '' as $$
 declare
@@ -260,7 +244,6 @@ begin
 end $$;
 revoke all on function public.study_os_archive_old_subject_tasks() from public, anon, authenticated;
 
--- 5. Batch RPCs
 create or replace function public.study_os_set_habit_days(p_ops jsonb)
 returns integer language plpgsql set search_path = '' as $$
 declare
@@ -344,7 +327,6 @@ end $$;
 revoke all on function public.study_os_sync_digest() from public, anon;
 grant execute on function public.study_os_sync_digest() to authenticated;
 
--- 6. Idempotent pg_cron scheduling for all 4 archive/pack jobs
 create extension if not exists pg_cron with schema pg_catalog;
 grant usage on schema cron to postgres;
 

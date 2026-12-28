@@ -1,7 +1,3 @@
--- Two accounts, one database: neither may read or change rows of the other.
--- Run in the Supabase SQL editor after a change of schema.sql.
--- It always ends with an error on purpose, so nothing is saved:
--- "ACCESS TEST PASSED" is success, "ACCESS TEST FAILED" lists the holes.
 do $$
 declare
   a text := gen_random_uuid()::text;
@@ -13,7 +9,6 @@ declare
   cols text;
   vals text;
 begin
-  -- The server refuses rows of an account that does not exist.
   insert into auth.users (id) values (a::uuid), (b::uuid);
 
   foreach t in array array['study_os_tasks', 'study_os_slots', 'study_os_habits',
@@ -28,7 +23,6 @@ begin
                    when 'study_os_archive' then '''task_2000-01'', ''[]'''
                    else '''access_test'', ''{}''' end;
 
-    -- Account A writes its row (the archive is written by the server).
     perform set_config('request.jwt.claims',
       json_build_object('sub', a, 'role', 'authenticated')::text, true);
     if t <> 'study_os_archive' then
@@ -40,7 +34,6 @@ begin
     execute format('select count(*) from public.%I where sync_user_id = %L', t, a) into n;
     if n <> 1 then bad := bad || (t || ': the owner cannot read'); end if;
 
-    -- Account B.
     perform set_config('request.jwt.claims',
       json_build_object('sub', b, 'role', 'authenticated')::text, true);
     execute format('select count(*) from public.%I', t) into n;
@@ -64,7 +57,6 @@ begin
     exception when insufficient_privilege then null;
     end;
 
-    -- Not signed in.
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
     perform set_config('role', 'anon', true);
     begin
@@ -73,14 +65,12 @@ begin
     exception when insufficient_privilege then null;
     end;
 
-    -- The row of A is still there.
     perform set_config('role', 'none', true);
     execute format('select count(*) from public.%I where sync_user_id = %L', t, a) into n;
     if n <> 1 then bad := bad || (t || ': the row of A is gone'); end if;
     checks := checks + 7;
   end loop;
 
-  -- Server tables: no account reads them.
   foreach t in array array['study_os_limits', 'study_os_usage', 'study_os_blocked',
                            'study_os_signups'] loop
     foreach cols in array array['authenticated', 'anon'] loop

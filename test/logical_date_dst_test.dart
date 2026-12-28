@@ -16,7 +16,6 @@ void main() {
   });
 
   test('tomorrow on a daylight-saving end day is the next date', () {
-    // 25 Oct 2026: clocks go back in Ukraine; that day has 25 hours.
     LogicalDateHelper.clock = () => DateTime(2026, 10, 25, 12);
     expect(LogicalDateHelper.formatKey(LogicalDateHelper.nextLogicalDate()),
         '2026-10-26');

@@ -6,9 +6,6 @@ import 'package:daily_tracker_app/data/services/habits_storage_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// A habit mark updates the covered days of its own week (or month) only.
-/// After any series of marks the result must equal the full count over all
-/// days (coveredDaysOf / coveredMonthDaysOf).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -42,7 +39,6 @@ void main() {
         ),
       ]);
       final rnd = Random(7);
-      // Some history first, so the cache holds many weeks and months.
       await store.saveAllLogs([
         for (var d = 0; d < 400; d++)
           if (rnd.nextInt(10) < 5)
@@ -53,7 +49,6 @@ void main() {
                   LogicalDateHelper.addDays(today, -d)),
             ),
       ]);
-      // The cache is built before the marks.
       expect(store.coveredDateKeysView('w'), isNotNull);
 
       for (var i = 0; i < 300; i++) {
@@ -75,10 +70,9 @@ void main() {
   }
 
   test('covered days: broken keys are skipped, real ones counted', () {
-    // Week of Mon 2026-11-30: 3 of 3 done by Wed, Thu..Sun are covered.
     final done = {
       '2026-11-30', '2026-12-01', '2026-12-02',
-      '2026-02-30', // no such day
+      '2026-02-30',
       '2026-13-01', 'abc', '', '2026-1-05', '1999-12-31',
     };
     expect(HabitsStorageService.coveredDaysOf(done, 3),

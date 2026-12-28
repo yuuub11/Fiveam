@@ -6,7 +6,6 @@ import 'package:daily_tracker_app/domain/models/planner_entities.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  // Wednesday 11 Nov 2026, 12:00.
   setUp(() => LogicalDateHelper.clock = () => DateTime(2026, 11, 11, 12));
   tearDown(() => LogicalDateHelper.clock = DateTime.now);
 
@@ -38,7 +37,6 @@ void main() {
     expect(timeOf('подзвонити мамі через 3 години'), (15, 0));
     expect(timeOf('подзвонити через годину'), (13, 0));
     expect(timeOf('вимкнути плиту через 20 хвилин'), (12, 20));
-    // The phrase does not stay in the title.
     final t = FastUkrainianVoiceParser.parse('подзвонити мамі через 3 години');
     expect(t.first.title.toLowerCase(), isNot(contains('через')));
   });
@@ -50,7 +48,6 @@ void main() {
   test('"на першу зустріч" is not a clock time', () {
     expect(timeOf('підготуватися на першу зустріч'), isNull);
     expect(timeOf('піти на другу роботу'), isNull);
-    // At the end it still is ("прийти на восьму" = 20:00).
     expect(timeOf('прийти на восьму'), (20, 0));
   });
 
@@ -72,7 +69,6 @@ void main() {
     test('"щотижня" is once a week, not every day', () {
       final a = VoiceRules.normalize(habit(), transcript: 'прибирання щотижня');
       expect(a.timesPerWeek, 1);
-      // The AI said 7 for it.
       final b = VoiceRules.normalize(
         habit(perWeek: 7),
         transcript: 'щотижня прибирання',

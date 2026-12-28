@@ -26,8 +26,6 @@ class NativeLogicTest {
         )
     }
 
-    // ── pendingDone queue ────────────────────────────────────────────────
-
     private val three = """[{"id":"a"},{"id":"b"},{"id":"c"}]"""
 
     @Test
@@ -70,8 +68,6 @@ class NativeLogicTest {
         assertEquals(false, arr.getJSONObject(1).getBoolean("done"))
     }
 
-    // ── launcher icon ────────────────────────────────────────────────────
-
     @Test
     fun launcherAlias_onlyKnownNames() {
         assertEquals("IconDark", NativeLogic.launcherAlias("dark"))
@@ -82,8 +78,6 @@ class NativeLogicTest {
         assertNull(NativeLogic.launcherAlias(null))
         assertNull(NativeLogic.launcherAlias("IconDark"))
     }
-
-    // ── widget day and refresh time ──────────────────────────────────────
 
     @Test
     fun widgetDay_planBeforeDayStartIsYesterday() {
@@ -108,7 +102,6 @@ class NativeLogicTest {
             wall(NativeLogic.nextWidgetRefresh(now, false, true, 300)!!))
         assertEquals("2026-12-04 00:00:05",
             wall(NativeLogic.nextWidgetRefresh(now, true, false, 300)!!))
-        // Both placed: the first of the two.
         assertEquals("2026-12-04 00:00:05",
             wall(NativeLogic.nextWidgetRefresh(now, true, true, 300)!!))
         assertNull(NativeLogic.nextWidgetRefresh(now, false, false, 300))
@@ -125,19 +118,15 @@ class NativeLogicTest {
 
     @Test
     fun nextRefresh_daylightSavingNightsKeepTheWallClock() {
-        // Spring forward in Kyiv: 2026-03-29 03:00 -> 04:00 (a 23-hour day).
         val spring = at(2026, 3, 28, 12, 0)
         assertEquals("2026-03-29 05:00:05",
             wall(NativeLogic.nextWidgetRefresh(spring, false, true, 300)!!))
         assertEquals("2026-03-29 00:00:05",
             wall(NativeLogic.nextWidgetRefresh(spring, true, false, 300)!!))
-        // Fall back: 2026-10-25 04:00 -> 03:00 (a 25-hour day).
         val autumn = at(2026, 10, 24, 12, 0)
         assertEquals("2026-10-25 05:00:05",
             wall(NativeLogic.nextWidgetRefresh(autumn, false, true, 300)!!))
     }
-
-    // ── Deep Work lock screen ────────────────────────────────────────────
 
     @Test
     fun lockMinutes_roundsUp() {
@@ -157,8 +146,6 @@ class NativeLogicTest {
         assertEquals(1_050L, NativeLogic.lockNextDelay(61_000L))
         assertEquals(51L, NativeLogic.lockNextDelay(1L))
     }
-
-    // ── widget JSON ──────────────────────────────────────────────────────
 
     @Test
     fun parseDay_readsTheItemsOfTheDay() {

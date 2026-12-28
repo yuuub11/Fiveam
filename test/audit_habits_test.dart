@@ -4,7 +4,6 @@ import 'package:daily_tracker_app/data/services/month_stats.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Habit statistics fixes from the 4 Dec 2026 audit.
 HabitLogRecord _log(String habitId, String day) => HabitLogRecord(
       id: '${habitId}_$day',
       habitId: habitId,
@@ -56,15 +55,12 @@ void main() {
   });
 
   test('weekly-plan covered days are not misses in the month stats', () async {
-    // Mon 30 Nov .. Sun 6 Dec; 3 per week met on Wed 2 Dec; today Sun 6.
     await _store(DateTime(2026, 12, 6, 12),
         [_habit('w', frequency: 3, repeatType: 'Weekly')], [
       for (final d in ['01', '02']) _log('w', '2026-12-$d'),
       _log('w', '2026-11-30'),
     ]);
     final st = MonthStats.compute(DateTime(2026, 12, 6), withPlan: false);
-    // The week (Thursday 3 Dec is in December) has 3 marks of 3: 100 %.
-    // Its free days 3-5 are not misses (rule of 6 Dec 2026).
     expect(st.habitDone, 3);
     expect(st.habitPossible, 3);
   });
@@ -78,8 +74,5 @@ void main() {
     final nov = MonthStats.compute(DateTime(2026, 11, 1), withPlan: false);
     expect(nov.habitDone, 1);
     expect(nov.habitPossible, 30, reason: 'all November days still count');
-    // (After the archive day it is not expected: that day is the habit's
-    // last change, which a save stamps with the real clock, so it is not
-    // checked here.)
   });
 }

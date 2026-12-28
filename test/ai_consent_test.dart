@@ -52,7 +52,6 @@ void main() {
       (tester) async {
     expect(await ask(tester, tap: 'Згоден'), isTrue);
     expect(await AiConsent.isGiven('gsk_x'), isTrue);
-    // Second request: no dialog, the answer is yes at once.
     expect(await ask(tester, tap: ''), isTrue);
     expect(find.text('Згоден'), findsNothing);
   });

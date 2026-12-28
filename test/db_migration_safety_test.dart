@@ -31,7 +31,6 @@ void main() {
         );
       }
 
-      // Verify WAL file has data and snapshot captures all 50 rows standalone.
       final bakPath = '$dbPath.pre-v1.bak';
       expect(db.createBackupSnapshot(bakPath), isTrue);
 
@@ -61,7 +60,6 @@ void main() {
       if (dir.existsSync()) dir.deleteSync(recursive: true);
     });
     final dbPath = '${dir.path}${Platform.pathSeparator}fiveam.db';
-    // Create legacy v0 database without user_version set.
     final raw = sqlite3.open(dbPath);
     raw.execute(
       'create table records (coll text not null, rid text not null, pos integer not null, data text not null, primary key (coll, rid))',
@@ -80,7 +78,6 @@ void main() {
       runSchemaMigrations(db, targetVersion: 1);
       expect(db.userVersion, 1);
 
-      // Now upgrade v1 -> v2 and verify pre-v1 snapshot + migration + rollback safety.
       runSchemaMigrations(
         db,
         targetVersion: 2,
@@ -99,7 +96,6 @@ void main() {
       expect(rows.length, 1);
       expect(rows.first['rid'], 't1');
 
-      // Opening with a newer schema version does not downgrade or wipe.
       runSchemaMigrations(db, targetVersion: 1);
       expect(db.userVersion, 2);
     } finally {

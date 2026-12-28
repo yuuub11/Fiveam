@@ -1,10 +1,3 @@
--- Audit 2, run 3: habit days as year bits, a monthly archive, clean-up.
--- Additive: no existing table or row changes. The jobs that move rows
--- (pack old habit days, archive old tasks) exist here but are scheduled
--- only after the app reads year rows and the archive (run 4).
-
--- ── Read a data value stored as an object or as JSON text ──────────────
--- Older app versions send "data" as a JSON string; newer ones as an object.
 create or replace function public.study_os_obj(d jsonb)
 returns jsonb language plpgsql immutable set search_path = '' as $$
 begin
@@ -17,10 +10,6 @@ exception when others then
 end $$;
 revoke all on function public.study_os_obj(jsonb) from public, anon;
 
--- ── Habit days: one row per user, habit and year ───────────────────────
--- id = "<habitId>_y<year>", data = {"habit_id", "year", "bits"}; bits is
--- base64 of 46 bytes, bit n = day n + 1 of the year, lowest bit first
--- (get_bit / set_bit order; the app: lib/core/utils/year_bits.dart).
 create table if not exists public.study_os_habit_years (
   id text not null,
   sync_user_id text not null,
@@ -31,9 +20,6 @@ create table if not exists public.study_os_habit_years (
     check (octet_length(data::text) <= 1024 and length(id) <= 220)
 );
 
--- ── Archive: one row per user, kind and month ──────────────────────────
--- id = "<kind>_<YYYY-MM>", data = {"kind", "month", "items": [...]}.
--- Postgres compresses large values itself (TOAST).
 create table if not exists public.study_os_archive (
   id text not null,
   sync_user_id text not null,
@@ -71,7 +57,6 @@ begin
   end loop;
 end $$;
 
--- ── One mark: set or clear one day bit (atomic, as the signed-in user) ──
 create or replace function public.study_os_set_habit_day(
   p_habit_id text, p_day date, p_done boolean)
 returns void language plpgsql security invoker set search_path = '' as $$
@@ -101,8 +86,6 @@ begin
      for update;
   if b is null then return; end if; -- clearing a day of a year with no row
   b := set_bit(b, p_day - make_date(y, 1, 1), case when p_done then 1 else 0 end);
-  -- A year row is never deleted (a device that pulls by change time would
-  -- not see the delete): an empty year keeps 46 zero bytes.
   update public.study_os_habit_years
      set data = jsonb_set(data, '{bits}', to_jsonb(encode(b, 'base64')))
    where id = rid and sync_user_id = uid;
@@ -110,8 +93,6 @@ end $$;
 revoke all on function public.study_os_set_habit_day(text, date, boolean) from public, anon;
 grant execute on function public.study_os_set_habit_day(text, date, boolean) to authenticated;
 
--- ── Server job: habit days older than a year → year bits ───────────────
--- Runs as the owner (cron). Returns how many day rows were packed.
 create or replace function public.study_os_pack_old_habit_days()
 returns integer language plpgsql security definer set search_path = '' as $$
 declare
@@ -158,9 +139,6 @@ begin
 end $$;
 revoke all on function public.study_os_pack_old_habit_days() from public, anon, authenticated;
 
--- ── Server job: tasks of days before yesterday → monthly archive ───────
--- A task moves at 03:00 UTC (05:00 Kyiv) once its logical day is two days
--- old, so the user can still tick yesterday's tasks. Returns how many moved.
 create or replace function public.study_os_archive_old_tasks()
 returns integer language plpgsql security definer set search_path = '' as $$
 declare
@@ -183,7 +161,6 @@ begin
     values ('task_' || r.month, r.sync_user_id,
             jsonb_build_object('kind', 'task', 'month', r.month, 'items', r.items))
     on conflict (id, sync_user_id) do update
-      -- A task archived before and changed again: the new copy replaces it.
       set data = jsonb_set(a.data, '{items}', (
         select coalesce(jsonb_agg(e order by e->>'logical_date'), '[]'::jsonb)
           from (
@@ -201,7 +178,6 @@ begin
 end $$;
 revoke all on function public.study_os_archive_old_tasks() from public, anon, authenticated;
 
--- ── Server job: delete markers older than 90 days ──────────────────────
 create or replace function public.study_os_prune_deleted()
 returns integer language plpgsql security definer set search_path = '' as $$
 declare n int;
@@ -212,7 +188,6 @@ begin
 end $$;
 revoke all on function public.study_os_prune_deleted() from public, anon, authenticated;
 
--- ── A deleted habit takes its year rows too ────────────────────────────
 create or replace function public.study_os_delete_habit_logs()
 returns trigger language plpgsql set search_path = '' as $$
 begin
@@ -227,7 +202,6 @@ begin
 end $$;
 revoke all on function public.study_os_delete_habit_logs() from public, anon, authenticated;
 
--- ── Account deletion covers the new tables ─────────────────────────────
 create or replace function public.delete_my_account()
 returns void language plpgsql security definer set search_path = '' as $$
 declare uid uuid := auth.uid();

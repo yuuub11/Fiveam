@@ -16,7 +16,6 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// What the user sees on the open screen after a change of all the data.
 void main() {
   final tasks = TasksStorageService();
   const day = '2026-12-07';
@@ -27,11 +26,8 @@ void main() {
     }
   }
 
-  /// Real time for storage, then frames.
   Future<void> work(WidgetTester t, [Future<void> Function()? op]) async {
     if (op != null) await t.runAsync(op);
-    // A save started by a tap needs both clocks, or the next one waits for it
-    // forever.
     for (var i = 0; i < 10; i++) {
       await t.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 10)));

@@ -25,7 +25,6 @@ ReleaseInfo _rel({
     );
 
 void main() {
-  // Tests get the build number of pubspec.yaml: it grows with each release.
   final build = UpdateService.currentBuild;
   test('the build number is known', () => expect(build, greaterThan(0)));
 
@@ -42,7 +41,6 @@ void main() {
     test('older build: optional', () => expect(d(_rel()), UpdateLevel.optional));
     test('below min_build: required', () {
       expect(d(_rel(min: 4)), UpdateLevel.required);
-      // min_build equal to this build is allowed.
       expect(d(_rel(min: 3)), UpdateLevel.optional);
     });
     test('required cannot be skipped', () {
@@ -140,7 +138,7 @@ void main() {
       expect(p.getInt(_minBuildKey), build + 1);
 
       UpdateService().resetForTest();
-      await UpdateService().loadBlock(); // next start, offline
+      await UpdateService().loadBlock();
       expect(UpdateService().syncBlocked.value, isTrue);
     });
 

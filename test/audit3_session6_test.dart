@@ -40,12 +40,9 @@ void main() {
   });
 
   test('the habit reminder keeps its set time after a moved one', () {
-    // The last reminder came at 04:30 (a daylight-saving jump moved
-    // 03:30); the next one is 03:30 again.
     final base = DateTime(2026, 3, 29, 4, 30);
     final next = nextHabitReminder(base, DateTime(2026, 3, 29, 5), 3 * 60 + 30);
     expect(next, DateTime(2026, 3, 30, 3, 30));
-    // Days missed (the phone was off): the next one is in the future.
     final later =
         nextHabitReminder(base, DateTime(2026, 4, 2, 12), 3 * 60 + 30);
     expect(later, DateTime(2026, 4, 3, 3, 30));
@@ -57,7 +54,6 @@ void main() {
       final h = r.nextInt(1 << 32);
       expect(fnvMul(h), (h * 0x01000193) & 0xFFFFFFFF);
     }
-    // A known FNV-1a value: "a" -> 0xe40c292c.
     expect(stableHash32('a'), 0xe40c292c);
   });
 
@@ -65,8 +61,8 @@ void main() {
     SharedPreferences.setMockInitialValues({
       SettingsService.settingsKey: jsonEncode({
         'day_start_hour': 4,
-        'language': 5, // wrong type
-        'alarm_lead_minutes': 'ten', // wrong type
+        'language': 5,
+        'alarm_lead_minutes': 'ten',
         'group_code': 'МА-61',
         'group_id': 'g1',
         'group_explicitly_selected': true,
@@ -87,7 +83,6 @@ void main() {
     });
     final p = await SharedPreferences.getInstance();
     expect(DeepWorkService.readLedger(p).total, 0);
-    // Before any ledger: the old total is this device's XP.
     SharedPreferences.setMockInitialValues({DeepWorkService.xpKey: 500});
     final p2 = await SharedPreferences.getInstance();
     expect(DeepWorkService.readLedger(p2).total, 500);
@@ -100,10 +95,10 @@ void main() {
           'day': 'Пн',
           'pairs': [
             {'name': 'Матаналіз', 'time': '08:30:00', 'type': 'Лек'},
-            {'name': 12345, 'time': '10:25:00'}, // wrong type
+            {'name': 12345, 'time': '10:25:00'},
           ],
         },
-        {'day': 7, 'pairs': 'none'}, // wrong types
+        {'day': 7, 'pairs': 'none'},
       ],
       'scheduleSecondWeek': 'oops',
     });

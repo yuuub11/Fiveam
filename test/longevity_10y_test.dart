@@ -144,7 +144,6 @@ void main() {
       expect(await RecordStore.readText('sync_hashes_v1'), '{"task:1":42}');
 
       final prefs = await SharedPreferences.getInstance();
-      // Non-migrated prefs keys remain untouched in SharedPreferences.
       expect(prefs.getInt('kpi_schedule_cache_v3_6342_fetched_at'), 123456789);
       expect(prefs.getInt('kpi_current_week_number_cached_v1'), 2);
       expect(prefs.getBool('kpi_task_deadline_ids_v2'), isTrue);
@@ -195,17 +194,13 @@ void main() {
     test('pruneExpiredAlarmPrefs removes expired alarms and orphan alarm_kind_* keys', () async {
       final now = DateTime(2027, 5, 10, 12, 0);
       SharedPreferences.setMockInitialValues({
-        // Expired one-shot
         'alarm_at_1001': now.subtract(const Duration(days: 2)).millisecondsSinceEpoch,
         'alarm_title_1001': 'Old slot',
         'alarm_kind_1001': 'plan',
-        // Orphan metadata (no alarm_at_1002)
         'alarm_kind_1002': 'kpiDeadlines',
         'alarm_title_1002': 'Orphan KPI',
-        // Active future one-shot
         'alarm_at_1003': now.add(const Duration(hours: 2)).millisecondsSinceEpoch,
         'alarm_title_1003': 'Future slot',
-        // Habit (must survive even without recent alarm_at)
         'alarm_is_habit_1700000001': true,
         'alarm_title_1700000001': 'Water',
         'alarm_at_1700000001': now.subtract(const Duration(days: 5)).millisecondsSinceEpoch,
@@ -317,16 +312,13 @@ void main() {
     });
 
     test('KpiScheduleService: 2028-01-31 / 02-01 same parity, 2029-09-01 weekend, YYYY-MM-DD cache', () async {
-      // 2028-01-31 is Monday, 2028-02-01 is Tuesday of the same week.
       expect(
         KpiScheduleService.semesterWeekNumber(DateTime(2028, 1, 31)),
         KpiScheduleService.semesterWeekNumber(DateTime(2028, 2, 1)),
       );
-      // 2029-09-01 is Saturday -> semester starts Monday 2029-09-03 (week 1).
       expect(KpiScheduleService.semesterWeekNumber(DateTime(2029, 9, 3)), 1);
       expect(KpiScheduleService.semesterWeekNumber(DateTime(2029, 9, 10)), 2);
 
-      // Stale >21d cached API week falls back to semester math instead of extrapolating.
       LogicalDateHelper.clock = () => DateTime(2029, 9, 3, 12);
       SharedPreferences.setMockInitialValues({
         'kpi_current_week_number_cached_v1': 2,

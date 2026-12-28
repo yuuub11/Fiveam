@@ -10,8 +10,6 @@ import 'package:daily_tracker_app/domain/models/planner_entities.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Longevity plan, session 6: weekly automatic backups and a damaged
-/// database file that is set aside and replaced.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -68,7 +66,6 @@ void main() {
     await TasksStorageService().saveTasks([task('a')]);
     final start = DateTime.utc(2026, 1, 1, 10);
     expect(await AutoBackupService().maybeBackup(now: start), isTrue);
-    // Six days later: not due yet.
     expect(
         await AutoBackupService()
             .maybeBackup(now: start.add(const Duration(days: 6))),
@@ -83,7 +80,6 @@ void main() {
     final list = await AutoBackupService().list();
     expect(list.length, AutoBackupService.keep);
     expect(list.first.madeAt, start.add(const Duration(days: 35)));
-    // No temporary file is left behind.
     expect(tmp.listSync().where((e) => e.path.endsWith('.tmp')), isEmpty);
   });
 
@@ -113,7 +109,6 @@ void main() {
       expect(db.setAside, isNotNull);
       expect(File(db.setAside!).readAsStringSync(),
           startsWith('this is not a database'));
-      // The new database works.
       db.execute('create table t (x)');
       db.execute('insert into t values (1)');
       expect(db.select('select count(*) as n from t').first['n'], 1);
@@ -141,7 +136,6 @@ void main() {
         db.execute('insert into t values (?)', ['row $i ' * 20]);
       }
       db.close();
-      // Overwrite part of a data page (not the header).
       final bytes = File(path).readAsBytesSync();
       expect(bytes.length, greaterThan(4096 * 4));
       bytes.fillRange(4096 * 3 + 100, 4096 * 3 + 2100, 0x7f);

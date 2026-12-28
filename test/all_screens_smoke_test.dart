@@ -16,7 +16,6 @@ import 'package:daily_tracker_app/domain/models/planner_entities.dart';
 const _long =
     'Розрахунково-графічна робота з диференціальних рівнянь і звіт до неї';
 
-/// Real-looking data with long titles, so cards are tested full.
 Future<void> _seed() async {
   final tasks = TasksStorageService();
   final today =
@@ -61,11 +60,7 @@ Future<void> _seed() async {
   ));
 }
 
-/// Opens every tab, sub-tab, Settings section and Personalization group on a
-/// small phone, a normal phone (also with large system text) and a desktop
-/// window, in both languages, on dark and light palettes. A layout overflow or any exception fails the test.
 void main() {
-  // Window, text scale, language, palette.
   const cases = <String, (Size, double, String, String)>{
     'small phone 320x640': (Size(320, 640), 1.0, 'uk', 'graphite'),
     'phone 412x915': (Size(412, 915), 1.0, 'uk', 'graphite'),
@@ -84,7 +79,6 @@ void main() {
     'phone, English, paper': (Size(412, 915), 1.0, 'en', 'paper'),
   };
 
-  // A tap that hits nothing fails the test.
   setUp(() => WidgetController.hitTestWarningShouldBeFatal = true);
   tearDown(() {
     WidgetController.hitTestWarningShouldBeFatal = false;
@@ -98,14 +92,10 @@ void main() {
     }
   }
 
-  // A label that is missing fails the test (a renamed or broken screen
-  // used to pass silently).
   Future<void> tapText(WidgetTester t, String text, {Finder? within}) async {
     final f = within == null
         ? find.text(text)
         : find.descendant(of: within, matching: find.text(text));
-    // A lazy list builds only what is on screen: scroll the innermost
-    // list to it first.
     if (f.evaluate().isEmpty) {
       final list = find.byType(Scrollable).last;
       for (var i = 0; i < 40 && f.evaluate().isEmpty; i++) {
@@ -124,7 +114,6 @@ void main() {
     testWidgets('all screens render without errors: ${e.key}', (t) async {
       final (size, textScale, lang, palette) = e.value;
       String l(String uk, String en) => lang == 'en' ? en : uk;
-      // A Monday: the class screen has no Sunday.
       LogicalDateHelper.clock = () => DateTime(2026, 12, 7, 12);
       SharedPreferences.setMockInitialValues({
         SettingsService.settingsKey:
@@ -148,7 +137,6 @@ void main() {
 
       Future<void> tab(String name) async {
         final f = find.text(name);
-        // A main tab that is missing is a broken screen, not a skip.
         expect(f, findsWidgets, reason: 'tab "$name" not found');
         await t.tap(f.last);
         await frames(t);
@@ -160,8 +148,6 @@ void main() {
       await tapText(t, l('Задачі', 'Tasks'));
       await tapText(t, '${next.day}');
       await tapText(t, l('далі', 'later'));
-      // The desktop layout shows the schedule and the tasks side by side:
-      // no switch between them.
       if (size.width < 1000) await tapText(t, l('Розклад', 'Schedule'));
       await tab(l('КПІ', 'KPI'));
       await tapText(t, l('Задачі', 'Tasks'));
@@ -174,9 +160,6 @@ void main() {
       await tab(l('Аналітика', 'Analytics'));
       await tab(l('План', 'Plan'));
 
-      // Settings, each section, and every Personalization group.
-      // Phone: the gear in the header (a tooltip); desktop: the side
-      // navigation item (a label).
       var gear = find.byTooltip(l('Налаштування', 'Settings'));
       if (gear.evaluate().isEmpty) gear = find.text(l('Налаштування', 'Settings'));
       expect(gear, findsWidgets, reason: 'no Settings button');
@@ -195,8 +178,6 @@ void main() {
           l('Про застосунок', 'About'),
         ]) {
           await tapText(t, section);
-          // Phone: back to the Settings list. Desktop: the list stays
-          // beside the section (back would close Settings).
           if (size.width < 1000) {
             await t.binding.handlePopRoute();
             await frames(t);
@@ -217,10 +198,9 @@ void main() {
           l('Анімації', 'Animations'),
           l('Експорт та імпорт', 'Export and import'),
         ]) {
-          // Inside the panel: "Звички" and "Аналітика" are tab names too.
           final panel = find.byType(PersonalizationPanel);
-          await tapText(t, group, within: panel); // open
-          await tapText(t, group, within: panel); // close
+          await tapText(t, group, within: panel);
+          await tapText(t, group, within: panel);
         }
         await t.binding.handlePopRoute();
         await frames(t);

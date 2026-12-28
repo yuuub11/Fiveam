@@ -28,7 +28,6 @@ void main() {
 
   group('KPI task overdue follows the logical day', () {
     test('default 23:59 deadline is not overdue before 05:00 next day', () {
-      // 02:00 on Dec 4 is still the logical day Dec 3.
       final now = DateTime(2026, 12, 4, 2);
       LogicalDateHelper.clock = () => now;
       final t = _task('a', DateTime(2026, 12, 3, 23, 59));
@@ -68,7 +67,6 @@ void main() {
             colorHex: '#8B5CF6',
             iconCodePoint: 0),
       ]);
-      // A restore writes the records straight into the store.
       await RecordStore.writeList(RecordStore.habits, [
         StoredHabit(
                 id: 'restored',
@@ -94,20 +92,14 @@ void main() {
       await s.init();
       await s.clearAllTasks();
       await s.addTask(_task('k1', DateTime(2026, 12, 9)));
-      // Storage changed behind the service's back: memory stays the owner.
       await RecordStore.writeList(RecordStore.subjectTasks, const []);
       expect((await s.getAllTasks()).map((t) => t.id), ['k1']);
-      // init reads storage again (a backup restore).
       await s.init();
       expect(await s.getAllTasks(), isEmpty);
     });
   });
 
   group('Deep Work history backup', () {
-    // A broken stored session must never be lost by the next save. SQLite
-    // adds the new session as its own row and leaves the stored rows (the
-    // broken one too) as they are; the one-text store (web) writes the
-    // whole list, so it keeps a copy of the raw text first.
     for (final sqlite in [true, false]) {
       test(
           sqlite

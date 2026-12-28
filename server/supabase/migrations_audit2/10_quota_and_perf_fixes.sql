@@ -1,8 +1,3 @@
--- Audit remediation: SA-1 (DELETE + ON CONFLICT in study_os_quota),
--- SA-2 (SECURITY DEFINER uid = me::text check),
--- SA-3 (study_os_set_habit_days quota-skip return + safe date cast).
--- Idempotent: safe to re-run.
-
 create index if not exists idx_study_os_kv_user_updated
   on public.study_os_kv (sync_user_id, updated_at);
 
@@ -95,7 +90,6 @@ begin
   else
     uid := new.sync_user_id;
   end if;
-  -- Reject cross-user writes before any existence check or quota mutation.
   if me is not null and uid is distinct from me::text then
     raise exception 'forbidden' using errcode = '42501';
   end if;
@@ -122,7 +116,6 @@ begin
     u.day := current_date;
     u.day_bytes := 0;
   end if;
-  -- Reject deleted accounts for all authenticated writes/deletes, not only delta > 0.
   if me is not null then
     select created_at, email into made, mail from auth.users where id = me;
     if not found then raise exception 'account deleted' using errcode = '42501'; end if;

@@ -25,9 +25,9 @@ void main() {
       category: 'Розвиток',
       colorHex: '#4F46E5',
       iconCodePoint: 0xe838,
-      streakDays: 5, // Should be reconciled to 0 when no logs exist
-      completedWeekDays: [1, 2, 3], // Should be reconciled to [] when no logs exist
-      isCompletedToday: true, // Should be reconciled to false when no logs exist
+      streakDays: 5,
+      completedWeekDays: [1, 2, 3],
+      isCompletedToday: true,
     );
 
     await service.saveAllHabits([habit]);
@@ -38,7 +38,6 @@ void main() {
     expect(loaded.isCompletedToday, isFalse);
     expect(service.calculateCurrentStreak('test_habit_zero'), 0);
 
-    // Toggle Monday (dayIndex = 0) and verify completedWeekDays updates to [0]
     await service.toggleHabitCompletionForWeekdayIndex('test_habit_zero', 0);
     final afterMonday = service.activeHabits.firstWhere((h) => h.id == 'test_habit_zero');
     expect(afterMonday.completedWeekDays, [0]);

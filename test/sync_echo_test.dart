@@ -13,7 +13,6 @@ void main() {
       final sync = SyncService();
       sync.rememberPushForTest('task:e1', {'id': 'e1', 'isCompleted': true});
       sync.rememberPushForTest('task:e1', {'id': 'e1', 'isCompleted': false});
-      // Old "done" echo arrives after the local undo: it is ours, skip it.
       expect(sync.isOwnEchoForTest('task:e1', {'isCompleted': true, 'id': 'e1'}),
           isTrue);
       expect(sync.isOwnEchoForTest('task:e1', {'id': 'e1', 'isCompleted': false}),
@@ -87,7 +86,7 @@ void main() {
           );
       final t0 = DateTime(2026, 11, 17, 12);
       await s.applyRemoteSlot(slot(false, t0.add(const Duration(minutes: 1))));
-      await s.applyRemoteSlot(slot(true, t0)); // stale echo
+      await s.applyRemoteSlot(slot(true, t0));
       expect(s.allSlots.firstWhere((x) => x.id == 'sl1').isDone, isFalse);
       await s.applyRemoteSlot(slot(true, t0.add(const Duration(minutes: 2))));
       expect(s.allSlots.firstWhere((x) => x.id == 'sl1').isDone, isTrue);

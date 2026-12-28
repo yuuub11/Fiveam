@@ -82,7 +82,6 @@ void main() {
       task('t3', '2026-10-31', true),
     ]);
 
-    // 04:59 on the 10th: still the 9th.
     final s = MonthStats.compute(month);
     expect(pair(s.byHabit['daily']!.score), (4, 8));
     expect(pair(s.byHabit['weekly']!.score), (2, 3));
@@ -94,7 +93,6 @@ void main() {
     expect((s.planTotal, s.planDone, s.tasksDone), (2, 1, 1));
     expect(s.isEmpty, isFalse);
 
-    // 05:00: the 9th is over and was missed.
     at(DateTime(2026, 11, 10, 5));
     final next = MonthStats.compute(month);
     expect(pair(next.byHabit['daily']!.score), (4, 9));
@@ -112,8 +110,8 @@ void main() {
     await habits
         .addHabit(habit('morning', 'Daily', 7, made: DateTime(2026, 11, 5, 5)));
     final s = MonthStats.compute(month);
-    expect(s.byHabit['night']!.score.possible, 5); // 4..8
-    expect(s.byHabit['morning']!.score.possible, 4); // 5..8
+    expect(s.byHabit['night']!.score.possible, 5);
+    expect(s.byHabit['morning']!.score.possible, 4);
   });
 
   test('an archived habit counts up to its last day', () async {
@@ -151,7 +149,6 @@ void main() {
         ));
 
     test('a week belongs to the month of its Thursday', () {
-      // 30 Nov - 6 Dec: Thursday is 3 December.
       const done = {'2026-11-30'};
       expect(score('Weekly', 1, done).$1, 0);
       expect(
@@ -171,13 +168,12 @@ void main() {
     test('marks over the goal do not count', () {
       expect(
           score('Weekly', 2, {
-            '2026-11-02', '2026-11-03', '2026-11-04', //
+            '2026-11-02', '2026-11-03', '2026-11-04',
           }, to: DateTime(2026, 11, 8)),
           (2, 2));
     });
 
     test('chosen days, a goal below 1 and an archive in the middle', () {
-      // Mondays of November 2026: 2, 9, 16, 23, 30.
       expect(score('Daily', 1, {'2026-11-02'}, days: [1]),
           (1, 5));
       expect(

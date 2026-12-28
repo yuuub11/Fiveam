@@ -9,8 +9,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'voice_eval.dart';
 
-/// The deterministic part of quick add, on the phrase set
-/// (test/voice_eval/cases.json). The live model check is live_eval_test.dart.
 void main() {
   final set = loadCases();
   final now = set.now;
@@ -61,7 +59,6 @@ void main() {
     }
   });
 
-  // Every phrase set of the folder; cases.json has its own tests here.
   final files = [
     for (final f in Directory('test/voice_eval').listSync())
       if (f.path.endsWith('.json') && !f.path.endsWith('cases.json'))
@@ -132,7 +129,6 @@ void main() {
       '[voice eval] local parser: $ok/${set.cases.length}\n'
       '${fails.join('\n')}',
     );
-    // The floor only stops it getting worse.
     expect(ok, greaterThanOrEqualTo(_localFloor));
   });
 
@@ -190,5 +186,4 @@ void main() {
   });
 }
 
-/// Local parser cases that pass now; raise it when the parser gets better.
 const _localFloor = 60;

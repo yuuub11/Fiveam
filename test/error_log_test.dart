@@ -69,7 +69,6 @@ void main() {
     await ErrorLog.clear();
     expect(ErrorLog.entries, isEmpty);
     expect(p.getString(ErrorLog.storageKey), isNull);
-    // A later error does not bring the old lines back.
     ErrorLog.record(
       StateError('y'),
       StackTrace.fromString('#0 f (package:daily_tracker_app/main.dart:2:1)'),
@@ -82,7 +81,6 @@ void main() {
       StateError('x'),
       StackTrace.fromString('#0 f (package:daily_tracker_app/main.dart:1:1)'),
     );
-    // A key store that works: its failure would be a new line in the log.
     FlutterSecureStorage.setMockInitialValues({});
     await AppDataService().resetAllDataToPristine();
     expect(ErrorLog.entries, isEmpty);
@@ -128,7 +126,6 @@ void main() {
     });
     ErrorLog.clearForTest();
     final loading = ErrorLog.load();
-    // Before the read finishes (startup).
     ErrorLog.record(RangeError('x'),
         StackTrace.fromString('#0 f (package:daily_tracker_app/main.dart:9:1)'));
     await loading;

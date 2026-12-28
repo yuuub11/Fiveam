@@ -11,13 +11,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'stress_limits.dart';
 
-/// Cloud settings at scale: the three-way merge of a large value, and many
-/// realtime rows racing an account change.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
-    // CI runs in UTC: a fixed clock.
     LogicalDateHelper.clock = () => DateTime(2026, 12, 3, 12);
   });
   tearDown(() => LogicalDateHelper.clock = DateTime.now);
@@ -37,9 +34,6 @@ void main() {
     final lz = local['zoom'] as Map, rz = remote['zoom'] as Map;
     final lp = local['pairs'] as Map, rp = remote['pairs'] as Map;
     final lu = local['ui'] as Map, ru = remote['ui'] as Map;
-    // Local edits 0..99 and deletes 100..149; remote edits 200..299 and
-    // deletes 300..349. Both edit link 400 (local wins), and each side
-    // adds new keys.
     for (var i = 0; i < 100; i++) {
       lz['link_$i'] = 'local $i';
     }
@@ -134,13 +128,11 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       await SettingsService().getSettings();
       final kv = CloudKvService();
-      // The first half is applied by account A while it is signed in.
       final first = [
         for (var i = 0; i < 50; i++)
           kv.applyRowForTest(row(1 + i % 4), user: 'user-A'),
       ];
       await first.first;
-      // The rest is still queued when the session stops.
       final rest = [
         for (var i = 50; i < 100; i++)
           kv.applyRowForTest(row(10 + i % 4), user: 'user-A'),

@@ -11,7 +11,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Calendar fixes from the 4 Dec 2026 audit.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -74,7 +73,6 @@ void main() {
     expect(cal.eventsOn(day).map((e) => e.summary), containsAll(['Gym', 'Work call']));
 
     workFails = true;
-    // The month was loaded a moment ago: allow the reload this test needs.
     ExternalCalendarService.freshFor = Duration.zero;
     await cal.ensureMonth(day, force: true);
     expect(cal.eventsOn(day).map((e) => e.summary),

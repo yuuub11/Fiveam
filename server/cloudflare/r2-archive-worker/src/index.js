@@ -1,26 +1,15 @@
-/**
- * Fiveam Cloudflare R2 Archive Worker.
- *
- * Stores gzip-compressed monthly archive chunks (`archives/<uid>/<kind>_<YYYY-MM>.json.gz`)
- * with strict per-user isolation verified against Supabase Auth (local ES256 JWKS with
- * `/auth/v1/user` fallback) and server-side deduplication by item `id`
- * (latest `updatedAt` / `updated_at` wins) using R2 conditional ETags to prevent lost updates.
- */
-
 const ARCHIVE_ID_RE = /^(task|slot|subject)_\d{4}-\d{2}$/;
 const LOCALHOST_ORIGIN_RE = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
-const MAX_UPLOAD_BYTES = 2 * 1024 * 1024; // 2 MB uncompressed per month
-const MAX_USER_BYTES = 20 * 1024 * 1024; // 20 MB compressed per account
+const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
+const MAX_USER_BYTES = 20 * 1024 * 1024;
 const MAX_DELETE_IDS = 1000;
 const FIRST_YEAR = 2020;
 const TOKEN_CACHE_TTL_MS = 60_000;
 const JWKS_CACHE_TTL_MS = 3_600_000;
 const MAX_MERGE_RETRIES = 3;
 
-/** @type {Map<string, { uid: string, expiresAt: number }>} */
 const tokenCache = new Map();
 
-/** @type {{ keys: Map<string, CryptoKey>, expiresAt: number, url: string }} */
 let jwksCache = { keys: new Map(), expiresAt: 0, url: '' };
 
 function isOriginAllowed(origin, allowedList) {
@@ -99,8 +88,8 @@ async function getJwksKeys(supabaseUrl) {
           ['verify'],
         );
         keys.set(jwk.kid, key);
-      } catch {
-        // Ignore unsupported key
+      } catch (e) {
+        console.warn('sign-in key not supported', jwk.kid, e?.name);
       }
     }
   }
@@ -158,12 +147,10 @@ async function authenticate(request, env) {
   const supabaseUrl = (env.SUPABASE_URL || '').replace(/\/+$/, '');
   if (!supabaseUrl) return null;
 
-  // Fast path: <1ms local ES256 JWKS verification at the edge.
   const local = await verifyJwtLocally(token, supabaseUrl).catch(() => null);
   let uid = local?.uid ?? null;
   let expiresAt = local ? Math.min(now + TOKEN_CACHE_TTL_MS, local.expMs) : now + TOKEN_CACHE_TTL_MS;
 
-  // Fallback: verify with Supabase Auth (legacy HS256 / key rotation); skip clearly expired JWTs.
   if (!uid) {
     const parts = token.split('.');
     if (parts.length === 3) {
@@ -200,10 +187,6 @@ async function gzipBytes(str) {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-/**
- * Reads a (possibly gzipped) request stream with a strict uncompressed byte limit
- * to prevent gzip-bomb OOM attacks. Returns `null` if the limit is exceeded.
- */
 async function readStreamWithLimit(body, maxBytes, isGzip) {
   if (!body) return '';
   const stream = isGzip ? body.pipeThrough(new DecompressionStream('gzip')) : body;
@@ -244,9 +227,6 @@ function itemTimestamp(item) {
   return Number.isNaN(ms) ? 0 : ms;
 }
 
-/**
- * Deduplicates items by `id`, keeping the newest `updatedAt` / `updated_at`.
- */
 function mergeItemsById(existing, incoming) {
   const byId = new Map();
   for (const item of existing) {
@@ -265,7 +245,6 @@ function mergeItemsById(existing, incoming) {
   return [...byId.values()];
 }
 
-/** A real month from FIRST_YEAR to the next one: caps the objects per account. */
 function isArchiveMonth(month, now = new Date()) {
   const [y, m] = month.split('-').map(Number);
   if (m < 1 || m > 12 || y < FIRST_YEAR) return false;
@@ -283,7 +262,6 @@ async function listAll(bucket, prefix) {
   return out;
 }
 
-/** Items of a stored month, or null when the object cannot be read. */
 function parseItems(text) {
   try {
     const items = JSON.parse(text)?.items;
@@ -293,14 +271,12 @@ function parseItems(text) {
   }
 }
 
-/** Removes [ids] from one object. 'ok' | 'corrupt' | 'conflict'. */
 async function removeItems(bucket, key, ids) {
   for (let attempt = 0; attempt < MAX_MERGE_RETRIES; attempt++) {
     const obj = await bucket.get(key);
     if (!obj) return { status: 'ok', removed: 0 };
     const text = await gunzipToString(obj.body).catch(() => null);
     if (text === null) return { status: 'corrupt', removed: 0 };
-    // Most months hold none of the ids: no JSON parse for them.
     if (![...ids].some((id) => text.includes(JSON.stringify(id)))) {
       return { status: 'ok', removed: 0 };
     }
@@ -341,7 +317,6 @@ export default {
     const path = url.pathname.replace(/\/+$/, '');
     const prefix = `archives/${uid}/`;
 
-    // GET /manifest?since=<ISO8601>
     if (request.method === 'GET' && path === '/manifest') {
       const sinceRaw = url.searchParams.get('since');
       const sinceMs = sinceRaw ? Date.parse(sinceRaw) : NaN;
@@ -368,7 +343,6 @@ export default {
       return jsonResponse({ objects }, 200, { 'Cache-Control': 'no-store', ...cors });
     }
 
-    // DELETE /account — every archive object of the signed-in user.
     if (request.method === 'DELETE' && path === '/account') {
       const keys = (await listAll(env.ARCHIVE_BUCKET, prefix)).map((o) => o.key);
       for (let i = 0; i < keys.length; i += 1000) {
@@ -377,14 +351,13 @@ export default {
       return jsonResponse({ deleted: keys.length }, 200, cors);
     }
 
-    // DELETE /items {kind, ids} — deleted records leave every month.
     if (request.method === 'DELETE' && path === '/items') {
       const raw = await readStreamWithLimit(request.body, MAX_UPLOAD_BYTES, false);
       let body = null;
       try {
         body = JSON.parse(raw ?? '');
       } catch {
-        // Answered below.
+        body = null;
       }
       const kind = body?.kind;
       if (!['task', 'slot', 'subject'].includes(kind) || !Array.isArray(body?.ids)) {
@@ -399,8 +372,6 @@ export default {
       for (const o of await listAll(env.ARCHIVE_BUCKET, `${prefix}${kind}_`)) {
         const res = await removeItems(env.ARCHIVE_BUCKET, o.key, ids);
         if (res.status === 'corrupt') {
-          // Kept for repair by hand and it must not block the others, but
-          // the owner has to know: a deleted record may still be in it.
           console.error('unreadable archive month, delete skipped', o.key);
           corrupt++;
           continue;
@@ -413,7 +384,6 @@ export default {
       return jsonResponse({ removed, corrupt }, 200, cors);
     }
 
-    // Routes under /archive/:id
     if (path.startsWith('/archive/')) {
       const id = path.slice('/archive/'.length);
       if (!ARCHIVE_ID_RE.test(id)) {
@@ -421,7 +391,6 @@ export default {
       }
       const r2Key = `${prefix}${id}.json.gz`;
 
-      // GET /archive/:id (supports conditional If-None-Match -> 304)
       if (request.method === 'GET') {
         const obj = await env.ARCHIVE_BUCKET.get(r2Key, { onlyIf: request.headers });
         if (!obj) return jsonResponse({ error: 'not_found' }, 404, cors);
@@ -449,7 +418,6 @@ export default {
         });
       }
 
-      // PUT /archive/:id — zero-duplicate merge by id with optimistic ETag concurrency
       if (request.method === 'PUT') {
         const isGzip = request.headers.get('Content-Encoding') === 'gzip';
         let rawText;
@@ -484,7 +452,6 @@ export default {
           if (existingObj) {
             const text = await gunzipToString(existingObj.body).catch(() => '');
             existingItems = parseItems(text);
-            // Never written over: the old months may still be recoverable.
             if (!existingItems) {
               return jsonResponse({ error: 'corrupt_archive' }, 500, cors);
             }

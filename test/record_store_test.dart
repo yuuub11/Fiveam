@@ -22,7 +22,6 @@ void main() {
       expect(await RecordStore.usesSqlite, isTrue);
       final json = await RecordStore.readJson(RecordStore.tasks);
       expect((jsonDecode(json!) as List).map((e) => e['id']), ['a', 'b']);
-      // The old copy is gone; a second read does not move anything again.
       final p = await SharedPreferences.getInstance();
       expect(p.getString(RecordStore.tasks), isNull);
       await p.setString(RecordStore.tasks, jsonEncode([{'id': 'x'}]));
@@ -35,7 +34,7 @@ void main() {
       await RecordStore.writeList(RecordStore.habits, [
         {'id': 'h1', 'v': 1},
         {'id': 'h2', 'v': 2},
-        {'id': 'h2', 'v': 3}, // a repeated id is kept, not merged away
+        {'id': 'h2', 'v': 3},
       ]);
       await RecordStore.writeList(RecordStore.habits, [
         {'id': 'h2', 'v': 20},
@@ -93,7 +92,6 @@ void main() {
       final exported = await RecordStore.exportAll();
       expect(exported.keys, [RecordStore.slots]);
 
-      // A restore writes the file's collections into prefs.
       final p = await SharedPreferences.getInstance();
       await p.setString(RecordStore.slots, jsonEncode([{'id': 's9'}]));
       await RecordStore.absorbFromPrefs();

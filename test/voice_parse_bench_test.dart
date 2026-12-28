@@ -5,10 +5,6 @@ import 'package:daily_tracker_app/data/services/fast_ukrainian_voice_parser.dart
 import 'package:daily_tracker_app/data/services/gemini_voice_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Throwaway benchmark for the offline voice parser. Skipped unless
-/// VOICE_BENCH_OUT is set to a file path: it then writes the timing and a
-/// full dump of every parse result, so a before/after diff proves the output
-/// did not change.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -88,7 +84,6 @@ void main() {
 
     const reps = 400;
 
-    // Warm up: compiles lazy top-level regexes before timing.
     for (final p in corpus) {
       FastUkrainianVoiceParser.parse(p);
     }

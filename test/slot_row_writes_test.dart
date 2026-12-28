@@ -7,9 +7,6 @@ import 'package:daily_tracker_app/domain/models/planner_entities.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Single plan items and new tasks are written as one row (SQLite). The
-/// lists must come back in the same order after a reload, and the backup
-/// export must hold the same records.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -67,7 +64,6 @@ void main() {
     await store.addScheduleSlot(slot('s2', '08:00'));
     await store.addScheduleSlot(slot('s3', '10:00'));
     await store.toggleScheduleSlot('s2');
-    // Moved to the start of the day: its stored row keeps its old place.
     await store.updateScheduleSlot(
       store.allSlots
           .firstWhere((s) => s.id == 's1')
@@ -82,7 +78,6 @@ void main() {
     expect(store.allSlots.firstWhere((s) => s.id == 's2').isDone, isTrue);
     expect(store.allSlots.firstWhere((s) => s.id == 's1').startTime, '06:00');
 
-    // The backup holds the same records (any order: sorted on load).
     final export = await RecordStore.exportAll();
     expect(ids(export[RecordStore.slots]).toSet(), before.toSet());
   });

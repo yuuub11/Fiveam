@@ -18,7 +18,6 @@ void main() {
       habits: const [],
       habitLogs: const [],
       deepWorkSessions: [
-        // 04:30 on Dec 11 -> logical day Dec 10 (excluded)
         DeepWorkSession(
           id: 'early',
           startedAt: DateTime(2026, 12, 11, 4, 0),
@@ -28,7 +27,6 @@ void main() {
           isCompleted: true,
           taskGoal: 'Yesterday night',
         ),
-        // 06:00 on Dec 11 -> logical day Dec 11 (included)
         DeepWorkSession(
           id: 'morning',
           startedAt: DateTime(2026, 12, 11, 5, 30),
@@ -38,7 +36,6 @@ void main() {
           isCompleted: true,
           taskGoal: 'Morning focus',
         ),
-        // 02:00 on Dec 12 -> logical day Dec 11 (included)
         DeepWorkSession(
           id: 'late',
           startedAt: DateTime(2026, 12, 12, 1, 15),

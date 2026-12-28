@@ -9,7 +9,6 @@ void main() {
   test('reminders keep their clock time in a new time zone', () async {
     final now = DateTime(2026, 12, 7, 12);
     int ms(DateTime t) => t.millisecondsSinceEpoch;
-    // Planned two hours to the west: 14:00 there is 16:00 here.
     Map<String, Object> alarm(int id, DateTime wall, {bool habit = false}) => {
           'alarm_at_$id': ms(wall.add(const Duration(hours: 2))),
           'alarm_wall_$id': wall.toIso8601String(),
@@ -19,9 +18,8 @@ void main() {
         };
     SharedPreferences.setMockInitialValues({
       ...alarm(1, DateTime(2026, 12, 7, 14)),
-      ...alarm(2, DateTime(2026, 12, 7, 11)), // over here
+      ...alarm(2, DateTime(2026, 12, 7, 11)),
       ...alarm(3, DateTime(2026, 12, 7, 11), habit: true),
-      // Already right, and one saved by an older version.
       'alarm_at_4': ms(DateTime(2026, 12, 7, 15)),
       'alarm_wall_4': DateTime(2026, 12, 7, 15).toIso8601String(),
       'alarm_at_5': ms(DateTime(2026, 12, 7, 15)),

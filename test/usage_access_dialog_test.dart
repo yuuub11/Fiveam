@@ -15,7 +15,6 @@ void main() {
     ));
     await tester.tap(find.text('go'));
     await tester.pumpAndSettle();
-    // The dialog says what is read and that it stays on the device.
     expect(find.textContaining('не залишають пристрій'), findsOneWidget);
     if (tap != null) {
       await tester.tap(find.text(tap));

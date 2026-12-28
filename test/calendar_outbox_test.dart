@@ -70,7 +70,6 @@ void main() {
     RecordStore.useInMemorySqliteForTest(false);
   });
 
-  /// A restart: the queue is read from storage again.
   Future<void> restart() async {
     await store.outboxForTest.saved;
     await store.reloadFromStorage();

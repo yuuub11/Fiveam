@@ -18,7 +18,6 @@ void main() {
 
   test('streak skips days the habit is not planned for', () async {
     SharedPreferences.setMockInitialValues({});
-    // Wednesday 2026-11-25; the habit is planned Mon / Wed / Fri.
     LogicalDateHelper.clock = () => DateTime(2026, 11, 25, 12);
     final s = HabitsStorageService();
     await s.init();
@@ -34,7 +33,6 @@ void main() {
         createdAt: DateTime(2026, 11, 1),
       ),
     ]);
-    // Fri 20, Mon 23 done; Sat, Sun, Tue are not planned; today not yet.
     await s.saveAllLogs([_day('h_mwf', '2026-11-20'), _day('h_mwf', '2026-11-23')]);
     expect(s.calculateCurrentStreak('h_mwf'), 2);
   });

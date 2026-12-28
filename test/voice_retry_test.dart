@@ -19,7 +19,7 @@ void main() {
   testWidgets('a recording the AI could not take can be sent again',
       (t) async {
     SharedPreferences.setMockInitialValues({...AiConsent.allForTest});
-    t.view.physicalSize = const Size(1000, 1200) * 2 /* the test font is wide */;
+    t.view.physicalSize = const Size(1000, 1200) * 2 ;
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
 
@@ -35,7 +35,6 @@ void main() {
       tmp.deleteSync(recursive: true);
     });
 
-    // The microphone: writes a file on start, gives its path on stop.
     final messenger = t.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(
         const MethodChannel('plugins.flutter.io/path_provider'),
@@ -107,7 +106,6 @@ void main() {
 
     final again = find.text('Надіслати запис ще раз');
     expect(again, findsOneWidget);
-    // Speech does not stay on the disk.
     expect(File(recording).existsSync(), isFalse);
 
     online = true;

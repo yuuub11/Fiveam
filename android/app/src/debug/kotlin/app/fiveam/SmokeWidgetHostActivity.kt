@@ -7,7 +7,6 @@ import android.content.ComponentName
 import android.os.Bundle
 import android.widget.LinearLayout
 
-/** Debug builds only: shows both widgets for tool/ci/android_smoke.py. */
 class SmokeWidgetHostActivity : Activity() {
     private lateinit var host: AppWidgetHost
 
@@ -21,7 +20,6 @@ class SmokeWidgetHostActivity : Activity() {
         }
         for (cls in listOf(ScheduleWidgetProvider::class.java, PlanWidgetProvider::class.java)) {
             val provider = ComponentName(this, cls)
-            // Reopened: the placed widget stays, as on a home screen.
             val id = manager.getAppWidgetIds(provider).firstOrNull()
                 ?: host.allocateAppWidgetId().also {
                     check(manager.bindAppWidgetIdIfAllowed(it, provider)) { "widget not bound" }

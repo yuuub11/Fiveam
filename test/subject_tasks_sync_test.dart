@@ -58,7 +58,7 @@ void main() {
     final svc = SubjectTasksService();
     await svc.addTask(_task('d'));
     await svc.deleteTask('d');
-    await pumpEventQueue(); // the marker is written in the background
+    await pumpEventQueue();
     expect(svc.allTasks, isEmpty);
     expect(SyncService().isDeletedForTest('subject', 'd'), isTrue);
 

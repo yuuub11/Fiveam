@@ -63,8 +63,6 @@ void main() {
 
     test('save, remote add, remote delete', () async {
       final s = HabitsStorageService();
-      // First init on empty storage does the one-time clean start; run it
-      // before the test data goes in.
       await s.init();
       await s.saveAllLogs([_log('h_1', '2026-11-01'), _log('h_2', '2026-11-01')]);
       expect(s.getCompletedDateKeys('h_1'), {'2026-11-01'});
@@ -79,7 +77,6 @@ void main() {
 
     test('zero-count logs do not count and the result is a copy', () async {
       final s = HabitsStorageService();
-      // An old stored row with a count of 0 is not a done day.
       SharedPreferences.setMockInitialValues({
         RecordStore.habitLogs: jsonEncode([
           {'id': 'z', 'habit_id': 'h_3', 'logical_date': '2026-11-05', 'completed_count': 0},
@@ -138,15 +135,12 @@ void main() {
 
   test('plan item calendar times follow the logical day', () {
     final day = DateTime(2026, 11, 10);
-    // 01:30 on logical day 10 Nov happens on 11 Nov.
     final (s1, e1) = GoogleCalendarService.slotTimes(day, 1, 30, 2, 30);
     expect(s1, DateTime(2026, 11, 11, 1, 30));
     expect(e1, DateTime(2026, 11, 11, 2, 30));
-    // 23:00-01:00 ends after midnight.
     final (s2, e2) = GoogleCalendarService.slotTimes(day, 23, 0, 1, 0);
     expect(s2, DateTime(2026, 11, 10, 23));
     expect(e2, DateTime(2026, 11, 11, 1));
-    // A wrong end (10:00-09:00) still gives one hour.
     final (s3, e3) = GoogleCalendarService.slotTimes(day, 10, 0, 9, 0);
     expect(e3.difference(s3), const Duration(hours: 1));
   });
@@ -154,8 +148,6 @@ void main() {
   test('records over the server size limit stay local', () {
     final small = jsonEncode({'title': 'Read'});
     expect(SyncService.fitsServerLimit('task', small), isTrue);
-    // Quotes are escaped once more on the server: 20 000 quote marks
-    // become 40 000 bytes, over the 32 768 limit.
     final quotes = jsonEncode({'d': '"' * 20000});
     expect(SyncService.fitsServerLimit('task', quotes), isFalse);
     final log = jsonEncode({'n': 'x' * 9000});

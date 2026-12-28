@@ -16,7 +16,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Phone calendar that keeps the drafts it gets.
 class _Gateway extends DeviceCalendarGateway {
   final created = <DeviceEventDraft>[];
 
@@ -187,8 +186,6 @@ void main() {
           end: DateTime(2026, 10, 21, 16));
       expect(err, isNull);
       expect(auth, ['Bearer old', 'Bearer new']);
-      // The month reload runs in the background: let it end on the fake
-      // client, not on the network after this test.
       await pumpEventQueue(times: 200);
     });
 
@@ -201,8 +198,6 @@ void main() {
               start: DateTime(2026, 10, 21, 15)));
       expect(err, isNull);
       expect(auth, ['Bearer old', 'Bearer new']);
-      // The month reload runs in the background: let it end on the fake
-      // client, not on the network after this test.
       await pumpEventQueue(times: 200);
     });
   });

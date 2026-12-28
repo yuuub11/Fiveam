@@ -10,18 +10,11 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.view.View
+import android.util.Log
 import android.widget.RemoteViews
 import org.json.JSONObject
 import java.util.Calendar
 
-/**
- * Data and drawing shared by the two home-screen widgets.
- *
- * The app sends 14 days of data (see AndroidWidgetService in Dart). The
- * widget picks the current day itself: classes change at 00:00, the plan at
- * the logical day start. An alarm wakes the widgets at the next change, so
- * they never show yesterday.
- */
 object FiveamWidgets {
     const val PREFS = "ScheduleWidgetPrefs"
     const val KIND_KPI = "kpi"
@@ -41,11 +34,8 @@ object FiveamWidgets {
         val room: String,
         val url: String,
         val done: Boolean,
-        /** Plan item id (slot id); KPI pairs have none. */
         val id: String = "",
-        /** KPI pair type ("Лек", "Прак", "Лаб") for the card colour. */
         val type: String = "",
-        /** Plan item colour (ARGB), 0 = default. */
         val color: Int = 0,
     )
 
@@ -62,13 +52,11 @@ object FiveamWidgets {
     private fun label(context: Context, key: String, fallback: String): String =
         prefs(context).getString(key, null) ?: fallback
 
-    /** The text in the app language; [res] until the app has sent it. */
     fun label(context: Context, key: String, res: Int): String =
         prefs(context).getString(key, null) ?: context.getString(res)
 
     private fun dayKey(c: Calendar): String = NativeLogic.dayKey(c)
 
-    /** Calendar day for classes; logical day (day start offset) for the plan. */
     private fun currentDay(context: Context, kind: String): Calendar =
         NativeLogic.widgetDay(
             Calendar.getInstance(), kind,
@@ -78,15 +66,9 @@ object FiveamWidgets {
     fun dayFor(context: Context, kind: String): Day {
         val json = prefs(context).getString("${kind}Json", null)
         val key = dayKey(currentDay(context, kind))
-        // No data for today: the app was not opened for 14 days.
         return NativeLogic.parseDay(json, key) ?: Day("", "", emptyList(), true)
     }
 
-    /**
-     * A tap on a plan item's circle: flips "done" in the widget data at once
-     * and queues the change; the app applies it to its data on next start
-     * or return ("takePendingDone").
-     */
     fun toggleDone(context: Context, id: String, day: String) {
         if (id.isEmpty() || day.isEmpty()) return
         val p = prefs(context)
@@ -105,8 +87,6 @@ object FiveamWidgets {
             val pending = NativeLogic.appendPendingDone(
                 p.getString("pendingDone", null), id, day, newDone
             )
-            // commit: the tap activity closes at once, and a killed process
-            // would lose the mark.
             p.edit().putString("planJson", root.toString())
                 .putString("pendingDone", pending).commit()
         } catch (_: Exception) {
@@ -115,14 +95,12 @@ object FiveamWidgets {
         refreshAll(context)
     }
 
-    /** Day key of the plan widget's current day (logical day). */
     fun planDayKey(context: Context): String = dayKey(currentDay(context, KIND_PLAN))
 
     private fun ids(context: Context, cls: Class<*>): IntArray =
         AppWidgetManager.getInstance(context)
             .getAppWidgetIds(ComponentName(context, cls))
 
-    /** Redraws every placed widget of both kinds and sets the next wake-up. */
     fun refreshAll(context: Context) {
         val m = AppWidgetManager.getInstance(context)
         for (id in ids(context, ScheduleWidgetProvider::class.java)) draw(context, m, id, KIND_KPI)
@@ -130,14 +108,12 @@ object FiveamWidgets {
         scheduleNext(context)
     }
 
-    /** Redraws the given widgets of one kind and sets the next wake-up. */
     fun refresh(context: Context, kind: String, widgetIds: IntArray) {
         val m = AppWidgetManager.getInstance(context)
         for (id in widgetIds) draw(context, m, id, kind)
         scheduleNext(context)
     }
 
-    /** A 2x2-size widget: fewer lines, a smaller link button. */
     fun isCompact(context: Context, widgetId: Int): Boolean {
         val o = AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId)
         val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
@@ -153,12 +129,9 @@ object FiveamWidgets {
         views.setViewVisibility(
             R.id.widget_date_text, if (compact) View.GONE else View.VISIBLE
         )
-        // Texts before the app first sent its own (in the app language):
-        // they follow the phone language.
         val uk = java.util.Locale.getDefault().language == "uk"
         val title = if (kind == KIND_KPI) label(context, "kpiTitle", if (uk) "Розклад" else "Schedule")
         else label(context, "planTitle", if (uk) "План дня" else "Day plan")
-        // Small widget: one line "Wednesday, 18 November"; big: two lines.
         views.setTextViewText(
             R.id.widget_day_name,
             when {
@@ -191,12 +164,10 @@ object FiveamWidgets {
         val service = Intent(context, ScheduleWidgetService::class.java).apply {
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
             putExtra(EXTRA_KIND, kind)
-            // Unique data, so each widget gets its own list factory.
             data = Uri.parse("fiveam-widget://$kind/$widgetId")
         }
         views.setRemoteAdapter(R.id.widget_list_view, service)
 
-        // Tap on the widget: open the matching screen in the app.
         val open = Intent(context, MainActivity::class.java).apply {
             putExtra(EXTRA_OPEN, kind)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
@@ -207,13 +178,9 @@ object FiveamWidgets {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         views.setOnClickPendingIntent(R.id.widget_root, openPi)
-        // Empty space under the rows and the "no classes" text open it too.
         views.setOnClickPendingIntent(R.id.widget_spacer, openPi)
         views.setOnClickPendingIntent(R.id.widget_empty_text, openPi)
 
-        // Taps on rows: a fill-in adds the target (screen or link). The
-        // template must be mutable for fill-ins; it is explicit, so only our
-        // own trampoline activity can receive it.
         val tpl = Intent(context, WidgetClickActivity::class.java)
         var flags = PendingIntent.FLAG_UPDATE_CURRENT
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -228,8 +195,6 @@ object FiveamWidgets {
         m.notifyAppWidgetViewDataChanged(widgetId, R.id.widget_list_view)
     }
 
-    // The wake-up goes to a private receiver: the widget providers must be
-    // exported for the launcher, so any app could send them this action.
     private fun refreshIntent(context: Context, flags: Int): PendingIntent? =
         PendingIntent.getBroadcast(
             context, 30,
@@ -237,7 +202,6 @@ object FiveamWidgets {
             flags or PendingIntent.FLAG_IMMUTABLE
         )
 
-    /** Cancels the wake-up older versions set on the exported provider. */
     private fun cancelLegacyRefresh(context: Context, am: AlarmManager) {
         val old = PendingIntent.getBroadcast(
             context, 30,
@@ -248,10 +212,6 @@ object FiveamWidgets {
         old.cancel()
     }
 
-    /**
-     * Next 00:00 (classes) or next day start (plan), whichever is first, only
-     * for the widget kinds placed on the home screen. No widget: no wake-up.
-     */
     private fun scheduleNext(context: Context) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         cancelLegacyRefresh(context, am)
@@ -271,15 +231,14 @@ object FiveamWidgets {
             if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC, at, pi)
             else am.setAndAllowWhileIdle(AlarmManager.RTC, at, pi)
         } catch (_: Exception) {
-            // The fallback can fail too (alarm limit on some phones): a crash
-            // here would kill the widget receiver.
             try {
                 am.set(AlarmManager.RTC, at, pi)
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                Log.w("Fiveam", "widget wake-up not set: ${e.javaClass.simpleName}")
+            }
         }
     }
 
-    /** Stops the wake-up when the last widget is removed. */
     fun cancelIfUnused(context: Context) {
         if (ids(context, ScheduleWidgetProvider::class.java).isNotEmpty() ||
             ids(context, PlanWidgetProvider::class.java).isNotEmpty()
@@ -290,9 +249,7 @@ object FiveamWidgets {
     }
 }
 
-/** Shared behaviour of both widget receivers. */
 abstract class FiveamWidgetProvider : AppWidgetProvider() {
-    /** KIND_KPI or KIND_PLAN: each receiver draws only its own widgets. */
     abstract val kind: String
 
     override fun onUpdate(
@@ -300,16 +257,12 @@ abstract class FiveamWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        // Only the widgets Android asked for, not both kinds.
         FiveamWidgets.refresh(context, kind, appWidgetIds)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         when (intent.action) {
-            // Only this receiver lists the system events (the plan one does
-            // not), so it redraws both kinds. ACTION_REFRESH is not handled
-            // here any more: see WidgetRefreshReceiver.
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_DATE_CHANGED,
@@ -324,7 +277,6 @@ abstract class FiveamWidgetProvider : AppWidgetProvider() {
         appWidgetId: Int,
         newOptions: android.os.Bundle
     ) {
-        // Resized: switch between the small and the full layout.
         FiveamWidgets.refresh(context, kind, intArrayOf(appWidgetId))
     }
 
@@ -334,7 +286,6 @@ abstract class FiveamWidgetProvider : AppWidgetProvider() {
     }
 }
 
-/** The app's own day-change wake-up for both widget kinds (not exported). */
 class WidgetRefreshReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == FiveamWidgets.ACTION_REFRESH) {
@@ -343,12 +294,10 @@ class WidgetRefreshReceiver : android.content.BroadcastReceiver() {
     }
 }
 
-/** "KPI schedule" widget (class name kept, so placed widgets keep working). */
 class ScheduleWidgetProvider : FiveamWidgetProvider() {
     override val kind = FiveamWidgets.KIND_KPI
 }
 
-/** "Day plan" widget. */
 class PlanWidgetProvider : FiveamWidgetProvider() {
     override val kind = FiveamWidgets.KIND_PLAN
 }

@@ -43,7 +43,6 @@ void main() {
     s.onRemoteRowForTest('task', row('b1', 'old'));
     s.onRemoteRowForTest('task', row('b1', 'new'));
     s.onRemoteRowForTest('task', row('b2', 'other'));
-    // An empty record (a delete event) is ignored.
     s.onRemoteRowForTest('task', {});
     await s.flushRemoteRowsForTest();
 
@@ -75,13 +74,11 @@ void main() {
       await h.applyRemoteYears([
         ('h_k', 2026, bitsOf(['2026-11-17'])),
       ]);
-      // Marked here again and not sent yet; the cloud row does not have it.
       SyncService().dayOpsForTest['h_k|2026-11-17'] = true;
       await h.applyRemoteYears([
         ('h_k', 2026, bitsOf(['2026-11-10'])),
       ], keep: SyncService().dayOpsForTest.keys.toSet());
       expect(h.getCompletedDateKeys('h_k'), {'2026-11-10', '2026-11-17'});
-      // Without the pending mark the cloud copy wins.
       await h.applyRemoteYears([
         ('h_k', 2026, bitsOf(['2026-11-10'])),
       ]);
@@ -112,7 +109,6 @@ void main() {
         {'kind': 'other', 'items': []},
       ]);
       expect(tasks.map((t) => t.id), ['a_open']);
-      // Marked as synced: it is not sent back to the task table.
       expect(
         SyncService().needsPushForTest('task:a_open', tasks.single.toMap()),
         isFalse,
@@ -149,19 +145,16 @@ void main() {
             'endTime': '12:00',
             'title': 'Gone',
           },
-          {'id': 's_bad'}, // no day: skipped, the rest still comes
+          {'id': 's_bad'},
         ],
       },
-      // A task month is not read as plan items.
       {'kind': 'task', 'month': '2026-10', 'items': [{'id': 't1'}]},
     ]);
-    // Done plan items stay: the plan keeps its past.
     expect(slots.map((s) => s.id), ['s_done', 's_open']);
     expect(
       SyncService().needsPushForTest('slot:s_open', slots[1].toMap()),
       isFalse,
     );
-    // Applied like a pulled plan item: the old day shows it.
     await TasksStorageService().applyRemoteSlots(slots);
     expect(
       TasksStorageService().allSlots.where((s) => s.logicalDate == '2026-10-03')
@@ -225,7 +218,6 @@ void main() {
       ]),
       ['d2'],
     );
-    // The unchanged record was not even turned into a map.
     expect(maps, 1);
   });
   test('old echo entries are dropped for every key', () {

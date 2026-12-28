@@ -3,7 +3,6 @@ import 'package:daily_tracker_app/data/services/alarm_service.dart';
 
 void main() {
   test('weekly goal reminder: next Sunday 07:30', () {
-    // Tue 17 Nov 2026 12:00 -> Sun 22 Nov 07:30.
     final t = AlarmService.goalReminderTimes(DateTime(2026, 11, 17, 12));
     expect(t.week, DateTime(2026, 11, 22, 7, 30));
     expect(t.week.weekday, DateTime.sunday);

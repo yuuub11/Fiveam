@@ -17,10 +17,10 @@ void main() {
   group('personalization import', () {
     test('a setting reset on the other device is reset here too', () async {
       SharedPreferences.setMockInitialValues({
-        'ui_tab_accent_v1_2': 'violet', // changed here, reset there
+        'ui_tab_accent_v1_2': 'violet',
         'ui_week_sunday_v1': true,
-        UiPrefsService.appIconKey: 'light', // per device: stays
-        'ui_field_defaults_v2': true, // one-time flag: stays
+        UiPrefsService.appIconKey: 'light',
+        'ui_field_defaults_v2': true,
       });
       final ui = UiPrefsService();
       await ui.init();
@@ -77,7 +77,6 @@ void main() {
       final kv = CloudKvService();
       final before = kv.epochForTest;
       final pending = kv.applyRowForTest(row('user-A'), user: 'user-A');
-      // Sign-out runs before the queued row: a new session starts.
       await kv.stop();
       await pending;
       expect(kv.epochForTest, greaterThan(before));

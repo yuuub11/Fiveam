@@ -9,9 +9,6 @@ import 'package:daily_tracker_app/data/db/record_store.dart';
 import 'package:daily_tracker_app/data/services/habits_storage_service.dart';
 import 'package:daily_tracker_app/data/services/sync_service.dart';
 
-/// Audit 2, run 2: a mark writes one row and updates the day index and the
-/// streak cache of one habit. These checks compare the kept values with a
-/// fresh read from storage after every change (the oracle).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -91,7 +88,6 @@ void main() {
     expect(rows, [
       {'id': 'h_y2026', 'habit_id': 'h', 'year': 2026, 'bits': YearBits.encode(bits)},
     ]);
-    // The habit row carries no streak or "done today" (made in memory).
     final habits = jsonDecode(await RecordStore.readJson(RecordStore.habits) ??
         '[]') as List;
     expect((habits.single as Map).containsKey('streakDays'), isFalse);
@@ -119,7 +115,6 @@ void main() {
     final rows = jsonDecode(await RecordStore.readJson(RecordStore.habitYears) ??
         '[]') as List;
     expect(rows.map((r) => (r as Map)['id']).toSet(), {'h_y2025', 'h_y2026'});
-    // A second start reads the year rows only.
     await s.reloadFromStorage();
     expect(s.getCompletedDateKeys('h'), {'2025-12-31', '2026-01-01'});
   });
@@ -127,7 +122,6 @@ void main() {
   test('YearBits: 31 Dec of a leap year, empty bytes, the Postgres order', () {
     final bits = YearBits.fromDays(2024, ['2024-01-01', '2024-02-29', '2024-12-31']);
     expect(YearBits.days(2024, bits), ['2024-01-01', '2024-02-29', '2024-12-31']);
-    // Day index 9 (10 January) is byte 1, bit 1 counted from the lowest.
     final b = YearBits.fromDays(2026, ['2026-01-10']);
     expect(b[1], 2);
     expect(YearBits.decode(YearBits.encode(b)), b);

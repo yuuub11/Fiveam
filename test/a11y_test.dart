@@ -11,7 +11,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// TalkBack reads every button, and text is readable on every palette.
 void main() {
   tearDown(() {
     LogicalDateHelper.clock = DateTime.now;
@@ -51,7 +50,6 @@ void main() {
         for (final g in [
           labeledTapTargetGuideline,
           textContrastGuideline,
-          // The app's own minimum (app_theme.dart).
           const MinimumTapTargetGuideline(size: Size(44, 44), link: ''),
         ]) {
           final r = await g.evaluate(t);

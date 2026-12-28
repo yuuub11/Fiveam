@@ -71,7 +71,6 @@ void main() {
     expect(page, contains('<section lang="uk" data-lang="uk">'));
     expect(page, contains('<section lang="en" data-lang="en">'));
     expect(page, contains('href="?lang=en"'));
-    // ?lang= first, then the browser language.
     expect(page, contains("q==='en'||q==='uk'?q:"));
   });
 }
