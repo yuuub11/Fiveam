@@ -916,17 +916,16 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: 8,
           children: [
-            Expanded(
-              child: Text(
-                _levelRankTitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: style,
-              ),
+            Text(
+              _levelRankTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: style,
             ),
-            const SizedBox(width: 8),
             Text('$_xpInCurrentLevel / $_xpPerLevel XP', style: style),
           ],
         ),
@@ -948,25 +947,32 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
           stroke: 8,
           duration: AppMotion.of(context, const Duration(milliseconds: 500)),
           curve: AppMotion.easeOut,
-          center: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                _isActive ? timeStr : _formatTime(_selectedMinutes * 60),
-                style: dfNum(size: 72, height: 1, letterSpacing: -3),
+          center: SizedBox(
+            width: 200,
+            height: 150,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _isActive ? timeStr : _formatTime(_selectedMinutes * 60),
+                    style: dfNum(size: 72, height: 1, letterSpacing: -3),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _isActive
+                        ? tr('хв залишилось', 'min left')
+                        : '${tr('хв', 'min')} · +${_selectedMinutes * 10} XP',
+                    style: TextStyle(
+                      fontSize: 15,
+                      color: AppTheme.text2,
+                      fontFeatures: AppTheme.tabular,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 6),
-              Text(
-                _isActive
-                    ? tr('хв залишилось', 'min left')
-                    : '${tr('хв', 'min')} · +${_selectedMinutes * 10} XP',
-                style: TextStyle(
-                  fontSize: 15,
-                  color: AppTheme.text2,
-                  fontFeatures: AppTheme.tabular,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

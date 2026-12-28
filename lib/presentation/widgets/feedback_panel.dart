@@ -249,17 +249,6 @@ class _FeedbackPanelState extends State<FeedbackPanel> {
             ),
           ],
         ),
-        const SizedBox(height: 16),
-        Center(
-          child: DfLink(
-            tr('Ліцензії', 'Licenses'),
-            onTap: () => showLicensePage(
-              context: context,
-              applicationName: 'Fiveam',
-              applicationVersion: FeedbackService.appVersion,
-            ),
-          ),
-        ),
       ],
     );
   }

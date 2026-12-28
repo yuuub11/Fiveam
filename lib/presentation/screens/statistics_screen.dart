@@ -423,17 +423,29 @@ class _StatisticsScreenState extends State<StatisticsScreen>
     ),
   );
 
-  Widget _title(String title, [String? trailing]) => Row(
+  Widget _threadName(String title) => Text(
+    title,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: TextStyle(
+      fontSize: 14,
+      fontWeight: FontWeight.w600,
+      color: AppTheme.text,
+    ),
+  );
+
+  Widget _title(String title, [String? trailing]) => Wrap(
+    alignment: WrapAlignment.spaceBetween,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    spacing: 8,
     children: [
-      Expanded(
-        child: Text(
-          title,
-          style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w600,
-            letterSpacing: -0.2,
-            color: AppTheme.text,
-          ),
+      Text(
+        title,
+        style: TextStyle(
+          fontSize: 17,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.2,
+          color: AppTheme.text,
         ),
       ),
       if (trailing != null)
@@ -457,11 +469,18 @@ class _StatisticsScreenState extends State<StatisticsScreen>
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              DfCountUp(
-                key: ValueKey('hero_$id'),
-                value: (s.habitRate * 100).round(),
-                suffix: '%',
-                style: dfNum(size: 72, height: 0.95, letterSpacing: -3.2),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width * 0.5),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: DfCountUp(
+                    key: ValueKey('hero_$id'),
+                    value: (s.habitRate * 100).round(),
+                    suffix: '%',
+                    style: dfNum(size: 72, height: 0.95, letterSpacing: -3.2),
+                  ),
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -651,22 +670,18 @@ class _StatisticsScreenState extends State<StatisticsScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                Flex(
+                  direction:
+                      dfLargeText(context) ? Axis.vertical : Axis.horizontal,
+                  crossAxisAlignment: dfLargeText(context)
+                      ? CrossAxisAlignment.start
+                      : CrossAxisAlignment.baseline,
                   textBaseline: TextBaseline.alphabetic,
                   children: [
-                    Expanded(
-                      child: Text(
-                        h.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.text,
-                        ),
-                      ),
-                    ),
+                    if (dfLargeText(context))
+                      _threadName(h.title)
+                    else
+                      Expanded(child: _threadName(h.title)),
                     const SizedBox(width: 8),
                     Text(
                       tr('серія $streak дн', 'streak $streak d'),
@@ -677,10 +692,12 @@ class _StatisticsScreenState extends State<StatisticsScreen>
                       ),
                     ),
                     SizedBox(
-                      width: 52,
+                      width: dfScaled(context, 52),
                       child: Text(
                         '$rate%',
-                        textAlign: TextAlign.right,
+                        textAlign: dfLargeText(context)
+                            ? TextAlign.left
+                            : TextAlign.right,
                         style: dfNum(size: 14),
                       ),
                     ),
@@ -864,8 +881,9 @@ class _StatisticsScreenState extends State<StatisticsScreen>
             ),
           ],
           const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+          Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
                 tr('менше', 'less'),
@@ -908,7 +926,7 @@ class _StatisticsScreenState extends State<StatisticsScreen>
           _headline(_weekText(s)),
           const SizedBox(height: 18),
           SizedBox(
-            height: 134,
+            height: 100 + dfScaled(context, 34),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -924,7 +942,7 @@ class _StatisticsScreenState extends State<StatisticsScreen>
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
-                            Text(
+                            DfFitText(
                               s.weekdayPossible[i] == 0
                                   ? ''
                                   : '${(rates[i] * 100).round()}',
@@ -951,7 +969,7 @@ class _StatisticsScreenState extends State<StatisticsScreen>
                               ),
                             ),
                             const SizedBox(height: 6),
-                            Text(
+                            DfFitText(
                               tr(_ukWd[i], _enWd[i]),
                               style: TextStyle(
                                 fontSize: 13,
@@ -991,7 +1009,7 @@ class _StatisticsScreenState extends State<StatisticsScreen>
           _headline(_compareText(current, previous)),
           const SizedBox(height: 18),
           SizedBox(
-            height: 134,
+            height: 100 + dfScaled(context, 34),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -1011,7 +1029,7 @@ class _StatisticsScreenState extends State<StatisticsScreen>
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
-                            Text(
+                            DfFitText(
                               stats[i].habitPossible == 0
                                   ? '–'
                                   : '${(rates[i] * 100).round()}',
@@ -1038,7 +1056,7 @@ class _StatisticsScreenState extends State<StatisticsScreen>
                               ),
                             ),
                             const SizedBox(height: 6),
-                            Text(
+                            DfFitText(
                               _monthShort(months[i]),
                               style: TextStyle(
                                 fontSize: 13,
@@ -1096,7 +1114,7 @@ class _MonthGridState extends State<_MonthGrid> {
         hover: !on,
         borderRadius: BorderRadius.circular(12),
         child: Container(
-          height: 56,
+          height: dfScaled(context, 56),
           decoration: BoxDecoration(
             color: on ? AppTheme.accentFill : Colors.transparent,
             borderRadius: BorderRadius.circular(12),

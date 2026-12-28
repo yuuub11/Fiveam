@@ -62,8 +62,9 @@ class PlanCalendarButton extends StatelessWidget {
         height: 40,
         padding: const EdgeInsets.symmetric(horizontal: 11),
         decoration: BoxDecoration(
-          color: AppTheme.surface2,
+          color: AppTheme.surface,
           borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppTheme.control),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -71,7 +72,7 @@ class PlanCalendarButton extends StatelessWidget {
             StudyOsSvgIcons.icon(
               StudyOsSvgIcons.calendarSvg,
               size: 16,
-              color: AppTheme.text2,
+              color: AppTheme.text,
             ),
             if (word) const SizedBox(width: 7),
             if (word) Text(

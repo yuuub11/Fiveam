@@ -829,7 +829,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
           _cardTitle(tr('По місяцях', 'By month'), tr('6 місяців', '6 months')),
           const SizedBox(height: 12),
           SizedBox(
-            height: 112,
+            height: 78 + dfScaled(context, 34),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -840,7 +840,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
-                          Text('${counts[i]}',
+                          DfFitText('${counts[i]}',
                               style: dfNum(
                                   size: 11.5,
                                   weight: FontWeight.w400,
@@ -868,7 +868,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                             ),
                           ),
                           const SizedBox(height: 6),
-                          Text(
+                          DfFitText(
                               tr(_ukShort[months[i].month - 1],
                                   _enShort[months[i].month - 1]),
                               style: TextStyle(

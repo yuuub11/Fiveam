@@ -1434,31 +1434,6 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
       opacity: _fadeAnimation,
       child: SlideTransition(position: _slideAnimation, child: child),
     );
-    Widget columnHead(String text, List<Widget> chips) => Container(
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: AppTheme.line)),
-      ),
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-                letterSpacing: -0.3,
-                color: AppTheme.text,
-              ),
-            ),
-          ),
-          DfChipRow(chips: chips),
-        ],
-      ),
-    );
-
     return Scaffold(
       backgroundColor: AppTheme.bg,
       body: NotificationListener<ScrollNotification>(
@@ -1475,7 +1450,8 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        columnHead(tr('Розклад', 'Schedule'), _dayChips()),
+                        DfColumnHead(tr('Розклад', 'Schedule'),
+                            chips: _dayChips()),
                         const SizedBox(height: 14),
                         animated(_buildScheduleTimelineView()),
                       ],
@@ -1486,7 +1462,8 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        columnHead(tr('Задачі', 'Tasks'), _taskChips()),
+                        DfColumnHead(tr('Задачі', 'Tasks'),
+                            chips: _taskChips()),
                         const SizedBox(height: 14),
                         _buildTasksChecklistView(),
                       ],
@@ -2635,6 +2612,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
         );
       }
     }
+    final dueBelow = dueText.isNotEmpty && dfLargeText(context);
     return DfRow(
       key: ValueKey(task.id),
       padding: EdgeInsets.fromLTRB(
@@ -2656,13 +2634,15 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
         title: task.title,
         done: done,
         titleLines: 2,
-        subtitle: task.description,
-        subtitleLines: 1,
+        subtitle: dueBelow
+            ? [dueText, if ((task.description ?? '').isNotEmpty) task.description!].join('\n')
+            : task.description,
+        subtitleLines: dueBelow ? 2 : 1,
       ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (dueText.isNotEmpty)
+          if (dueText.isNotEmpty && !dueBelow)
             Text(
               dueText,
               style: TextStyle(

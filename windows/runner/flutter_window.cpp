@@ -31,12 +31,27 @@ bool FlutterWindow::OnCreate() {
       flutter_controller_->engine()->messenger(), "com.dailytracker/window",
       &flutter::StandardMethodCodec::GetInstance());
   channel_->SetMethodCallHandler([this](const auto& call, auto result) {
-    const auto* dark = std::get_if<bool>(call.arguments());
-    if (call.method_name() != "setDarkFrame" || !dark) {
+    const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (call.method_name() != "setFrame" || !args) {
       result->NotImplemented();
       return;
     }
-    SetDarkFrame(*dark);
+    const auto dark = args->find(flutter::EncodableValue("dark"));
+    const auto caption = args->find(flutter::EncodableValue("caption"));
+    const auto text = args->find(flutter::EncodableValue("text"));
+    if (dark == args->end() || caption == args->end() || text == args->end() ||
+        !std::holds_alternative<bool>(dark->second) ||
+        !std::holds_alternative<int32_t>(caption->second) ||
+        !std::holds_alternative<int32_t>(text->second)) {
+      result->Error("bad_args");
+      return;
+    }
+    const auto color = [](const flutter::EncodableValue& value) {
+      const int32_t rgb = std::get<int32_t>(value);
+      return RGB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
+    };
+    SetFrame(std::get<bool>(dark->second), color(caption->second),
+             color(text->second));
     result->Success();
   });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());

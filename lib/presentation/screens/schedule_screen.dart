@@ -712,7 +712,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
         backgroundColor: AppTheme.elev,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(desk ? 32 : 16, 0, desk ? 32 : 16, 130),
+          padding: EdgeInsets.fromLTRB(desk ? 0 : 16, 0, desk ? 0 : 16, 130),
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 720),
@@ -1120,7 +1120,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
         key: ValueKey('exam_${exam.id}'),
         top: true,
         leading: SizedBox(
-          width: 46,
+          width: dfScaled(context, 46),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

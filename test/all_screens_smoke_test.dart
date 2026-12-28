@@ -66,6 +66,15 @@ void main() {
     'phone 412x915': (Size(412, 915), 1.0, 'uk', 'graphite'),
     'phone 412x915, system text 130%': (Size(412, 915), 1.3, 'uk', 'graphite'),
     'desktop 1280x800': (Size(1280, 800), 1.0, 'uk', 'graphite'),
+    'phone 375x812, text 120%': (Size(375, 812), 1.2, 'uk', 'graphite'),
+    'phone 375x812, text 150%': (Size(375, 812), 1.5, 'en', 'light'),
+    'phone 375x812, text 200%': (Size(375, 812), 2.0, 'uk', 'light'),
+    'small phone 320x640, text 200%': (Size(320, 640), 2.0, 'en', 'graphite'),
+    'phone on its side 812x375': (Size(812, 375), 1.0, 'uk', 'light'),
+    'phone on its side 812x375, text 150%': (Size(812, 375), 1.5, 'en', 'graphite'),
+    'phone on its side 812x375, text 200%': (Size(812, 375), 2.0, 'uk', 'graphite'),
+    'desktop 1280x800, text 150%': (Size(1280, 800), 1.5, 'uk', 'light'),
+    'narrow desktop 900x700, text 200%': (Size(900, 700), 2.0, 'en', 'light'),
     'small phone, English, light': (Size(320, 640), 1.0, 'en', 'light'),
     'phone, English, paper': (Size(412, 915), 1.0, 'en', 'paper'),
   };
@@ -165,6 +174,8 @@ void main() {
           l('Сповіщення', 'Notifications'),
           l('Логічна доба', 'Logical day'),
           l('Синхронізація', 'Sync'),
+          l('Резервна копія', 'Backup'),
+          l('Про застосунок', 'About'),
         ]) {
           await tapText(t, section);
           if (size.width < 1000) {

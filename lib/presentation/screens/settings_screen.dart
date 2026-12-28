@@ -2,7 +2,6 @@ import 'dart:async';
 import '../widgets/extra_class_sheet.dart';
 import '../widgets/feedback_panel.dart';
 import '../widgets/privacy_link.dart';
-import '../../data/services/feedback_service.dart';
 import '../../data/services/external_calendar_service.dart';
 import '../widgets/df_ui.dart';
 import 'dart:io';
@@ -31,6 +30,7 @@ import 'settings/alarms_window.dart';
 import 'settings/language_window.dart';
 import 'settings/backup_window.dart';
 import 'settings/time_theme_windows.dart';
+import 'settings/about_window.dart';
 import 'settings/ai_window.dart';
 import 'settings/zoom_window.dart';
 import 'settings/sync_window.dart';
@@ -568,7 +568,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     DfEnter(
                       child: DfHeader(
                         title: AppStrings.settings,
-                        subtitle: FeedbackService.appVersion,
                         onBack: canLeave
                             ? () {
                                 if (widget.onBack != null) {
@@ -725,6 +724,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         return const ArchivedHabitsWindow();
       case 'feedback':
         return const FeedbackPanel();
+      case 'about':
+        return AboutWindow(showTitle: false);
     }
     return _buildHubMenu();
   }
@@ -800,6 +801,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         return AppStrings.windowArchivedHabits;
       case 'feedback':
         return tr('Звʼязок', 'Contact');
+      case 'about':
+        return tr('Про застосунок', 'About');
       default:
         return AppStrings.settings;
     }
@@ -910,17 +913,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               title: tr('Політика конфіденційності', 'Privacy Policy'),
               svg: StudyOsSvgIcons.externalLinkSvg
             ),
+            (
+              key: 'about',
+              title: tr('Про застосунок', 'About'),
+              svg: StudyOsSvgIcons.layersSvg
+            ),
           ],
         ),
-        if (current == null)
-          Padding(
-            padding: const EdgeInsets.only(top: 4, bottom: 8),
-            child: Text(
-              FeedbackService.appVersion,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppTheme.text3, fontSize: 12.5),
-            ),
-          ),
       ],
     );
   }

@@ -432,7 +432,11 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
     if (!kIsWeb && Platform.isWindows) {
       try {
         await const MethodChannel('com.dailytracker/window')
-            .invokeMethod('setDarkFrame', AppTheme.isDark);
+            .invokeMethod('setFrame', {
+          'dark': AppTheme.isDark,
+          'caption': AppTheme.bg.toARGB32() & 0xFFFFFF,
+          'text': AppTheme.text.toARGB32() & 0xFFFFFF,
+        });
       } catch (e) {
         ErrorLog.note('TITLE BAR', e);
       }
@@ -1553,12 +1557,14 @@ class _MainNavigationShellState extends State<MainNavigationShell>
               children: [
                 const FiveamLogo(size: 24),
                 const SizedBox(width: 9),
-                Text(
-                  'Fiveam',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.text,
+                Flexible(
+                  child: DfFitText(
+                    'Fiveam',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.text,
+                    ),
                   ),
                 ),
               ],

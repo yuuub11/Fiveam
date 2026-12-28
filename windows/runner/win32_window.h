@@ -44,7 +44,7 @@ class Win32Window {
   void Destroy();
 
   // Dark or light title bar, whatever the system theme is.
-  void SetDarkFrame(bool dark);
+  void SetFrame(bool dark, COLORREF caption, COLORREF text);
 
   // Inserts |content| into the window tree.
   void SetChildContent(HWND content);
@@ -95,6 +95,8 @@ class Win32Window {
   void UpdateTheme(HWND const window);
 
   std::optional<bool> dark_frame_;
+  COLORREF caption_color_ = 0;
+  COLORREF caption_text_color_ = 0;
 
   bool quit_on_close_ = false;
 

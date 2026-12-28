@@ -15,8 +15,18 @@ abstract interface class DfShowsMainView {
   void showMainView();
 }
 
-bool dfIsDesktop(BuildContext context) =>
-    MediaQuery.sizeOf(context).width >= 900;
+bool dfIsDesktop(BuildContext context) {
+  final width = MediaQuery.sizeOf(context).width;
+  return width >= 900 && width >= dfScaled(context, 640);
+}
+
+bool dfLargeText(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(10) > 14;
+
+double dfScaled(BuildContext context, double size) {
+  final factor = MediaQuery.textScalerOf(context).scale(14) / 14;
+  return factor < 1 ? size : size * factor;
+}
 
 TextStyle dfNum({
   double size = 14,

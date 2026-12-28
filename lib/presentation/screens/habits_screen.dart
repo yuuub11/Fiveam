@@ -245,7 +245,10 @@ class _HabitsScreenState extends State<HabitsScreen>
     final updated = await Navigator.push<StoredHabit>(
       context,
       MaterialPageRoute(
-        builder: (_) => UpdateHabitScreen(habit: habit),
+        builder: (_) => UpdateHabitScreen(
+          habit: habit,
+          onArchive: () => unawaited(_archiveHabit(habit)),
+        ),
       ),
     );
     if (updated != null && mounted) {
@@ -1426,11 +1429,13 @@ void showHabitAdded(BuildContext context, StoredHabit h, HabitAdd result) {
 class UpdateHabitScreen extends StatefulWidget {
   final StoredHabit habit;
   final bool isNew;
+  final VoidCallback? onArchive;
 
   const UpdateHabitScreen({
     super.key,
     required this.habit,
     this.isNew = false,
+    this.onArchive,
   });
 
   @override
@@ -1867,6 +1872,19 @@ class _UpdateHabitScreenState extends State<UpdateHabitScreen> {
                             ],
                           ),
                         ),
+                        if (widget.onArchive case final archive?) ...[
+                          const SizedBox(height: 14),
+                          DfButton(
+                            kind: DfButtonKind.secondary,
+                            expand: true,
+                            svg: StudyOsSvgIcons.archiveBoxSvg,
+                            label: tr('В архів', 'Archive'),
+                            onTap: () {
+                              Navigator.pop(context);
+                              archive();
+                            },
+                          ),
+                        ],
                       ],
                     ),
                   ),

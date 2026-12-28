@@ -8,7 +8,7 @@ Fiveam — планувальник дня, звичок і розкладу. А
 синхронізації між пристроями (вхід через Google).
 
 ### Як видалити акаунт у застосунку
-1. Відкрийте Налаштування → Синхронізація.
+1. Відкрийте Налаштування → Резервна копія (до версії 1.2: Налаштування → Синхронізація).
 2. Натисніть «Видалити акаунт і хмарні дані» і підтвердьте.
 
 Сервер одразу видаляє акаунт і всі його записи: план, завдання, звички,
@@ -33,7 +33,7 @@ Fiveam is a day, habit and schedule planner. An account is needed only to
 sync between devices (Google sign-in).
 
 ### Delete the account in the app
-1. Open Settings → Sync.
+1. Open Settings → Backup (before version 1.2: Settings → Sync).
 2. Tap "Delete account and cloud data" and confirm.
 
 The server deletes the account and all its records at once: plan, tasks,

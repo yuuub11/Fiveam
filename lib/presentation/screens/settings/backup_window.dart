@@ -151,6 +151,15 @@ class _BackupWindowState extends State<BackupWindow> {
                         _wiping ? null : _deleteCloudData,
                         danger: true,
                       ),
+                    if (CloudAuthService().isSignedIn)
+                      _action(
+                        StudyOsSvgIcons.trashSvg,
+                        tr('Видалити акаунт і хмарні дані',
+                            'Delete account and cloud data'),
+                        null,
+                        _wiping ? null : _deleteAccount,
+                        danger: true,
+                      ),
                     _action(
                       StudyOsSvgIcons.closeSvg,
                       tr('Очистити всі звички', 'Clear all habits'),
@@ -176,6 +185,26 @@ class _BackupWindowState extends State<BackupWindow> {
   }
 
   bool _wiping = false;
+
+  Future<void> _deleteAccount() async {
+    final sure = await AppConfirmDialog.show(
+      context,
+      title: tr('Видалити акаунт?', 'Delete account?'),
+      message: tr(
+          'Буде видалено акаунт синхронізації та всі ваші дані в хмарі. На цьому пристрої план і звички залишаться, Google Календар лишиться підключеним. Скасувати не можна.',
+          'Your sync account and all your cloud data will be deleted. The plan and habits on this device stay, and Google Calendar stays connected. This cannot be undone.'),
+      confirmLabel: tr('Видалити', 'Delete'),
+    );
+    if (!sure || !mounted) return;
+    setState(() => _wiping = true);
+    final error = await CloudAuthService().deleteAccount();
+    if (!mounted) return;
+    setState(() => _wiping = false);
+    error == null
+        ? AppToast.showSuccess(
+            context, tr('Акаунт видалено', 'Account deleted'))
+        : AppToast.showError(context, error);
+  }
 
   Future<void> _deleteCloudData() async {
     final sure = await AppConfirmDialog.show(
