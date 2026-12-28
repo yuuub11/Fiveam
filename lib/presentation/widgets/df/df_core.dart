@@ -24,8 +24,8 @@ bool dfLargeText(BuildContext context) =>
     MediaQuery.textScalerOf(context).scale(10) > 14;
 
 double dfScaled(BuildContext context, double size) {
-  final scaled = MediaQuery.textScalerOf(context).scale(size);
-  return scaled < size ? size : scaled;
+  final factor = MediaQuery.textScalerOf(context).scale(14) / 14;
+  return factor < 1 ? size : size * factor;
 }
 
 TextStyle dfNum({

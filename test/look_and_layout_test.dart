@@ -39,6 +39,16 @@ Future<void> frames(WidgetTester t) async {
   }
 }
 
+class _AndroidScaler extends TextScaler {
+  const _AndroidScaler();
+
+  @override
+  double scale(double size) => size <= 20 ? size * 1.9 : size + 10;
+
+  @override
+  double get textScaleFactor => 1.9;
+}
+
 void main() {
   setUp(() async {
     LogicalDateHelper.clock = () => DateTime(2026, 12, 7, 12);
@@ -76,6 +86,19 @@ void main() {
         expect(lines, hasLength(1), reason: '$time at $scale');
       }
     }
+  });
+
+  testWidgets('the time fits when the system enlarges small text more',
+      (t) async {
+    window(t, const Size(375, 812));
+    await t.pumpWidget(const MaterialApp(
+      home: MediaQuery(
+        data: MediaQueryData(
+            size: Size(375, 812), textScaler: _AndroidScaler()),
+        child: Row(children: [DfTimeCol(start: '18:00', end: '19:30')]),
+      ),
+    ));
+    expect(t.getSize(find.byType(DfTimeCol)).width, closeTo(46 * 1.9, 0.01));
   });
 
   testWidgets('the KPI header keeps its place between the two tabs',
