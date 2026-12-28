@@ -161,8 +161,8 @@ class DfDayChip extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  /// A dot under the number: something is on this day. Null = no dot line.
-  final bool? dot;
+  /// Dots under the number: how many items the day has. Null = no dot line.
+  final int? dots;
   final double height;
 
   /// [top] alone, as a large number.
@@ -177,7 +177,7 @@ class DfDayChip extends StatelessWidget {
     this.main,
     required this.selected,
     required this.onTap,
-    this.dot,
+    this.dots,
     this.height = 48,
     this.big = false,
     this.semantic,
@@ -230,14 +230,31 @@ class DfDayChip extends StatelessWidget {
                     maxLines: 1,
                     style: dfNum(size: 16, height: 1.15, color: fg),
                   ),
-                if (dot != null)
-                  Container(
-                    width: 4,
-                    height: 4,
-                    margin: const EdgeInsets.only(top: 3),
-                    decoration: BoxDecoration(
-                      color: dot! ? fg : Colors.transparent,
-                      shape: BoxShape.circle,
+                if (dots != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: SizedBox(
+                      height: 4,
+                      // Seven dots are wider than a chip on a small phone.
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // Seven class slots a day at most.
+                            for (var i = 0; i < dots!.clamp(0, 7); i++)
+                              Container(
+                                width: 4,
+                                height: 4,
+                                margin: EdgeInsets.only(left: i == 0 ? 0 : 2),
+                                decoration: BoxDecoration(
+                                  color: fg,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
               ],

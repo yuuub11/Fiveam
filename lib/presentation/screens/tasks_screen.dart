@@ -740,27 +740,27 @@ class TasksScreenState extends State<TasksScreen>
               : null,
         );
       }
-      return DfCard(
-        child: RepaintBoundary(
-          child: AnimatedSize(
-            duration: AppMotion.of(context, AppMotion.slow),
-            curve: AppMotion.easeOut,
-            alignment: Alignment.topCenter,
-            child: DfAnimatedColumn<SubjectTask>(
-              items: _swipedIds.isEmpty
-                  ? displayList
-                  : displayList
-                      .where((t) => !_swipedIds.contains(t.id))
-                      .toList(),
-              idOf: (t) => t.id,
-              itemBuilder: (_, t) => DfSwipeDone(
-                itemKey: ValueKey('swipe_kpi_${t.id}'),
-                enabled: _swipeKpi &&
-                    t.status != SubjectTaskStatus.completed &&
-                    !_swipedIds.contains(t.id),
-                onDone: () => _kpiSwiped(t),
-                child: _buildTaskCard(t, now),
-              ),
+      return RepaintBoundary(
+        child: AnimatedSize(
+          duration: AppMotion.of(context, AppMotion.slow),
+          curve: AppMotion.easeOut,
+          alignment: Alignment.topCenter,
+          child: DfAnimatedColumn<SubjectTask>(
+            items: _swipedIds.isEmpty
+                ? displayList
+                : displayList
+                    .where((t) => !_swipedIds.contains(t.id))
+                    .toList(),
+            idOf: (t) => t.id,
+            separate: true,
+            wrapInCard: false,
+            itemBuilder: (_, t) => DfSwipeDone(
+              itemKey: ValueKey('swipe_kpi_${t.id}'),
+              enabled: _swipeKpi &&
+                  t.status != SubjectTaskStatus.completed &&
+                  !_swipedIds.contains(t.id),
+              onDone: () => _kpiSwiped(t),
+              child: DfCard(child: _buildTaskCard(t, now)),
             ),
           ),
         ),

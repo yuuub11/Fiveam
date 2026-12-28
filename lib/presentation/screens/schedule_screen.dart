@@ -1,5 +1,7 @@
 import 'dart:async';
 import '../widgets/df_ui.dart';
+import '../widgets/extra_class_sheet.dart';
+import '../widgets/party_face.dart';
 import '../widgets/date_picker_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -648,7 +650,8 @@ class ScheduleScreenState extends State<ScheduleScreen>
             main: '${weekDates[index]}',
             height: 56,
             selected: index == _selectedDayIndex,
-            dot: weekLessons[index].isNotEmpty,
+            // Electives at one time are one class slot: one dot.
+            dots: {for (final l in weekLessons[index]) _hhmm5(l.time)}.length,
             onTap: () => _switchDay(index),
           ),
         );
@@ -675,17 +678,20 @@ class ScheduleScreenState extends State<ScheduleScreen>
               svg: StudyOsSvgIcons.graduationCapSvg,
               title: tr('Групу ще не обрано', 'No study group selected yet'),
               text: tr(
-                'Оберіть навчальну групу в налаштуваннях один раз, і додаток запамʼятає її.',
-                'Select your study group in Settings once, and the app will remember it.',
+                'Оберіть групу один раз, і додаток запамʼятає її',
+                'Choose your group once, and the app will remember it',
               ),
             ),
             const SizedBox(height: 10),
             DfButton(
-              label: tr(
-                  'Обрати групу в налаштуваннях', 'Select Group in Settings'),
-              svg: StudyOsSvgIcons.settingsGearSvg,
-              kind: DfButtonKind.secondary,
+              label: tr('Обрати групу', 'Choose group'),
               onTap: () => widget.onOpenSettings('kpi_group'),
+            ),
+            const SizedBox(height: 8),
+            DfButton(
+              label: tr('Додаткова пара', 'Extra class'),
+              kind: DfButtonKind.secondary,
+              onTap: () => showExtraClassSheet(context),
             ),
           ],
         );
@@ -698,9 +704,9 @@ class ScheduleScreenState extends State<ScheduleScreen>
       }
       if (dayLessons.isEmpty) {
         return DfEmpty(
-          svg: StudyOsSvgIcons.calendarSvg,
+          art: const PartyFace(),
           title: AppStrings.noClassesToday,
-          text: AppStrings.freeDayOrSelfStudy,
+          text: AppStrings.freeDayJoke,
         );
       }
       Widget card(KpiLesson lesson) {
@@ -762,14 +768,11 @@ class ScheduleScreenState extends State<ScheduleScreen>
                   ] else ...[
                     DfEnter(
                         index: 3,
-                        child: DfCard(
-                          padding: const EdgeInsets.all(5),
-                          child: Row(
-                            children: [
-                              for (var i = 0; i < dayLabels.length; i++)
-                                dayChip(i),
-                            ],
-                          ),
+                        child: Row(
+                          children: [
+                            for (var i = 0; i < dayLabels.length; i++)
+                              dayChip(i),
+                          ],
                         )),
                     const SizedBox(height: 12),
                     AnimatedSize(
@@ -1024,10 +1027,15 @@ class ScheduleScreenState extends State<ScheduleScreen>
       return DfEmpty(
         svg: StudyOsSvgIcons.graduationCapSvg,
         title: tr('Сесія ще не призначена', 'No exam session yet'),
-        text: tr(
-          'Коли університет опублікує розклад сесії для $groupCode, він зʼявиться тут. Іспити можна додати і вручну.',
-          'When the university publishes the exam schedule for $groupCode, it will appear here. You can also add exams manually.',
-        ),
+        text: groupCode.isEmpty
+            ? tr(
+                'Оберіть групу, і розклад сесії зʼявиться тут. Іспити можна додати і вручну.',
+                'Choose your group, and the exam schedule will appear here. You can also add exams manually.',
+              )
+            : tr(
+                'Коли університет опублікує розклад сесії для $groupCode, він зʼявиться тут. Іспити можна додати і вручну.',
+                'When the university publishes the exam schedule for $groupCode, it will appear here. You can also add exams manually.',
+              ),
       );
     }
 
@@ -1217,7 +1225,10 @@ class ScheduleScreenState extends State<ScheduleScreen>
           ),
         ),
         const SizedBox(height: 8),
-        DfGroup(children: [for (final e in sortedExams) examRow(e)]),
+        for (final (i, e) in sortedExams.indexed) ...[
+          if (i > 0) const SizedBox(height: 8),
+          DfCard(child: examRow(e)),
+        ],
       ],
     );
   }

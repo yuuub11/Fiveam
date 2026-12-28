@@ -20,9 +20,6 @@ class DfAnimatedColumn<T> extends StatefulWidget {
   /// no dividers).
   final bool separate;
 
-  /// Rows sit in one card, split by hairlines.
-  final bool joined;
-
   /// With [separate]: false when [itemBuilder] makes the card itself (no
   /// card inside a card).
   final bool wrapInCard;
@@ -34,7 +31,6 @@ class DfAnimatedColumn<T> extends StatefulWidget {
     required this.itemBuilder,
     this.dividers = true,
     this.separate = false,
-    this.joined = false,
     this.wrapInCard = true,
   });
 
@@ -132,8 +128,7 @@ class _DfAnimatedColumnState<T> extends State<DfAnimatedColumn<T>> {
           ),
       ],
     );
-    // No rows: no empty card.
-    return widget.joined && _rows.isNotEmpty ? DfCard(child: column) : column;
+    return column;
   }
 }
 

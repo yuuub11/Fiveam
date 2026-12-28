@@ -10,11 +10,16 @@ class GoogleSignInButton extends StatelessWidget {
   final VoidCallback? onTap;
   final bool busy;
 
+  /// The large main button of the welcome screen: accent fill, the "G" on
+  /// a white circle.
+  final bool filled;
+
   const GoogleSignInButton({
     super.key,
     required this.label,
     this.onTap,
     this.busy = false,
+    this.filled = false,
   });
 
   /// Official standard-colour "G". Do not recolour or resize unevenly.
@@ -30,9 +35,13 @@ class GoogleSignInButton extends StatelessWidget {
   Widget build(BuildContext context) {
     // Google's dark and light themes (fill, 1px stroke, text).
     final dark = AppTheme.isDark;
-    final bg = dark ? const Color(0xFF131314) : const Color(0xFFFFFFFF);
+    final bg = filled
+        ? AppTheme.accentFill
+        : dark ? const Color(0xFF131314) : const Color(0xFFFFFFFF);
     final stroke = dark ? const Color(0xFF8E918F) : const Color(0xFF747775);
-    final fg = dark ? const Color(0xFFE3E3E3) : const Color(0xFF1F1F1F);
+    final fg = filled
+        ? AppTheme.accentFg
+        : dark ? const Color(0xFFE3E3E3) : const Color(0xFF1F1F1F);
     final enabled = onTap != null && !busy;
 
     return Semantics(
@@ -49,18 +58,30 @@ class GoogleSignInButton extends StatelessWidget {
           duration: AppMotion.of(context, AppMotion.fast),
           opacity: enabled ? 1 : 0.6,
           child: Container(
-            height: 48,
+            height: filled ? 60 : 48,
             width: double.infinity,
             padding: const EdgeInsets.only(left: 12, right: 12),
             decoration: BoxDecoration(
               color: bg,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: stroke),
+              borderRadius: BorderRadius.circular(filled ? 16 : 24),
+              border: filled ? null : Border.all(color: stroke),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                SvgPicture.string(gLogoSvg, width: 20, height: 20),
+                if (filled)
+                  Container(
+                    width: 34,
+                    height: 34,
+                    alignment: Alignment.center,
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                    ),
+                    child: SvgPicture.string(gLogoSvg, width: 20, height: 20),
+                  )
+                else
+                  SvgPicture.string(gLogoSvg, width: 20, height: 20),
                 const SizedBox(width: 10),
                 Flexible(
                   child: Text(
@@ -69,9 +90,10 @@ class GoogleSignInButton extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: fg,
-                      fontSize: 14,
+                      fontSize: filled ? 18 : 14,
                       height: 20 / 14,
-                      fontWeight: FontWeight.w500,
+                      fontWeight:
+                          filled ? FontWeight.w600 : FontWeight.w500,
                     ),
                   ),
                 ),
