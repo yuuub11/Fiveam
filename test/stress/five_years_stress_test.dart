@@ -19,12 +19,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'five_years_fixture.dart';
 import 'stress_limits.dart';
 
-/// Longevity plan, session 2: the app with five years of data
-/// (five_years_fixture.dart), SQLite in memory as on Android and Windows,
-/// no network. The `[stress]` lines are the "before" numbers in
-/// docs/longevity-plan.md. One seed for the whole file; the tests run in
-/// order and the last ones change the data.
-/// All done habit days in memory.
 int _markedDays() => HabitsStorageService().allHabits.fold(
     0, (n, h) => n + HabitsStorageService().completedDateKeysView(h.id).length);
 
@@ -36,7 +30,6 @@ void main() {
     RecordStore.useInMemorySqliteForTest(true);
     LogicalDateHelper.clock = () => FiveYears.now;
     await FiveYears.seed();
-    // The markers are read again from storage (seed wrote them last).
     SyncService().resetTombstonesForTest();
   });
   tearDownAll(() {
@@ -69,16 +62,12 @@ void main() {
         utf8.encode(jsonEncode(rows.toList())).length;
     final t = bytes(tasks.allTasks.map((e) => e.toMap()));
     final s = bytes(tasks.allSlots.map((e) => e.toMap()));
-    // Habit marks live as day strings in one set per habit (no record
-    // objects since session 5): ~10 bytes of text per day.
     final l = _markedDays() * 10;
     String mb(int b) => (b / 1048576).toStringAsFixed(1);
     debugPrint('[stress] 5y: in memory: tasks ${mb(t)} MB '
         '(${tasks.allTasks.length}), plan ${mb(s)} MB '
         '(${tasks.allSlots.length}), habit days ~${mb(l)} MB '
         '(${_markedDays()}); total ${mb(t + s + l)} MB');
-    // Kept as a number to compare with session 5, not a limit: today
-    // everything is in memory by design.
     expect(t + s + l, greaterThan(0));
   });
 
@@ -147,10 +136,6 @@ void main() {
         lessThan(StressLimits.fiveYearOneDeleteMs));
   });
 
-  // The taps above send the delete to SyncService without waiting. The
-  // two tests below wait for that work: the delete marker or the day change
-  // is stored before the next one (what session 3 of the plan changes).
-
   test('sync: 200 delete markers stored, with 2 000 already there', () async {
     final sw = Stopwatch()..start();
     for (var i = 0; i < 200; i++) {
@@ -160,7 +145,6 @@ void main() {
     reportTime('5y: 200 delete markers stored', sw);
     expect(SyncService().isDeletedForTest('task', 'sync_gone_0'), isTrue);
     expect(SyncService().isDeletedForTest('task', 'sync_gone_199'), isTrue);
-    // The old markers were loaded, not lost.
     expect(SyncService().isDeletedForTest('task', 'gone_0'), isTrue);
     expect(sw.elapsedMilliseconds / 200,
         lessThan(StressLimits.fiveYearOneMarkerMs));

@@ -11,8 +11,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'stress_limits.dart';
 
-/// Large data in the real storage path (SQLite in memory, as on Android and
-/// Windows). Time limits are in stress_limits.dart.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -36,7 +34,6 @@ void main() {
         TaskItem(
           id: 't_$i',
           title: 'Task $i',
-          // Spread over the last ~3 years.
           logicalDate:
               LogicalDateHelper.formatKey(LogicalDateHelper.addDays(today, -(i % 1100))),
           isCompleted: false,
@@ -80,7 +77,6 @@ void main() {
           createdAt: LogicalDateHelper.addDays(today, -days),
         ),
     ]);
-    // Every habit done on most days: ~19 000 log records.
     final logs = <HabitLogRecord>[
       for (var h = 0; h < habitCount; h++)
         for (var d = 0; d < days; d++)
@@ -129,7 +125,6 @@ void main() {
     reportTime('save ${logs.length} habit logs', save);
     reportTime('load ${logs.length} habit logs', load);
     reportTime('streaks + cover for $habitCount habits', derived);
-    // Every day is kept, however old (no history is lost).
     final kept = {for (final l in logs) '${l.habitId}|${l.logicalDate}'}.length;
     expect(total, kept);
     expect(save.elapsedMilliseconds, lessThan(StressLimits.saveHabitLogsMs));
@@ -137,7 +132,6 @@ void main() {
     expect(derived.elapsedMilliseconds,
         lessThan(StressLimits.habitDerivedMs));
 
-    // One tap with all that history: 100 marks on and off.
     final taps = Stopwatch()..start();
     for (var i = 0; i < 100; i++) {
       await store.toggleHabitCompletion('h_${i % habitCount}');

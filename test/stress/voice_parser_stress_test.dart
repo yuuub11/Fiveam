@@ -9,14 +9,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'stress_limits.dart';
 
-/// The offline voice parser on many phrases and on hostile input: it must
-/// stay fast and never throw or hang (its patterns run on user speech).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
-    // CI runs in UTC: a fixed clock keeps "tomorrow" and "at 10" stable.
     LogicalDateHelper.clock = () => DateTime(2026, 12, 3, 12);
   });
   tearDown(() => LogicalDateHelper.clock = DateTime.now);

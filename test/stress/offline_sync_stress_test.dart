@@ -11,9 +11,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'stress_limits.dart';
 
-/// No network: the test has no Supabase client, so SyncService is not
-/// configured, as on a device that is offline or signed out. Local data
-/// must stay correct and every delete must wait in the queue.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -52,16 +49,13 @@ void main() {
     sw.stop();
     reportTime('$deletes offline deletes', sw);
 
-    // Local data is right, after a restart too.
     await store.reloadFromStorage();
     expect(store.allTasks.length, 5000 - deletes);
     expect(store.allTasks.any((t) => t.id == 'o_0'), isFalse);
-    // Each delete waits for the network.
     for (final i in [0, 150, deletes - 1]) {
       expect(SyncService().hasPendingDeleteForTest('task', 'o_$i'), isTrue);
     }
     expect(SyncService().hasPendingDeleteForTest('task', 'o_$deletes'), isFalse);
-    // One delete is one tap: it must stay fast with a big list.
     expect(sw.elapsedMilliseconds / deletes,
         lessThan(StressLimits.oneDeleteOf5kTasksMs));
   });
