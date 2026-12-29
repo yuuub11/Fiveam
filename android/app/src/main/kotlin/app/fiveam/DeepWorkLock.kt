@@ -81,6 +81,7 @@ object DeepWorkLock {
         this.allowedApps = allowedApps
         away = null
         active = true
+        planEnd()
         val service = Intent(app, DeepWorkLockService::class.java)
             .putExtra(TIME, timeText)
             .putExtra(END, endElapsedMs)
@@ -106,6 +107,7 @@ object DeepWorkLock {
         allowedApps = saved.getStringArrayExtra(APPS)?.toList() ?: emptyList()
         away = null
         active = true
+        planEnd()
         return true
     }
 
@@ -115,6 +117,7 @@ object DeepWorkLock {
         endElapsedMs = 0L
         away = null
         watcher.removeCallbacksAndMessages(null)
+        main.removeCallbacks(end)
         hide()
         app.stopService(Intent(app, DeepWorkLockService::class.java))
     }
@@ -178,6 +181,14 @@ object DeepWorkLock {
         if (SystemClock.elapsedRealtime() < endElapsedMs) return false
         stop(app)
         return true
+    }
+
+    private val end = Runnable { if (!stopIfOver()) planEnd() }
+
+    private fun planEnd() {
+        main.removeCallbacks(end)
+        if (!active || endElapsedMs <= 0L) return
+        main.postDelayed(end, (endElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
     }
 
     private val tick = object : Runnable {

@@ -217,6 +217,7 @@ time.sleep(2)
 sh("input keyevent KEYCODE_HOME")
 time.sleep(3)
 check("no lock after the session", not overlay())
+check("the lock service ends with the session", "DeepWorkLockService" not in sh(f"dumpsys activity services {APP}"))
 
 # 3. Widgets with the data of the app, and a done mark from the widget.
 check("widget shows the plan", widgets("Smoke today"))
