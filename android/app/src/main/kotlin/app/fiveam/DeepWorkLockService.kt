@@ -32,13 +32,13 @@ class DeepWorkLockService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent != null && DeepWorkLock.restore(this, intent)) DeepWorkLock.coverIfAppIsAway()
+        if (DeepWorkLock.restore(this)) DeepWorkLock.coverIfAppIsAway()
         if (!DeepWorkLock.active) {
             stopSelf()
             return START_NOT_STICKY
         }
         stayAlive()
-        return START_REDELIVER_INTENT
+        return START_STICKY
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {

@@ -10,6 +10,7 @@
         <exclude domain="sharedpref" path="FlutterSecureStorageBackupStatus.xml" />
         <exclude domain="sharedpref" path="FlutterSecureStorageLegacyDataDiscarded.xml" />
         <exclude domain="sharedpref" path="ScheduleWidgetPrefs.xml" />
+        <exclude domain="sharedpref" path="DeepWorkLockPrefs.xml" />
         <exclude domain="sharedpref" path="dev.fluttercommunity.plus.android_alarm_manager_plugin.xml" />
         <exclude domain="file" path="fiveam.db-wal" />
         <exclude domain="file" path="fiveam.db-shm" />
@@ -23,6 +24,7 @@
         <exclude domain="sharedpref" path="FlutterSecureStorageBackupStatus.xml" />
         <exclude domain="sharedpref" path="FlutterSecureStorageLegacyDataDiscarded.xml" />
         <exclude domain="sharedpref" path="ScheduleWidgetPrefs.xml" />
+        <exclude domain="sharedpref" path="DeepWorkLockPrefs.xml" />
         <exclude domain="sharedpref" path="dev.fluttercommunity.plus.android_alarm_manager_plugin.xml" />
         <exclude domain="file" path="fiveam.db-wal" />
         <exclude domain="file" path="fiveam.db-shm" />

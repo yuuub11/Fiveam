@@ -12,7 +12,6 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
 import android.os.Build
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -30,6 +29,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import java.util.concurrent.Executors
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
 
 @SuppressLint("StaticFieldLeak")
 object DeepWorkLock {
@@ -82,29 +84,31 @@ object DeepWorkLock {
         away = null
         active = true
         planEnd()
-        val service = Intent(app, DeepWorkLockService::class.java)
-            .putExtra(TIME, timeText)
-            .putExtra(END, endElapsedMs)
-            .putExtra(COLORS, bundleOf(colors))
-            .putExtra(TEXTS, bundleOf(texts))
-            .putExtra(APPS, allowedApps.toTypedArray())
+        saved(app).edit()
+            .putString(TIME, timeText)
+            .putLong(END, endElapsedMs)
+            .putString(COLORS, JSONObject(colors).toString())
+            .putString(TEXTS, JSONObject(texts).toString())
+            .putString(APPS, JSONArray(allowedApps).toString())
+            .apply()
         try {
-            app.startService(service)
+            app.startService(Intent(app, DeepWorkLockService::class.java))
         } catch (e: IllegalStateException) {
             Log.w("Fiveam", "lock works only while the app runs: ${e.javaClass.simpleName}")
         }
     }
 
-    fun restore(context: Context, saved: Intent): Boolean {
+    fun restore(context: Context): Boolean {
         if (active) return false
-        val end = saved.getLongExtra(END, 0L)
+        val state = saved(context)
+        val end = state.getLong(END, 0L)
         if (end <= SystemClock.elapsedRealtime()) return false
         app = context.applicationContext
         endElapsedMs = end
-        timeText = saved.getStringExtra(TIME) ?: timeText
-        colors = readMap(saved.getBundleExtra(COLORS))
-        texts = readMap(saved.getBundleExtra(TEXTS))
-        allowedApps = saved.getStringArrayExtra(APPS)?.toList() ?: emptyList()
+        timeText = state.getString(TIME, null) ?: timeText
+        colors = readMap(state.getString(COLORS, null))
+        texts = readMap(state.getString(TEXTS, null))
+        allowedApps = readList(state.getString(APPS, null))
         away = null
         active = true
         planEnd()
@@ -119,6 +123,7 @@ object DeepWorkLock {
         watcher.removeCallbacksAndMessages(null)
         main.removeCallbacks(end)
         hide()
+        saved(app).edit().clear().apply()
         app.stopService(Intent(app, DeepWorkLockService::class.java))
     }
 
@@ -162,13 +167,22 @@ object DeepWorkLock {
         }
     }
 
-    private fun bundleOf(values: Map<String, String>) =
-        Bundle().apply { for ((key, value) in values) putString(key, value) }
+    private fun saved(context: Context) =
+        context.getSharedPreferences("DeepWorkLockPrefs", Context.MODE_PRIVATE)
 
-    private fun readMap(values: Bundle?): Map<String, String> =
-        values?.keySet().orEmpty().mapNotNull { key ->
-            values?.getString(key)?.let { key to it }
-        }.toMap()
+    private fun readMap(json: String?): Map<String, String> = try {
+        val values = JSONObject(json ?: "{}")
+        values.keys().asSequence().associateWith { values.getString(it) }
+    } catch (_: JSONException) {
+        emptyMap()
+    }
+
+    private fun readList(json: String?): List<String> = try {
+        val values = JSONArray(json ?: "[]")
+        List(values.length()) { values.getString(it) }
+    } catch (_: JSONException) {
+        emptyList()
+    }
 
     private fun shouldLock(): Boolean {
         if (!active || stopIfOver() || away != null) return false
