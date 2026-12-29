@@ -128,6 +128,7 @@ check("test clock is set", abs(clock() - start) < 60, sh("date").strip())
 
 print(adb("install", "-r", "-g", apk, timeout=300).strip())
 sh(f"appops set {APP} SYSTEM_ALERT_WINDOW allow")
+sh(f"appops set {APP} GET_USAGE_STATS allow")
 print(sh(f"appwidget grantbind --package {APP} --user 0").strip())
 adb("logcat", "-c")
 
@@ -154,6 +155,49 @@ def minutes():
 
 before = minutes()
 shot("3_lock")
+
+
+def front():
+    m = re.search(r"topResumedActivity=.*? ([\w.]+)/", sh("dumpsys activity activities"))
+    return m[1] if m else ""
+
+
+def tap(text):
+    m = re.search(rf'text="{text}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', ui())
+    if not m:
+        return False
+    x1, y1, x2, y2 = map(int, m.groups())
+    sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+    return True
+
+
+def in_recents():
+    return re.findall(rf"taskId=(\d+): {re.escape(APP)}/", sh("am stack list"))
+
+
+tapped = tap("Phone")
+check("the Phone button opens the dialer",
+      tapped and wait(lambda: re.search("dialer|phone|contacts", front()) and not overlay(), 20, 1), front())
+shot("3_phone")
+time.sleep(5)
+check("the lock waits while the dialer is open", not overlay())
+sh("input keyevent KEYCODE_HOME")
+check("the lock is back after the dialer", wait(overlay, 20, 1))
+
+tasks = in_recents()
+for task in tasks:
+    sh(f"am stack remove {task}")
+time.sleep(3)
+check("Deep Work stays after the app is swiped away", tasks and not in_recents() and overlay(),
+      f"tasks {tasks} -> {in_recents()}")
+shot("3_lock_swiped")
+old = sh(f"pidof {APP}").strip()
+sh(f"kill -9 {old}")
+check("Deep Work comes back after Android stops the app",
+      old and wait(lambda: overlay() and sh(f"pidof {APP}").strip() not in ("", old), 60, 2),
+      f"pid {old} -> {sh(f'pidof {APP}').strip()}")
+shot("3_lock_restarted")
+before = minutes()
 base = clock()
 set_clock(base + 3600)
 time.sleep(4)
@@ -166,13 +210,14 @@ back = minutes()
 check("clock -2 h does not extend the lock", overlay() and back and before and before - 2 <= back <= before,
       f"{before} -> {back} min")
 set_clock(base + 10)
-check("the lock ends by itself", wait(lambda: not overlay(), 270, 5),
-      f"{time.monotonic() - lock_from:.0f} s of 240")
+check("the lock ends by itself", wait(lambda: not overlay(), 450, 5),
+      f"{time.monotonic() - lock_from:.0f} s of 420")
 sh(f"am start -W -n {MAIN}")
 time.sleep(2)
 sh("input keyevent KEYCODE_HOME")
 time.sleep(3)
 check("no lock after the session", not overlay())
+check("the lock service ends with the session", "DeepWorkLockService" not in sh(f"dumpsys activity services {APP}"))
 
 # 3. Widgets with the data of the app, and a done mark from the widget.
 check("widget shows the plan", widgets("Smoke today"))
@@ -182,10 +227,10 @@ box = re.search(r'content-desc="Mark done"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\
 if box:
     x1, y1, x2, y2 = map(int, box.groups())
     sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
-check("a tap in the widget marks the item", box and wait(lambda: "Mark not done" in ui(), 20))
+check("a tap in the widget hides the done item", box and wait(lambda: "Smoke today" not in ui(), 20))
 sh(f"am start -W -n {MAIN}")
 check("the app takes the mark over", box and wait(lambda: "pendingDone" not in sh(prefs), 30))
-check("the mark stays in the widget", widgets("Mark not done"))
+check("the done item stays hidden", widgets("Smoke alarm closed") and "Smoke today" not in ui())
 
 # 4. A reminder with the app closed.
 sh("input keyevent KEYCODE_HOME")

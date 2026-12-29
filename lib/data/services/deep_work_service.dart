@@ -318,6 +318,7 @@ class DeepWorkService {
             'subtitle': tr('Телефон заблоковано до кінця сесії.',
                 'The phone is locked until the session ends.'),
             'back': tr('Повернутися до фокусу', 'Back to focus'),
+            'phone': tr('Телефон', 'Phone'),
             'apps': tr('Дозволені додатки', 'Allowed apps'),
             'needUsage': tr(
                 'Щоб відкрити додаток, дайте Fiveam доступ до статистики використання',
@@ -351,21 +352,11 @@ class DeepWorkService {
   }
 
   Future<void> showLockOverlayNow(String timeStr) async {
-    if (kIsWeb) return;
-    if (Platform.isAndroid) {
-      try {
-        await _channel.invokeMethod('showLockOverlayNow', {'timeStr': timeStr});
-      } catch (e, st) {
-        ErrorLog.note('DEEP WORK SYSTEM', e, st);
-      }
-    } else if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
-      try {
-        await windowManager.setAlwaysOnTop(true);
-        await windowManager.show();
-        await windowManager.focus();
-      } catch (e, st) {
-        ErrorLog.note('DEEP WORK SYSTEM', e, st);
-      }
+    if (kIsWeb || !Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod('showLockOverlayNow', {'timeStr': timeStr});
+    } catch (e, st) {
+      ErrorLog.note('DEEP WORK SYSTEM', e, st);
     }
   }
 

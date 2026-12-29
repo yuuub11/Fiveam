@@ -8,6 +8,7 @@ import 'package:daily_tracker_app/data/services/android_widget_service.dart';
 import 'package:daily_tracker_app/data/services/deep_work_service.dart';
 import 'package:daily_tracker_app/data/services/tasks_storage_service.dart';
 import 'package:daily_tracker_app/main.dart' as app;
+import 'package:daily_tracker_app/presentation/screens/welcome_screen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -30,6 +31,7 @@ Future<void> _seed() async {
     return;
   }
   await prefs.setBool('smoke_seeded', true);
+  await WelcomeGate.finish();
 
   final store = TasksStorageService();
   await store.init();
@@ -60,6 +62,6 @@ Future<void> _seed() async {
   await AndroidWidgetService().updateScheduleWidget();
 
   final locked = await DeepWorkService()
-      .startLockOverlay(timeStr: '4', durationMinutes: 4);
+      .startLockOverlay(timeStr: '7', durationMinutes: 7);
   debugPrint('SMOKE ready lock=$locked');
 }

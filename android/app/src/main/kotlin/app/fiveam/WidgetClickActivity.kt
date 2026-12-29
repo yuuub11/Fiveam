@@ -11,7 +11,7 @@ class WidgetClickActivity : Activity() {
         super.onCreate(savedInstanceState)
         val doneId = intent.getStringExtra(FiveamWidgets.EXTRA_DONE_ID)
         if (!doneId.isNullOrEmpty()) {
-            FiveamWidgets.toggleDone(
+            FiveamWidgets.markDone(
                 this, doneId, intent.getStringExtra(FiveamWidgets.EXTRA_DONE_DAY).orEmpty()
             )
             finish()

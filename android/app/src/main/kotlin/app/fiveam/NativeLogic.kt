@@ -82,6 +82,35 @@ object NativeLogic {
         return pending.toString()
     }
 
+    val PHONE_APPS = setOf(
+        "com.android.phone",
+        "com.android.server.telecom",
+        "com.android.incallui",
+        "com.android.contacts",
+        "com.google.android.contacts",
+        "com.samsung.android.incallui",
+        "com.samsung.android.dialer",
+        "com.samsung.android.app.contacts",
+    )
+    const val UNWATCHED_PHONE_MS = 60_000L
+
+    fun staysUnlocked(
+        foreground: String?,
+        openApps: Set<String>,
+        inCall: Boolean,
+        watched: Boolean,
+        openForMs: Long,
+    ): Boolean = when {
+        inCall -> true
+        !watched -> openForMs < UNWATCHED_PHONE_MS
+        else -> foreground == null || foreground in openApps
+    }
+
+    fun withoutDone(day: FiveamWidgets.Day): FiveamWidgets.Day {
+        val open = day.items.filterNot { it.done }
+        return day.copy(items = open, allDone = open.isEmpty() && day.items.isNotEmpty())
+    }
+
     fun parseDay(json: String?, key: String): FiveamWidgets.Day? {
         if (json == null) return null
         return try {

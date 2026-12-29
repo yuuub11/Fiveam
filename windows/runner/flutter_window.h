@@ -6,7 +6,10 @@
 #include <flutter/flutter_view_controller.h>
 #include <flutter/method_channel.h>
 
+#include <shellapi.h>
+
 #include <memory>
+#include <string>
 
 #include "win32_window.h"
 
@@ -33,6 +36,21 @@ class FlutterWindow : public Win32Window {
 
   // The app sets the color of the title bar.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
+
+  void SetTray(const flutter::EncodableMap& texts);
+  bool AddTrayIcon();
+  void HideToTray();
+  void ShowWindowAgain();
+  void OpenTrayMenu();
+
+  NOTIFYICONDATAW tray_ = {};
+  bool tray_ready_ = false;
+  bool in_tray_ = false;
+  std::wstring tray_open_;
+  std::wstring tray_quit_;
+  std::wstring tray_hint_;
+  UINT taskbar_created_ = 0;
+  UINT show_again_ = 0;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

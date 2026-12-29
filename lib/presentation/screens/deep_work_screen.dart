@@ -14,6 +14,7 @@ import '../../core/localization/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../domain/models/planner_entities.dart';
 import '../../data/services/deep_work_service.dart';
+import '../../data/services/window_tray.dart';
 import '../../data/services/cloud_kv_service.dart';
 import '../widgets/app_toast.dart';
 import '../widgets/study_os_svg_icons.dart';
@@ -101,6 +102,8 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
 
   Future<AppExitResponse> _confirmExit() async {
     if (!_isActive || !mounted) return AppExitResponse.exit;
+    await WindowTray.showWindow();
+    if (!mounted) return AppExitResponse.exit;
     final leave = await showAppDialog<bool>(
       context: context,
       builder: (ctx) => DfDialog(
@@ -524,6 +527,7 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
       saved = false;
     }
     await _deepWorkService.stopLockOverlay(keepSession: !saved);
+    await WindowTray.showWindow();
     unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     widget.onActiveChanged?.call(false);
     unawaited(CloudKvService().pushDeepWork());
