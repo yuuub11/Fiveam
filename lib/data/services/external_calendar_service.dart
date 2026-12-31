@@ -791,16 +791,24 @@ class ExternalCalendarService extends ChangeNotifier {
     return null;
   }
 
-  static const _doneKey = 'calendar_events_done_v1';
+  static const doneKey = 'calendar_events_done_v1';
   Set<String> _done = {};
   bool _doneLoaded = false;
 
   bool isDone(String day, String eventId) => _done.contains('$day|$eventId');
 
+  Future<void> forgetDone() async {
+    _done = {};
+    _doneLoaded = false;
+    final p = await SharedPreferences.getInstance();
+    await p.remove(doneKey);
+    notifyListeners();
+  }
+
   Future<void> loadDone() async {
     if (_doneLoaded) return;
     final p = await SharedPreferences.getInstance();
-    _done = (p.getStringList(_doneKey) ?? const []).toSet();
+    _done = (p.getStringList(doneKey) ?? const []).toSet();
     _doneLoaded = true;
     notifyListeners();
   }
@@ -815,7 +823,7 @@ class ExternalCalendarService extends ChangeNotifier {
       return d != null && d.isBefore(cutoff);
     });
     final p = await SharedPreferences.getInstance();
-    await p.setStringList(_doneKey, _done.toList());
+    await p.setStringList(doneKey, _done.toList());
     notifyListeners();
   }
 

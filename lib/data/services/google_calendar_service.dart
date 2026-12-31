@@ -20,6 +20,7 @@ import 'google_mobile_sign_in.dart';
 import 'google_sign_in_flow.dart';
 import 'google_token_manager.dart';
 import 'phone_calendar_service.dart';
+import 'external_calendar_service.dart';
 import 'phone_event_ids.dart';
 import '../../core/utils/error_log.dart';
 
@@ -202,6 +203,7 @@ class GoogleCalendarService {
     final oldEmail = (before.googleCalendarEmail ?? '').trim().toLowerCase();
     if (oldEmail.isNotEmpty && oldEmail != resolvedEmail.toLowerCase()) {
       await _forgetAccountQueues();
+      await ExternalCalendarService().forgetDone();
     }
     final updated = before.copyWith(
       calendarSyncTarget: 'google',
@@ -648,7 +650,7 @@ class GoogleCalendarService {
         ids[exam.id] = newId;
         if (sharedIds == null) {
           await prefs.setString(
-              _examEventIdsKey, jsonEncode(capExamEventIds(ids)));
+              examEventIdsKey, jsonEncode(capExamEventIds(ids)));
         }
         return newId;
       }
@@ -658,7 +660,7 @@ class GoogleCalendarService {
     return null;
   }
 
-  static const String _examEventIdsKey = 'exam_calendar_event_ids_v1';
+  static const String examEventIdsKey = 'exam_calendar_event_ids_v1';
 
   Future<void> deleteExamEvent(String examId) => _deleteExamEvents([examId]);
 
@@ -681,7 +683,7 @@ class GoogleCalendarService {
             : phone && await _gateway.deleteEvent(e.value);
         if (ok) ids.remove(e.key);
       }
-      await prefs.setString(_examEventIdsKey, jsonEncode(ids));
+      await prefs.setString(examEventIdsKey, jsonEncode(ids));
     } catch (e) {
       ErrorLog.note('DELETE EXAM EVENT', e);
     }
@@ -689,11 +691,11 @@ class GoogleCalendarService {
 
   static const pendingTagsKey = 'google_pending_tag_deletes_v1';
 
-  static const _pendingPhoneKey = 'phone_pending_habit_deletes_v1';
+  static const pendingPhoneKey = 'phone_pending_habit_deletes_v1';
 
   Future<bool> _deletePhoneHabitEvents(String habitId) async {
     final prefs = await SharedPreferences.getInstance();
-    final ids = _idMap(prefs, _habitEventIdsKey);
+    final ids = _idMap(prefs, habitEventIdsKey);
     final mine = [
       for (final k in ids.keys)
         if (k.lastIndexOf('_') == habitId.length && k.startsWith(habitId)) k,
@@ -708,21 +710,21 @@ class GoogleCalendarService {
       mine.forEach(ids.remove);
     }
     await prefs.setString(
-        _habitEventIdsKey, jsonEncode(pruneHabitEventIds(ids)));
+        habitEventIdsKey, jsonEncode(pruneHabitEventIds(ids)));
     return !mine.any(ids.containsKey);
   }
 
   Future<void> _retryPhoneDeletes() async {
     final prefs = await SharedPreferences.getInstance();
-    final list = prefs.getStringList(_pendingPhoneKey) ?? const <String>[];
+    final list = prefs.getStringList(pendingPhoneKey) ?? const <String>[];
     if (list.isEmpty) return;
     final done = {
       for (final id in list)
         if (await _deletePhoneHabitEvents(id)) id,
     };
-    final now = prefs.getStringList(_pendingPhoneKey) ?? const <String>[];
+    final now = prefs.getStringList(pendingPhoneKey) ?? const <String>[];
     await prefs.setStringList(
-        _pendingPhoneKey, [for (final id in now) if (!done.contains(id)) id]);
+        pendingPhoneKey, [for (final id in now) if (!done.contains(id)) id]);
   }
 
   Future<void> _addPendingTag(String tag) async {
@@ -769,9 +771,9 @@ class GoogleCalendarService {
       }
       if (!await _deletePhoneHabitEvents(habitId)) {
         final prefs = await SharedPreferences.getInstance();
-        final list = prefs.getStringList(_pendingPhoneKey) ?? const <String>[];
+        final list = prefs.getStringList(pendingPhoneKey) ?? const <String>[];
         if (!list.contains(habitId)) {
-          await prefs.setStringList(_pendingPhoneKey, [...list, habitId]);
+          await prefs.setStringList(pendingPhoneKey, [...list, habitId]);
         }
       }
     } catch (e) {
@@ -783,7 +785,7 @@ class GoogleCalendarService {
   static String restEventIdFor(String kind, String id) =>
       sha256.convert(utf8.encode('fiveam_${kind}_$id')).toString();
 
-  static const String _habitEventIdsKey = 'habit_calendar_event_ids_v1';
+  static const String habitEventIdsKey = 'habit_calendar_event_ids_v1';
 
   @visibleForTesting
   static DateTime slotDate(String key) {
@@ -796,7 +798,7 @@ class GoogleCalendarService {
   }
 
   Map<String, String> _examEventIdMap(SharedPreferences prefs) =>
-      _idMap(prefs, _examEventIdsKey);
+      _idMap(prefs, examEventIdsKey);
 
   Map<String, String> _idMap(SharedPreferences prefs, String storeKey) {
     try {
@@ -832,7 +834,7 @@ class GoogleCalendarService {
       if (id != null) synced++;
     });
     await prefs.setString(
-        _examEventIdsKey, jsonEncode(capExamEventIds(ids)));
+        examEventIdsKey, jsonEncode(capExamEventIds(ids)));
     return synced;
   }
 
@@ -878,7 +880,7 @@ class GoogleCalendarService {
       ids[exam.id] = id;
       synced++;
     });
-    await prefs.setString(_examEventIdsKey, jsonEncode(capExamEventIds(ids)));
+    await prefs.setString(examEventIdsKey, jsonEncode(capExamEventIds(ids)));
     return synced;
   }
 
@@ -1009,10 +1011,10 @@ class GoogleCalendarService {
         if (id != null && PhoneCalendarService.supported) {
           try {
             final prefs = await SharedPreferences.getInstance();
-            final old = _idMap(prefs, _habitEventIdsKey)[key];
+            final old = _idMap(prefs, habitEventIdsKey)[key];
             if (old != null && await _gateway.deleteEvent(old)) {
-              final latest = _idMap(prefs, _habitEventIdsKey)..remove(key);
-              await prefs.setString(_habitEventIdsKey, jsonEncode(latest));
+              final latest = _idMap(prefs, habitEventIdsKey)..remove(key);
+              await prefs.setString(habitEventIdsKey, jsonEncode(latest));
             }
           } catch (e) {
             ErrorLog.note('CALENDAR: Old habit copy not deleted', e);
@@ -1038,13 +1040,13 @@ class GoogleCalendarService {
         reminders: const [10, 0],
       );
       final prefs = await SharedPreferences.getInstance();
-      final ids = _idMap(prefs, _habitEventIdsKey);
+      final ids = _idMap(prefs, habitEventIdsKey);
       final newId = await _gateway.saveEvent(draft, eventId: ids[key]);
       if (newId != null) {
-        final latest = _idMap(prefs, _habitEventIdsKey);
+        final latest = _idMap(prefs, habitEventIdsKey);
         latest[key] = newId;
         await prefs.setString(
-            _habitEventIdsKey, jsonEncode(pruneHabitEventIds(latest)));
+            habitEventIdsKey, jsonEncode(pruneHabitEventIds(latest)));
         return newId;
       }
     } catch (e) {

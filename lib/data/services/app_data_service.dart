@@ -11,6 +11,7 @@ import '../../domain/models/planner_entities.dart';
 import 'backup_export.dart';
 import 'backup_service.dart';
 import 'alarm_service.dart';
+import 'android_widget_service.dart';
 import 'local_copies.dart';
 import 'cloud_auth_service.dart';
 import 'cloud_kv_service.dart';
@@ -286,6 +287,7 @@ class AppDataService {
       await prefs.clear();
       await RecordStore.clearAll();
       secretsCleared = await SecretStore.clear();
+      await AndroidWidgetService().clearWidgetData();
       final copiesDeleted = await LocalCopies.deleteAll();
       await VoiceRecordings.cleanOld(age: Duration.zero);
       _s.forgetCache();

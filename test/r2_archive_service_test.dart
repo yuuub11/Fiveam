@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:daily_tracker_app/core/utils/error_log.dart';
 import 'package:daily_tracker_app/data/db/record_store.dart';
 import 'package:daily_tracker_app/data/services/r2_archive_service.dart';
 import 'package:daily_tracker_app/data/services/sync_service.dart';
@@ -96,7 +97,7 @@ void main() {
     expect(res.months.length, 1);
     expect(res.cursor, '2026-02-01T03:00:00.000Z');
     expect(seenPaths.first,
-        'GET /manifest?since=2026-01-01T00%3A00%3A00.000Z');
+        'GET /manifest?since=2025-12-31T23%3A59%3A30.000Z');
 
     final store = TasksStorageService();
     await store.clearAll();
@@ -198,6 +199,53 @@ void main() {
       expect(r.months, isEmpty);
       expect(r.cursor, '2026-12-02T03:00:00.000Z');
     });
+  });
+
+  test('a pull looks 30 seconds back and takes a known month once', () async {
+    final paths = <String>[];
+    final months = {'slot_2026-01': '2026-02-01T03:00:00.000Z'};
+    configure(MockClient((r) async {
+      if (r.url.path != '/manifest') {
+        paths.add(r.url.path);
+        return http.Response('{"kind":"slot","items":[]}', 200);
+      }
+      paths.add('since=${r.url.queryParameters['since']}');
+      return http.Response(
+          jsonEncode({
+            'objects': [
+              for (final e in months.entries)
+                {'id': e.key, 'updated_at': e.value},
+            ],
+          }),
+          200);
+    }));
+    final r2 = R2ArchiveService();
+    final first = await r2.pullArchives(accessToken: 't');
+    expect(first.cursor, '2026-02-01T03:00:00.000Z');
+
+    paths.clear();
+    months['slot_2025-12'] = '2026-02-01T03:00:00.000Z';
+    final second =
+        await r2.pullArchives(accessToken: 't', sinceCursor: first.cursor);
+    expect(paths,
+        ['since=2026-02-01T02:59:30.000Z', '/archive/slot_2025-12']);
+    expect(second.months, hasLength(1));
+    expect(second.cursor, isNull);
+
+    paths.clear();
+    await r2.pullArchives(accessToken: 't', sinceCursor: 'not a date');
+    expect(paths.first, 'since=not a date');
+  });
+
+  test('a delete that skipped unreadable months is in the error log', () async {
+    configure(MockClient(
+        (_) async => http.Response('{"removed":1,"corrupt":2}', 200)));
+    await ErrorLog.clear();
+    expect(
+        await R2ArchiveService()
+            .removeItems(accessToken: 't', kind: 'slot', ids: ['a']),
+        isTrue);
+    expect(ErrorLog.asText(), contains('skipped 2 unreadable'));
   });
 
   test('a delete waits for the archive and is sent once', () async {
