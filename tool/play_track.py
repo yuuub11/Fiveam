@@ -109,10 +109,16 @@ def cmd_upload(svc, aab: str, track: str, status: str) -> str:
 
 def cmd_promote(svc, version_code: str, fraction: float) -> None:
     edit_id = svc.edits().insert(packageName=PACKAGE, body={}).execute()["id"]
+    new = production_release(version_code, fraction)
+    kept = []
+    if new["status"] != "completed":
+        track = svc.edits().tracks().get(
+            packageName=PACKAGE, editId=edit_id, track="production").execute()
+        kept = [r for r in track.get("releases", [])
+                if r.get("status") == "completed"]
     svc.edits().tracks().update(
         packageName=PACKAGE, editId=edit_id, track="production",
-        body={"track": "production",
-              "releases": [production_release(version_code, fraction)]},
+        body={"track": "production", "releases": [*kept, new]},
     ).execute()
     _commit(svc, edit_id)
 

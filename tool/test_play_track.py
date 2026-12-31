@@ -65,7 +65,17 @@ class TrackLogic(unittest.TestCase):
             {"versionCodes": ["12"], "status": "inProgress",
              "userFraction": 0.1}])
         self.assertEqual(svc.log,
-                         ["insert", "tracks.update:production", "commit"])
+                         ["insert", "tracks.get", "tracks.update:production",
+                          "commit"])
+
+    def test_promote_10_percent_keeps_the_completed_release(self):
+        staged = {"versionCodes": ["11"], "status": "inProgress",
+                  "userFraction": 0.1}
+        svc = FakeService([DONE, staged])
+        pt.cmd_promote(svc, "12", 0.1)
+        self.assertEqual(svc.sent["releases"], [
+            DONE, {"versionCodes": ["12"], "status": "inProgress",
+                   "userFraction": 0.1}])
 
     def test_promote_100_percent_completes(self):
         svc = FakeService()
