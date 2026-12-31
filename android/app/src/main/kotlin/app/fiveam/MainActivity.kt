@@ -271,22 +271,10 @@ class MainActivity : FlutterActivity() {
             var removed = 0
             for (idStr in existing) {
                 val idInt = idStr.toIntOrNull()
-                val raw = prefs.getString(idStr, null)
-                var drop = false
-                if (idInt != null && idInt < 1700000000 && raw != null) {
-                    try {
-                        val json = org.json.JSONObject(raw)
-                        val periodic = json.optBoolean("periodic", false)
-                        val startMillis = json.optLong("startMillis", -1L)
-                        if (!periodic && startMillis > 0L && startMillis < cutoff) {
-                            drop = true
-                        }
-                    } catch (e: Exception) {
-                        Log.w("Fiveam", "saved alarm not readable: ${e.javaClass.simpleName}")
-                    }
-                }
-                if (drop) {
-                    editor.remove(idStr)
+                val alarmKey = NativeLogic.savedAlarmKey(idStr)
+                val raw = prefs.getString(alarmKey, null)
+                if (idInt != null && idInt < 1700000000 && NativeLogic.isPastAlarm(raw, cutoff)) {
+                    editor.remove(alarmKey)
                     removed++
                 } else {
                     kept.add(idStr)

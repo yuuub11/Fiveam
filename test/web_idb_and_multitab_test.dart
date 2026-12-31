@@ -15,6 +15,7 @@ class _MemoryIdbDriver implements IdbDriver {
       StreamController<ExternalStoreChange>.broadcast();
   final List<ExternalStoreChange> broadcasts = [];
   bool persistRequested = false;
+  Completer<void>? readGate;
 
   @override
   Stream<ExternalStoreChange> get externalChanges => _controller.stream;
@@ -38,8 +39,11 @@ class _MemoryIdbDriver implements IdbDriver {
   Future<void> open() async {}
 
   @override
-  Future<List<IdbRow>> readRows(String coll) async =>
-      List<IdbRow>.of(records[coll]?.values ?? const []);
+  Future<List<IdbRow>> readRows(String coll) async {
+    final rows = List<IdbRow>.of(records[coll]?.values ?? const []);
+    await readGate?.future;
+    return rows;
+  }
 
   @override
   Future<void> writeRowBatch(
@@ -187,6 +191,24 @@ void main() {
     await RecordStore.clearAll();
     expect(await RecordStore.readRowStrings(RecordStore.tasks), isNull);
     expect(driver.broadcasts.last.cleared, isTrue);
+  });
+
+  test('a read during a save does not bring the old state back', () async {
+    await RecordStore.writeList(RecordStore.tasks, [
+      {'id': 'a', 'title': 'old'},
+    ]);
+    driver.readGate = Completer<void>();
+    final read = RecordStore.readRowStrings(RecordStore.tasks);
+    await pumpEventQueue();
+    final write = RecordStore.writeRows(RecordStore.tasks,
+        upserts: [{'id': 'a', 'title': 'new'}], all: () => [{'id': 'a', 'title': 'new'}]);
+    await pumpEventQueue();
+    driver.readGate!.complete();
+    driver.readGate = null;
+    await Future.wait([read, write]);
+    await RecordStore.writeRows(RecordStore.tasks,
+        upserts: [{'id': 'a', 'title': 'old'}], all: () => [{'id': 'a', 'title': 'old'}]);
+    expect(await RecordStore.readJson(RecordStore.tasks), contains('old'));
   });
 
   test('multi-tab broadcast invalidates mirror and bumps externalChanges',
