@@ -277,6 +277,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 60));
     }
     expect(changes, 1);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 6));
     await tester.pump(const Duration(seconds: 1));
   });
 
