@@ -6,9 +6,12 @@
 # Usage: stage_downloads.sh <folder with release files> <site folder> <release tag>
 # Needs GITHUB_REPOSITORY (owner/name).
 set -euo pipefail
+strict=false
+if [ "${1:-}" = --strict ]; then strict=true; shift; fi
 src="$1"
 site="$2"
 base="https://github.com/$GITHUB_REPOSITORY/releases/download/$3"
+page="https://github.com/$GITHUB_REPOSITORY/releases/tag/$3"
 shopt -s nullglob
 
 # $1: fixed name; the rest: patterns, the first with exactly one file wins.
@@ -28,7 +31,12 @@ pick() {
       return 0
     fi
   done
-  echo "::warning::No single release file for download/$name (patterns: $*). The Update button of that platform would get a 404."
+  if $strict; then
+    echo "::error::No single release file for download/$name (patterns: $*)."
+    exit 1
+  fi
+  echo "/download/$name $page 302" >> "$site/_redirects"
+  echo "::warning::No single release file for download/$name (patterns: $*). It opens the release page."
 }
 
 pick Fiveam-android.apk '*-android.apk' '*-android-arm64-v8a.apk'

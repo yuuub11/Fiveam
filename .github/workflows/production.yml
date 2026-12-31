@@ -222,7 +222,7 @@ jobs:
           mkdir site && unzip -q "${zips[0]}" -d site
           test -f site/index.html
           # Fixed addresses of the in-app Update button.
-          bash repo/tool/release/stage_downloads.sh assets site "$FILES_TAG"
+          bash repo/tool/release/stage_downloads.sh --strict assets site "$FILES_TAG"
           # Creates the Pages project if staging has not made it yet.
           if ! out=$("$GITHUB_WORKSPACE/repo/tool/wrangler/node_modules/.bin/wrangler" pages project create "$PROJECT" --production-branch main 2>&1); then
             if ! grep -qi 'already exists' <<<"$out"; then echo "$out"; exit 1; fi

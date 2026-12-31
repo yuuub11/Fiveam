@@ -149,8 +149,11 @@ check("Deep Work covers the home screen", wait(overlay, 15, 1))
 
 
 def minutes():
-    m = re.search(r'text="(\d+)[^"]*"', ui())
-    return int(m[1]) if m else None
+    for node in re.findall(r"<node [^>]*>", ui()):
+        m = re.search(r' text="(\d+)[^"]*"', node)
+        if m and f' package="{APP}"' in node:
+            return int(m[1])
+    return None
 
 
 before = minutes()
