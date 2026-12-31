@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:daily_tracker_app/core/utils/logical_date_helper.dart';
 import 'package:daily_tracker_app/data/db/record_store.dart';
 import 'package:daily_tracker_app/data/db/record_store_native.dart';
-import 'package:daily_tracker_app/data/services/auto_backup_service.dart';
 import 'package:daily_tracker_app/data/services/local_copies.dart';
 import 'package:daily_tracker_app/data/services/tasks_storage_service.dart';
 import 'package:daily_tracker_app/domain/models/planner_entities.dart';
@@ -36,7 +35,8 @@ void main() {
 
   test('a full reset deletes backups and set-aside databases', () async {
     await TasksStorageService().addTask(task('a'));
-    await AutoBackupService().backupNow(now: now);
+    File('${tmp.path}${Platform.pathSeparator}fiveam-auto-2026-12-08T10-00-00.json')
+        .writeAsStringSync('{}');
     for (final n in [
       'fiveam.db.broken-2026',
       'fiveam.db.broken-2026-wal',
@@ -51,54 +51,6 @@ void main() {
       await for (final e in tmp.list()) e.uri.pathSegments.last,
     ]..sort();
     expect(left, ['fiveam.db', 'other.json']);
-  });
-
-  test('file names keep the time and sort by it', () {
-    final t = DateTime.utc(2026, 12, 8, 13, 5, 9);
-    final name = 'fiveam-auto-${AutoBackupService.stampOf(t)}.json';
-    expect(name, 'fiveam-auto-2026-12-08T13-05-09.json');
-    expect(AutoBackupService.timeOfName(name), t);
-    expect(AutoBackupService.timeOfName('other.json'), isNull);
-    expect(AutoBackupService.timeOfName('fiveam-auto-bad.json'), isNull);
-  });
-
-  test('a backup once a week; the newest 4 stay', () async {
-    await TasksStorageService().saveTasks([task('a')]);
-    final start = DateTime.utc(2026, 1, 1, 10);
-    expect(await AutoBackupService().maybeBackup(now: start), isTrue);
-    expect(
-        await AutoBackupService()
-            .maybeBackup(now: start.add(const Duration(days: 6))),
-        isFalse);
-    for (var w = 1; w <= 5; w++) {
-      expect(
-          await AutoBackupService()
-              .maybeBackup(now: start.add(Duration(days: 7 * w))),
-          isTrue,
-          reason: 'week $w');
-    }
-    final list = await AutoBackupService().list();
-    expect(list.length, AutoBackupService.keep);
-    expect(list.first.madeAt, start.add(const Duration(days: 35)));
-    expect(tmp.listSync().where((e) => e.path.endsWith('.tmp')), isEmpty);
-  });
-
-  test('a clock set back still makes a backup', () async {
-    await AutoBackupService().maybeBackup(now: DateTime.utc(2027, 1, 1));
-    expect(await AutoBackupService().maybeBackup(now: DateTime.utc(2026, 6, 1)),
-        isTrue);
-  });
-
-  test('restore brings the saved tasks back', () async {
-    await TasksStorageService().saveTasks([task('kept')]);
-    await AutoBackupService().backupNow(now: now);
-    await TasksStorageService().saveTasks([task('later')]);
-    expect(await AutoBackupService().restoreNewest(), isNotNull);
-    expect(TasksStorageService().allTasks.map((t) => t.id), ['kept']);
-  });
-
-  test('no backups: restoreNewest gives null', () async {
-    expect(await AutoBackupService().restoreNewest(), isNull);
   });
 
   group('damaged database file', () {

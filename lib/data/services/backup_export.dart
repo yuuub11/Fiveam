@@ -7,7 +7,12 @@ import '../db/record_store.dart';
 import 'backup_service.dart';
 import 'settings_service.dart';
 
-Future<String> exportBackupJson() async {
+typedef BackupExport = ({String json, int damaged});
+
+Future<String> exportBackupJson() async => (await exportBackup()).json;
+
+Future<BackupExport> exportBackup() async {
+  var damaged = 0;
   final curSettings = await SettingsService().getSettings();
   final prefs = await SharedPreferences.getInstance();
   final collections = <String, List<dynamic>>{};
@@ -19,6 +24,7 @@ Future<String> exportBackupJson() async {
         try {
           decoded.add(jsonDecode(raw));
         } catch (e, st) {
+          damaged++;
           ErrorLog.record(e, st);
         }
       }
@@ -30,8 +36,10 @@ Future<String> exportBackupJson() async {
       } else {
         try {
           final v = jsonDecode(raw);
+          if (v is! List) damaged++;
           collections[name] = v is List ? v : const [];
         } catch (e, st) {
+          damaged++;
           ErrorLog.record(e, st);
           collections[name] = const [];
         }
@@ -69,5 +77,5 @@ Future<String> exportBackupJson() async {
     'collections': collections,
   };
 
-  return jsonEncode(backupMap);
+  return (json: jsonEncode(backupMap), damaged: damaged);
 }

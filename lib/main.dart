@@ -28,7 +28,6 @@ import 'data/services/showcase_data_seeder.dart';
 import 'data/services/sync_service.dart';
 import 'data/services/cloud_kv_service.dart';
 import 'data/services/update_service.dart';
-import 'data/services/auto_backup_service.dart';
 import 'data/services/voice_recordings.dart';
 import 'data/services/settings_service.dart';
 import 'data/services/subject_tasks_service.dart';
@@ -67,7 +66,7 @@ import 'data/services/window_tray.dart';
 
 Future<void> _alarmsStarted = Future<void>.value();
 
-DateTime? _restoredBackupAt;
+
 
 void background(String name, Future<Object?> job) => unawaited(
     job.then<void>((_) {}, onError: (Object e, StackTrace st) {
@@ -148,13 +147,6 @@ void main() async {
       guarded('habits', HabitsStorageService().init()),
       guarded('tasks', TasksStorageService().init()),
     ]);
-    if (RecordStore.damagedDatabaseReplaced.value) {
-      try {
-        _restoredBackupAt = await AutoBackupService().restoreNewest();
-      } catch (e) {
-        ErrorLog.note('AUTO BACKUP RESTORE', e);
-      }
-    }
     if (!HabitsStorageService().loadFailed &&
         !TasksStorageService().loadFailed) {
       await ItemCategories.removePresetLeftovers(
@@ -254,7 +246,6 @@ void main() async {
   background('CALENDAR OUTBOX', TasksStorageService().flushCalendarOutbox());
   background('MAINTENANCE', Future<void>.delayed(const Duration(seconds: 20), () async {
     await RecordStore.runDeferredMaintenance();
-    await AutoBackupService().maybeBackup();
     await SyncService.pruneAccountBackup();
     await pruneCorruptCopies();
   }));
@@ -388,19 +379,10 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
   void _tellDamagedDb() {
     final ctx = AppToast.rootScaffoldMessengerKey.currentContext;
     if (ctx == null) return;
-    final at = _restoredBackupAt;
-    if (at != null) {
-      final day = LogicalDateHelper.formatKey(at.toLocal());
-      AppToast.show(
-          ctx,
-          tr('Файл даних на пристрої був пошкоджений. Дані відновлено з автоматичної копії від $day.',
-              'The data file on this device was damaged. Your data is restored from the automatic backup of $day.'));
-    } else {
-      AppToast.showError(
-          ctx,
-          tr('Файл даних на пристрої був пошкоджений, а автоматичної копії немає. Якщо ви ввійшли в акаунт, дані повернуться з хмари.',
-              'The data file on this device was damaged and there is no automatic backup. If you are signed in, your data comes back from the cloud.'));
-    }
+    AppToast.showError(
+        ctx,
+        tr('Файл даних на пристрої був пошкоджений. Якщо ви ввійшли в акаунт, дані повернуться з хмари. Якщо ні, відновіть їх зі своєї резервної копії.',
+            'The data file on this device was damaged. If you are signed in, your data comes back from the cloud. If not, restore it from your backup.'));
   }
 
   String? _toldCloudLimit;
