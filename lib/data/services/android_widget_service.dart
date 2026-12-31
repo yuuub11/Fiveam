@@ -26,7 +26,11 @@ class AndroidWidgetService {
 
   static const int daysAhead = 14;
 
-  static bool get _android => !kIsWeb && Platform.isAndroid;
+  @visibleForTesting
+  static bool androidForTest = false;
+
+  static bool get _android =>
+      !kIsWeb && (Platform.isAndroid || androidForTest);
 
   static String formatUkrainianDate(DateTime date) =>
       '${date.day} ${DateNames.ukMonthsGen[date.month - 1]}';
@@ -89,6 +93,18 @@ class AndroidWidgetService {
     _debounce = Timer(const Duration(milliseconds: 800), () {
       unawaited(updateScheduleWidget());
     });
+  }
+
+  Future<void> clearWidgetData() async {
+    if (!_android) return;
+    _debounce?.cancel();
+    _lastSent = null;
+    try {
+      await _channel.invokeMethod('clearWidgetData');
+    } catch (e) {
+      ErrorLog.note('WIDGET CLEAR', e);
+    }
+    if (_running) _again = true;
   }
 
   void start() {

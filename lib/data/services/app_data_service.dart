@@ -11,6 +11,7 @@ import '../../domain/models/planner_entities.dart';
 import 'backup_export.dart';
 import 'backup_service.dart';
 import 'alarm_service.dart';
+import 'android_widget_service.dart';
 import 'local_copies.dart';
 import 'cloud_auth_service.dart';
 import 'cloud_kv_service.dart';
@@ -301,6 +302,7 @@ class AppDataService {
       await TasksStorageService().clearAll();
       await SubjectTasksService().clearAllTasks();
       await KpiScheduleService().clearAllCustomData();
+      await AndroidWidgetService().clearWidgetData();
       ExternalCalendarService().reset();
       ItemCategories.icons.clear();
       ItemCategories.changed.value++;

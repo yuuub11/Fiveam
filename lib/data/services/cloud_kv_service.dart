@@ -89,6 +89,9 @@ class CloudKvService {
   SupabaseClient? _testClient;
 
   @visibleForTesting
+  Future<void> applyPulledRowForTest(Map row) => _applyRowSerial(row);
+
+  @visibleForTesting
   void useClientForTest(SupabaseClient? client, String user) {
     _testClient = client;
     _user = user;
@@ -584,7 +587,11 @@ class CloudKvService {
       };
       if (_sig(cloudPayload) != _sig(value)) {
         if (!fromRealtime) {
-          await _serializeDeepWork(() => _upsert(deepWorkKey, cloudPayload));
+          await _serializeDeepWork(() async {
+            if (stale()) return;
+            await _touch(p, deepWorkKey);
+            await _upsert(deepWorkKey, cloudPayload);
+          });
         } else {
           _deepWorkPush?.cancel();
           _deepWorkPush = Timer(const Duration(seconds: 3), () {

@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:daily_tracker_app/data/services/deep_work_service.dart';
+import 'package:daily_tracker_app/data/services/xp_ledger.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -61,6 +65,29 @@ void main() {
       status = 200;
       await kv.pushSettings();
       expect(p.getBool(waits) ?? false, isFalse);
+    });
+
+    test('focus minutes merged on a pull wait when the push fails', () async {
+      SharedPreferences.setMockInitialValues({});
+      final p = await SharedPreferences.getInstance();
+      final ledger = XpLedger.fromJson(null, legacyXp: 50);
+      await p.setString(DeepWorkService.xpLedgerKey, jsonEncode(ledger.toJson()));
+      final row = {
+        'key': 'deep_work',
+        'updated_at': '2026-12-31T10:00:00Z',
+        'value': {
+          'sessions': const [],
+          'xp': 10,
+          'ledger': XpLedger.fromJson(null, legacyXp: 10).toJson(),
+        },
+      };
+      status = 500;
+      signIn();
+      await kv.applyPulledRowForTest(row);
+      expect(p.getBool('cloud_kv_dirty_v1_deep_work'), isTrue);
+      status = 200;
+      await kv.applyPulledRowForTest(row);
+      expect(p.getBool('cloud_kv_dirty_v1_deep_work'), isNull);
     });
 
     test('without an account they do not wait', () async {

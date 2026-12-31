@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:daily_tracker_app/data/db/record_store.dart';
+import 'package:daily_tracker_app/data/services/android_widget_service.dart';
 import 'package:daily_tracker_app/data/services/app_data_service.dart';
 import 'package:daily_tracker_app/data/services/backup_service.dart';
 import 'package:daily_tracker_app/data/services/cloud_kv_service.dart';
@@ -12,6 +13,7 @@ import 'package:daily_tracker_app/data/services/settings_service.dart';
 import 'package:daily_tracker_app/data/services/sync_account_switch.dart';
 import 'package:daily_tracker_app/data/services/sync_service.dart';
 import 'package:daily_tracker_app/data/services/xp_ledger.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -53,6 +55,13 @@ void main() {
       'kpi_custom_exams_v1_1': _mine,
       'form_draft_task': _mine,
       'item_categories_v1': [_mine],
+      'kpi_deadline_shown_7': _mine,
+      'alarm_at_7': 1,
+      'alarm_title_7': _mine,
+      'calendar_events_done_v1': [_mine],
+      'phone_pending_habit_deletes_v1': [_mine],
+      'habit_calendar_event_ids_v1': _mine,
+      'exam_calendar_event_ids_v1': _mine,
     });
     await SecretStore.write(
         {for (final f in SecretStore.fields) f: '$_mine-$f'});
@@ -79,6 +88,34 @@ void main() {
     expect(now.isCalendarSyncEnabled, isFalse);
     expect(now.geminiApiKey ?? '', isEmpty);
     expect(now.language, 'en');
+  });
+
+  test('an account change and a full reset empty the Android widgets',
+      () async {
+    const channel = MethodChannel('com.dailytracker/widget');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(channel, (c) async {
+      calls.add(c.method);
+      return null;
+    });
+    AndroidWidgetService.androidForTest = true;
+    addTearDown(() {
+      AndroidWidgetService.androidForTest = false;
+      messenger.setMockMethodCallHandler(channel, null);
+    });
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+    SettingsService().forgetCache();
+    final p = await SharedPreferences.getInstance();
+    await AccountSwitch.backupAndClearLocal(
+        p, 'sync_account_switch_backup_v1_w', (_) {});
+    expect(calls, contains('clearWidgetData'));
+
+    calls.clear();
+    await AppDataService().resetAllDataToPristine();
+    expect(calls, contains('clearWidgetData'));
   });
 
   test('no private field is in the synced settings', () {

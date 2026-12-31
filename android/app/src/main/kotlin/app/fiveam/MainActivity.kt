@@ -202,6 +202,15 @@ class MainActivity : FlutterActivity() {
                         result.error("UPDATE_ERROR", ex.message, null)
                     }
                 }
+                "clearWidgetData" -> {
+                    FiveamWidgets.prefs(this).edit()
+                        .remove("kpiJson")
+                        .remove("planJson")
+                        .remove("pendingDone")
+                        .commit()
+                    FiveamWidgets.refreshAll(this)
+                    result.success(true)
+                }
                 "peekPendingDone" -> {
                     result.success(
                         FiveamWidgets.prefs(this).getString("pendingDone", null) ?: "[]")

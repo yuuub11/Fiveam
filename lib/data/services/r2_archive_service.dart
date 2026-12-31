@@ -33,6 +33,14 @@ class R2ArchiveService {
 
   bool get isConfigured => _baseUrl.isNotEmpty;
 
+  static const _overlap = Duration(seconds: 30);
+
+  final Map<String, String> _pulled = {};
+
+  static String _withOverlap(String cursor) =>
+      DateTime.tryParse(cursor)?.toUtc().subtract(_overlap).toIso8601String() ??
+      cursor;
+
   Future<({List<Map<String, dynamic>> months, String? cursor})> pullArchives({
     required String accessToken,
     String? sinceCursor,
@@ -41,10 +49,12 @@ class R2ArchiveService {
       return (months: const <Map<String, dynamic>>[], cursor: null);
     }
     final client = _client;
+    final since = sinceCursor ?? '';
+    if (since.isEmpty) _pulled.clear();
     try {
       final uri = Uri.parse('$_baseUrl/manifest').replace(
         queryParameters: {
-          if (sinceCursor != null && sinceCursor.isNotEmpty) 'since': sinceCursor,
+          if (since.isNotEmpty) 'since': _withOverlap(since),
         },
       );
       final headers = {'Authorization': 'Bearer $accessToken'};
@@ -67,7 +77,12 @@ class R2ArchiveService {
         if (entry is! Map) continue;
         final id = entry['id']?.toString() ?? '';
         if (id.isEmpty) continue;
-        entries.add((id: id, updatedAt: entry['updated_at']?.toString()));
+        final updatedAt = entry['updated_at']?.toString();
+        final alreadyApplied = updatedAt != null &&
+            updatedAt.compareTo(since) <= 0 &&
+            _pulled[id] == updatedAt;
+        if (alreadyApplied) continue;
+        entries.add((id: id, updatedAt: updatedAt));
       }
 
       final months = <Map<String, dynamic>>[];
@@ -95,9 +110,11 @@ class R2ArchiveService {
       for (var i = 0; i < entries.length; i++) {
         final u = entries[i].updatedAt;
         if (!results[i].ok || u == null) continue;
+        _pulled[entries[i].id] = u;
         if (oldestFailed != null && u.compareTo(oldestFailed) >= 0) continue;
         if (newest == null || u.compareTo(newest) > 0) newest = u;
       }
+      if (newest != null && newest.compareTo(since) <= 0) newest = null;
       return (months: months, cursor: newest);
     } catch (e) {
       ErrorLog.note('R2 ARCHIVE: pull error', e);
@@ -178,6 +195,19 @@ class R2ArchiveService {
     return _delete('account', accessToken, null);
   }
 
+  static void _noteCorruptMonths(String body) {
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(body);
+    } on FormatException {
+      return;
+    }
+    if (decoded case {'corrupt': final num corrupt} when corrupt > 0) {
+      ErrorLog.note('R2 ARCHIVE: delete skipped $corrupt unreadable months',
+          StateError('corrupt'));
+    }
+  }
+
   Future<bool> _delete(String path, String accessToken, Object? body) async {
     try {
       final res = await _client
@@ -191,6 +221,7 @@ class R2ArchiveService {
             body: body == null ? null : jsonEncode(body),
           )
           .timeout(_timeout);
+      if (res.statusCode == 200) _noteCorruptMonths(res.body);
       return res.statusCode == 200;
     } catch (e) {
       ErrorLog.note('R2 ARCHIVE: delete', e);

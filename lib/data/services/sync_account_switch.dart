@@ -23,6 +23,7 @@ import 'subject_tasks_service.dart';
 import 'tasks_storage_service.dart';
 import '../../core/utils/error_log.dart';
 import 'ai_consent.dart';
+import 'alarm_service.dart';
 import 'calendar_outbox.dart';
 import 'local_copies.dart';
 import 'voice_recordings.dart';
@@ -126,6 +127,7 @@ class AccountSwitch {
       unawaited(GoogleTokenManager().revoke(token));
     }
     await DeepWorkService().abortActiveSession();
+    await AlarmService().cancelAllScheduledAlarms();
     final userKvKeys = <Future<bool>>[
       p.remove(DeepWorkService.xpKey),
       p.remove(DeepWorkService.xpLedgerKey),
@@ -140,12 +142,17 @@ class AccountSwitch {
       p.remove(ItemCategories.iconsKey),
       p.remove(ItemCategories.oldKey),
       p.remove(ExternalCalendarService.hiddenKey),
+      p.remove(ExternalCalendarService.doneKey),
       p.remove(GoogleCalendarService.pendingTagsKey),
+      p.remove(GoogleCalendarService.pendingPhoneKey),
+      p.remove(GoogleCalendarService.habitEventIdsKey),
+      p.remove(GoogleCalendarService.examEventIdsKey),
       p.remove(GoogleCalendarService.rememberedAccountsKey),
     ];
     for (final k in p.getKeys().toList()) {
       if (k.startsWith('item_categories_') ||
           k.startsWith('form_draft_') ||
+          k.startsWith('kpi_deadline_shown_') ||
           k.startsWith(AiConsent.prefix) ||
           k.startsWith('kpi_custom_exams_v1_')) {
         userKvKeys.add(p.remove(k));
@@ -213,7 +220,11 @@ class AccountSwitch {
     ExternalCalendarService().reset();
     await CloudKvService.forgetSyncMarks(p);
     await SettingsService().reloadFromStorage();
+    await AndroidWidgetService().clearWidgetData();
     AndroidWidgetService().requestUpdate();
+    if (AlarmService.isReady) {
+      unawaited(AlarmService().scheduleGoalReminders());
+    }
     return true;
   }
 }
