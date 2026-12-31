@@ -6,8 +6,6 @@ import 'package:daily_tracker_app/data/db/idb_driver.dart';
 import 'package:daily_tracker_app/data/db/record_store.dart';
 import 'package:daily_tracker_app/data/db/record_store_native.dart';
 import 'package:daily_tracker_app/data/services/alarm_service.dart';
-import 'package:daily_tracker_app/data/services/auto_backup_service.dart';
-import 'package:daily_tracker_app/data/services/local_copies.dart';
 import 'package:daily_tracker_app/data/services/backup_service.dart';
 import 'package:daily_tracker_app/data/services/corrupt_copy.dart';
 import 'package:daily_tracker_app/data/services/feedback_service.dart';
@@ -119,7 +117,6 @@ void main() {
     LogicalDateHelper.clock = DateTime.now;
     RecordStore.useInMemorySqliteForTest(false);
     RecordStore.useIdbForTest(null);
-    LocalCopies.dirForTest = null;
     KpiScheduleService.httpForTest = null;
     SyncService().useClientForTest(null, '');
     SyncService().cloudLimit.value = null;
@@ -286,29 +283,6 @@ void main() {
 
       await store.deleteTask('t1');
       expect(store.taskOrder, ['t2']);
-    });
-
-    test('AutoBackupService cleans stray .tmp files on maybeBackup', () async {
-      final dir = await Directory.systemTemp.createTemp('fiveam_autobackup_tmp_');
-      LocalCopies.dirForTest = dir;
-      try {
-        final now = DateTime.utc(2027, 1, 10, 12);
-        final good = File(
-          '${dir.path}${Platform.pathSeparator}fiveam-auto-${AutoBackupService.stampOf(now)}.json',
-        );
-        await good.writeAsString('{}');
-        final stray = File(
-          '${dir.path}${Platform.pathSeparator}fiveam-auto-2027-01-01T00-00-00.json.tmp',
-        );
-        await stray.writeAsString('partial');
-
-        final did = await AutoBackupService().maybeBackup(now: now);
-        expect(did, isFalse);
-        expect(await stray.exists(), isFalse);
-        expect(await good.exists(), isTrue);
-      } finally {
-        await dir.delete(recursive: true);
-      }
     });
 
     test('KpiScheduleService: 2028-01-31 / 02-01 same parity, 2029-09-01 weekend, YYYY-MM-DD cache', () async {

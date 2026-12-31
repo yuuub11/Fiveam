@@ -8,7 +8,6 @@ import 'package:flutter/services.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/services/app_data_service.dart';
-import '../../../data/services/auto_backup_service.dart';
 import '../../../data/services/habits_storage_service.dart';
 import '../../../data/services/sync_service.dart';
 import '../../widgets/app_toast.dart';
@@ -111,27 +110,19 @@ class _BackupWindowState extends State<BackupWindow> {
                       _showImportPresetsModal),
                 ],
               ).equalHeight,
-              if (AutoBackupService.supported || _hasAccountCopy) ...[
+              if (_hasAccountCopy) ...[
                 const SizedBox(height: 22),
                 DfLabel(tr('Копії на пристрої', 'Copies on this device')),
                 const SizedBox(height: 8),
                 DfGroup(
                   children: [
-                    if (AutoBackupService.supported)
-                      _action(
-                        StudyOsSvgIcons.clockHourSvg,
-                        tr('Автоматичні копії', 'Automatic backups'),
-                        tr('Раз на тиждень', 'Once a week'),
-                        () => _once(_showAutoBackups),
-                      ),
-                    if (_hasAccountCopy)
-                      _action(
-                        StudyOsSvgIcons.syncArrowsSvg,
-                        tr('Дані до зміни акаунта',
-                            'Data from before the account change'),
-                        null,
-                        _restoreAccountCopy,
-                      ),
+                    _action(
+                      StudyOsSvgIcons.syncArrowsSvg,
+                      tr('Дані до зміни акаунта',
+                          'Data from before the account change'),
+                      null,
+                      _restoreAccountCopy,
+                    ),
                   ],
                 ),
               ],
@@ -241,9 +232,12 @@ class _BackupWindowState extends State<BackupWindow> {
       confirmLabel: tr('Скопіювати', 'Copy'),
     );
     if (!sure) return;
-    final jsonStr = await AppDataService().exportFullBackupJson();
-    await Clipboard.setData(ClipboardData(text: jsonStr));
-    if (mounted) {
+    final backup = await AppDataService().exportFullBackup();
+    await Clipboard.setData(ClipboardData(text: backup.json));
+    if (!mounted) return;
+    if (backup.damaged > 0) {
+      _warnDamaged(backup.damaged);
+    } else {
       AppToast.showSuccess(
         context,
         tr('Повну резервну копію скопійовано в буфер!',
@@ -313,89 +307,25 @@ class _BackupWindowState extends State<BackupWindow> {
     }
   }
 
-  Future<void> _showAutoBackups() async {
-    final backups = await AutoBackupService().list();
-    if (!mounted) return;
-    final pick = await showAppDialog<AutoBackup>(
-      context: context,
-      builder: (ctx) => DfDialog(
-        title: tr('Автоматичні копії', 'Automatic backups'),
-        actions: [
-          DfButton(
-            label: tr('Закрити', 'Close'),
-            kind: DfButtonKind.secondary,
-            onTap: () => Navigator.pop(ctx),
-          ),
-        ],
-        children: [
-          DfText(
-            tr(
-              'Раз на тиждень додаток сам зберігає копію даних на цьому пристрої. Лишаються ${AutoBackupService.keep} останні.',
-              'Once a week the app saves a copy of your data on this device. The last ${AutoBackupService.keep} are kept.',
-            ),
-          ),
-          if (backups.isEmpty)
-            DfText(tr('Копій ще немає.', 'No backups yet.'))
-          else
-            DfGroup(
-              color: AppTheme.surface,
-              children: [
-                for (final b in backups)
-                  DfRow(
-                    onTap: () => Navigator.pop(ctx, b),
-                    body: DfRowText(
-                      title: _backupLabel(b.madeAt),
-                      titleSize: 15,
-                      titleWeight: FontWeight.w500,
-                    ),
-                    trailing: DfLink(
-                      tr('Відновити', 'Restore'),
-                      onTap: () => Navigator.pop(ctx, b),
-                    ),
-                  ),
-              ],
-            ),
-        ],
-      ),
-    );
-    if (pick == null || !mounted) return;
-    final sure = await AppConfirmDialog.show(
-      context,
-      title: tr('Замінити всі дані копією?', 'Replace all data with the backup?'),
-      message: tr(
-          'Поточні звички, план, задачі й налаштування на цьому пристрої буде замінено копією від ${_backupLabel(pick.madeAt)}.',
-          'Current habits, plan, tasks and settings on this device will be replaced with the backup of ${_backupLabel(pick.madeAt)}.'),
-      confirmLabel: tr('Відновити', 'Restore'),
-    );
-    if (!sure || !mounted) return;
-    widget.beforeReplace();
-    final ok = await AutoBackupService().restore(pick);
-    if (ok) await widget.afterReplace();
-    if (!mounted) return;
-    ok
-        ? AppToast.showSuccess(context, tr('Усі дані відновлено.', 'All data restored.'))
-        : AppToast.showError(context,
-            tr('Не вдалося відновити цю копію.', 'Could not restore this backup.'));
-  }
-
-  static String _backupLabel(DateTime utc) {
-    final t = utc.toLocal();
-    String two(int v) => v.toString().padLeft(2, '0');
-    return '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}';
-  }
+  void _warnDamaged(int count) => AppToast.showError(
+        context,
+        tr('Копія неповна: пошкоджених записів, які не вдалося прочитати: $count.',
+            'The backup is incomplete. Damaged records that could not be read: $count.'),
+      );
 
   Future<void> _saveBackupFile() async {
     try {
-      final json = await AppDataService().exportFullBackupJson();
+      final backup = await AppDataService().exportFullBackup();
       final d = DateTime.now();
       final uri = await FilePicker.saveFile(
         fileName:
             'fiveam-backup-${d.year}-${pad2(d.month)}-${pad2(d.day)}_${pad2(d.hour)}${pad2(d.minute)}.json',
-        bytes: Uint8List.fromList(utf8.encode(json)),
+        bytes: Uint8List.fromList(utf8.encode(backup.json)),
         mimeType: 'application/json',
         dialogTitle: tr('Зберегти резервну копію', 'Save backup'),
       );
       if (uri == null || !mounted) return;
+      if (backup.damaged > 0) return _warnDamaged(backup.damaged);
       AppToast.showSuccess(
           context, tr('Резервну копію збережено', 'Backup saved'));
     } catch (e) {
@@ -576,12 +506,12 @@ class _BackupWindowState extends State<BackupWindow> {
           DfText(
             CloudAuthService().isSignedIn
                 ? tr(
-                    'Це повністю видалить усі налаштування, цілі, групи, розклад, задачі, звички, збережені токени й автоматичні копії. Хмарний акаунт і всі його дані теж буде видалено. У Google Календарі зникнуть пункти плану з сьогодні й далі; минулі залишаться. Цю дію не можна скасувати.',
-                    'This will completely clear all settings, goals, groups, schedules, tasks, habits, tokens, and automatic backups. The cloud account and all its data will be deleted too. In Google Calendar, plan items from today on are removed; past ones stay. This cannot be undone.',
+                    'Це повністю видалить усі налаштування, цілі, групи, розклад, задачі, звички та збережені токени. Хмарний акаунт і всі його дані теж буде видалено. У Google Календарі зникнуть пункти плану з сьогодні й далі; минулі залишаться. Цю дію не можна скасувати.',
+                    'This will completely clear all settings, goals, groups, schedules, tasks, habits, and tokens. The cloud account and all its data will be deleted too. In Google Calendar, plan items from today on are removed; past ones stay. This cannot be undone.',
                   )
                 : tr(
-                    'Це повністю видалить усі налаштування, цілі, групи, розклад, задачі, звички, збережені токени й автоматичні копії. У Google Календарі зникнуть пункти плану з сьогодні й далі; минулі залишаться. Додаток повернеться до стану нового встановлення.',
-                    'This will completely clear all custom settings, goals, groups, schedules, tasks, habits, tokens, and automatic backups. In Google Calendar, plan items from today on are removed; past ones stay. The app returns to a new install state.',
+                    'Це повністю видалить усі налаштування, цілі, групи, розклад, задачі, звички та збережені токени. У Google Календарі зникнуть пункти плану з сьогодні й далі; минулі залишаться. Додаток повернеться до стану нового встановлення.',
+                    'This will completely clear all custom settings, goals, groups, schedules, tasks, habits, and tokens. In Google Calendar, plan items from today on are removed; past ones stay. The app returns to a new install state.',
                   ),
           ),
         ],

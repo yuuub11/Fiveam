@@ -1,3 +1,7 @@
+import 'package:daily_tracker_app/domain/models/planner_entities.dart';
+import 'package:daily_tracker_app/data/services/tasks_storage_service.dart';
+import 'package:daily_tracker_app/data/services/backup_export.dart';
+import 'package:daily_tracker_app/data/db/record_store.dart';
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -81,5 +85,68 @@ void main() {
     expect(ok, isFalse);
     final p = await SharedPreferences.getInstance();
     expect(p.getInt('deep_work_total_xp_v1'), 7);
+  });
+
+  group('damaged and large data', () {
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      RecordStore.useInMemorySqliteForTest(true);
+      await TasksStorageService().reloadFromStorage();
+    });
+    tearDown(() => RecordStore.useInMemorySqliteForTest(false));
+
+    TaskItem task(String id) => TaskItem(id: id, title: id, logicalDate: '2026-12-07', updatedAt: DateTime(2026, 12, 7));
+
+    test('a healthy export has no damaged records', () async {
+      await TasksStorageService().saveTasks([task('kept')]);
+      expect((await AppDataService().exportFullBackup()).damaged, 0);
+    });
+
+    test('a damaged list in the export is counted', () async {
+      RecordStore.useInMemorySqliteForTest(false);
+      SharedPreferences.setMockInitialValues(
+          {RecordStore.collections.first: '[{"id":"a"'});
+      expect((await exportBackup()).damaged, 1);
+    });
+
+    test('a backup with one damaged list changes nothing', () async {
+      await TasksStorageService().saveTasks([task('kept')]);
+      final backup =
+          jsonDecode(await AppDataService().exportFullBackupJson()) as Map;
+      final name = RecordStore.collections.first;
+      (backup['collections'] as Map).remove(name);
+      (backup['prefs'] as Map)[name] = {'t': 's', 'v': '[{"id":'};
+      (backup['prefs'] as Map)['ui_text_scale_v1'] = {'t': 'd', 'v': 1.4};
+      expect(
+          await AppDataService().restoreFullBackupJson(jsonEncode(backup),
+              restampAndPush: false),
+          isFalse);
+      final p = await SharedPreferences.getInstance();
+      expect(p.getDouble('ui_text_scale_v1'), isNull);
+      expect(TasksStorageService().allTasks.map((t) => t.id), ['kept']);
+    });
+
+    test('an old backup with an empty list still restores', () async {
+      final ok = await AppDataService().restoreFullBackupJson(
+          jsonEncode({
+            'prefs': {
+              'deep_work_total_xp_v1': {'t': 'i', 'v': 5},
+              RecordStore.collections.first: {'t': 's', 'v': ''},
+            },
+          }),
+          restampAndPush: false);
+      expect(ok, isTrue);
+    });
+
+    test('a full copy brings every task back', () async {
+      await TasksStorageService().saveTasks([task('kept')]);
+      final copy = await AppDataService().exportFullBackupJson();
+      await TasksStorageService().saveTasks([task('later')]);
+      expect(
+          await AppDataService()
+              .restoreFullBackupJson(copy, restampAndPush: false),
+          isTrue);
+      expect(TasksStorageService().allTasks.map((t) => t.id), ['kept']);
+    });
   });
 }

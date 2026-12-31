@@ -38,6 +38,8 @@ class AppDataService {
 
   Future<String> exportFullBackupJson() => exportBackupJson();
 
+  Future<BackupExport> exportFullBackup() => exportBackup();
+
   static const maxBackupChars = 30 * 1024 * 1024;
 
   Future<bool> restoreFullBackupJson(
@@ -54,6 +56,30 @@ class AppDataService {
     return ok;
   }
 
+  static Map<String, String>? _collectionsOf(Map<String, dynamic> backup) {
+    final found = <String, String>{};
+    final prefs = backup['prefs'];
+    final lists = backup['collections'];
+    for (final name in RecordStore.collections) {
+      final list = lists is Map ? lists[name] : null;
+      if (list is List) {
+        found[name] = jsonEncode(list);
+        continue;
+      }
+      final saved = prefs is Map ? prefs[name] : null;
+      final raw = saved is Map && saved['t'] == 's' ? saved['v'] : saved;
+      if (raw is! String || raw.trim().isEmpty) continue;
+      try {
+        if (jsonDecode(raw) is! List) return null;
+      } on FormatException catch (e) {
+        ErrorLog.note('RESTORE BACKUP: $name is damaged', e);
+        return null;
+      }
+      found[name] = raw;
+    }
+    return found;
+  }
+
   Future<bool> _restore(
     String jsonStr, {
     required bool rollback,
@@ -62,7 +88,7 @@ class AppDataService {
     String? before;
     var writing = false;
     try {
-      if (jsonStr.length > maxBackupChars) return false;
+      if (rollback && jsonStr.length > maxBackupChars) return false;
       final decoded = jsonDecode(jsonStr.trim());
       if (decoded is! Map<String, dynamic>) return false;
 
@@ -78,12 +104,15 @@ class AppDataService {
       final tasks = parse('tasks', TaskItem.fromMap);
       final slots = parse('schedule_slots', ScheduleSlotItem.fromMap);
       if (decoded['prefs'] != null && decoded['prefs'] is! Map) return false;
+      final collectionPrefs = _collectionsOf(decoded);
+      if (collectionPrefs == null) return false;
 
       if (rollback) {
         try {
           before = await exportFullBackupJson();
         } catch (e) {
           ErrorLog.note('RESTORE BACKUP: could not snapshot current data', e);
+          return false;
         }
       }
       writing = true;
@@ -92,26 +121,10 @@ class AppDataService {
       if (full) {
         final prefs = await SharedPreferences.getInstance();
         final filePrefs = Map<String, dynamic>.from(decoded['prefs'] as Map);
-        final collectionPrefs = <String, String>{};
         final otherPrefs = <String, dynamic>{};
         for (final entry in filePrefs.entries) {
-          if (RecordStore.collections.contains(entry.key)) {
-            final v = entry.value;
-            if (v is Map && v['t'] == 's' && v['v'] is String) {
-              collectionPrefs[entry.key] = v['v'] as String;
-            } else if (v is String) {
-              collectionPrefs[entry.key] = v;
-            }
-          } else {
+          if (!RecordStore.collections.contains(entry.key)) {
             otherPrefs[entry.key] = entry.value;
-          }
-        }
-        if (decoded['collections'] is Map) {
-          for (final entry in (decoded['collections'] as Map).entries) {
-            final k = entry.key.toString();
-            if (RecordStore.collections.contains(k) && entry.value is List) {
-              collectionPrefs[k] = jsonEncode(entry.value);
-            }
           }
         }
         final written = await BackupService.restore(prefs, otherPrefs);
