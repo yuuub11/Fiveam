@@ -287,7 +287,6 @@ class AppDataService {
       await prefs.clear();
       await RecordStore.clearAll();
       secretsCleared = await SecretStore.clear();
-      await AndroidWidgetService().clearWidgetData();
       final copiesDeleted = await LocalCopies.deleteAll();
       await VoiceRecordings.cleanOld(age: Duration.zero);
       _s.forgetCache();
@@ -303,6 +302,7 @@ class AppDataService {
       await TasksStorageService().clearAll();
       await SubjectTasksService().clearAllTasks();
       await KpiScheduleService().clearAllCustomData();
+      await AndroidWidgetService().clearWidgetData();
       ExternalCalendarService().reset();
       ItemCategories.icons.clear();
       ItemCategories.changed.value++;
