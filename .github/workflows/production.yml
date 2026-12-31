@@ -111,6 +111,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install the Play client (without the key)
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/play"
+          "$RUNNER_TEMP/play/bin/pip" install -q --only-binary :all: google-api-python-client==2.203.0 google-auth==2.63.3
       - name: Start the production rollout
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
@@ -126,8 +131,6 @@ jobs:
           if [ "$PLAY_INTERNAL" != "true" ]; then
             echo "::error::This staging build was not uploaded to the Play internal track."; exit 1
           fi
-          python3 -m venv "$RUNNER_TEMP/play"
-          "$RUNNER_TEMP/play/bin/pip" install -q google-api-python-client==2.203.0 google-auth==2.63.3
           case "$ROLLOUT" in
             10) fraction=0.1 ;;
             50) fraction=0.5 ;;

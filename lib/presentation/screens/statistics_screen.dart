@@ -623,14 +623,16 @@ class _StatisticsScreenState extends State<StatisticsScreen>
         children: [
           _number(
             '${s.planTotal}',
-            tr(ukPlural(s.planTotal, 'пункт', 'пункти', 'пунктів'), 'items'),
+            tr(ukPlural(s.planTotal, 'пункт', 'пункти', 'пунктів'),
+                s.planTotal == 1 ? 'item' : 'items'),
           ),
           const SizedBox(width: 14),
           _number('${s.planDone}', tr('виконано', 'done')),
           const SizedBox(width: 14),
           _number(
             '${s.tasksDone}',
-            tr(ukPlural(s.tasksDone, 'задача', 'задачі', 'задач'), 'tasks'),
+            tr(ukPlural(s.tasksDone, 'задача', 'задачі', 'задач'),
+                s.tasksDone == 1 ? 'task' : 'tasks'),
           ),
         ],
       ),

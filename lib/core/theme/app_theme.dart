@@ -686,6 +686,15 @@ class AppTheme {
     return t == null ? c : Color(isDark ? t.$1 : t.$2);
   }
 
+  static const Color _inkOnColor = Color(0xFF0B0D10);
+
+  static Color onColor(Color fill) {
+    const white = Color(0xFFFFFFFF);
+    return _contrast(white, fill) >= _contrast(_inkOnColor, fill)
+        ? white
+        : _inkOnColor;
+  }
+
   static double _contrast(Color a, Color b) {
     final x = a.computeLuminance(), y = b.computeLuminance();
     return x > y ? (x + 0.05) / (y + 0.05) : (y + 0.05) / (x + 0.05);

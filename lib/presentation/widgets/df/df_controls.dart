@@ -156,11 +156,7 @@ class DfCheckbox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = color ?? AppTheme.accentFill;
-    final onColor = color == null
-        ? AppTheme.accentFg
-        : (c.computeLuminance() > 0.5
-            ? const Color(0xFF0B0D10)
-            : Colors.white);
+    final onColor = color == null ? AppTheme.accentFg : AppTheme.onColor(c);
     final box = Checkbox(
       value: value,
       onChanged: onTap == null
