@@ -35,3 +35,6 @@
 # The service worker must never come from a cache: a new one has to arrive.
 /flutter_service_worker.js
   Cache-Control: no-cache
+
+/offline_worker.js
+  Cache-Control: no-cache

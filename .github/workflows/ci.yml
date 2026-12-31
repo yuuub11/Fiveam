@@ -111,6 +111,7 @@ jobs:
         with:
           node-version: '24'
       - run: node --test server/cloudflare/r2-archive-worker/test/index.test.mjs
+      - run: node --test server/cloudflare/pages/test/kpi.test.mjs
       # The stress tests run in their own job.
       # No --coverage: collecting it slowed every run and nobody read it.
       - run: flutter test --reporter compact --exclude-tags stress

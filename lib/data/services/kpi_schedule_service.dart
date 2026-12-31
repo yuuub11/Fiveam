@@ -262,6 +262,11 @@ class KpiScheduleService extends ChangeNotifier {
         TimeoutException('KPI server failed recently, not asked again'),
       );
     }
+    if (ourSite != null) {
+      return _requests[key] = _throughOurSite(uri).whenComplete(() {
+        _requests.remove(key);
+      });
+    }
     final request = _http
         .get(uri, headers: kpiHeaders)
         .timeout(const Duration(seconds: 8))
@@ -284,6 +289,16 @@ class KpiScheduleService extends ChangeNotifier {
     });
   }
 
+  @visibleForTesting
+  static Uri? ourSite = kIsWeb ? Uri.base : null;
+
+  Future<http.Response> _throughOurSite(Uri api) async {
+    final found = await _fromSite(api);
+    _refused = false;
+    return found ??
+        (throw http.ClientException('KPI schedule is not available', api));
+  }
+
   final Map<Uri, Future<String?>> _sitePages = {};
 
   Future<String?> _sitePage(Uri page) =>
@@ -292,12 +307,17 @@ class KpiScheduleService extends ChangeNotifier {
       });
 
   Future<String?> _loadSitePage(Uri page) async {
+    final site = ourSite;
     try {
       final r = await _http
-          .get(page, headers: {...kpiHeaders, 'Accept': 'text/html'})
+          .get(site == null ? page : KpiSitePage.throughOurSite(page, site),
+              headers: {...kpiHeaders, 'Accept': 'text/html'})
           .timeout(const Duration(seconds: 12));
-      return r.statusCode == 200 ? utf8.decode(r.bodyBytes) : null;
+      final loaded = r.statusCode == 200;
+      if (site != null) _failedAt = loaded ? null : DateTime.now();
+      return loaded ? utf8.decode(r.bodyBytes) : null;
     } catch (e, st) {
+      if (site != null) _failedAt = DateTime.now();
       ErrorLog.note('KPI SITE PAGE', e, st);
       return null;
     }
@@ -308,11 +328,13 @@ class KpiScheduleService extends ChangeNotifier {
         api.queryParameters['groupId'] ??
         SettingsService().cachedSettings.groupId;
     final address = '${api.origin}${api.path}';
-    if (address != _groupsUrl && groupId.isEmpty) return null;
+    final needsGroup =
+        address != _groupsUrl && address != _currentWeekApiUrl;
+    if (needsGroup && groupId.isEmpty) return null;
     final html = await _sitePage(switch (address) {
       _groupsUrl => KpiSitePage.lessonsPage(),
       _examsBaseUrl => KpiSitePage.examsPage(groupId),
-      _ => KpiSitePage.lessonsPage(groupId),
+      _ => KpiSitePage.lessonsPage(groupId.isEmpty ? null : groupId),
     });
     if (html == null) return null;
     try {

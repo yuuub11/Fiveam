@@ -38,8 +38,9 @@ Services User Data Policy, зокрема вимогам Limited Use.
 за власними правилами. Без згоди текст розбирається на пристрої.
 
 ### 5. Розклад КПІ
-Для розкладу пар застосунок завантажує публічні дані з api.campus.kpi.ua за
-номером вашої групи. Жодних особистих даних не передається.
+Для розкладу пар застосунок завантажує публічні дані з api.campus.kpi.ua або
+schedule.kpi.ua за номером вашої групи. У браузері цей запит іде через сайт
+Fiveam. Жодних особистих даних не передається.
 
 ### 6. Перевірка оновлень
 Застосунок запитує з нашого сервера номер останньої версії. Ваші записи при
@@ -129,8 +130,9 @@ we do not receive or store it. The service processes it under its own terms.
 Without consent, the text is parsed on the device.
 
 ### 5. KPI schedule
-The app downloads public schedule data from api.campus.kpi.ua for your group
-number. No personal data is sent.
+The app downloads public schedule data from api.campus.kpi.ua or
+schedule.kpi.ua for your group number. In the browser this request goes through
+the Fiveam site. No personal data is sent.
 
 ### 6. Update check
 The app asks our server for the number of the latest version. None of your
