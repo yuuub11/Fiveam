@@ -4,5 +4,8 @@
   "description": "Pinned Cloudflare wrangler for the web deploy (CI installs it with npm ci from the lock file).",
   "dependencies": {
     "wrangler": "4.173.1"
+  },
+  "overrides": {
+    "ws": "8.23.4"
   }
 }
