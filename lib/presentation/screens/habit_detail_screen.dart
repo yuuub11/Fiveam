@@ -629,9 +629,7 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
                                 color: !inMonth
                                     ? AppTheme.text3.withValues(alpha: 0.4)
                                     : done
-                                        ? (_h.accentColor.computeLuminance() > 0.5
-                                            ? const Color(0xFF0B0D10)
-                                            : Colors.white)
+                                        ? AppTheme.onColor(_h.accentColor)
                                         : future
                                             ? AppTheme.text3
                                             : AppTheme.text,

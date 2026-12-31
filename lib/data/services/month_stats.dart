@@ -157,7 +157,7 @@ class MonthStats {
     if (withPlan) {
       final todayKey = LogicalDateHelper.formatKey(today);
       for (final s in tasksSvc.slotsInMonth(month.year, month.month)) {
-        if (s.logicalDate.compareTo(todayKey) > 0 && !s.isDone) continue;
+        if (s.logicalDate.compareTo(todayKey) >= 0 && !s.isDone) continue;
         planTotal++;
         if (s.isDone) planDone++;
       }

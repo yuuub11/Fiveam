@@ -29,6 +29,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install the Play client (without the key)
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/play"
+          "$RUNNER_TEMP/play/bin/pip" install -q --only-binary :all: google-api-python-client==2.203.0 google-auth==2.63.3
       - name: Change the production rollout
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
@@ -45,6 +50,4 @@ jobs:
             resume) args=(resume) ;;
             *) echo "::error::Unknown action: $ACTION"; exit 1 ;;
           esac
-          python3 -m venv "$RUNNER_TEMP/play"
-          "$RUNNER_TEMP/play/bin/pip" install -q google-api-python-client==2.203.0 google-auth==2.63.3
           "$RUNNER_TEMP/play/bin/python" tool/play_track.py "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"

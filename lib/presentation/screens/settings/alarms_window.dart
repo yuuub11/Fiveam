@@ -98,8 +98,8 @@ class _AlarmsWindowState extends State<AlarmsWindow> {
                 ? tr('Сповіщення приходить у момент початку події.',
                     'The notification arrives when the event starts.')
                 : tr(
-                    'Сповіщення приходить за ${leadTimeLabel(lead)} до початку і в момент початку.',
-                    'Notifications arrive ${leadTimeLabel(lead)} before and at the start.'),
+                    'Сповіщення приходить за ${leadTimeLabel(lead)} до початку. Події, які Fiveam додає в календар, нагадують ще й у момент початку.',
+                    'The notification arrives ${leadTimeLabel(lead)} before the start. Events that Fiveam adds to your calendar also remind you when they start.'),
             style:
                 TextStyle(fontSize: 14, height: 1.45, color: AppTheme.text2),
           ),
