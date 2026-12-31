@@ -588,6 +588,7 @@ class CloudKvService {
       if (_sig(cloudPayload) != _sig(value)) {
         if (!fromRealtime) {
           await _serializeDeepWork(() async {
+            if (stale()) return;
             await _touch(p, deepWorkKey);
             await _upsert(deepWorkKey, cloudPayload);
           });
