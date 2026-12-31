@@ -166,6 +166,7 @@ class DeepWorkService {
     if (kIsWeb || !Platform.isAndroid) return Future.value(null);
     return _icons.putIfAbsent(package, () => _channel
         .invokeMethod<Uint8List>('appIcon', {'package': package})
+        .timeout(const Duration(seconds: 5))
         .then((b) => (b == null || b.isEmpty) ? null : b)
         .catchError((_) {
       _icons.remove(package);

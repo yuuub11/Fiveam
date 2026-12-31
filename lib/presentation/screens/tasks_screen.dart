@@ -349,7 +349,7 @@ class TasksScreenState extends State<TasksScreen>
                         firstDate: today,
                         lastDate: LogicalDateHelper.addDays(today, 180),
                       );
-                      if (picked != null) {
+                      if (picked != null && ctx.mounted) {
                         setModalState(() => selectedDate = picked);
                       }
                     },
@@ -366,7 +366,7 @@ class TasksScreenState extends State<TasksScreen>
                         ctx,
                         initialTime: selectedTime,
                       );
-                      if (picked != null) {
+                      if (picked != null && ctx.mounted) {
                         setModalState(() => selectedTime = picked);
                       }
                     },
@@ -551,7 +551,7 @@ class TasksScreenState extends State<TasksScreen>
                             ? selectedDate
                             : yearOn,
                       );
-                      if (picked != null) {
+                      if (picked != null && ctx.mounted) {
                         setModalState(() => selectedDate = picked);
                       }
                     },
@@ -568,7 +568,7 @@ class TasksScreenState extends State<TasksScreen>
                         ctx,
                         initialTime: selectedTime,
                       );
-                      if (picked != null) {
+                      if (picked != null && ctx.mounted) {
                         setModalState(() => selectedTime = picked);
                       }
                     },

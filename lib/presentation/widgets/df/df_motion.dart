@@ -414,6 +414,7 @@ class DfThemeFadeState extends State<DfThemeFade>
   ).animate(_c);
 
   void capture() {
+    if (AppMotion.reduced(context)) return;
     try {
       final ro = _boundary.currentContext?.findRenderObject();
       if (ro is! RenderRepaintBoundary || ro.debugNeedsPaint) return;

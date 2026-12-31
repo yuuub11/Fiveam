@@ -495,7 +495,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     showAppDialog(
       barrierColor: AppTheme.scrim,
       context: context,
-      animationStyle: AppTheme.dialogAnimation,
+      animationStyle: AppMotion.styleOf(context, AppTheme.dialogAnimation),
       builder: (ctx) => DfDialog(
         title: isWeekly
             ? AppStrings.weeklyGoalDialogTitle

@@ -396,11 +396,14 @@ class HabitsStorageService extends ChangeNotifier {
             .copyWith(updatedAt: ServerClock.now());
         final idx = _habitsCache.indexWhere((h) => h.id == existing.id);
         _habitsCache[idx] = unarchived;
+        _refreshDerived(unarchived.id);
         await _persistHabits();
         notifyListeners();
-        _syncReminder(unarchived);
-        unawaited(SyncPort.instance.pushHabit(unarchived));
-        return unarchived;
+        final fresh = _habitsCache.firstWhere((h) => h.id == unarchived.id,
+            orElse: () => unarchived);
+        _syncReminder(fresh);
+        unawaited(SyncPort.instance.pushHabit(fresh));
+        return fresh;
       }
       return existing;
     }
@@ -643,14 +646,14 @@ class HabitsStorageService extends ChangeNotifier {
   void resyncReminders() {
     if (!AlarmService.isReady) return;
     for (final h in _habitsCache) {
-      _syncReminder(h);
+      _syncReminder(h, resync: true);
     }
   }
 
-  void _syncReminder(StoredHabit h) {
+  void _syncReminder(StoredHabit h, {bool resync = false}) {
     if (!AlarmService.isReady) return;
     if (h.isArchived || !h.reminderEnabled) {
-      _cancelReminder(h.id);
+      _cancelReminder(h.id, onlyIfPlanned: resync);
       return;
     }
     final p = h.reminderTime.split(':');
@@ -669,18 +672,17 @@ class HabitsStorageService extends ChangeNotifier {
     );
   }
 
-  void _cancelReminder(String id) {
+  void _cancelReminder(String id, {bool onlyIfPlanned = false}) {
     if (!AlarmService.isReady) return;
     unawaited(
       AlarmService()
-          .cancelHabitReminder(stableHash32(id))
+          .cancelHabitReminder(stableHash32(id), onlyIfPlanned: onlyIfPlanned)
           .catchError((Object e) => ErrorLog.note('HABIT REMINDER CANCEL', e)),
     );
   }
 
   Future<void> archiveHabit(String id, bool archive) async {
     if (!_isInitialized) await init();
-    if (archive) _cancelReminder(id);
     _habitsCache = _deduplicateById(_habitsCache);
     final idx = _habitsCache.indexWhere((h) => h.id == id);
     if (idx != -1) {
@@ -696,7 +698,7 @@ class HabitsStorageService extends ChangeNotifier {
       await _persistHabits();
       notifyListeners();
       unawaited(SyncPort.instance.pushHabit(_habitsCache[idx]));
-      if (!archive) _syncReminder(_habitsCache[idx]);
+      _syncReminder(_habitsCache[idx]);
     }
   }
 
@@ -749,17 +751,17 @@ class HabitsStorageService extends ChangeNotifier {
 
   Future<void> deleteHabitPermanently(String id) async {
     if (!_isInitialized) await init();
-    _cancelReminder(id);
     _habitsCache.removeWhere((h) => h.id == id);
     _doneDays.remove(id);
     _logsChanged();
+    await _persist();
+    _cancelReminder(id);
     final aliases = await _loadAliases();
     final beforeAliases = aliases.length;
     aliases.removeWhere((k, v) => k == id || v == id);
     if (aliases.length != beforeAliases) {
       await _saveAliases();
     }
-    await _persist();
     notifyListeners();
     unawaited(SyncPort.instance.deleteHabit(id));
     unawaited(GoogleCalendarService().deleteHabitEvents(id));

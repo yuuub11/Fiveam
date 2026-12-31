@@ -131,7 +131,7 @@ class ArchivedHabitsWindow extends StatelessWidget {
 Future<void> confirmClearAllHabits(BuildContext context) async {
   final confirmed = await showAppDialog<bool>(
     barrierColor: AppTheme.scrim,
-    animationStyle: AppTheme.dialogAnimation,
+    animationStyle: AppMotion.styleOf(context, AppTheme.dialogAnimation),
     context: context,
     builder: (ctx) => DfDialog(
       title: tr('Очистити всі звички?', 'Reset all habits?'),

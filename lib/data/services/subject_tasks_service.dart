@@ -248,7 +248,7 @@ class SubjectTasksService extends ChangeNotifier {
   Future<void> resyncAlarms() => _serial(() async {
         if (!AlarmService.isReady) return;
         for (final t in await _getAllTasksLocked()) {
-          _syncDeadline(t);
+          _syncDeadline(t, resync: true);
         }
       });
 
@@ -274,10 +274,13 @@ class SubjectTasksService extends ChangeNotifier {
     }
   }
 
-  void _syncDeadline(SubjectTask t) {
+  void _syncDeadline(SubjectTask t, {bool resync = false}) {
     if (t.status == SubjectTaskStatus.completed ||
         !TasksStorageService.deadlineInHorizon(t.dueDate)) {
-      unawaited(AlarmService().cancelAlarm(deadlineReminderId(t.id)));
+      final id = deadlineReminderId(t.id);
+      unawaited(resync
+          ? AlarmService().cancelIfPlanned(id)
+          : AlarmService().cancelAlarm(id));
       return;
     }
     final subject = t.subjectName.trim();

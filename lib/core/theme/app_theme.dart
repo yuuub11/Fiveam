@@ -105,6 +105,9 @@ class AppMotion {
 
   static Duration of(BuildContext context, Duration d) =>
       reduced(context) ? Duration.zero : d;
+
+  static AnimationStyle styleOf(BuildContext context, AnimationStyle style) =>
+      reduced(context) ? AnimationStyle.noAnimation : style;
 }
 
 class AppTheme {

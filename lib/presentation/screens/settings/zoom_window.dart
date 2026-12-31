@@ -57,6 +57,7 @@ class _ZoomWindowState extends State<ZoomWindow> {
     String selectedScope = 'ALL';
     int selectedWeek = 0;
     int selectedDay = 0;
+    var saving = false;
 
     showDfSheet<void>(
       context,
@@ -66,7 +67,6 @@ class _ZoomWindowState extends State<ZoomWindow> {
         final custom =
             widget.groupSubjects.isEmpty || selectedSubject == '__custom__';
 
-        var saving = false;
         Future<void> save() async {
         if (saving) return;
         final subj = customSubjectCtrl.text.trim();
@@ -85,7 +85,7 @@ class _ZoomWindowState extends State<ZoomWindow> {
           }
           return;
         }
-        saving = true;
+        setSheet(() => saving = true);
         try {
 
         if (selectedDay != 0) {
@@ -136,6 +136,7 @@ class _ZoomWindowState extends State<ZoomWindow> {
           }
         } finally {
           saving = false;
+          if (ctx.mounted) setSheet(() {});
         }
         }
 
@@ -244,7 +245,7 @@ class _ZoomWindowState extends State<ZoomWindow> {
             DfButton(
               expand: true,
               label: AppStrings.save,
-              onTap: ready ? save : null,
+              onTap: ready && !saving ? save : null,
             ),
           ],
         );

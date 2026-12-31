@@ -13,7 +13,7 @@ Future<bool> ensureAiConsent(BuildContext context, String apiKey) async {
     context: context,
     barrierDismissible: true,
     barrierColor: AppTheme.scrim,
-    animationStyle: AppTheme.dialogAnimation,
+    animationStyle: AppMotion.styleOf(context, AppTheme.dialogAnimation),
     builder: (ctx) => DfDialog(
       title: tr('Надсилати голос і текст до $provider?',
           'Send voice and text to $provider?'),

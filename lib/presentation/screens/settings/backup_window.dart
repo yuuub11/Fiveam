@@ -343,7 +343,7 @@ class _BackupWindowState extends State<BackupWindow> {
 
     showAppDialog(
       barrierColor: AppTheme.scrim,
-      animationStyle: AppTheme.dialogAnimation,
+      animationStyle: AppMotion.styleOf(context, AppTheme.dialogAnimation),
       context: context,
       builder: (ctx) => DfDialog(
         title: tr('Відновлення даних', 'Restore Data'),
@@ -486,7 +486,7 @@ class _BackupWindowState extends State<BackupWindow> {
   Future<void> _confirmFactoryResetAllData() async {
     final confirmed = await showAppDialog<bool>(
       barrierColor: AppTheme.scrim,
-      animationStyle: AppTheme.dialogAnimation,
+      animationStyle: AppMotion.styleOf(context, AppTheme.dialogAnimation),
       context: context,
       builder: (ctx) => DfDialog(
         title: tr('Повне обнулення додатку?', 'Full Application Reset?'),

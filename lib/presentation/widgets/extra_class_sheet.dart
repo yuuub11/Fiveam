@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/localization/app_strings.dart';
 import '../../core/localization/date_names.dart';
+import '../../core/utils/error_log.dart';
 import '../../data/services/kpi_schedule_service.dart';
 import '../../domain/models/planner_entities.dart';
 import 'app_toast.dart';
@@ -19,6 +20,7 @@ void showExtraClassSheet(BuildContext context,
   String lessonDay = 'Пн';
   int weekScope = 0;
   var saving = false;
+  final ts = DateTime.now().millisecondsSinceEpoch;
 
   showDfSheet<void>(
     context,
@@ -145,37 +147,49 @@ void showExtraClassSheet(BuildContext context,
               }
               if (saving) return;
               saving = true;
-              final times = lessonTime.split(' - ');
-              final startTime = times[0];
-              final endTime = times.length > 1 ? times[1] : '12:00';
-              final weeksToAdd = weekScope == 0 ? [1, 2] : [weekScope];
-              final ts = DateTime.now().millisecondsSinceEpoch;
+              try {
+                final times = lessonTime.split(' - ');
+                final startTime = times[0];
+                final endTime = times.length > 1 ? times[1] : '12:00';
+                final weeksToAdd = weekScope == 0 ? [1, 2] : [weekScope];
 
-              for (final w in weeksToAdd) {
-                await KpiScheduleService().addCustomLesson(
-                  KpiLesson(
-                    id: 'custom_${ts}_w$w',
-                    name: name,
-                    lecturer: teacherCtrl.text.trim().isEmpty
-                        ? null
-                        : teacherCtrl.text.trim(),
-                    type: lessonType,
-                    time: startTime,
-                    endTime: endTime,
-                    day: lessonDay,
-                    week: w,
-                    location: roomCtrl.text.trim().isEmpty
-                        ? null
-                        : roomCtrl.text.trim(),
-                    zoomUrl: zoomCtrl.text.trim().isEmpty
-                        ? null
-                        : zoomCtrl.text.trim(),
-                    dates: const [],
-                  ),
-                );
+                for (final w in weeksToAdd) {
+                  await KpiScheduleService().addCustomLesson(
+                    KpiLesson(
+                      id: 'custom_${ts}_w$w',
+                      name: name,
+                      lecturer: teacherCtrl.text.trim().isEmpty
+                          ? null
+                          : teacherCtrl.text.trim(),
+                      type: lessonType,
+                      time: startTime,
+                      endTime: endTime,
+                      day: lessonDay,
+                      week: w,
+                      location: roomCtrl.text.trim().isEmpty
+                          ? null
+                          : roomCtrl.text.trim(),
+                      zoomUrl: zoomCtrl.text.trim().isEmpty
+                          ? null
+                          : zoomCtrl.text.trim(),
+                      dates: const [],
+                    ),
+                  );
+                }
+
+                await onSaved?.call();
+              } catch (e) {
+                ErrorLog.note('EXTRA CLASS SAVE', e);
+                if (ctx.mounted) {
+                  AppToast.showError(
+                    ctx,
+                    tr('Не вдалося зберегти пару', 'Could not save the class'),
+                  );
+                }
+                return;
+              } finally {
+                saving = false;
               }
-
-              await onSaved?.call();
               if (ctx.mounted) Navigator.pop(ctx);
               if (context.mounted) {
                 AppToast.showSuccess(

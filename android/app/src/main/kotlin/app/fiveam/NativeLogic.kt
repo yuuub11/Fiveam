@@ -73,6 +73,27 @@ object NativeLogic {
         return if (rest.length() == 0) null else rest.toString()
     }
 
+    fun applyPendingDone(planJson: String, pendingJson: String?): String {
+        if (pendingJson == null) return planJson
+        return try {
+            val plan = JSONObject(planJson)
+            val pending = JSONArray(pendingJson)
+            for (i in 0 until pending.length()) {
+                val mark = pending.optJSONObject(i) ?: continue
+                if (!mark.optBoolean("done")) continue
+                val items = plan.optJSONObject(mark.optString("day"))
+                    ?.optJSONArray("items") ?: continue
+                for (j in 0 until items.length()) {
+                    val item = items.optJSONObject(j) ?: continue
+                    if (item.optString("id") == mark.optString("id")) item.put("done", "1")
+                }
+            }
+            plan.toString()
+        } catch (_: JSONException) {
+            planJson
+        }
+    }
+
     fun appendPendingDone(rawJson: String?, id: String, day: String, done: Boolean): String {
         val pending = try {
             JSONArray(rawJson ?: "[]")

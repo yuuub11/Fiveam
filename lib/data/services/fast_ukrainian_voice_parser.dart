@@ -1030,6 +1030,15 @@ class FastUkrainianVoiceParser {
       '(?:через|за)\\s+(?:($_numberWord)\\s+)?(тиждень(?!\\s+(?:у|в|о|об)\\s)|тижні|тижнів|місяць|місяці|місяців)(?!\\s+до)');
   static final RegExp _monthDay = _ci(r'(\d{1,2})(?:-?го)?\s+числа');
 
+  static DateTime _nextWithDay(int day, DateTime today) {
+    var month = today.month;
+    DateTime d;
+    do {
+      d = DateTime(today.year, month++, day);
+    } while (d.day != day || d.isBefore(today));
+    return d;
+  }
+
   static final RegExp _nextWeekday = RegExp(
     r'(?<!\p{L})(?:(?:у|в)\s+)?(?:наступн\p{L}*|next)\s+(понеділ\p{L}*|вівтор\p{L}*|'
     r"серед[иуа]|четвер(?!т)\p{L}*|п[ʼ’'`]?ятниц\p{L}*|субот(?!ник)\p{L}*|неділ\p{L}*|"
@@ -1077,8 +1086,7 @@ class FastUkrainianVoiceParser {
     }
     final n = int.tryParse(_monthDay.firstMatch(text)?[1] ?? '');
     if (n != null && n >= 1 && n <= 31) {
-      final d = DateTime(today.year, today.month + (n < today.day ? 1 : 0), n);
-      if (d.day == n) return d;
+      return _nextWithDay(n, today);
     }
     final w = _nextWeekday.firstMatch(text);
     if (w == null) return null;
@@ -2019,10 +2027,7 @@ class FastUkrainianVoiceParser {
     } else if (m.namedGroup('dom') != null) {
       final n = int.parse(m.namedGroup('dom')!);
       if (n < 1 || n > 31) return null;
-      var month = today.month;
-      do {
-        day = DateTime(today.year, month++, n);
-      } while (day.day != n || day.isBefore(today));
+      day = _nextWithDay(n, today);
     } else {
       var ahead = (_weekdayOf(m.namedGroup('wd')!) - today.weekday) % 7;
       if (ahead == 0) ahead = 7;
