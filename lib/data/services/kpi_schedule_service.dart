@@ -262,6 +262,11 @@ class KpiScheduleService extends ChangeNotifier {
         TimeoutException('KPI server failed recently, not asked again'),
       );
     }
+    if (ourSite != null) {
+      return _requests[key] = _throughOurSite(uri).whenComplete(() {
+        _requests.remove(key);
+      });
+    }
     final request = _http
         .get(uri, headers: kpiHeaders)
         .timeout(const Duration(seconds: 8))
@@ -284,6 +289,17 @@ class KpiScheduleService extends ChangeNotifier {
     });
   }
 
+  @visibleForTesting
+  static Uri? ourSite = kIsWeb ? Uri.base : null;
+
+  Future<http.Response> _throughOurSite(Uri api) async {
+    final found = await _fromSite(api);
+    _refused = false;
+    _failedAt = found == null ? DateTime.now() : null;
+    return found ??
+        (throw http.ClientException('KPI schedule is not available', api));
+  }
+
   final Map<Uri, Future<String?>> _sitePages = {};
 
   Future<String?> _sitePage(Uri page) =>
@@ -292,9 +308,11 @@ class KpiScheduleService extends ChangeNotifier {
       });
 
   Future<String?> _loadSitePage(Uri page) async {
+    final site = ourSite;
     try {
       final r = await _http
-          .get(page, headers: {...kpiHeaders, 'Accept': 'text/html'})
+          .get(site == null ? page : KpiSitePage.throughOurSite(page, site),
+              headers: {...kpiHeaders, 'Accept': 'text/html'})
           .timeout(const Duration(seconds: 12));
       return r.statusCode == 200 ? utf8.decode(r.bodyBytes) : null;
     } catch (e, st) {

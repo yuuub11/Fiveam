@@ -23,7 +23,6 @@
   <meta name="description" content="Fiveam — план дня, звички, розклад і фокус.">
   <meta name="google-signin-client_id" content="695042461582-cfu8k46k3120er8ag72pdod02h1buhod.apps.googleusercontent.com">
   <link rel="preconnect" href="https://tgcqcsxhrkwzwvfodulr.supabase.co" crossorigin>
-  <link rel="preload" href="flutter_bootstrap.js" as="script">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
@@ -111,6 +110,25 @@
       setTimeout(fail, 60000);
     })();
   </script>
-  <script src="flutter_bootstrap.js" async></script>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      if (!('serviceWorker' in navigator)) return;
+      var firstVisit = !navigator.serviceWorker.controller;
+      navigator.serviceWorker.register('offline_worker.js').then(function () {
+        return navigator.serviceWorker.ready;
+      }).then(function (registration) {
+        if (!firstVisit) return;
+        var files = performance.getEntriesByType('resource');
+        registration.active.postMessage({
+          keep: files.map(function (file) { return file.name; }),
+        });
+      }).catch(function (e) { console.warn('No offline copy:', e); });
+    }, { once: true });
+  </script>
+  <script>
+    {{flutter_js}}
+    {{flutter_build_config}}
+    _flutter.loader.load();
+  </script>
 </body>
 </html>

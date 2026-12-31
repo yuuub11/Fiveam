@@ -9,6 +9,13 @@ class KpiSitePage {
   static Uri examsPage(String groupId) =>
       Uri.https(host, '/sessions', {'groupId': groupId});
 
+  static Uri throughOurSite(Uri page, Uri ourSite) => ourSite.resolveUri(
+    Uri(
+      path: page.path == '/sessions' ? '/kpi/exams' : '/kpi/lessons',
+      queryParameters: page.hasQuery ? page.queryParameters : null,
+    ),
+  );
+
   static final RegExp _dataChunk = RegExp(
     r'self\.__next_f\.push\((\[.*?\])\)</script>',
     dotAll: true,
