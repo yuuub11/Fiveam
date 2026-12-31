@@ -2,7 +2,6 @@ import 'package:daily_tracker_app/core/theme/app_theme.dart';
 import 'package:daily_tracker_app/core/utils/logical_date_helper.dart';
 import 'package:daily_tracker_app/data/services/month_stats.dart';
 import 'package:daily_tracker_app/data/services/tasks_storage_service.dart';
-import 'package:daily_tracker_app/domain/models/planner_entities.dart';
 import 'package:daily_tracker_app/presentation/widgets/df_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
