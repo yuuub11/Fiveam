@@ -68,7 +68,7 @@ class AppDataService {
       }
       final saved = prefs is Map ? prefs[name] : null;
       final raw = saved is Map && saved['t'] == 's' ? saved['v'] : saved;
-      if (raw is! String) continue;
+      if (raw is! String || raw.trim().isEmpty) continue;
       try {
         if (jsonDecode(raw) is! List) return null;
       } on FormatException catch (e) {

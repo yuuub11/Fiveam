@@ -126,6 +126,18 @@ void main() {
       expect(TasksStorageService().allTasks.map((t) => t.id), ['kept']);
     });
 
+    test('an old backup with an empty list still restores', () async {
+      final ok = await AppDataService().restoreFullBackupJson(
+          jsonEncode({
+            'prefs': {
+              'deep_work_total_xp_v1': {'t': 'i', 'v': 5},
+              RecordStore.collections.first: {'t': 's', 'v': ''},
+            },
+          }),
+          restampAndPush: false);
+      expect(ok, isTrue);
+    });
+
     test('a full copy brings every task back', () async {
       await TasksStorageService().saveTasks([task('kept')]);
       final copy = await AppDataService().exportFullBackupJson();

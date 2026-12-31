@@ -66,8 +66,6 @@ import 'data/services/window_tray.dart';
 
 Future<void> _alarmsStarted = Future<void>.value();
 
-
-
 void background(String name, Future<Object?> job) => unawaited(
     job.then<void>((_) {}, onError: (Object e, StackTrace st) {
       ErrorLog.note(name, e, st);
