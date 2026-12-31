@@ -28,12 +28,18 @@ export function kpiPage(url) {
   return GROUP_ID.test(groupId) ? `${page}?groupId=${groupId}` : null;
 }
 
+function fromOurPage(request, origin) {
+  const site = request.headers.get('Sec-Fetch-Site');
+  if (site) return site === 'same-origin';
+  return (request.headers.get('Referer') || '').startsWith(`${origin}/`);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/kpi/')) return env.ASSETS.fetch(request);
     if (request.method !== 'GET') return answer(405, 'GET only');
-    if (request.headers.get('Sec-Fetch-Site') !== 'same-origin') {
+    if (!fromOurPage(request, url.origin)) {
       return answer(403, 'Only for the Fiveam site');
     }
     const page = kpiPage(url);

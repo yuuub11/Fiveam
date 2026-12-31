@@ -53,6 +53,13 @@ test('other sites, direct visits and other methods do not reach KPI', async () =
   assert.deepEqual(asked, []);
 });
 
+test('an old browser without Sec-Fetch-Site is known by the page address', async () => {
+  const asked = kpiAnswers(200, 'page');
+  assert.equal((await ask('/kpi/lessons', { Referer: 'https://app.test/' })).status, 200);
+  assert.equal((await ask('/kpi/lessons', { Referer: 'https://app.test.evil.com/' })).status, 403);
+  assert.equal(asked.length, 1);
+});
+
 test('a refusal or a dead KPI gives an error that is not cached', async () => {
   kpiAnswers(403, 'no');
   const refused = await ask('/kpi/exams?groupId=6342');

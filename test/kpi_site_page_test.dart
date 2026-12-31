@@ -110,6 +110,20 @@ void main() {
     expect(kpi.shownCopy('8101'), isNull);
   });
 
+  test('a first start without a group does not block the group search',
+      () async {
+    KpiScheduleService.ourSite = Uri.parse('https://app.test/');
+    final paths = <String>[];
+    KpiScheduleService.httpForTest = MockClient((r) async {
+      paths.add('${r.url}');
+      return http.Response.bytes(utf8.encode(_lessonsPage('77')), 200);
+    });
+    expect(await kpi.fetchCurrentWeekNumber(forceRefresh: true), 2);
+    final found = await kpi.resolveGroupInput('ТТ-11');
+    expect(found?.groupId, '77');
+    expect(paths.toSet(), {'https://app.test/kpi/lessons'});
+  });
+
   test('the web app keeps the saved copy when its site has no answer',
       () async {
     KpiScheduleService.ourSite = Uri.parse('https://app.test/');
