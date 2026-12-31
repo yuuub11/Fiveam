@@ -1,6 +1,7 @@
 package app.fiveam
 
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import java.util.Calendar
 import java.util.Locale
@@ -104,6 +105,19 @@ object NativeLogic {
         inCall -> true
         !watched -> openForMs < UNWATCHED_PHONE_MS
         else -> foreground == null || foreground in openApps
+    }
+
+    fun savedAlarmKey(id: String): String = "android_alarm_manager/persistent_alarm_$id"
+
+    fun isPastAlarm(saved: String?, cutoffMs: Long): Boolean {
+        if (saved == null) return false
+        return try {
+            val alarm = JSONObject(saved)
+            val start = alarm.optLong("startMillis", -1L)
+            !alarm.optBoolean("repeating", false) && start in 1 until cutoffMs
+        } catch (_: JSONException) {
+            false
+        }
     }
 
     fun withoutDone(day: FiveamWidgets.Day): FiveamWidgets.Day {

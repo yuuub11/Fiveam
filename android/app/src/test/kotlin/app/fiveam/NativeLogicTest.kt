@@ -128,6 +128,18 @@ class NativeLogicTest {
             wall(NativeLogic.nextWidgetRefresh(autumn, false, true, 300)!!))
     }
 
+    @Test
+    fun isPastAlarm_onlyForAFinishedOneTimeAlarm() {
+        fun saved(start: Long, repeating: Boolean) =
+            "{\"startMillis\":$start,\"repeating\":$repeating}"
+        assertEquals("android_alarm_manager/persistent_alarm_42", NativeLogic.savedAlarmKey("42"))
+        assertEquals(true, NativeLogic.isPastAlarm(saved(999L, false), 1000L))
+        assertEquals(false, NativeLogic.isPastAlarm(saved(999L, true), 1000L))
+        assertEquals(false, NativeLogic.isPastAlarm(saved(1000L, false), 1000L))
+        assertEquals(false, NativeLogic.isPastAlarm("{broken", 1000L))
+        assertEquals(false, NativeLogic.isPastAlarm(null, 1000L))
+    }
+
     private fun plan(vararg done: Boolean) = FiveamWidgets.Day(
         "Monday", "7 December",
         done.mapIndexed { i, d -> FiveamWidgets.Item("08:00", "", "item $i", "", "", "", d) },

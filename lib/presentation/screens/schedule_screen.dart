@@ -69,24 +69,17 @@ class ScheduleScreenState extends State<ScheduleScreen>
     'Сб'
   ];
 
-  List<int> _computeWeekDates() {
+  DateTime get _shownMonday {
     final now = LogicalDateHelper.currentCalendarDate();
-    final currentMonday = LogicalDateHelper.mondayOf(now);
+    final monday = LogicalDateHelper.mondayOf(now);
+    return _selectedWeek == 3 || _selectedWeek == _currentKpiWeek
+        ? monday
+        : LogicalDateHelper.addDays(monday, 7);
+  }
 
-    if (_selectedWeek == 3) {
-      return List.generate(
-          6, (i) => LogicalDateHelper.addDays(currentMonday, i).day);
-    }
-
-    DateTime targetMonday;
-    if (_selectedWeek == _currentKpiWeek) {
-      targetMonday = currentMonday;
-    } else {
-      targetMonday = LogicalDateHelper.addDays(currentMonday, 7);
-    }
-
-    return List.generate(
-        6, (i) => LogicalDateHelper.addDays(targetMonday, i).day);
+  List<int> _computeWeekDates() {
+    final monday = _shownMonday;
+    return List.generate(6, (i) => LogicalDateHelper.addDays(monday, i).day);
   }
 
   @override
@@ -280,7 +273,8 @@ class ScheduleScreenState extends State<ScheduleScreen>
       const [<KpiLesson>[], <KpiLesson>[], <KpiLesson>[], <KpiLesson>[], <KpiLesson>[], <KpiLesson>[]];
 
   List<List<KpiLesson>> _getWeekLessons() {
-    final key = (_allLessons, _selectedWeek);
+    final monday = _shownMonday;
+    final key = (_allLessons, _selectedWeek, monday);
     if (key == _weekLessonsKey) return _cachedWeekLessons;
     final buckets = List.generate(6, (_) => <KpiLesson>[]);
     for (final l in _allLessons) {
@@ -289,7 +283,9 @@ class ScheduleScreenState extends State<ScheduleScreen>
           KpiScheduleService.normalizeDayName(l.day).toUpperCase();
       for (var i = 0; i < _canonicalDays.length; i++) {
         if (normalized == _canonicalDays[i].toUpperCase()) {
-          buckets[i].add(l);
+          final day =
+              LogicalDateHelper.formatKey(LogicalDateHelper.addDays(monday, i));
+          if (l.dates.isEmpty || l.dates.contains(day)) buckets[i].add(l);
           break;
         }
       }

@@ -144,6 +144,21 @@ void main() {
     await close(t);
   });
 
+  testWidgets('the week shows a dated class only on its date', (t) async {
+    String pair(String name, String date) =>
+        '{"name":"$name","time":"08:30:00","type":"Лек","dates":["$date"]}';
+    final monday =
+        '[{"day":"Пн","pairs":[${pair('Fizyka', '2026-12-07')},${pair('Mechanika', '2026-12-21')}]}]';
+    answer(200, '{"scheduleFirstWeek":$monday,"scheduleSecondWeek":$monday}');
+    await t.runAsync(() => saveGroup('ІО-61', '6347'));
+    await t.pumpWidget(MaterialApp(
+        home: ScheduleScreen(onOpenSettings: ([_]) {}, onOpenVoice: () {})));
+    await work(t);
+    expect(find.text('Fizyka'), findsOneWidget);
+    expect(find.text('Mechanika'), findsNothing);
+    await close(t);
+  });
+
   test('403 is "no access", a network error is not', () async {
     await kpi.fetchSchedule(groupId: '9005', forceRefresh: true);
     expect(kpi.refusedByKpi, isTrue);

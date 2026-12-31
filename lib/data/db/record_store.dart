@@ -1049,7 +1049,7 @@ class _IdbBackend extends _RowBackend {
   }
 
   @override
-  Future<List<String>?> readRowStrings(String collection) async {
+  Future<List<String>?> readRowStrings(String collection) => _serial(() async {
     await ensureMigrated();
     final rawRows = await driver.readRows(collection);
     if (rawRows.isEmpty) {
@@ -1061,7 +1061,7 @@ class _IdbBackend extends _RowBackend {
       for (final r in rawRows) r.rid: (r.pos, _RowSig.of(r.data)),
     };
     return [for (final r in rawRows) r.data];
-  }
+  });
 
   @override
   Future<String?> readJson(String collection) async {

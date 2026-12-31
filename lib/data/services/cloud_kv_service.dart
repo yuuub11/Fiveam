@@ -403,6 +403,7 @@ class CloudKvService {
     if (!await enabled) return;
     final p = await SharedPreferences.getInstance();
     final value = _collectSettings(p);
+    await _touch(p, settingsKey);
     if (await _upsert(settingsKey, value)) {
       _syncedSettings = _sig(value);
       await p.setString(_baseSettingsKey, jsonEncode(value));
