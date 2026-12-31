@@ -86,7 +86,16 @@ class CloudKvService {
   bool _listening = false;
   Timer? _debounce;
 
+  SupabaseClient? _testClient;
+
+  @visibleForTesting
+  void useClientForTest(SupabaseClient? client, String user) {
+    _testClient = client;
+    _user = user;
+  }
+
   SupabaseClient? get _client {
+    if (_testClient != null) return _testClient;
     if (UpdateService().syncBlocked.value) return null;
     try {
       return Supabase.instance.client;
@@ -402,8 +411,9 @@ class CloudKvService {
   Future<void> _pushSettings() async {
     if (!await enabled) return;
     final p = await SharedPreferences.getInstance();
-    final value = _collectSettings(p);
+    if (_client == null || _user.isEmpty) return;
     await _touch(p, settingsKey);
+    final value = _collectSettings(p);
     if (await _upsert(settingsKey, value)) {
       _syncedSettings = _sig(value);
       await p.setString(_baseSettingsKey, jsonEncode(value));

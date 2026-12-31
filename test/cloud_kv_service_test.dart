@@ -1,3 +1,6 @@
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:daily_tracker_app/data/services/cloud_kv_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -31,11 +34,40 @@ void main() {
     expect(merged['xp'], 120);
   });
 
-  test('settings that did not reach the cloud wait for the next try', () async {
-    SharedPreferences.setMockInitialValues({});
-    await CloudKvService().pushSettings();
-    final p = await SharedPreferences.getInstance();
-    expect(p.getBool('cloud_kv_dirty_v1_settings'), isTrue);
+  group('settings that did not reach the cloud', () {
+    const waits = 'cloud_kv_dirty_v1_settings';
+    final kv = CloudKvService();
+    var status = 500;
+
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+    tearDown(() => kv.useClientForTest(null, ''));
+
+    void signIn() => kv.useClientForTest(
+        SupabaseClient('http://127.0.0.1:1', 'anon',
+            authOptions: const AuthClientOptions(autoRefreshToken: false),
+            httpClient: MockClient((r) async => http.Response(
+                status == 200 ? '{"updated_at":"2026-12-31T10:00:00Z"}' : '{}',
+                status,
+                request: r,
+                headers: {'content-type': 'application/json'}))),
+        'user-A');
+
+    test('wait for the next try, then the mark goes away', () async {
+      signIn();
+      final p = await SharedPreferences.getInstance();
+      status = 500;
+      await kv.pushSettings();
+      expect(p.getBool(waits), isTrue);
+      status = 200;
+      await kv.pushSettings();
+      expect(p.getBool(waits) ?? false, isFalse);
+    });
+
+    test('without an account they do not wait', () async {
+      await kv.pushSettings();
+      final p = await SharedPreferences.getInstance();
+      expect(p.containsKey(waits), isFalse);
+    });
   });
 
   test('secrets are never in the synced settings', () {
