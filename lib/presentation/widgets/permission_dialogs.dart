@@ -10,7 +10,7 @@ Future<bool> _confirm(BuildContext context, String title, List<String> lines,
     context: context,
     barrierDismissible: true,
     barrierColor: AppTheme.scrim,
-    animationStyle: AppTheme.dialogAnimation,
+    animationStyle: AppMotion.styleOf(context, AppTheme.dialogAnimation),
     builder: (ctx) => DfDialog(
       title: title,
       actions: [

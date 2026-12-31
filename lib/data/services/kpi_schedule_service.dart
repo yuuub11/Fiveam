@@ -746,9 +746,9 @@ class KpiScheduleService extends ChangeNotifier {
   }
 
   static bool _isScheduleBody(dynamic decoded) =>
-      decoded is List ||
-      (decoded is Map &&
-          (decoded['data'] is Map || decoded.values.any((v) => v is List)));
+      decoded is Map &&
+      (decoded['scheduleFirstWeek'] is List ||
+          decoded['scheduleSecondWeek'] is List);
 
   static const _retryFailedFetchAfter = Duration(minutes: 10);
 

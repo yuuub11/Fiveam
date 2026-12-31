@@ -9,7 +9,7 @@ Future<bool> confirmUsageAccess(BuildContext context) async {
     context: context,
     barrierDismissible: true,
     barrierColor: AppTheme.scrim,
-    animationStyle: AppTheme.dialogAnimation,
+    animationStyle: AppMotion.styleOf(context, AppTheme.dialogAnimation),
     builder: (ctx) => DfDialog(
       title: tr('Доступ до статистики використання',
           'Usage access'),

@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
+import '../../core/platform/blob_url.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/logical_date_helper.dart';
@@ -184,7 +185,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     final running = _recorderOn;
     unawaited(() async {
       try {
-        if (running) await recorder?.stop();
+        if (running) revokeBlobUrl(await recorder?.stop());
       } catch (e, st) {
         ErrorLog.note('VOICE STOP', e, st);
       }
@@ -331,7 +332,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
       );
       if (!mounted) {
         try {
-          await _audioRecorder?.stop();
+          revokeBlobUrl(await _audioRecorder?.stop());
         } catch (e, st) {
           ErrorLog.note('VOICE STOP', e, st);
         }
@@ -414,10 +415,14 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
 
       if (kIsWeb) {
         if (path != null && path.isNotEmpty) {
-          final res = await http
-              .get(Uri.parse(path))
-              .timeout(const Duration(seconds: 10));
-          audioBytes = res.bodyBytes;
+          try {
+            final res = await http
+                .get(Uri.parse(path))
+                .timeout(const Duration(seconds: 10));
+            audioBytes = res.bodyBytes;
+          } finally {
+            revokeBlobUrl(path);
+          }
         }
       } else {
         if (path != null && path.isNotEmpty) {
@@ -701,7 +706,7 @@ class _VoiceCommandSheetState extends State<VoiceCommandSheet> {
     final controller = TextEditingController(text: '${item.durationMinutes}');
     final picked = await showAppDialog<int>(
       barrierColor: AppTheme.scrim,
-      animationStyle: AppTheme.dialogAnimation,
+      animationStyle: AppMotion.styleOf(context, AppTheme.dialogAnimation),
       context: context,
       builder: (ctx) => DfDialog(
         title: tr('Власна тривалість (хв)', 'Custom Duration (min)'),

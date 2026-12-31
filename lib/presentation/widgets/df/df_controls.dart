@@ -242,6 +242,9 @@ class DfButton extends StatelessWidget {
         opacity: enabled ? 1 : 0.6,
         child: AnimatedContainer(
           duration: AppMotion.of(context, AppMotion.fast),
+          margin: small && DfPressable.touch
+              ? const EdgeInsets.symmetric(vertical: 6)
+              : null,
           height: small ? 36 : 52,
           width: expand ? double.infinity : null,
           padding: EdgeInsets.symmetric(horizontal: small ? 12 : 18),

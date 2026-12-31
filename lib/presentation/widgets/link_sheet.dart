@@ -51,6 +51,29 @@ Future<void> showLinkSheet(
           );
         }
 
+        Future<void> remove() async {
+          if (saving) return;
+          setSheet(() => saving = true);
+          var deleted = false;
+          try {
+            deleted = await onDelete!();
+          } catch (e) {
+            ErrorLog.note('CLASS DELETE', e);
+            if (ctx.mounted) {
+              AppToast.showError(
+                ctx,
+                tr('Не вдалося видалити пару', 'Could not delete the class'),
+              );
+            }
+          }
+          if (!ctx.mounted) return;
+          if (deleted) {
+            Navigator.pop(ctx);
+          } else {
+            setSheet(() => saving = false);
+          }
+        }
+
         return DfSheetBody(
           title: title,
           showClose: true,
@@ -60,9 +83,7 @@ Future<void> showLinkSheet(
                 svg: StudyOsSvgIcons.trashSvg,
                 color: AppTheme.danger,
                 tooltip: tr('Видалити пару', 'Delete class'),
-                onTap: () async {
-                  if (await onDelete() && ctx.mounted) Navigator.pop(ctx);
-                },
+                onTap: saving ? null : remove,
               ),
           children: [
             ?info,

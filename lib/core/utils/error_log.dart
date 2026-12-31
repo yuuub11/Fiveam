@@ -8,7 +8,7 @@ class ErrorLog {
   ErrorLog._();
 
   static const String storageKey = 'error_log_v1';
-  static const String _backgroundKey = '${storageKey}_background';
+  static const String backgroundKey = '${storageKey}_background';
   static String _key = storageKey;
   static const int maxEntries = 20;
 
@@ -20,7 +20,7 @@ class ErrorLog {
   static Future<void>? _loading;
 
   static Future<void> loadInBackground() {
-    _key = _backgroundKey;
+    _key = backgroundKey;
     return load();
   }
 
@@ -35,13 +35,12 @@ class ErrorLog {
       final p = await SharedPreferences.getInstance();
       final stored = [
         ?p.getString(_key),
-        if (_key != _backgroundKey) ?p.getString(_backgroundKey),
+        if (_key != backgroundKey) ?p.getString(backgroundKey),
       ];
-      final fromBackground = _key != _backgroundKey &&
-          p.containsKey(_backgroundKey);
+      final fromBackground = _key != backgroundKey &&
+          p.containsKey(backgroundKey);
       for (final raw in stored.reversed) {
-        final list = jsonDecode(raw);
-        if (list is! List) continue;
+        final list = _decodeList(raw);
         final seen = {for (final e in _entries) _what(e)};
         for (final e in list.whereType<String>()) {
           if (_entries.length >= maxEntries) break;
@@ -50,10 +49,20 @@ class ErrorLog {
       }
       if (fromBackground) {
         await p.setString(_key, jsonEncode(_entries));
-        await p.remove(_backgroundKey);
+        await p.remove(backgroundKey);
       }
     } catch (e) {
       _printOnly(e);
+    }
+  }
+
+  static List _decodeList(String raw) {
+    try {
+      final list = jsonDecode(raw);
+      return list is List ? list : const [];
+    } on FormatException catch (e) {
+      _printOnly(e);
+      return const [];
     }
   }
 
@@ -165,7 +174,7 @@ class ErrorLog {
     try {
       final p = await SharedPreferences.getInstance();
       await p.remove(_key);
-      await p.remove(_backgroundKey);
+      await p.remove(backgroundKey);
     } catch (e) {
       _printOnly(e);
     }

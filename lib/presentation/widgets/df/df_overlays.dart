@@ -245,7 +245,7 @@ Future<T?> showDfSheet<T>(BuildContext context,
       barrierDismissible: true,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       barrierColor: AppTheme.scrim,
-      transitionDuration: AppMotion.base,
+      transitionDuration: AppMotion.of(context, AppMotion.base),
       pageBuilder: (_, _, _) => Center(
         child: Material(type: MaterialType.transparency, child: content),
       ),
@@ -260,9 +260,10 @@ Future<T?> showDfSheet<T>(BuildContext context,
       },
     );
   }
+  final motion = AppMotion.styleOf(context, AppTheme.sheetAnimation);
   final controller = BottomSheet.createAnimationController(
     const _NoSkipVsync(),
-    sheetAnimationStyle: AppTheme.sheetAnimation,
+    sheetAnimationStyle: motion,
   );
   final sheet = _SheetMotion(controller: controller, child: content);
   return showModalBottomSheet<T>(
@@ -270,7 +271,7 @@ Future<T?> showDfSheet<T>(BuildContext context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     barrierColor: AppTheme.scrim,
-    sheetAnimationStyle: AppTheme.sheetAnimation,
+    sheetAnimationStyle: motion,
     transitionAnimationController: controller,
     builder: (_) => sheet,
   );
@@ -483,7 +484,8 @@ Future<T?> showAppSheet<T>({
       backgroundColor: backgroundColor,
       shape: shape,
       barrierColor: barrierColor ?? AppTheme.scrim,
-      sheetAnimationStyle: sheetAnimationStyle ?? AppTheme.sheetAnimation,
+      sheetAnimationStyle: sheetAnimationStyle ??
+          AppMotion.styleOf(context, AppTheme.sheetAnimation),
       showDragHandle: showDragHandle,
     );
   }
@@ -640,7 +642,7 @@ class _DfToastViewState extends State<_DfToastView>
     vsync: this,
     duration: const Duration(milliseconds: 320),
     reverseDuration: const Duration(milliseconds: 200),
-  )..forward();
+  );
   bool _gone = false;
   Timer? _timer;
 
@@ -650,11 +652,18 @@ class _DfToastViewState extends State<_DfToastView>
     _timer = Timer(widget.duration, () => dismiss());
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_c.status != AnimationStatus.dismissed || _gone) return;
+    AppMotion.reduced(context) ? _c.value = 1 : _c.forward();
+  }
+
   void dismiss({bool immediate = false}) {
     if (_gone || !mounted) return;
     _gone = true;
     _timer?.cancel();
-    if (immediate) {
+    if (immediate || AppMotion.reduced(context)) {
       widget.onGone();
       return;
     }

@@ -28,7 +28,7 @@ class AppConfirmDialog extends StatelessWidget {
       context: context,
       barrierDismissible: true,
       barrierColor: AppTheme.scrim,
-      animationStyle: AppTheme.dialogAnimation,
+      animationStyle: AppMotion.styleOf(context, AppTheme.dialogAnimation),
       builder: (ctx) => AppConfirmDialog(
         title: title ??
             tr('Ви точно хочете видалити?', 'Are you sure you want to delete?'),

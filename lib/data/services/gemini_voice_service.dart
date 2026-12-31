@@ -336,9 +336,10 @@ class GeminiVoiceService {
         final decoded = jsonDecode(_extractJsonPayload(raw));
         if (decoded is Map<String, dynamic>) {
           final transcript = cleanTranscript(
-            (decoded['transcript'] as String?) ?? '',
+            decoded['transcript'] is String ? decoded['transcript'] : '',
           );
-          final rawItems = (decoded['items'] as List?) ?? const [];
+          final rawItems =
+              decoded['items'] is List ? decoded['items'] as List : const [];
           final parsedItems = rawItems
               .whereType<Map<String, dynamic>>()
               .take(GeminiParsedItem.maxItems)
@@ -427,7 +428,8 @@ class GeminiVoiceService {
         ).timeout(const Duration(seconds: 20));
         if (response.statusCode >= 200 && response.statusCode < 300) {
           final decoded = jsonDecode(utf8.decode(response.bodyBytes));
-          return (decoded['text'] as String?)?.trim() ?? '';
+          final said = decoded is Map ? decoded['text'] : null;
+          return said is String ? said.trim() : '';
         }
         lastError = Exception(
           '$_serviceName speech HTTP ${response.statusCode} ($modelName): ${response.body}',
@@ -549,18 +551,21 @@ class GeminiVoiceService {
   static String geminiResponseText(Map<String, dynamic> body) {
     final candidates = body['candidates'];
     if (candidates is! List || candidates.isEmpty) {
-      final reason = (body['promptFeedback'] as Map?)?['blockReason'];
+      final feedback = body['promptFeedback'];
+      final reason = feedback is Map ? feedback['blockReason'] : null;
       if (reason != null) throw Exception('Gemini blocked the prompt: $reason');
       return '';
     }
-    final first = candidates.first as Map?;
-    final finish = first?['finishReason'];
+    final first = candidates.first;
+    if (first is! Map) return '';
+    final finish = first['finishReason'];
     if (finish != null &&
         finish != 'STOP' &&
         finish != 'FINISH_REASON_UNSPECIFIED') {
       throw Exception('Gemini stopped early: $finish');
     }
-    final parts = (first?['content'] as Map?)?['parts'];
+    final content = first['content'];
+    final parts = content is Map ? content['parts'] : null;
     if (parts is! List) return '';
     return parts
         .whereType<Map>()
@@ -621,7 +626,8 @@ class GeminiVoiceService {
     if (response.statusCode != 200) {
       throw Exception('Gemini API ${response.statusCode} ($modelName): $text');
     }
-    return geminiResponseText(jsonDecode(text) as Map<String, dynamic>);
+    final decoded = jsonDecode(text);
+    return decoded is Map<String, dynamic> ? geminiResponseText(decoded) : '';
   }
 
   Future<String> _generateWithFallback(
@@ -739,29 +745,24 @@ class GeminiVoiceService {
                   : const Duration(seconds: 15)));
 
           if (response.statusCode >= 200 && response.statusCode < 300) {
-            final decoded =
-                jsonDecode(utf8.decode(response.bodyBytes))
-                    as Map<String, dynamic>;
-            final choices = decoded['choices'] as List?;
-            if (choices != null &&
-                choices.isNotEmpty &&
-                choices.first['finish_reason'] == 'length') {
+            final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+            final choices = decoded is Map ? decoded['choices'] : null;
+            final first =
+                choices is List && choices.isNotEmpty ? choices.first : null;
+            final choice = first is Map ? first : const {};
+            final message =
+                choice['message'] is Map ? choice['message'] as Map : const {};
+            if (choice['finish_reason'] == 'length') {
               lastError = Exception('$_serviceName answer cut off ($modelName)');
               break;
             }
-            if (choices != null && choices.isNotEmpty) {
-              final content = choices.first['message']?['content'] as String?;
-              if (content != null && content.trim().isNotEmpty) {
-                _workingChatModel[AiConsent.kindOf(apiKey)] =
-                    (modelName, DateTime.now());
-                return content.trim();
-              }
+            final content = message['content'];
+            if (content is String && content.trim().isNotEmpty) {
+              _workingChatModel[AiConsent.kindOf(apiKey)] =
+                  (modelName, DateTime.now());
+              return content.trim();
             }
-            Object? refusal;
-            if (choices != null && choices.isNotEmpty) {
-              final message = choices.first['message'];
-              if (message is Map) refusal = message['refusal'];
-            }
+            final refusal = message['refusal'];
             lastError = Exception(refusal is String && refusal.isNotEmpty
                 ? '$_serviceName refused ($modelName): $refusal'
                 : '$_serviceName gave an empty answer ($modelName)');

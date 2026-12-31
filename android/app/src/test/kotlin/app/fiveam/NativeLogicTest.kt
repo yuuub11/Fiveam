@@ -2,6 +2,7 @@ package app.fiveam
 
 import org.json.JSONArray
 import org.json.JSONException
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -56,6 +57,33 @@ class NativeLogicTest {
     @Test(expected = JSONException::class)
     fun clearPendingDone_brokenJsonThrows() {
         NativeLogic.clearPendingDone("{not a list", 1)
+    }
+
+    private val plan =
+        """{"2026-12-31":{"items":[{"id":"s1","done":""},{"id":"s2","done":""}]}}"""
+
+    private fun doneMarks(json: String): List<String> {
+        val items = JSONObject(json).getJSONObject("2026-12-31").getJSONArray("items")
+        return (0 until items.length()).map { items.getJSONObject(it).getString("done") }
+    }
+
+    @Test
+    fun applyPendingDone_keepsTheTapOverAnOlderPlan() {
+        val tap = NativeLogic.appendPendingDone(null, "s2", "2026-12-31", true)
+        assertEquals(listOf("", "1"), doneMarks(NativeLogic.applyPendingDone(plan, tap)))
+    }
+
+    @Test
+    fun applyPendingDone_ignoresUnknownItemsAndDays() {
+        val other = NativeLogic.appendPendingDone(null, "s9", "2026-12-31", true)
+        val both = NativeLogic.appendPendingDone(other, "s1", "2026-01-01", true)
+        assertEquals(listOf("", ""), doneMarks(NativeLogic.applyPendingDone(plan, both)))
+    }
+
+    @Test
+    fun applyPendingDone_withoutAQueueOrWithABrokenOneKeepsThePlan() {
+        assertEquals(plan, NativeLogic.applyPendingDone(plan, null))
+        assertEquals(plan, NativeLogic.applyPendingDone(plan, "{broken"))
     }
 
     @Test

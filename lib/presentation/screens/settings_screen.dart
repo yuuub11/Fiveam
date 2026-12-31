@@ -186,10 +186,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void _onSettingsChanged() {
     if (mounted) {
       final latest = _settingsService.cachedSettings;
+      final groupChanged = latest.groupCode != _settings.groupCode;
       setState(() {
         _settings = latest;
-        if (!_isResolvingGroup &&
-            _groupInputController.text != latest.groupCode) {
+        if (!_isResolvingGroup && groupChanged) {
           _groupInputController.text = latest.groupCode;
         }
       });

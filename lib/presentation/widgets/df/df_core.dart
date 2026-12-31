@@ -387,7 +387,7 @@ class DfShakeState extends State<DfShake> with SingleTickerProviderStateMixin {
   bool get hintShown => _hint;
 
   void shake() {
-    _c.forward(from: 0);
+    if (!AppMotion.reduced(context)) _c.forward(from: 0);
     if (!_hint && mounted) setState(() => _hint = true);
   }
 

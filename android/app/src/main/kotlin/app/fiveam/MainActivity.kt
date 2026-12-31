@@ -186,13 +186,18 @@ class MainActivity : FlutterActivity() {
                 }
                 "updateWidgetData" -> {
                     try {
-                        val e = FiveamWidgets.prefs(this).edit()
+                        val saved = FiveamWidgets.prefs(this)
+                        val e = saved.edit()
                         for (k in listOf("kpiJson", "planJson", "kpiEmpty", "planEmpty",
                                 "stale", "kpiTitle", "planTitle",
                                 "kpiLecture", "kpiLab", "kpiPractice",
                                 "widgetOpenLink", "widgetMarkDone", "planAllDone",
                                 "widgetNoApp")) {
                             call.argument<String>(k)?.let { e.putString(k, it) }
+                        }
+                        call.argument<String>("planJson")?.let {
+                            e.putString("planJson", NativeLogic.applyPendingDone(
+                                it, saved.getString("pendingDone", null)))
                         }
                         call.argument<Int>("dayStartMinutes")?.let { e.putInt("dayStartMinutes", it) }
                         e.apply()

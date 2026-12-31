@@ -256,7 +256,7 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
   Future<void> _resetLevelAndXp() async {
     final confirmed = await showAppDialog<bool>(
       barrierColor: AppTheme.scrim,
-      animationStyle: AppTheme.dialogAnimation,
+      animationStyle: AppMotion.styleOf(context, AppTheme.dialogAnimation),
       context: context,
       builder: (ctx) => DfDialog(
         title: tr('Скинути рівень Deep Work?', 'Reset Deep Work Level?'),
@@ -338,7 +338,7 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
     if (!mounted) return true;
     final ask = await showAppDialog<bool>(
       barrierColor: AppTheme.scrim,
-      animationStyle: AppTheme.dialogAnimation,
+      animationStyle: AppMotion.styleOf(context, AppTheme.dialogAnimation),
       context: context,
       builder: (ctx) => DfDialog(
         title: tr('Обмеження батареї', 'Battery limits'),
@@ -387,7 +387,7 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
         if (!mounted) return;
         final ask = await showAppDialog<bool>(
           barrierColor: AppTheme.scrim,
-          animationStyle: AppTheme.dialogAnimation,
+          animationStyle: AppMotion.styleOf(context, AppTheme.dialogAnimation),
           context: context,
           builder: (ctx) => DfDialog(
             title: tr(
@@ -546,7 +546,7 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
         showAppDialog(
           barrierColor: AppTheme.scrim,
           context: context,
-          animationStyle: AppTheme.dialogAnimation,
+          animationStyle: AppMotion.styleOf(context, AppTheme.dialogAnimation),
           builder: (ctx) => DfDialog(
             title: !saved
                 ? tr(
@@ -654,7 +654,7 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
       barrierColor: AppTheme.scrim,
       context: context,
       barrierDismissible: false,
-      animationStyle: AppTheme.dialogAnimation,
+      animationStyle: AppMotion.styleOf(context, AppTheme.dialogAnimation),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
           _exitDialogCtx = ctx;

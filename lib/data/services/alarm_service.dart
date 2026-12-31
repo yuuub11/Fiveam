@@ -71,6 +71,35 @@ Future<bool> fiveamQuietNow([DateTime? at, SharedPreferences? prefs]) async {
   }
 }
 
+const maxPlannedAlarms = 450;
+
+@visibleForTesting
+({bool kept, int? evicted}) reserveAlarmPlace(
+    SharedPreferences prefs, int alarmId, int atMs) {
+  var planned = 0;
+  int? furthest;
+  var furthestAt = 0;
+  for (final key in prefs.getKeys()) {
+    if (!key.startsWith('alarm_at_')) continue;
+    final id = int.tryParse(key.substring('alarm_at_'.length));
+    final at = prefs.getInt(key);
+    if (id == null || at == null) continue;
+    planned++;
+    if (furthest == null || at > furthestAt) {
+      furthest = id;
+      furthestAt = at;
+    }
+  }
+  if (planned < maxPlannedAlarms || furthest == null) {
+    unawaited(prefs.setInt('alarm_at_$alarmId', atMs));
+    return (kept: true, evicted: null);
+  }
+  if (atMs >= furthestAt) return (kept: false, evicted: null);
+  unawaited(prefs.remove('alarm_at_$furthest'));
+  unawaited(prefs.setInt('alarm_at_$alarmId', atMs));
+  return (kept: true, evicted: furthest);
+}
+
 String alarmWallKey(Object id) => 'alarm_wall_$id';
 
 String _wall(DateTime at) => at.toLocal().toIso8601String();
@@ -635,23 +664,10 @@ class AlarmService {
       }
 
       if (existingAt == null) {
-        final alarmEntries = <MapEntry<int, int>>[];
-        for (final key in prefs.getKeys()) {
-          if (!key.startsWith('alarm_at_')) continue;
-          final id = int.tryParse(key.substring('alarm_at_'.length));
-          final at = prefs.getInt(key);
-          if (id != null && at != null) {
-            alarmEntries.add(MapEntry(id, at));
-          }
-        }
-        if (alarmEntries.length >= 450) {
-          alarmEntries.sort((a, b) => a.value.compareTo(b.value));
-          final furthest = alarmEntries.last;
-          if (targetMs >= furthest.value) {
-            return;
-          }
-          await cancelAlarm(furthest.key);
-        }
+        final place = reserveAlarmPlace(prefs, alarmId, targetMs);
+        if (!place.kept) return;
+        final evicted = place.evicted;
+        if (evicted != null) await cancelAlarm(evicted);
       }
 
       await prefs.setString('alarm_title_$alarmId', title);
@@ -847,6 +863,18 @@ class AlarmService {
     );
   }
 
+  Future<void> cancelIfPlanned(int alarmId) async {
+    if (kIsWeb) return;
+    final prefs = await SharedPreferences.getInstance();
+    if (!_idLocks.containsKey(alarmId) &&
+        !_activeTimers.containsKey(alarmId) &&
+        !_plannedThisRun.contains(alarmId) &&
+        !_alarmKeys(alarmId).any(prefs.containsKey)) {
+      return;
+    }
+    await cancelAlarm(alarmId);
+  }
+
   Future<void> cancelAlarm(int alarmId) async {
     if (kIsWeb) return;
     await _serial(alarmId, () => _cancelAlarmUnlocked(alarmId));
@@ -913,8 +941,10 @@ class AlarmService {
     );
   }
 
-  Future<void> cancelHabitReminder(int habitId) async {
-    await cancelAlarm(habitAlarmId(habitId));
+  Future<void> cancelHabitReminder(int habitId,
+      {bool onlyIfPlanned = false}) {
+    final id = habitAlarmId(habitId);
+    return onlyIfPlanned ? cancelIfPlanned(id) : cancelAlarm(id);
   }
 
   static const int _monthlyGoalAlarmId = 890001;
