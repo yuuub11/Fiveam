@@ -335,6 +335,18 @@ DateTime nextHabitReminder(DateTime base, DateTime now, int clockMinutes,
   return next;
 }
 
+DateTime firstHabitReminder(DateTime now, int clockMinutes,
+    {List<int> days = const [], DateTime? from}) {
+  final since = from != null && from.isAfter(now) ? from : now;
+  final first = DateTime(since.year, since.month, since.day,
+      clockMinutes ~/ 60, clockMinutes % 60);
+  final fits = !first.isBefore(since) &&
+      (days.isEmpty || days.contains(first.weekday));
+  return fits
+      ? first
+      : nextHabitReminder(first, since, clockMinutes, days: days);
+}
+
 class AlarmService {
   static final AlarmService _instance = AlarmService._internal();
   factory AlarmService() => _instance;
@@ -921,15 +933,11 @@ class AlarmService {
     required int hour,
     required int minute,
     List<int> days = const [],
+    DateTime? from,
   }) async {
-    final now = DateTime.now();
     final on = reminderWeekdays(days, hour, minute);
-    var scheduled = DateTime(now.year, now.month, now.day, hour, minute);
-    if (scheduled.isBefore(now) ||
-        (on.isNotEmpty && !on.contains(scheduled.weekday))) {
-      scheduled =
-          nextHabitReminder(scheduled, now, hour * 60 + minute, days: on);
-    }
+    final scheduled = firstHabitReminder(
+        DateTime.now(), hour * 60 + minute, days: on, from: from);
     final alarmId = habitAlarmId(habitId);
     await scheduleAlarm(
       alarmId: alarmId,

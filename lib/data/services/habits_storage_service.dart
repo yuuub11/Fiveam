@@ -43,14 +43,17 @@ class HabitsStorageService extends ChangeNotifier {
   List<StoredHabit> get activeHabits =>
       List.unmodifiable(_habitsCache.where((h) => !h.isArchived));
 
-  List<StoredHabit> get startedHabits {
-    final today = LogicalDateHelper.currentLogicalDate();
-    return List.unmodifiable(
-      activeHabits.where(
-        (h) => !LogicalDateHelper.getLogicalDate(h.createdAt).isAfter(today),
-      ),
-    );
-  }
+  static bool _startsLater(StoredHabit h) =>
+      LogicalDateHelper.getLogicalDate(h.createdAt)
+          .isAfter(LogicalDateHelper.currentLogicalDate());
+
+  List<StoredHabit> get startedHabits =>
+      List.unmodifiable(activeHabits.where((h) => !_startsLater(h)));
+
+  List<StoredHabit> get upcomingHabits => List.unmodifiable(
+        activeHabits.where(_startsLater).toList()
+          ..sort((a, b) => a.createdAt.compareTo(b.createdAt)),
+      );
 
   List<StoredHabit> get archivedHabits =>
       List.unmodifiable(_habitsCache.where((h) => h.isArchived));
@@ -681,6 +684,7 @@ class HabitsStorageService extends ChangeNotifier {
             hour: hour.clamp(0, 23),
             minute: minute.clamp(0, 59),
             days: h.plannedDays,
+            from: h.createdAt,
           )
           .catchError((Object e) => ErrorLog.note('HABIT REMINDER RESYNC', e)),
     );
