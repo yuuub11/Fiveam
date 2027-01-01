@@ -184,6 +184,7 @@ void main() {
   test('the words of the user stay with the old parser', () {
     for (final (text, type, title) in [
       ('дедлайн проєкту 30 листопада', 'task', 'Дедлайн проєкту'),
+      ('тест з 15:00 до 16:30', 'scheduled_event', 'Тест'),
       ('друзі кличуть у суботу о 17 на барбекю', 'scheduled_event', 'Друзі кличуть на барбекю'),
       ('доброго ранку запиши на завтра о 14 зустріч з Мартою', 'scheduled_event', 'Зустріч з Мартою'),
     ]) {
