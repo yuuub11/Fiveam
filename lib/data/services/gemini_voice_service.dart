@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../../core/localization/app_strings.dart';
@@ -98,11 +99,18 @@ class GeminiVoiceService {
   static final _tryAgainIn =
       RegExp(r'try again in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)(ms|s))?');
 
+  static void clearLimits() => _limitedUntil.clear();
+
+  static String _keyHash(String key) =>
+      sha256.convert(utf8.encode(key)).toString().substring(0, 16);
+
   void _noteLimit(String model, Object error, {String? retryAfter}) {
     final text = error.toString();
     if (!text.contains(' 429 ')) return;
     final wait = retryWait(text, retryAfter: retryAfter);
-    if (wait != null) _limitedUntil[(apiKey, model)] = DateTime.now().add(wait);
+    if (wait != null) {
+      _limitedUntil[(_keyHash(apiKey), model)] = DateTime.now().add(wait);
+    }
   }
 
   @visibleForTesting
@@ -124,9 +132,10 @@ class GeminiVoiceService {
 
   List<String> _withinLimit(List<String> models) {
     final now = DateTime.now();
+    final hash = _keyHash(apiKey);
     final free = [
       for (final m in models)
-        if (_limitedUntil[(apiKey, m)]?.isBefore(now) ?? true) m,
+        if (_limitedUntil[(hash, m)]?.isBefore(now) ?? true) m,
     ];
     return free.isEmpty ? models : free;
   }
@@ -369,7 +378,7 @@ class GeminiVoiceService {
       }
     } catch (e) {
       if (_stopsAllModels(e)) rethrow;
-      if (kDebugMode) ErrorLog.note('GEMINI SINGLE-SHOT AUDIO FALLBACK', e);
+      ErrorLog.note('GEMINI SINGLE-SHOT AUDIO FALLBACK', e);
     }
 
     final transcript = cleanTranscript(
@@ -938,9 +947,7 @@ ${VoiceRules.promptRules(now: now)}''';
 
       return enforceRoutingGuard(parsed, transcript, targetUiLang: uiLang);
     } catch (e) {
-      if (kDebugMode) {
-        ErrorLog.note('AI PARSE, FALLING BACK TO OFFLINE PARSER', e);
-      }
+      ErrorLog.note('AI PARSE, FALLING BACK TO OFFLINE PARSER', e);
       lastAiError = e;
       return parseOfflineUkrainian(transcript, targetUiLang: uiLang);
     }

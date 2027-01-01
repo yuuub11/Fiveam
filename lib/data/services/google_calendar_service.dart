@@ -182,8 +182,10 @@ class GoogleCalendarService {
 
     final resolvedEmail = targetEmail?.trim() ?? '';
     if (resolvedEmail.isEmpty || !resolvedEmail.contains('@')) {
-      debugPrint(
-          '[CONNECT GOOGLE CALENDAR] Rejected invalid email: "$resolvedEmail"');
+      if (kDebugMode) {
+        debugPrint(
+            '[CONNECT GOOGLE CALENDAR] Rejected invalid email (len=${resolvedEmail.length})');
+      }
       return false;
     }
 

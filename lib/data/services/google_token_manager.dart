@@ -218,15 +218,23 @@ class GoogleTokenManager {
         } else if (refreshRes.statusCode == 400 &&
             refreshRes.body.contains('invalid_grant')) {
           _log('[GOOGLE TOKEN REFRESH] invalid_grant — clearing dead refresh token');
-          final cur = SettingsService().cachedSettings;
-          if (cur.googleCalendarRefreshToken == refreshToken &&
-              (email == null || email == cur.googleCalendarEmail)) {
-            await SettingsService().saveSettings(cur.copyWith(
-              googleCalendarAccessToken: '',
-              googleCalendarRefreshToken: '',
-            ));
-          }
+          ErrorLog.note('GOOGLE TOKEN invalid_grant', StateError('invalid_grant'));
+          await SettingsService().updateSettings((cur) {
+            if (cur.googleCalendarRefreshToken == refreshToken &&
+                (email == null || email == cur.googleCalendarEmail)) {
+              return cur.copyWith(
+                googleCalendarAccessToken: '',
+                googleCalendarRefreshToken: '',
+              );
+            }
+            return cur;
+          });
           return null;
+        } else {
+          ErrorLog.note(
+            'GOOGLE TOKEN HTTP ${refreshRes.statusCode}',
+            StateError('http'),
+          );
         }
       } catch (e) {
         if (isNetworkError(e)) networkFailed = true;
@@ -252,18 +260,20 @@ class GoogleTokenManager {
   }
 
   Future<bool> _saveToken(String token, String? forEmail) async {
-    final now = SettingsService().cachedSettings;
-    if (!now.googleCalendarConnected &&
-        (now.googleCalendarEmail ?? '').isEmpty) {
-      return false;
-    }
-    String norm(String? e) => (e ?? '').trim().toLowerCase();
-    if (norm(forEmail).isNotEmpty &&
-        norm(forEmail) != norm(now.googleCalendarEmail)) {
-      return false;
-    }
-    await SettingsService()
-        .saveSettings(now.copyWith(googleCalendarAccessToken: token));
-    return true;
+    var saved = false;
+    await SettingsService().updateSettings((now) {
+      if (!now.googleCalendarConnected &&
+          (now.googleCalendarEmail ?? '').isEmpty) {
+        return now;
+      }
+      String norm(String? e) => (e ?? '').trim().toLowerCase();
+      if (norm(forEmail).isNotEmpty &&
+          norm(forEmail) != norm(now.googleCalendarEmail)) {
+        return now;
+      }
+      saved = true;
+      return now.copyWith(googleCalendarAccessToken: token);
+    });
+    return saved;
   }
 }

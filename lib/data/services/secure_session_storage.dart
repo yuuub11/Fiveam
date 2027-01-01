@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/utils/error_log.dart';
+import 'settings_service.dart';
 
 class SecureSessionStorage extends LocalStorage {
   SecureSessionStorage(this.key, {FlutterSecureStorage? storage})
@@ -19,6 +22,13 @@ class SecureSessionStorage extends LocalStorage {
   late SharedPreferences _prefs;
   bool _secure = true;
   String? _session;
+  String? _memFallback;
+
+  @visibleForTesting
+  static bool? isAndroidForTest;
+
+  static bool get _isAndroid =>
+      isAndroidForTest ?? (!kIsWeb && Platform.isAndroid);
 
   String get _tsKey => '${key}_ts';
   String get _prefsTsKey => '${key}_prefs_ts';
@@ -60,8 +70,11 @@ class SecureSessionStorage extends LocalStorage {
   Future<bool> hasAccessToken() async => (await accessToken()) != null;
 
   @override
-  Future<String?> accessToken() async =>
-      _secure ? _session : _prefs.getString(key);
+  Future<String?> accessToken() async {
+    if (_secure) return _session;
+    if (_isAndroid) return _memFallback;
+    return _prefs.getString(key);
+  }
 
   @override
   Future<void> persistSession(String persistSessionString) async {
@@ -83,6 +96,11 @@ class SecureSessionStorage extends LocalStorage {
         }
       }
     }
+    if (_isAndroid) {
+      _memFallback = persistSessionString;
+      SettingsService.secretsNotKept.value = true;
+      return;
+    }
     await _prefs.setString(key, persistSessionString);
     await _prefs.setInt(_prefsTsKey, ts);
   }
@@ -90,6 +108,7 @@ class SecureSessionStorage extends LocalStorage {
   @override
   Future<void> removePersistedSession() async {
     _session = null;
+    _memFallback = null;
     await _prefs.remove(key);
     await _prefs.remove(_prefsTsKey);
     try {
