@@ -269,6 +269,7 @@ class RecordStore {
     Map<String, String> collectionsJson,
   ) async {
     final b = await _get();
+    _checkWrite();
     await b.restoreCollections(collectionsJson);
   }
 
@@ -1210,10 +1211,11 @@ class _IdbBackend extends _RowBackend {
       _serial(() async {
         await ensureMigrated();
         final p = await SharedPreferences.getInstance();
+        final lists = <String, List<Map<String, dynamic>>>{};
         for (final c in RecordStore.collections) {
           final raw = collectionsJson[c];
           if (raw == null) {
-            await _replaceUnlocked(c, const []);
+            lists[c] = const [];
             continue;
           }
           final items = await RecordStore._decodeListForRestore(
@@ -1224,9 +1226,11 @@ class _IdbBackend extends _RowBackend {
             writeText: driver.writeText,
           );
           if (items != null) {
-            await _replaceUnlocked(c, items);
+            lists[c] = items;
           }
         }
+        RecordStore._checkWrite();
+        await _replaceUnlocked(lists);
       });
 
   @override

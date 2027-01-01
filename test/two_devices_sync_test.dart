@@ -290,7 +290,10 @@ void main() {
     expect(await a.on(_restore(backup)), isTrue);
     await a.on(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     expect(await a.sync(), isFalse);
-    expect('${cloud.table('study_os_tasks')['1']}', contains('Newer'));
+    expect(
+      '${cloud.table('study_os_tasks').values.firstWhere((r) => r['id'] == '1')}',
+      contains('Newer'),
+    );
     cloud.failReadsOf = null;
     await both();
     expect((await a.state()).join(), contains('Newer'));

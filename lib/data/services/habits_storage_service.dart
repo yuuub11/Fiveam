@@ -176,7 +176,7 @@ class HabitsStorageService extends ChangeNotifier {
     try {
       decoded = jsonDecode(raw);
     } catch (e) {
-      ErrorLog.note('HABITS STORAGE: $key has unreadable data', e);
+      ErrorLog.note('HABITS CORRUPT', e);
       corruptionDetected.value = true;
       debugPrint('[HABITS STORAGE] unreadable $key, backup kept: $e');
       await _keepBackup(prefs, key, raw);
