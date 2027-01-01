@@ -40,17 +40,13 @@ class _TestIdbDriver implements IdbDriver {
       List<IdbRow>.of(records[coll]?.values ?? const []);
 
   @override
-  Future<void> writeRowBatch(
-    String coll,
-    List<IdbRow> upserts,
-    List<String> deletes,
-  ) async {
-    final map = records.putIfAbsent(coll, () => {});
-    for (final r in upserts) {
-      map[r.rid] = r;
-    }
-    for (final d in deletes) {
-      map.remove(d);
+  Future<void> writeBatches(Map<String, IdbBatch> batches) async {
+    for (final MapEntry(key: coll, value: batch) in batches.entries) {
+      final map = records.putIfAbsent(coll, () => {});
+      for (final r in batch.upserts) {
+        map[r.rid] = r;
+      }
+      batch.deleteIds.forEach(map.remove);
     }
   }
 

@@ -112,31 +112,41 @@ class TasksStorageService extends ChangeNotifier {
     return _slotById[id];
   }
 
-  Future<void> saveTasks(
-    List<TaskItem> tasks, {
-    bool pushToCloud = false,
-  }) async {
-    final now = ServerClock.now();
-    _tasksCache = pushToCloud
-        ? [for (final t in tasks) t.copyWith(updatedAt: now)]
-        : List.from(tasks);
+  Future<void> saveTasks(List<TaskItem> tasks) async {
+    _tasksCache = List.from(tasks);
     await _persist(slots: false);
     await _pruneTaskOrder();
-    if (pushToCloud) unawaited(SyncPort.instance.pushTasks(_tasksCache));
     notifyListeners();
   }
 
-  Future<void> saveScheduleSlots(
-    List<ScheduleSlotItem> slots, {
-    bool pushToCloud = false,
-  }) async {
-    final now = ServerClock.now();
-    _slotsCache = pushToCloud
-        ? [for (final s in slots) s.copyWith(updatedAt: now)]
-        : List.from(slots);
+  Future<void> saveScheduleSlots(List<ScheduleSlotItem> slots) async {
+    _slotsCache = List.from(slots);
     _invalidateSlotIndexes();
     await _persist(tasks: false);
-    if (pushToCloud) unawaited(SyncPort.instance.pushSlots(_slotsCache));
+    notifyListeners();
+  }
+
+  Future<void> reviveDeleted() async {
+    final now = ServerClock.now();
+    final taskGone = await SyncPort.instance.deletedTest('task');
+    final slotGone = await SyncPort.instance.deletedTest('slot');
+    final tasks = [
+      for (final t in _tasksCache)
+        if (taskGone(t.id)) t.copyWith(updatedAt: now),
+    ];
+    final slots = [
+      for (final s in _slotsCache)
+        if (slotGone(s.id)) s.copyWith(updatedAt: now),
+    ];
+    if (tasks.isEmpty && slots.isEmpty) return;
+    final taskOf = {for (final t in tasks) t.id: t};
+    final slotOf = {for (final s in slots) s.id: s};
+    _tasksCache = [for (final t in _tasksCache) taskOf[t.id] ?? t];
+    _slotsCache = [for (final s in _slotsCache) slotOf[s.id] ?? s];
+    _invalidateSlotIndexes();
+    await _persist();
+    unawaited(SyncPort.instance.pushTasks(tasks));
+    unawaited(SyncPort.instance.pushSlots(slots));
     notifyListeners();
   }
 
@@ -645,10 +655,30 @@ class TasksStorageService extends ChangeNotifier {
   Future<void> _saveDoneCounts() async {
     try {
       final p = await SharedPreferences.getInstance();
-      await p.setString(doneCountsKey, jsonEncode(_doneCounts));
+      final json = jsonEncode(_doneCounts);
+      if (json == p.getString(doneCountsKey)) return;
+      await p.setString(doneCountsKey, json);
+      doneCountsChanged.value++;
     } catch (e, st) {
       ErrorLog.record(e, st);
     }
+  }
+
+  static final ValueNotifier<int> doneCountsChanged = ValueNotifier(0);
+
+  Future<bool> mergeDoneCounts(Map<dynamic, dynamic> remote) async {
+    await init();
+    var grew = false;
+    remote.forEach((month, n) {
+      if (n is! num || n <= (_doneCounts['$month'] ?? 0)) return;
+      _doneCounts['$month'] = n.toInt();
+      grew = true;
+    });
+    if (grew) {
+      await _saveDoneCounts();
+      notifyListeners();
+    }
+    return _doneCounts.entries.any((e) => remote[e.key] != e.value);
   }
 
   Future<bool Function(TaskItem)> _unsentTasks() async {

@@ -119,7 +119,7 @@ void main() {
       (backup['prefs'] as Map)['ui_text_scale_v1'] = {'t': 'd', 'v': 1.4};
       expect(
           await AppDataService().restoreFullBackupJson(jsonEncode(backup),
-              restampAndPush: false),
+              sync: false),
           isFalse);
       final p = await SharedPreferences.getInstance();
       expect(p.getDouble('ui_text_scale_v1'), isNull);
@@ -134,7 +134,7 @@ void main() {
               RecordStore.collections.first: {'t': 's', 'v': ''},
             },
           }),
-          restampAndPush: false);
+          sync: false);
       expect(ok, isTrue);
     });
 
@@ -144,7 +144,7 @@ void main() {
       await TasksStorageService().saveTasks([task('later')]);
       expect(
           await AppDataService()
-              .restoreFullBackupJson(copy, restampAndPush: false),
+              .restoreFullBackupJson(copy, sync: false),
           isTrue);
       expect(TasksStorageService().allTasks.map((t) => t.id), ['kept']);
     });

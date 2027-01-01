@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:daily_tracker_app/data/db/idb_driver.dart';
 import 'package:daily_tracker_app/data/db/record_store.dart';
 import 'package:daily_tracker_app/data/services/app_data_service.dart';
+import 'package:daily_tracker_app/data/services/habits_storage_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -16,6 +17,7 @@ class _MemoryIdbDriver implements IdbDriver {
   final List<ExternalStoreChange> broadcasts = [];
   bool persistRequested = false;
   Completer<void>? readGate;
+  int batchWrites = 0;
 
   @override
   Stream<ExternalStoreChange> get externalChanges => _controller.stream;
@@ -46,17 +48,14 @@ class _MemoryIdbDriver implements IdbDriver {
   }
 
   @override
-  Future<void> writeRowBatch(
-    String coll,
-    List<IdbRow> upserts,
-    List<String> deleteIds,
-  ) async {
-    final map = records.putIfAbsent(coll, () => {});
-    for (final r in upserts) {
-      map[r.rid] = r;
-    }
-    for (final id in deleteIds) {
-      map.remove(id);
+  Future<void> writeBatches(Map<String, IdbBatch> batches) async {
+    batchWrites++;
+    for (final MapEntry(key: coll, value: batch) in batches.entries) {
+      final map = records.putIfAbsent(coll, () => {});
+      for (final r in batch.upserts) {
+        map[r.rid] = r;
+      }
+      batch.deleteIds.forEach(map.remove);
     }
   }
 
@@ -227,6 +226,40 @@ void main() {
     expect(RecordStore.externalChanges.value, greaterThan(before));
     final rows = await RecordStore.readRowStrings(RecordStore.tasks);
     expect(rows!.map((e) => jsonDecode(e)['id']).toList(), ['t1', 't2']);
+  });
+
+  test('a restore writes all lists in one transaction', () async {
+    await RecordStore.writeList(RecordStore.tasks, const []);
+    final before = driver.batchWrites;
+    await RecordStore.restoreCollections({
+      RecordStore.tasks: '[{"id":"t"}]',
+      RecordStore.habits: '[{"id":"h"}]',
+    });
+    expect(driver.batchWrites, before + 1);
+    expect(driver.records[RecordStore.habits]!.keys, ['h']);
+  });
+
+  test('one unreadable habit row does not hide the other habits', () async {
+    final habits = HabitsStorageService();
+    await RecordStore.writeList(RecordStore.habits, [
+      for (final id in ['a', 'b'])
+        StoredHabit(
+          id: id,
+          title: id,
+          category: '',
+          colorHex: '#4f6bff',
+          iconCodePoint: 1,
+          repeatType: 'Daily',
+          frequency: 7,
+          createdAt: DateTime(2026, 12, 1),
+        ).toMap(),
+    ]);
+    driver.simulateExternalWrite(
+        RecordStore.habits, const [IdbRow('c', 9, '{"id":"c",')]);
+    await pumpEventQueue();
+    await habits.reloadFromStorage();
+    expect(habits.allHabits.map((h) => h.id), ['a', 'b']);
+    expect(driver.texts['${RecordStore.habits}_backup'], contains('"c"'));
   });
 
   test('3.0 backup restore writes collections directly to IDB without prefs',

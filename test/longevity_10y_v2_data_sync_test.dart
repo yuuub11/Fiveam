@@ -69,7 +69,7 @@ void main() {
 
     final ok = await appData.restoreFullBackupJson(
       jsonStr,
-      restampAndPush: false,
+      sync: false,
     );
     expect(ok, isTrue);
   });
@@ -136,7 +136,7 @@ void main() {
     expect(store.slotById('slot_idx_1'), isNull);
   });
 
-  test('AppDataService v3.1 restore respects restampAndPush flag', () async {
+  test('AppDataService v3.1 restore keeps the change time of each record', () async {
     final tasksStore = TasksStorageService();
     await tasksStore.clearAll();
     final oldStamp = DateTime.utc(2024, 1, 1, 12);
@@ -153,17 +153,17 @@ void main() {
 
     await tasksStore.clearAll();
     expect(
-      await AppDataService().restoreFullBackupJson(json, restampAndPush: false),
+      await AppDataService().restoreFullBackupJson(json, sync: false),
       isTrue,
     );
     expect(tasksStore.allTasks.single.updatedAt.toUtc(), oldStamp);
 
     await tasksStore.clearAll();
     expect(
-      await AppDataService().restoreFullBackupJson(json, restampAndPush: true),
+      await AppDataService().restoreFullBackupJson(json, sync: true),
       isTrue,
     );
-    expect(tasksStore.allTasks.single.updatedAt.isAfter(oldStamp), isTrue);
+    expect(tasksStore.allTasks.single.updatedAt.toUtc(), oldStamp);
   });
 
   test('SubjectTasksService loadFailed guard blocks overwriting corrupt data',
