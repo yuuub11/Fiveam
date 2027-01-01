@@ -30,6 +30,16 @@ class HabitsStorageService extends ChangeNotifier {
   static const String _yearsKey = RecordStore.habitYears;
   static const String _cleanSlateKey = 'clean_slate_habits_reset_v4';
 
+  static final ValueNotifier<bool> corruptionDetected = ValueNotifier<bool>(false);
+
+  Future<void> _queue = Future<void>.value();
+
+  Future<T> _serial<T>(Future<T> Function() job) {
+    final next = _queue.then((_) => job());
+    _queue = next.then((_) {}, onError: (_) {});
+    return next;
+  }
+
   static final HabitsStorageService _instance =
       HabitsStorageService._internal();
   factory HabitsStorageService() => _instance;
@@ -55,11 +65,16 @@ class HabitsStorageService extends ChangeNotifier {
   List<StoredHabit> get archivedHabits =>
       List.unmodifiable(_habitsCache.where((h) => h.isArchived));
 
-  Future<void> reloadFromStorage() async {
-    await _initRun;
+  Future<void> reloadFromStorage() => _serial(_reloadFromStorageLocked);
+
+  Future<void> _reloadFromStorageLocked() async {
     _isInitialized = false;
     _aliases = null;
-    await init(replace: true);
+    await _initLocked(replace: true);
+  }
+
+  Future<void> _ensureInitializedLocked() async {
+    if (!_isInitialized) await _initLocked();
   }
 
   bool _loadFailed = false;
@@ -70,12 +85,12 @@ class HabitsStorageService extends ChangeNotifier {
 
   Future<void> init({bool replace = false}) {
     if (_isInitialized) return Future<void>.value();
-    return _initRun ??= _init(
-      replace: replace,
+    return _initRun ??= _serial(
+      () => _initLocked(replace: replace),
     ).whenComplete(() => _initRun = null);
   }
 
-  Future<void> _init({bool replace = false}) async {
+  Future<void> _initLocked({bool replace = false}) async {
     if (_isInitialized) return;
     _loadFailed = false;
     try {
@@ -153,6 +168,8 @@ class HabitsStorageService extends ChangeNotifier {
     try {
       decoded = jsonDecode(raw);
     } catch (e) {
+      ErrorLog.note('HABITS CORRUPT', e);
+      corruptionDetected.value = true;
       debugPrint('[HABITS STORAGE] unreadable $key, backup kept: $e');
       await _keepBackup(prefs, key, raw);
       return <T>[];
@@ -163,10 +180,14 @@ class HabitsStorageService extends ChangeNotifier {
       fromMap,
       onSkip: (err) {
         broken = true;
+        ErrorLog.note('HABITS CORRUPT', err);
         debugPrint('[HABITS STORAGE] skipped a broken item in $key: $err');
       },
     );
-    if (broken) await _keepBackup(prefs, key, raw);
+    if (broken) {
+      corruptionDetected.value = true;
+      await _keepBackup(prefs, key, raw);
+    }
     return out;
   }
 
@@ -176,7 +197,7 @@ class HabitsStorageService extends ChangeNotifier {
     String raw,
   ) => keepCorruptCopy(prefs, key, raw);
 
-  Future<void> clearAllHabitsData() async {
+  Future<void> clearAllHabitsData() => _serial(() async {
     _loadFailed = false;
     for (final h in _habitsCache) {
       _cancelReminder(h.id);
@@ -197,7 +218,7 @@ class HabitsStorageService extends ChangeNotifier {
       ErrorLog.note('HABITS CLEAR', e);
     }
     notifyListeners();
-  }
+  });
 
   static List<StoredHabit> _deduplicateById(List<StoredHabit> list) {
     final seen = <String>{};
@@ -268,7 +289,7 @@ class HabitsStorageService extends ChangeNotifier {
     if (_loadFailed) {
       debugPrint('[HABITS STORAGE] not saved: the last read failed');
       RecordStore.reportSkippedSave();
-      await reloadFromStorage();
+      await _reloadFromStorageLocked();
       throw const StorageWriteException('habits', 'the last read failed');
     }
     try {
@@ -283,7 +304,7 @@ class HabitsStorageService extends ChangeNotifier {
       }
     } catch (e) {
       ErrorLog.note('HABITS STORAGE SAVE', e);
-      await reloadFromStorage();
+      await _reloadFromStorageLocked();
       throw StorageWriteException('habits', e);
     }
   }
@@ -313,18 +334,18 @@ class HabitsStorageService extends ChangeNotifier {
       );
     } catch (e) {
       ErrorLog.note('HABITS STORAGE SAVE', e);
-      await reloadFromStorage();
+      await _reloadFromStorageLocked();
       throw StorageWriteException('habits', e);
     }
   }
 
-  Future<void> saveAllLogs(List<HabitLogRecord> logs) async {
+  Future<void> saveAllLogs(List<HabitLogRecord> logs) => _serial(() async {
     _doneDays = {};
     _addDays(_doneDays, logs);
     _logsChanged();
     await _persist();
     notifyListeners();
-  }
+  });
 
   static final RegExp _apostrophes = RegExp(r"['’`ʼ]");
   static final RegExp _nonWord = RegExp(r'[^\w\s\u0400-\u04FF]');
@@ -387,64 +408,68 @@ class HabitsStorageService extends ChangeNotifier {
     return null;
   }
 
-  Future<StoredHabit> upsertHabitWithDeduplication(StoredHabit habit) async {
-    final existing = findDuplicate(habit.title);
-    if (existing != null) {
-      if (existing.isArchived) {
-        final unarchived = existing
-            .restored(LogicalDateHelper.currentLogicalDate())
-            .copyWith(updatedAt: ServerClock.now());
-        final idx = _habitsCache.indexWhere((h) => h.id == existing.id);
-        _habitsCache[idx] = unarchived;
-        _refreshDerived(unarchived.id);
-        await _persistHabits();
-        notifyListeners();
-        final fresh = _habitsCache.firstWhere((h) => h.id == unarchived.id,
-            orElse: () => unarchived);
-        _syncReminder(fresh);
-        unawaited(SyncPort.instance.pushHabit(fresh));
-        return fresh;
-      }
-      return existing;
-    }
-    return _insertHabit(habit);
-  }
+  Future<StoredHabit> upsertHabitWithDeduplication(StoredHabit habit) =>
+      _serial(() async {
+        final existing = findDuplicate(habit.title);
+        if (existing != null) {
+          if (existing.isArchived) {
+            final unarchived = existing
+                .restored(LogicalDateHelper.currentLogicalDate())
+                .copyWith(updatedAt: ServerClock.now());
+            final idx = _habitsCache.indexWhere((h) => h.id == existing.id);
+            _habitsCache[idx] = unarchived;
+            _refreshDerived(unarchived.id);
+            await _persistHabits();
+            notifyListeners();
+            final fresh = _habitsCache.firstWhere((h) => h.id == unarchived.id,
+                orElse: () => unarchived);
+            _syncReminder(fresh);
+            unawaited(SyncPort.instance.pushHabit(fresh));
+            return fresh;
+          }
+          return existing;
+        }
+        return _insertHabit(habit);
+      });
 
   Future<({StoredHabit habit, HabitAdd result})> addHabit(
     StoredHabit habit, {
     bool fuzzy = false,
-  }) async {
-    if (!_isInitialized) await init();
-    final title = normalizeTitle(habit.title);
-    final same = title.isEmpty
-        ? const <StoredHabit>[]
-        : _habitsCache.where((h) => normalizeTitle(h.title) == title).toList();
-    var active = same.where((h) => !h.isArchived).firstOrNull;
-    if (active == null && fuzzy && same.isEmpty) {
-      final like = findDuplicate(habit.title, activeOnly: true);
-      if (like != null) active = like;
-    }
-    if (active != null) return (habit: active, result: HabitAdd.existing);
-    final old = same.firstOrNull;
-    if (old == null) {
-      return (habit: await _insertHabit(habit), result: HabitAdd.created);
-    }
-    final back = habit.copyWith(
-      id: old.id,
-      createdAt: old.createdAt,
-      isArchived: false,
-      clearArchivedOn: true,
-      pauses: old.restored(LogicalDateHelper.currentLogicalDate()).pauses,
-      updatedAt: ServerClock.now(),
-    );
-    _habitsCache[_habitsCache.indexWhere((h) => h.id == old.id)] = back;
-    _refreshDerived(back.id);
-    await _persistHabits();
-    notifyListeners();
-    _syncReminder(back);
-    unawaited(SyncPort.instance.pushHabit(back));
-    return (habit: back, result: HabitAdd.restored);
-  }
+  }) =>
+      _serial(() async {
+        await _ensureInitializedLocked();
+        final title = normalizeTitle(habit.title);
+        final same = title.isEmpty
+            ? const <StoredHabit>[]
+            : _habitsCache
+                .where((h) => normalizeTitle(h.title) == title)
+                .toList();
+        var active = same.where((h) => !h.isArchived).firstOrNull;
+        if (active == null && fuzzy && same.isEmpty) {
+          final like = findDuplicate(habit.title, activeOnly: true);
+          if (like != null) active = like;
+        }
+        if (active != null) return (habit: active, result: HabitAdd.existing);
+        final old = same.firstOrNull;
+        if (old == null) {
+          return (habit: await _insertHabit(habit), result: HabitAdd.created);
+        }
+        final back = habit.copyWith(
+          id: old.id,
+          createdAt: old.createdAt,
+          isArchived: false,
+          clearArchivedOn: true,
+          pauses: old.restored(LogicalDateHelper.currentLogicalDate()).pauses,
+          updatedAt: ServerClock.now(),
+        );
+        _habitsCache[_habitsCache.indexWhere((h) => h.id == old.id)] = back;
+        _refreshDerived(back.id);
+        await _persistHabits();
+        notifyListeners();
+        _syncReminder(back);
+        unawaited(SyncPort.instance.pushHabit(back));
+        return (habit: back, result: HabitAdd.restored);
+      });
 
   Future<StoredHabit> _insertHabit(StoredHabit habit) async {
     habit = habit.copyWith(updatedAt: ServerClock.now());
@@ -560,52 +585,59 @@ class HabitsStorageService extends ChangeNotifier {
     unawaited(SyncPort.instance.deleteHabit(loserId));
   }
 
-  Future<int> applyRemoteHabits(Iterable<StoredHabit> habits) async {
-    final aliases = await _loadAliases();
-    var n = 0;
-    for (final habit in habits) {
-      if (aliases.containsKey(habit.id)) continue;
-      final idx = _habitsCache.indexWhere((h) => h.id == habit.id);
-      if (idx != -1) {
-        final local = _habitsCache[idx].updatedAt;
-        final remote = habit.updatedAt;
-        if (local != null && (remote == null || !remote.isAfter(local))) {
-          continue;
+  Future<int> applyRemoteHabits(Iterable<StoredHabit> habits) =>
+      _serial(() async {
+        final aliases = await _loadAliases();
+        var n = 0;
+        for (final habit in habits) {
+          if (aliases.containsKey(habit.id)) continue;
+          final idx = _habitsCache.indexWhere((h) => h.id == habit.id);
+          if (idx != -1) {
+            final local = _habitsCache[idx].updatedAt;
+            final remote = habit.updatedAt;
+            if (local != null && (remote == null || !remote.isAfter(local))) {
+              continue;
+            }
+            _habitsCache[idx] = habit.copyWith(
+              isCompletedToday: isCompletedToday(habit.id),
+              streakDays: calculateCurrentStreak(habit.id),
+              completedWeekDays: calculateCompletedWeekDays(habit.id),
+            );
+          } else {
+            final twin = _sameTitleTwin(habit);
+            if (twin == null) {
+              _habitsCache.insert(0, habit);
+            } else if (habit.id.compareTo(twin.id) < 0) {
+              _habitsCache.insert(0, habit);
+              _cancelReminder(twin.id);
+              await _absorbHabit(twin.id, habit.id);
+            } else {
+              aliases[habit.id] = twin.id;
+              await _saveAliases();
+              continue;
+            }
+          }
+          _syncReminder(habit);
+          n++;
         }
-        _habitsCache[idx] = habit.copyWith(
-          isCompletedToday: isCompletedToday(habit.id),
-          streakDays: calculateCurrentStreak(habit.id),
-          completedWeekDays: calculateCompletedWeekDays(habit.id),
-        );
-      } else {
-        final twin = _sameTitleTwin(habit);
-        if (twin == null) {
-          _habitsCache.insert(0, habit);
-        } else if (habit.id.compareTo(twin.id) < 0) {
-          _habitsCache.insert(0, habit);
-          _cancelReminder(twin.id);
-          await _absorbHabit(twin.id, habit.id);
-        } else {
-          aliases[habit.id] = twin.id;
-          await _saveAliases();
-          continue;
-        }
-      }
-      _syncReminder(habit);
-      n++;
-    }
-    if (n == 0) return 0;
-    _recomputeDerived();
-    await _persistHabits();
-    notifyListeners();
-    return n;
-  }
+        if (n == 0) return 0;
+        _recomputeDerived();
+        await _persistHabits();
+        notifyListeners();
+        return n;
+      });
 
   Future<void> saveAllHabits(
     List<StoredHabit> habits, {
     bool pushToCloud = false,
+  }) =>
+      _serial(() => _saveAllHabitsLocked(habits, pushToCloud: pushToCloud));
+
+  Future<void> _saveAllHabitsLocked(
+    List<StoredHabit> habits, {
+    bool pushToCloud = false,
   }) async {
-    if (!_isInitialized) await init();
+    await _ensureInitializedLocked();
     final before = {for (final h in _habitsCache) h.id: _userFields(h)};
     final stampOf = {for (final h in _habitsCache) h.id: h.updatedAt};
     final changed = <String>{};
@@ -629,19 +661,19 @@ class HabitsStorageService extends ChangeNotifier {
     }
   }
 
-  Future<void> updateHabit(StoredHabit habit) async {
-    if (!_isInitialized) await init();
+  Future<void> updateHabit(StoredHabit habit) => _serial(() async {
+    await _ensureInitializedLocked();
     if (!_habitsCache.any((h) => h.id == habit.id)) return;
-    await saveAllHabits(
+    await _saveAllHabitsLocked(
         [for (final h in _habitsCache) h.id == habit.id ? habit : h]);
-  }
+  });
 
-  Future<void> reorderHabits(List<String> ids) async {
-    if (!_isInitialized) await init();
+  Future<void> reorderHabits(List<String> ids) => _serial(() async {
+    await _ensureInitializedLocked();
     final byId = {for (final h in _habitsCache) h.id: h};
     final first = [for (final id in ids) ?byId.remove(id)];
-    await saveAllHabits([...first, ...byId.values]);
-  }
+    await _saveAllHabitsLocked([...first, ...byId.values]);
+  });
 
   void resyncReminders() {
     if (!AlarmService.isReady) return;
@@ -681,8 +713,8 @@ class HabitsStorageService extends ChangeNotifier {
     );
   }
 
-  Future<void> archiveHabit(String id, bool archive) async {
-    if (!_isInitialized) await init();
+  Future<void> archiveHabit(String id, bool archive) => _serial(() async {
+    await _ensureInitializedLocked();
     _habitsCache = _deduplicateById(_habitsCache);
     final idx = _habitsCache.indexWhere((h) => h.id == id);
     if (idx != -1) {
@@ -700,7 +732,7 @@ class HabitsStorageService extends ChangeNotifier {
       unawaited(SyncPort.instance.pushHabit(_habitsCache[idx]));
       _syncReminder(_habitsCache[idx]);
     }
-  }
+  });
 
   Future<void> applyRemoteHabitDelete(String id) =>
       applyRemoteDeletes(habitIds: [id]);
@@ -708,49 +740,50 @@ class HabitsStorageService extends ChangeNotifier {
   Future<void> applyRemoteDeletes({
     Iterable<String> habitIds = const [],
     Iterable<String> logIds = const [],
-  }) async {
-    if (!_isInitialized) await init();
-    final habits = habitIds.toSet();
-    for (final id in habits) {
-      _cancelReminder(id);
-    }
-    final days = <String>{};
-    for (final id in logIds) {
-      final cut = id.lastIndexOf('_');
-      if (cut > 0 && cut < id.length - 1) {
-        days.add('${id.substring(0, cut)}|${id.substring(cut + 1)}');
-      }
-    }
-    final hBefore = _habitsCache.length;
-    _habitsCache.removeWhere((h) => habits.contains(h.id));
-    final touched = <String>{};
-    for (final id in habits) {
-      if (_doneDays.remove(id) != null) touched.add(id);
-    }
-    for (final hd in days) {
-      final cut = hd.indexOf('|');
-      final habitId = hd.substring(0, cut);
-      if (_doneDays[habitId]?.remove(hd.substring(cut + 1)) ?? false) {
-        touched.add(habitId);
-      }
-    }
-    if (_habitsCache.length == hBefore && touched.isEmpty) return;
-    _logsChanged();
-    for (var i = 0; i < _habitsCache.length; i++) {
-      final h = _habitsCache[i];
-      if (!touched.contains(h.id)) continue;
-      _habitsCache[i] = h.copyWith(
-        isCompletedToday: isCompletedToday(h.id),
-        streakDays: calculateCurrentStreak(h.id),
-        completedWeekDays: calculateCompletedWeekDays(h.id),
-      );
-    }
-    await _persist();
-    notifyListeners();
-  }
+  }) =>
+      _serial(() async {
+        await _ensureInitializedLocked();
+        final habits = habitIds.toSet();
+        for (final id in habits) {
+          _cancelReminder(id);
+        }
+        final days = <String>{};
+        for (final id in logIds) {
+          final cut = id.lastIndexOf('_');
+          if (cut > 0 && cut < id.length - 1) {
+            days.add('${id.substring(0, cut)}|${id.substring(cut + 1)}');
+          }
+        }
+        final hBefore = _habitsCache.length;
+        _habitsCache.removeWhere((h) => habits.contains(h.id));
+        final touched = <String>{};
+        for (final id in habits) {
+          if (_doneDays.remove(id) != null) touched.add(id);
+        }
+        for (final hd in days) {
+          final cut = hd.indexOf('|');
+          final habitId = hd.substring(0, cut);
+          if (_doneDays[habitId]?.remove(hd.substring(cut + 1)) ?? false) {
+            touched.add(habitId);
+          }
+        }
+        if (_habitsCache.length == hBefore && touched.isEmpty) return;
+        _logsChanged();
+        for (var i = 0; i < _habitsCache.length; i++) {
+          final h = _habitsCache[i];
+          if (!touched.contains(h.id)) continue;
+          _habitsCache[i] = h.copyWith(
+            isCompletedToday: isCompletedToday(h.id),
+            streakDays: calculateCurrentStreak(h.id),
+            completedWeekDays: calculateCompletedWeekDays(h.id),
+          );
+        }
+        await _persist();
+        notifyListeners();
+      });
 
-  Future<void> deleteHabitPermanently(String id) async {
-    if (!_isInitialized) await init();
+  Future<void> deleteHabitPermanently(String id) => _serial(() async {
+    await _ensureInitializedLocked();
     _habitsCache.removeWhere((h) => h.id == id);
     _doneDays.remove(id);
     _logsChanged();
@@ -765,7 +798,7 @@ class HabitsStorageService extends ChangeNotifier {
     notifyListeners();
     unawaited(SyncPort.instance.deleteHabit(id));
     unawaited(GoogleCalendarService().deleteHabitEvents(id));
-  }
+  });
 
   Future<List<StoredHabit>> getArchivedHabits() async {
     if (!_isInitialized) await init();
@@ -823,69 +856,71 @@ class HabitsStorageService extends ChangeNotifier {
   Future<void> toggleHabitCompletion(
     String habitId, {
     DateTime? timestamp,
-  }) async {
-    final targetTime = timestamp ?? LogicalDateHelper.clock();
-    final logDate = LogicalDateHelper.getLogicalDate(targetTime);
-    final today = LogicalDateHelper.currentLogicalDate();
-    if (logDate.isAfter(today)) {
-      return;
-    }
-    final dateKey = LogicalDateHelper.formatKey(logDate);
+  }) =>
+      _serial(() async {
+        final targetTime = timestamp ?? LogicalDateHelper.clock();
+        final logDate = LogicalDateHelper.getLogicalDate(targetTime);
+        final today = LogicalDateHelper.currentLogicalDate();
+        if (logDate.isAfter(today)) {
+          return;
+        }
+        final dateKey = LogicalDateHelper.formatKey(logDate);
 
-    HabitLogRecord? newRecord;
-    if (_doneDaysFor(habitId).contains(dateKey)) {
-      _dayChanged(habitId, dateKey, done: false);
-    } else {
-      newRecord = HabitLogRecord(
-        id: HabitLogRecord.idFor(habitId, dateKey),
-        habitId: habitId,
-        logicalDate: dateKey,
-      );
-      _dayChanged(habitId, dateKey, done: true);
-    }
-    _refreshDerived(habitId);
+        HabitLogRecord? newRecord;
+        if (_doneDaysFor(habitId).contains(dateKey)) {
+          _dayChanged(habitId, dateKey, done: false);
+        } else {
+          newRecord = HabitLogRecord(
+            id: HabitLogRecord.idFor(habitId, dateKey),
+            habitId: habitId,
+            logicalDate: dateKey,
+          );
+          _dayChanged(habitId, dateKey, done: true);
+        }
+        _refreshDerived(habitId);
 
-    await _persistDays([(habitId, dateKey)]);
-    notifyListeners();
-    if (newRecord != null) {
-      unawaited(SyncPort.instance.pushHabitLog(newRecord));
-    } else {
-      unawaited(SyncPort.instance.deleteHabitLog(habitId, dateKey));
-    }
-  }
+        await _persistDays([(habitId, dateKey)]);
+        notifyListeners();
+        if (newRecord != null) {
+          unawaited(SyncPort.instance.pushHabitLog(newRecord));
+        } else {
+          unawaited(SyncPort.instance.deleteHabitLog(habitId, dateKey));
+        }
+      });
 
-  Future<int> applyRemoteLogs(Iterable<HabitLogRecord> incoming) async {
-    final aliases = await _loadAliases();
-    final records = <HabitLogRecord>[];
-    for (final r in incoming) {
-      final to = resolveAlias(aliases, r.habitId);
-      if (to == null) {
-        records.add(r);
-        continue;
-      }
-      final moved = HabitLogRecord(
-        id: HabitLogRecord.idFor(to, r.logicalDate),
-        habitId: to,
-        logicalDate: r.logicalDate,
-      );
-      records.add(moved);
-      unawaited(SyncPort.instance.pushHabitLog(moved));
-    }
-    final added = <HabitLogRecord>[];
-    for (final r in records) {
-      if (r.habitId.isEmpty || !_isDayKey(r.logicalDate)) continue;
-      if (_doneDaysFor(r.habitId).contains(r.logicalDate)) continue;
-      _dayChanged(r.habitId, r.logicalDate, done: true);
-      added.add(r);
-    }
-    if (added.isEmpty) return 0;
-    for (final id in {for (final r in added) r.habitId}) {
-      _refreshDerived(id);
-    }
-    await _persistDays([for (final r in added) (r.habitId, r.logicalDate)]);
-    notifyListeners();
-    return added.length;
-  }
+  Future<int> applyRemoteLogs(Iterable<HabitLogRecord> incoming) =>
+      _serial(() async {
+        final aliases = await _loadAliases();
+        final records = <HabitLogRecord>[];
+        for (final r in incoming) {
+          final to = resolveAlias(aliases, r.habitId);
+          if (to == null) {
+            records.add(r);
+            continue;
+          }
+          final moved = HabitLogRecord(
+            id: HabitLogRecord.idFor(to, r.logicalDate),
+            habitId: to,
+            logicalDate: r.logicalDate,
+          );
+          records.add(moved);
+          unawaited(SyncPort.instance.pushHabitLog(moved));
+        }
+        final added = <HabitLogRecord>[];
+        for (final r in records) {
+          if (r.habitId.isEmpty || !_isDayKey(r.logicalDate)) continue;
+          if (_doneDaysFor(r.habitId).contains(r.logicalDate)) continue;
+          _dayChanged(r.habitId, r.logicalDate, done: true);
+          added.add(r);
+        }
+        if (added.isEmpty) return 0;
+        for (final id in {for (final r in added) r.habitId}) {
+          _refreshDerived(id);
+        }
+        await _persistDays([for (final r in added) (r.habitId, r.logicalDate)]);
+        notifyListeners();
+        return added.length;
+      });
 
   String yearBitsOf(String habitId, int year) => YearBits.encode(
     YearBits.fromDays(year, _doneDaysFor(habitId)),
@@ -900,41 +935,42 @@ class HabitsStorageService extends ChangeNotifier {
   Future<int> applyRemoteYears(
     Iterable<(String, int, String)> rows, {
     Set<String> keep = const {},
-  }) async {
-    final aliases = await _loadAliases();
-    final upserts = <(String, String)>[];
-    var changed = 0;
-    for (final (rawId, year, bitsText) in rows) {
-      final bits = YearBits.decode(bitsText);
-      if (bits == null || rawId.isEmpty) continue;
-      final habitId = resolveAlias(aliases, rawId) ?? rawId;
-      final cloud = YearBits.days(year, bits).toSet();
-      final here = _doneDaysFor(habitId)
-          .where((d) => d.startsWith('$year-'))
-          .toSet();
-      final merged = habitId != rawId;
-      for (final d in cloud.difference(here)) {
-        if (keep.contains('$habitId|$d')) continue;
-        _dayChanged(habitId, d, done: true);
-        upserts.add((habitId, d));
-        changed++;
-      }
-      if (merged) continue;
-      for (final d in here.difference(cloud)) {
-        if (keep.contains('$habitId|$d')) continue;
-        _dayChanged(habitId, d, done: false);
-        upserts.add((habitId, d));
-        changed++;
-      }
-    }
-    if (changed == 0) return 0;
-    for (final id in {for (final (h, _) in upserts) h}) {
-      _refreshDerived(id);
-    }
-    await _persistDays(upserts);
-    notifyListeners();
-    return changed;
-  }
+  }) =>
+      _serial(() async {
+        final aliases = await _loadAliases();
+        final upserts = <(String, String)>[];
+        var changed = 0;
+        for (final (rawId, year, bitsText) in rows) {
+          final bits = YearBits.decode(bitsText);
+          if (bits == null || rawId.isEmpty) continue;
+          final habitId = resolveAlias(aliases, rawId) ?? rawId;
+          final cloud = YearBits.days(year, bits).toSet();
+          final here = _doneDaysFor(habitId)
+              .where((d) => d.startsWith('$year-'))
+              .toSet();
+          final merged = habitId != rawId;
+          for (final d in cloud.difference(here)) {
+            if (keep.contains('$habitId|$d')) continue;
+            _dayChanged(habitId, d, done: true);
+            upserts.add((habitId, d));
+            changed++;
+          }
+          if (merged) continue;
+          for (final d in here.difference(cloud)) {
+            if (keep.contains('$habitId|$d')) continue;
+            _dayChanged(habitId, d, done: false);
+            upserts.add((habitId, d));
+            changed++;
+          }
+        }
+        if (changed == 0) return 0;
+        for (final id in {for (final (h, _) in upserts) h}) {
+          _refreshDerived(id);
+        }
+        await _persistDays(upserts);
+        notifyListeners();
+        return changed;
+      });
 
   Future<void> removeLogRecord(String habitId, String logicalDate) =>
       applyRemoteDeletes(logIds: ['${habitId}_$logicalDate']);

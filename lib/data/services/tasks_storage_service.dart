@@ -33,18 +33,28 @@ class TasksStorageService extends ChangeNotifier {
   static const String _slotsKey = RecordStore.slots;
   static const String _taskOrderKey = 'app_task_manual_order_v1';
 
+  static final ValueNotifier<bool> corruptionDetected = ValueNotifier<bool>(false);
+
+  Future<void> _queue = Future<void>.value();
+
+  Future<T> _serial<T>(Future<T> Function() job) {
+    final next = _queue.then((_) => job());
+    _queue = next.then((_) {}, onError: (_) {});
+    return next;
+  }
+
   List<String> _taskOrder = [];
 
   List<String> get taskOrder => UnmodifiableListView(_taskOrder);
 
   Object get taskOrderStamp => _taskOrder;
 
-  Future<void> setTaskOrder(List<String> ids) async {
+  Future<void> setTaskOrder(List<String> ids) => _serial(() async {
     _taskOrder = [...ids];
     final p = await SharedPreferences.getInstance();
     await p.setStringList(_taskOrderKey, _taskOrder);
     notifyListeners();
-  }
+  });
 
   Future<void> _pruneTaskOrder([SharedPreferences? prefs]) async {
     if (_taskOrder.isEmpty) return;
@@ -115,30 +125,32 @@ class TasksStorageService extends ChangeNotifier {
   Future<void> saveTasks(
     List<TaskItem> tasks, {
     bool pushToCloud = false,
-  }) async {
-    final now = ServerClock.now();
-    _tasksCache = pushToCloud
-        ? [for (final t in tasks) t.copyWith(updatedAt: now)]
-        : List.from(tasks);
-    await _persist(slots: false);
-    await _pruneTaskOrder();
-    if (pushToCloud) unawaited(SyncPort.instance.pushTasks(_tasksCache));
-    notifyListeners();
-  }
+  }) =>
+      _serial(() async {
+        final now = ServerClock.now();
+        _tasksCache = pushToCloud
+            ? [for (final t in tasks) t.copyWith(updatedAt: now)]
+            : List.from(tasks);
+        await _persist(slots: false);
+        await _pruneTaskOrder();
+        if (pushToCloud) unawaited(SyncPort.instance.pushTasks(_tasksCache));
+        notifyListeners();
+      });
 
   Future<void> saveScheduleSlots(
     List<ScheduleSlotItem> slots, {
     bool pushToCloud = false,
-  }) async {
-    final now = ServerClock.now();
-    _slotsCache = pushToCloud
-        ? [for (final s in slots) s.copyWith(updatedAt: now)]
-        : List.from(slots);
-    _invalidateSlotIndexes();
-    await _persist(tasks: false);
-    if (pushToCloud) unawaited(SyncPort.instance.pushSlots(_slotsCache));
-    notifyListeners();
-  }
+  }) =>
+      _serial(() async {
+        final now = ServerClock.now();
+        _slotsCache = pushToCloud
+            ? [for (final s in slots) s.copyWith(updatedAt: now)]
+            : List.from(slots);
+        _invalidateSlotIndexes();
+        await _persist(tasks: false);
+        if (pushToCloud) unawaited(SyncPort.instance.pushSlots(_slotsCache));
+        notifyListeners();
+      });
 
   Future<int> deleteUpcomingCalendarEvents() async {
     if (!SettingsService().cachedSettings.isCalendarSyncEnabled) return 0;
@@ -166,7 +178,7 @@ class TasksStorageService extends ChangeNotifier {
     }
   }
 
-  Future<void> clearAll() async {
+  Future<void> clearAll() => _serial(() async {
     if (AlarmService.isReady) {
       for (final s in _slotsCache) {
         unawaited(AlarmService().cancelAlarm(s.alarmId));
@@ -198,12 +210,13 @@ class TasksStorageService extends ChangeNotifier {
     _loadFailed = false;
     await _persist();
     notifyListeners();
-  }
+  });
 
-  Future<void> reloadFromStorage() async {
-    await _initRun;
+  Future<void> reloadFromStorage() => _serial(_reloadFromStorageLocked);
+
+  Future<void> _reloadFromStorageLocked() async {
     _isInitialized = false;
-    await init();
+    await _initLocked();
   }
 
   Future<void>? _initRun;
@@ -212,10 +225,12 @@ class TasksStorageService extends ChangeNotifier {
 
   bool get loadFailed => _loadFailed;
 
-  Future<void> init() =>
-      _initRun ??= _init().whenComplete(() => _initRun = null);
+  Future<void> init() {
+    if (_isInitialized) return Future<void>.value();
+    return _initRun ??= _serial(_initLocked).whenComplete(() => _initRun = null);
+  }
 
-  Future<void> _init() async {
+  Future<void> _initLocked() async {
     try {
       final p = await SharedPreferences.getInstance();
       _taskOrder = p.getStringList(_taskOrderKey) ?? [];
@@ -426,13 +441,18 @@ class TasksStorageService extends ChangeNotifier {
             out.add(fromMap(Map<String, dynamic>.from(decoded)));
           } else {
             broken = true;
+            ErrorLog.note('TASKS CORRUPT', FormatException('non-map row in $key'));
           }
         } catch (err) {
           broken = true;
+          ErrorLog.note('TASKS CORRUPT', err);
           debugPrint('[TASKS STORAGE] skipped a broken item in $key: $err');
         }
       }
-      if (broken) await _keepBackup(prefs, key, '[${rowStrings.join(',')}]');
+      if (broken) {
+        corruptionDetected.value = true;
+        await _keepBackup(prefs, key, '[${rowStrings.join(',')}]');
+      }
       return out;
     }
 
@@ -442,6 +462,8 @@ class TasksStorageService extends ChangeNotifier {
     try {
       decoded = jsonDecode(raw);
     } catch (e) {
+      ErrorLog.note('TASKS CORRUPT', e);
+      corruptionDetected.value = true;
       debugPrint('[TASKS STORAGE] unreadable $key, backup kept: $e');
       await _keepBackup(prefs, key, raw);
       return <T>[];
@@ -452,10 +474,14 @@ class TasksStorageService extends ChangeNotifier {
       fromMap,
       onSkip: (err) {
         broken = true;
+        ErrorLog.note('TASKS CORRUPT', err);
         debugPrint('[TASKS STORAGE] skipped a broken item in $key: $err');
       },
     );
-    if (broken) await _keepBackup(prefs, key, raw);
+    if (broken) {
+      corruptionDetected.value = true;
+      await _keepBackup(prefs, key, raw);
+    }
     return out;
   }
 
@@ -478,7 +504,7 @@ class TasksStorageService extends ChangeNotifier {
     if (_loadFailed) {
       debugPrint('[TASKS STORAGE] not saved: the last read failed');
       RecordStore.reportSkippedSave();
-      if (restore) await reloadFromStorage();
+      if (restore) await _reloadFromStorageLocked();
       throw const StorageWriteException('tasks', 'the last read failed');
     }
     try {
@@ -512,12 +538,12 @@ class TasksStorageService extends ChangeNotifier {
       }
     } catch (e) {
       ErrorLog.note('TASKS STORAGE SAVE', e);
-      if (restore) await reloadFromStorage();
+      if (restore) await _reloadFromStorageLocked();
       throw StorageWriteException('tasks', e);
     }
   }
 
-  Future<void> addTask(TaskItem task) async {
+  Future<void> addTask(TaskItem task) => _serial(() async {
     if (task.scheduledTime != null) {
       final timeStr = hhmm(
         task.scheduledTime!.hour,
@@ -536,7 +562,7 @@ class TasksStorageService extends ChangeNotifier {
         isDone: task.isCompleted,
         description: task.description,
       );
-      await addScheduleSlot(slot);
+      await _addScheduleSlotsLocked([slot]);
       return;
     }
 
@@ -568,9 +594,9 @@ class TasksStorageService extends ChangeNotifier {
     unawaited(SyncPort.instance.pushTask(task));
     if (task.deadline != null && !task.isCompleted) _syncDeadlineAlarm(task);
     notifyListeners();
-  }
+  });
 
-  Future<void> toggleTask(String taskId) async {
+  Future<void> toggleTask(String taskId) => _serial(() async {
     final idx = _tasksCache.indexWhere((t) => t.id == taskId);
     if (idx == -1) return;
 
@@ -591,7 +617,7 @@ class TasksStorageService extends ChangeNotifier {
     unawaited(SyncPort.instance.pushTask(updated));
     _syncDeadlineAlarm(updated);
     notifyListeners();
-  }
+  });
 
   bool purgeCompletedTasksFromPastDays({bool Function(TaskItem)? unsent}) {
     final today = LogicalDateHelper.currentLogicalDate();
@@ -674,7 +700,7 @@ class TasksStorageService extends ChangeNotifier {
     await checkAndPurgeCompletedPastTasks();
   }
 
-  Future<void> checkAndPurgeCompletedPastTasks() async {
+  Future<void> checkAndPurgeCompletedPastTasks() => _serial(() async {
     final didPurge =
         purgeCompletedTasksFromPastDays(unsent: await _unsentTasks());
     if (didPurge) {
@@ -687,9 +713,9 @@ class TasksStorageService extends ChangeNotifier {
       await _pruneTaskOrder();
       notifyListeners();
     }
-  }
+  });
 
-  Future<void> deleteTask(String taskId) async {
+  Future<void> deleteTask(String taskId) => _serial(() async {
     _tasksCache.removeWhere((t) => t.id == taskId);
     await _persist(slots: false, removedTaskId: taskId);
     await _pruneTaskOrder();
@@ -698,9 +724,9 @@ class TasksStorageService extends ChangeNotifier {
       unawaited(AlarmService().cancelAlarm(kpiReminderId(taskId)));
     }
     notifyListeners();
-  }
+  });
 
-  Future<void> updateTask(TaskItem task) async {
+  Future<void> updateTask(TaskItem task) => _serial(() async {
     final idx = _tasksCache.indexWhere((t) => t.id == task.id);
     if (idx != -1) {
       task = task.copyWith(updatedAt: ServerClock.now());
@@ -710,11 +736,11 @@ class TasksStorageService extends ChangeNotifier {
       _syncDeadlineAlarm(task);
       notifyListeners();
     }
-  }
+  });
 
   Future<void> applyRemoteTask(TaskItem task) => applyRemoteTasks([task]);
 
-  Future<int> applyRemoteTasks(Iterable<TaskItem> tasks) async {
+  Future<int> applyRemoteTasks(Iterable<TaskItem> tasks) => _serial(() async {
     final todayKey = LogicalDateHelper.formatKey(
       LogicalDateHelper.currentLogicalDate(),
     );
@@ -743,11 +769,11 @@ class TasksStorageService extends ChangeNotifier {
     }
     notifyListeners();
     return changed.length;
-  }
+  });
 
   Future<void> applyRemoteDelete(String id) => applyRemoteDeletes([id]);
 
-  Future<void> applyRemoteDeletes(Iterable<String> ids) async {
+  Future<void> applyRemoteDeletes(Iterable<String> ids) => _serial(() async {
     final gone = ids.toSet();
     if (gone.isEmpty) return;
     final tBefore = _tasksCache.length, sBefore = _slotsCache.length;
@@ -770,12 +796,13 @@ class TasksStorageService extends ChangeNotifier {
     await _persist(tasks: tasks, slots: slots);
     if (tasks) await _pruneTaskOrder();
     notifyListeners();
-  }
+  });
 
   Future<void> applyRemoteSlot(ScheduleSlotItem slot) =>
       applyRemoteSlots([slot]);
 
-  Future<int> applyRemoteSlots(Iterable<ScheduleSlotItem> slots) async {
+  Future<int> applyRemoteSlots(Iterable<ScheduleSlotItem> slots) =>
+      _serial(() async {
     final byId = <String, ScheduleSlotItem>{
       for (final s in _slotsCache) s.id: s,
     };
@@ -835,7 +862,7 @@ class TasksStorageService extends ChangeNotifier {
     }
     notifyListeners();
     return changed.length;
-  }
+  });
 
   static int kpiReminderId(String taskId) =>
       AlarmService.planDeadlineIdBase +
@@ -933,7 +960,10 @@ class TasksStorageService extends ChangeNotifier {
     ScheduleSlotItem slot) =>
       addScheduleSlots([slot]);
 
-  Future<void> addScheduleSlots(List<ScheduleSlotItem> slots) async {
+  Future<void> addScheduleSlots(List<ScheduleSlotItem> slots) =>
+      _serial(() => _addScheduleSlotsLocked(slots));
+
+  Future<void> _addScheduleSlotsLocked(List<ScheduleSlotItem> slots) async {
     if (slots.isEmpty) return;
     final now = ServerClock.now();
     final added = <ScheduleSlotItem>[];
@@ -1161,35 +1191,37 @@ class TasksStorageService extends ChangeNotifier {
       _outbox.doneWrite(slotId);
       _resyncSlotAlarm(slotId);
     }
-    final now = _slotsCache.indexWhere((s) => s.id == slotId);
-    if (now == -1) {
-      if (eventId != slot.calendarEventId) {
-        unawaited(_deleteSlotFromCalendar(slotId, eventId, slot.logicalDate));
+    await _serial(() async {
+      final now = _slotsCache.indexWhere((s) => s.id == slotId);
+      if (now == -1) {
+        if (eventId != slot.calendarEventId) {
+          unawaited(_deleteSlotFromCalendar(slotId, eventId!, slot.logicalDate));
+        }
+        return;
       }
-      return;
-    }
-    if (_slotsCache[now].calendarEventId != eventId) {
-      _slotsCache[now] = _slotsCache[now].copyWith(
-        calendarEventId: eventId,
-        updatedAt: ServerClock.now(),
-      );
-      _invalidateSlotIndexes();
-      try {
-        await _persist(
-            tasks: false, changedSlot: _slotsCache[now], restore: false);
-      } on StorageWriteException catch (e) {
-        ErrorLog.note('PLAN CALENDAR PUSH: event id not saved', e);
+      if (_slotsCache[now].calendarEventId != eventId) {
+        _slotsCache[now] = _slotsCache[now].copyWith(
+          calendarEventId: eventId,
+          updatedAt: ServerClock.now(),
+        );
+        _invalidateSlotIndexes();
+        try {
+          await _persist(
+              tasks: false, changedSlot: _slotsCache[now], restore: false);
+        } on StorageWriteException catch (e) {
+          ErrorLog.note('PLAN CALENDAR PUSH: event id not saved', e);
+        }
+        unawaited(SyncPort.instance.pushSlot(_slotsCache[now]));
+        notifyListeners();
       }
-      unawaited(SyncPort.instance.pushSlot(_slotsCache[now]));
-      notifyListeners();
-    }
+    });
     ExternalCalendarService().markChanged(
       DateTime.tryParse(slot.logicalDate) ??
           LogicalDateHelper.currentLogicalDate(),
     );
   }
 
-  Future<void> toggleScheduleSlot(String slotId) async {
+  Future<void> toggleScheduleSlot(String slotId) => _serial(() async {
     final idx = _slotsCache.indexWhere((s) => s.id == slotId);
     if (idx == -1) return;
 
@@ -1204,9 +1236,9 @@ class TasksStorageService extends ChangeNotifier {
     _syncSlotAlarm(updated);
     unawaited(SyncPort.instance.pushSlot(updated));
     notifyListeners();
-  }
+  });
 
-  Future<void> deleteScheduleSlot(String slotId) async {
+  Future<void> deleteScheduleSlot(String slotId) => _serial(() async {
     final slot = _slotsCache.firstWhere(
       (s) => s.id == slotId,
       orElse: () => ScheduleSlotItem(
@@ -1250,7 +1282,7 @@ class TasksStorageService extends ChangeNotifier {
     if (slot.id.isNotEmpty && eventId != null && eventId.isNotEmpty) {
       unawaited(_deleteSlotFromCalendar(slotId, eventId, slot.logicalDate));
     }
-  }
+  });
 
   Future<void> _deleteSlotFromCalendar(
     String slotId,
@@ -1291,45 +1323,46 @@ class TasksStorageService extends ChangeNotifier {
     await next;
   }
 
-  Future<int> keepSlotMomentsForDayStart(int oldMinutes, int newMinutes) async {
-    if (oldMinutes == newMinutes) return 0;
-    final lo = oldMinutes < newMinutes ? oldMinutes : newMinutes;
-    final hi = oldMinutes < newMinutes ? newMinutes : oldMinutes;
-    final shift = newMinutes < oldMinutes ? 1 : -1;
-    final now = ServerClock.now();
-    final moved = <ScheduleSlotItem>[];
-    for (var i = 0; i < _slotsCache.length; i++) {
-      final s = _slotsCache[i];
-      final p = s.startTime.split(':');
-      final h = p.length == 2 ? int.tryParse(p[0]) : null;
-      final m = p.length == 2 ? int.tryParse(p[1]) : null;
-      final day = DateTime.tryParse(s.logicalDate);
-      if (h == null || m == null || day == null) continue;
-      final t = h * 60 + m;
-      if (t < lo || t >= hi) continue;
-      final next = s.copyWith(
-        logicalDate:
-            LogicalDateHelper.formatKey(LogicalDateHelper.addDays(day, shift)),
-        updatedAt: now,
-      );
-      _slotsCache[i] = next;
-      moved.add(next);
-    }
-    if (moved.isEmpty) return 0;
-    _invalidateSlotIndexes();
-    try {
-      await _persist(tasks: false);
-    } on StorageWriteException catch (e) {
-      ErrorLog.note('TASKS STORAGE: day start move not saved', e);
-      return 0;
-    }
-    unawaited(SyncPort.instance.pushSlots(moved));
-    resyncAlarms();
-    notifyListeners();
-    return moved.length;
-  }
+  Future<int> keepSlotMomentsForDayStart(int oldMinutes, int newMinutes) =>
+      _serial(() async {
+        if (oldMinutes == newMinutes) return 0;
+        final lo = oldMinutes < newMinutes ? oldMinutes : newMinutes;
+        final hi = oldMinutes < newMinutes ? newMinutes : oldMinutes;
+        final shift = newMinutes < oldMinutes ? 1 : -1;
+        final now = ServerClock.now();
+        final moved = <ScheduleSlotItem>[];
+        for (var i = 0; i < _slotsCache.length; i++) {
+          final s = _slotsCache[i];
+          final p = s.startTime.split(':');
+          final h = p.length == 2 ? int.tryParse(p[0]) : null;
+          final m = p.length == 2 ? int.tryParse(p[1]) : null;
+          final day = DateTime.tryParse(s.logicalDate);
+          if (h == null || m == null || day == null) continue;
+          final t = h * 60 + m;
+          if (t < lo || t >= hi) continue;
+          final next = s.copyWith(
+            logicalDate: LogicalDateHelper.formatKey(
+                LogicalDateHelper.addDays(day, shift)),
+            updatedAt: now,
+          );
+          _slotsCache[i] = next;
+          moved.add(next);
+        }
+        if (moved.isEmpty) return 0;
+        _invalidateSlotIndexes();
+        try {
+          await _persist(tasks: false);
+        } on StorageWriteException catch (e) {
+          ErrorLog.note('TASKS STORAGE: day start move not saved', e);
+          return 0;
+        }
+        unawaited(SyncPort.instance.pushSlots(moved));
+        resyncAlarms();
+        notifyListeners();
+        return moved.length;
+      });
 
-  Future<void> updateScheduleSlot(ScheduleSlotItem slot) async {
+  Future<void> updateScheduleSlot(ScheduleSlotItem slot) => _serial(() async {
     final idx = _slotsCache.indexWhere((s) => s.id == slot.id);
     if (idx != -1) {
       ScheduleSlotItem slotToUpdate = slot.copyWith(
@@ -1367,7 +1400,7 @@ class TasksStorageService extends ChangeNotifier {
       notifyListeners();
       unawaited(_pushSlotToCalendar(slotToUpdate.id, restore: !sameTime));
     }
-  }
+  });
 
   static const _taskEventIdsKey = 'task_calendar_event_ids_v1';
   static const _taskSlotPrefix = 'temp_task_slot_';
@@ -1447,24 +1480,26 @@ class TasksStorageService extends ChangeNotifier {
     }
 
     if (idMap.isNotEmpty) {
-      final changed = <ScheduleSlotItem>[];
-      for (int i = 0; i < _slotsCache.length; i++) {
-        final slot = _slotsCache[i];
-        if (idMap.containsKey(slot.id) &&
-            idMap[slot.id] != slot.calendarEventId) {
-          _slotsCache[i] = slot.copyWith(
-            calendarEventId: idMap[slot.id],
-            updatedAt: ServerClock.now(),
-          );
-          changed.add(_slotsCache[i]);
+      await _serial(() async {
+        final changed = <ScheduleSlotItem>[];
+        for (int i = 0; i < _slotsCache.length; i++) {
+          final slot = _slotsCache[i];
+          if (idMap.containsKey(slot.id) &&
+              idMap[slot.id] != slot.calendarEventId) {
+            _slotsCache[i] = slot.copyWith(
+              calendarEventId: idMap[slot.id],
+              updatedAt: ServerClock.now(),
+            );
+            changed.add(_slotsCache[i]);
+          }
         }
-      }
-      if (changed.isNotEmpty) {
-        _invalidateSlotIndexes();
-        await _persist(tasks: false);
-        unawaited(SyncPort.instance.pushSlots(changed));
-        notifyListeners();
-      }
+        if (changed.isNotEmpty) {
+          _invalidateSlotIndexes();
+          await _persist(tasks: false);
+          unawaited(SyncPort.instance.pushSlots(changed));
+          notifyListeners();
+        }
+      });
       final calendar = ExternalCalendarService();
       calendar.markChanged(today);
       final next = LogicalDateHelper.addDays(today, 1);

@@ -1,13 +1,27 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart' show sha256;
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/utils/error_log.dart';
 import '../db/record_store.dart';
 import 'backup_service.dart';
+import 'cloud_auth_service.dart';
 import 'settings_service.dart';
 
 typedef BackupExport = ({String json, int damaged});
+
+@visibleForTesting
+String? Function()? backupOwnerIdOverrideForTest;
+
+String? currentBackupOwnerHash() {
+  final userId = backupOwnerIdOverrideForTest != null
+      ? backupOwnerIdOverrideForTest!()
+      : CloudAuthService().user?.id;
+  if (userId == null || userId.isEmpty) return null;
+  return sha256.convert(utf8.encode(userId)).toString();
+}
 
 Future<String> exportBackupJson() async => (await exportBackup()).json;
 
@@ -46,10 +60,12 @@ Future<BackupExport> exportBackup() async {
       }
     }
   }
+  final ownerHash = currentBackupOwnerHash();
   final backupMap = {
     'app': 'DailyTracker_StudyOS',
     'version': '3.1',
     'exported_at': DateTime.now().toUtc().toIso8601String(),
+    'owner_hash': ?ownerHash,
     'settings': {
       'day_start_hour': curSettings.dayStartHour,
       'day_start_minute': curSettings.dayStartMinute,
@@ -58,9 +74,6 @@ Future<BackupExport> exportBackup() async {
       'group_explicitly_selected': curSettings.groupExplicitlySelected,
       'samsung_calendar_sync': curSettings.googleCalendarSync,
       'google_calendar_sync': curSettings.googleCalendarSync,
-      'google_calendar_connected': curSettings.googleCalendarConnected,
-      'google_calendar_email': curSettings.googleCalendarEmail,
-      'google_calendar_id': curSettings.googleCalendarId,
       'alarm_lead_minutes': curSettings.alarmLeadMinutes,
       'alarm_vibration': curSettings.alarmVibration,
       'theme_mode_dark_amoled': curSettings.themeModeDarkAmoled,
