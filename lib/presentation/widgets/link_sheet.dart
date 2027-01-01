@@ -6,6 +6,7 @@ import 'app_toast.dart';
 import 'df_ui.dart';
 import 'study_os_svg_icons.dart';
 import '../../core/utils/error_log.dart';
+import '../../core/utils/zoom_scope_helper.dart';
 
 Future<void> showLinkSheet(
   BuildContext context, {
@@ -27,9 +28,25 @@ Future<void> showLinkSheet(
       builder: (ctx, setSheet) {
         Future<void> save(String url) async {
           if (saving) return;
+          final trimmed = url.trim();
+          var normalized = '';
+          if (trimmed.isNotEmpty) {
+            final uri = parseSafeLessonLink(trimmed);
+            if (uri == null) {
+              AppToast.showError(
+                ctx,
+                tr(
+                  'Некоректне посилання (потрібно https:// або zoommtg://)',
+                  'Invalid link (use https:// or zoommtg://)',
+                ),
+              );
+              return;
+            }
+            normalized = uri.toString();
+          }
           setSheet(() => saving = true);
           try {
-            await onSave(url, scope);
+            await onSave(normalized, scope);
           } catch (e) {
             ErrorLog.note('LINK SAVE', e);
             if (!ctx.mounted) return;
@@ -45,7 +62,7 @@ Future<void> showLinkSheet(
           if (!context.mounted) return;
           AppToast.showSuccess(
             context,
-            url.isEmpty
+            normalized.isEmpty
                 ? tr('Посилання видалено', 'Link removed')
                 : tr('Посилання збережено', 'Link saved'),
           );

@@ -114,7 +114,8 @@ class MonthStats {
         }(),
     };
     final covered = {
-      for (final h in habits) h.id: habitsSvc.coveredDateKeysView(h.id),
+      for (final h in habits)
+        if (perPeriod(h)) h.id: habitsSvc.coveredDateKeysView(h.id),
     };
     bool periodOver(StoredHabit h, DateTime day) {
       final last = h.planType == 'Monthly'

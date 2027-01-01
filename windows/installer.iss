@@ -21,6 +21,7 @@
 AppId={{C506DFA3-945C-47A4-8422-CE92CC61E302}
 AppName=Fiveam
 AppVersion={#AppVersion}
+VersionInfoVersion={#AppVersion}.0
 AppPublisher=Fiveam
 DefaultDirName={autopf}\Fiveam
 DefaultGroupName=Fiveam

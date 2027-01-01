@@ -15,6 +15,7 @@ param(
   [switch]$SkipTests,
   [string]$Version = '',
   [int]$BuildNumber = 0,
+  [switch]$AllowLowerBuildNumber,
   [string]$FlutterX64Path = ''
 )
 
@@ -23,10 +24,10 @@ $root = Split-Path -Parent $PSScriptRoot
 
 if (-not ($Android -or $WindowsArm64 -or $WindowsX64)) {
   Write-Host 'Fiveam local release build. Choose at least one platform:'
-  Write-Host '  -Android        signed split APKs (needs android\key.properties)'
+  Write-Host '  -Android        signed arm64 APK (needs android\key.properties)'
   Write-Host '  -WindowsArm64   portable zip, built with the main (ARM64) Flutter'
   Write-Host '  -WindowsX64     portable zip (+ installer), via tool\build_windows_x64.ps1'
-  Write-Host 'Options: -SkipTests  -Version 1.2.3  -BuildNumber 7  -FlutterX64Path <path>'
+  Write-Host 'Options: -SkipTests  -Version 1.2.3  -BuildNumber 7  -AllowLowerBuildNumber  -FlutterX64Path <path>'
   Write-Host 'Output: releases\v<version>\ (with SHA256SUMS.txt). Nothing is uploaded.'
   exit 0
 }
@@ -60,6 +61,26 @@ if ($BuildNumber -le 0) {
   $BuildNumber = 1
   if ($pubParts.Count -eq 2 -and $pubParts[1] -match '^\d+$') {
     $BuildNumber = [int]$pubParts[1]
+  }
+}
+
+if (-not $AllowLowerBuildNumber -and (Get-Command git -ErrorAction SilentlyContinue)) {
+  $maxTagBuild = 0
+  $ErrorActionPreference = 'Continue'
+  $tags = & git -C $root tag -l 'staging-v*-b*' 2>$null
+  $gitExit = $LASTEXITCODE
+  $ErrorActionPreference = 'Stop'
+  if ($gitExit -eq 0 -and $tags) {
+    foreach ($t in $tags) {
+      if ($t -match '^staging-v[^-]+-b(\d+)$') {
+        $n = [int]$Matches[1]
+        if ($n -gt $maxTagBuild) { $maxTagBuild = $n }
+      }
+    }
+  }
+  if ($maxTagBuild -gt 0 -and $BuildNumber -le $maxTagBuild) {
+    Stop-Release ("BuildNumber $BuildNumber is <= highest staging tag build $maxTagBuild " +
+      "(would downgrade Android versionCode). Pass -BuildNumber $($maxTagBuild + 1) or -AllowLowerBuildNumber.")
   }
 }
 

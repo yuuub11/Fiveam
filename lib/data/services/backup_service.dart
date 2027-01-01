@@ -18,6 +18,12 @@ class BackupService {
   static const localOnlySettingsFields = [
     ...SecretStore.fields,
     'obsidian_vault_path',
+    'google_calendar_connected',
+    'google_calendar_email',
+    'google_calendar_id',
+    'selected_calendar_id',
+    'selected_calendar_name',
+    'calendar_sync_target',
   ];
 
   static bool isBackedUpKey(String key) {
@@ -79,7 +85,7 @@ class BackupService {
     for (final key in keys) {
       final v = prefs.get(key);
       if (v is String) {
-        out[key] = {'t': 's', 'v': key == settingsKey ? _scrub(v) : v};
+        out[key] = {'t': 's', 'v': key == settingsKey ? _scrubForDump(v) : v};
       } else if (v is bool) {
         out[key] = {'t': 'b', 'v': v};
       } else if (v is int) {
@@ -93,20 +99,25 @@ class BackupService {
     return out;
   }
 
-  static String _scrub(String settingsJson) {
+  static String _scrubForDump(String settingsJson) {
     try {
-      final m = jsonDecode(settingsJson);
-      if (m is Map) {
-        for (final f in localOnlySettingsFields) {
-          m.remove(f);
-        }
-        return jsonEncode(m);
-      }
+      return _scrub(settingsJson);
     } catch (e, st) {
       ErrorLog.record(e, st);
       return '{}';
     }
-    return '{}';
+  }
+
+  static String _scrub(String settingsJson) {
+    final decoded = jsonDecode(settingsJson);
+    if (decoded is! Map) {
+      throw const FormatException('settings value must be a JSON object');
+    }
+    final m = Map<String, dynamic>.from(decoded);
+    for (final f in localOnlySettingsFields) {
+      m.remove(f);
+    }
+    return jsonEncode(m);
   }
 
   static Future<int> restore(
@@ -128,6 +139,9 @@ class BackupService {
             _ => false,
           };
       if (!ok) return 0;
+      if (e.key == settingsKey && v is String) {
+        _scrub(v);
+      }
       valid++;
     }
     if (valid == 0) return 0;

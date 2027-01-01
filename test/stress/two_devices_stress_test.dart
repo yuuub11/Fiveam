@@ -14,7 +14,7 @@ Future<void> _fill() async {
   final today = LogicalDateHelper.currentLogicalDate();
   String day(int back) =>
       LogicalDateHelper.formatKey(LogicalDateHelper.addDays(today, -back));
-  final now = DateTime.now();
+  final now = LogicalDateHelper.clock();
   final t = TasksStorageService();
   await t.saveTasks([
     for (var i = 0; i < 5000; i++)
@@ -75,6 +75,14 @@ Future<void> Function() _workOffline(int from) => () async {
     };
 
 void main() {
+  setUp(() {
+    LogicalDateHelper.clock = () => DateTime(2026, 12, 28, 12);
+  });
+
+  tearDown(() {
+    LogicalDateHelper.clock = DateTime.now;
+  });
+
   test('two devices with large data end up the same', () async {
     final cloud = await FakeCloud.start();
     final now = DateTime(2026, 12, 28, 12);

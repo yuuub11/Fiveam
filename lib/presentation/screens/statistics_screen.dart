@@ -165,26 +165,31 @@ class _StatisticsScreenState extends State<StatisticsScreen>
     return h == null ? AppTheme.primaryAccent : _parseColor(h.colorHex);
   }
 
-  Iterable<StoredHabit> _archivedWithMarks() {
-    final byHabit = _monthStats(_month).byHabit;
-    return HabitsStorageService()
-        .archivedHabits
-        .where((h) => (byHabit[h.id]?.activeDays ?? 0) > 0);
-  }
+  String _habitLabel(StoredHabit h) =>
+      h.isArchived ? '${h.title} (${tr('архів', 'archived')})' : h.title;
 
   @override
   Widget build(BuildContext context) {
     _visible = TickerMode.valuesOf(context).enabled;
     _resolvedAccent = _computeAccent();
     final desk = dfIsDesktop(context);
+    final monthAllStats = _monthStats(_month);
+    final startedIds = {
+      for (final h in HabitsStorageService().startedHabits) h.id,
+    };
     final habits = [
-      ...HabitsStorageService().startedHabits,
-      if (!_isCurrent) ..._archivedWithMarks(),
+      for (final h in HabitsStorageService().allHabits)
+        if (startedIds.contains(h.id) ||
+            (h.isArchived &&
+                ((monthAllStats.byHabit[h.id]?.score.possible ?? 0) > 0 ||
+                    (monthAllStats.byHabit[h.id]?.activeDays ?? 0) > 0)))
+          h,
     ];
     if (_habitId != null && !habits.any((h) => h.id == _habitId)) {
       _filter = 'all';
     }
-    final stats = _monthStats(_month, habitId: _habitId);
+    final stats =
+        _habitId == null ? monthAllStats : _monthStats(_month, habitId: _habitId);
     final prev = _monthStats(
       DateTime(_month.year, _month.month - 1),
       habitId: _habitId,
@@ -414,7 +419,7 @@ class _StatisticsScreenState extends State<StatisticsScreen>
           child: Row(
             children: [
               tab('all', tr('Усі', 'All')),
-              for (final h in habits) tab(h.id, h.title),
+              for (final h in habits) tab(h.id, _habitLabel(h)),
             ],
           ),
         ),
@@ -691,9 +696,9 @@ class _StatisticsScreenState extends State<StatisticsScreen>
                   textBaseline: TextBaseline.alphabetic,
                   children: [
                     if (dfLargeText(context))
-                      _threadName(h.title)
+                      _threadName(_habitLabel(h))
                     else
-                      Expanded(child: _threadName(h.title)),
+                      Expanded(child: _threadName(_habitLabel(h))),
                     const SizedBox(width: 8),
                     Text(
                       _isCurrent

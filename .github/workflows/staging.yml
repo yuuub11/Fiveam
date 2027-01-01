@@ -179,6 +179,9 @@ jobs:
           if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
             echo "::error::SUPABASE_URL and SUPABASE_ANON_KEY secrets are required."; exit 1
           fi
+          if [ -z "$GOOGLE_WEB_CLIENT_ID" ] || [ -z "$R2_ARCHIVE_URL" ]; then
+            echo "::error::GOOGLE_WEB_CLIENT_ID and R2_ARCHIVE_URL secrets are required."; exit 1
+          fi
           if [ -z "$KS_B64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
             echo "::error::Android signing secrets are missing in the 'release' environment."; exit 1
           fi
@@ -309,6 +312,12 @@ jobs:
           if ([string]::IsNullOrWhiteSpace($env:SUPABASE_URL) -or [string]::IsNullOrWhiteSpace($env:SUPABASE_ANON_KEY)) {
             throw 'SUPABASE_URL and SUPABASE_ANON_KEY secrets are required.'
           }
+          if ([string]::IsNullOrWhiteSpace($env:GOOGLE_WEB_CLIENT_ID) -or [string]::IsNullOrWhiteSpace($env:R2_ARCHIVE_URL)) {
+            throw 'GOOGLE_WEB_CLIENT_ID and R2_ARCHIVE_URL secrets are required.'
+          }
+          if ([string]::IsNullOrWhiteSpace($env:GOOGLE_DESKTOP_CLIENT_ID) -or [string]::IsNullOrWhiteSpace($env:GOOGLE_DESKTOP_CLIENT_SECRET)) {
+            throw 'GOOGLE_DESKTOP_CLIENT_ID and GOOGLE_DESKTOP_CLIENT_SECRET secrets are required.'
+          }
           New-Item -ItemType Directory -Force -Path config | Out-Null
           $obj = [ordered]@{
             SUPABASE_URL                 = $env:SUPABASE_URL
@@ -403,6 +412,9 @@ jobs:
           if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
             echo "::error::SUPABASE_URL and SUPABASE_ANON_KEY secrets are required."; exit 1
           fi
+          if [ -z "$GOOGLE_WEB_CLIENT_ID" ] || [ -z "$R2_ARCHIVE_URL" ]; then
+            echo "::error::GOOGLE_WEB_CLIENT_ID and R2_ARCHIVE_URL secrets are required."; exit 1
+          fi
           mkdir -p config
           jq -n --arg u "$SUPABASE_URL" --arg k "$SUPABASE_ANON_KEY" --arg g "$GOOGLE_WEB_CLIENT_ID" --arg r "${R2_ARCHIVE_URL:-}" \
             '{SUPABASE_URL: $u, SUPABASE_ANON_KEY: $k, GOOGLE_WEB_CLIENT_ID: $g, R2_ARCHIVE_URL: $r}' > config/secrets.web.json
@@ -410,6 +422,8 @@ jobs:
         env:
           APP_VERSION: ${{ needs.prepare.outputs.version }}
           APP_BUILD: ${{ needs.prepare.outputs.build_number }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
         run: |
           set -euo pipefail
           flutter pub get
@@ -422,6 +436,54 @@ jobs:
           # version must not stay in the browser after a deploy.
           cp web/flutter_service_worker.js build/web/flutter_service_worker.js
           test -f build/web/_headers
+          python3 - <<'PY'
+          import html
+          import os
+          import re
+          from pathlib import Path
+          from urllib.parse import urlparse
+
+          supabase_url = os.environ['SUPABASE_URL'].strip()
+          google_client_id = os.environ['GOOGLE_WEB_CLIENT_ID'].strip()
+          parsed = urlparse(supabase_url)
+          if parsed.scheme not in ('http', 'https') or not parsed.netloc:
+              raise SystemExit('SUPABASE_URL must be a valid http(s) URL.')
+          http_origin = f'{parsed.scheme}://{parsed.netloc}'
+          ws_scheme = 'wss' if parsed.scheme == 'https' else 'ws'
+          ws_origin = f'{ws_scheme}://{parsed.netloc}'
+
+          headers_path = Path('build/web/_headers')
+          headers = headers_path.read_text(encoding='utf-8')
+          headers = re.sub(
+              r'https://[A-Za-z0-9.-]+\.supabase\.co',
+              lambda _: http_origin,
+              headers,
+          )
+          headers = re.sub(
+              r'wss://[A-Za-z0-9.-]+\.supabase\.co',
+              lambda _: ws_origin,
+              headers,
+          )
+          headers_path.write_text(headers, encoding='utf-8', newline='\n')
+
+          index_path = Path('build/web/index.html')
+          index = index_path.read_text(encoding='utf-8')
+          escaped_client = html.escape(google_client_id, quote=True)
+          escaped_origin = html.escape(http_origin, quote=True)
+          index = re.sub(
+              r'(<meta\s+name="google-signin-client_id"\s+content=")[^"]*(")',
+              lambda m: m.group(1) + escaped_client + m.group(2),
+              index,
+              count=1,
+          )
+          index = re.sub(
+              r'(<link\s+rel="preconnect"\s+href=")https://[A-Za-z0-9.-]+\.supabase\.co("\s+crossorigin>)',
+              lambda m: m.group(1) + escaped_origin + m.group(2),
+              index,
+              count=1,
+          )
+          index_path.write_text(index, encoding='utf-8', newline='\n')
+          PY
           # Debug symbols (~8 MB) are not for the browser: not deployed.
           find build/web -name '*.symbols' -delete
           mkdir -p dist

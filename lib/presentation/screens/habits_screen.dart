@@ -590,12 +590,18 @@ class _HabitsScreenState extends State<HabitsScreen>
               },
             )
           : canReorder
-              ? DfLink(
-                  tr('Порядок', 'Reorder'),
-                  onTap: () {
-                    setState(() => _isReorderMode = true);
-                    _triggerSwitchAnimation();
-                  },
+              ? ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: 44,
+                    minWidth: 44,
+                  ),
+                  child: DfLink(
+                    tr('Порядок', 'Reorder'),
+                    onTap: () {
+                      setState(() => _isReorderMode = true);
+                      _triggerSwitchAnimation();
+                    },
+                  ),
                 )
               : null,
     );
@@ -1373,11 +1379,13 @@ class _HabitsScreenState extends State<HabitsScreen>
             item(StudyOsSvgIcons.editPencilSvg, tr('Редагувати', 'Edit'),
                 () => _openEditHabit(open.value)),
             line,
-            item(
-                StudyOsSvgIcons.calendarSvg,
-                tr('У Google Календар', 'To Google Calendar'),
-                () => _addHabitToCalendar(open.value)),
-            line,
+            if (SettingsService().cachedSettings.googleCalendarConnected) ...[
+              item(
+                  StudyOsSvgIcons.calendarSvg,
+                  tr('У Google Календар', 'To Google Calendar'),
+                  () => _addHabitToCalendar(open.value)),
+              line,
+            ],
             item(StudyOsSvgIcons.reorderSvg, tr('Змінити порядок', 'Reorder'),
                 () {
               setState(() => _isReorderMode = true);
