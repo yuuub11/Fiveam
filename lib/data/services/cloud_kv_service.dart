@@ -223,9 +223,7 @@ class CloudKvService {
           if (app.containsKey(k)) k: app[k],
       },
       'ui': {
-        for (final k in p.getKeys().where(
-          (k) => k.startsWith('ui_') && k != UiPrefsService.appIconKey,
-        ))
+        for (final k in p.getKeys().where(UiPrefsService.isPersonal))
           k: p.get(k),
       },
       'categories': p.getStringList(_categoriesKey) ?? const <String>[],

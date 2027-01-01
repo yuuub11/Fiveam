@@ -21,6 +21,7 @@ import 'secret_store.dart';
 import 'settings_service.dart';
 import 'subject_tasks_service.dart';
 import 'tasks_storage_service.dart';
+import 'ui_prefs_service.dart';
 import '../../core/utils/error_log.dart';
 import 'ai_consent.dart';
 import 'alarm_service.dart';
@@ -129,8 +130,7 @@ class AccountSwitch {
     await DeepWorkService().abortActiveSession();
     await AlarmService().cancelAllScheduledAlarms();
     final userKvKeys = <Future<bool>>[
-      p.remove(DeepWorkService.xpKey),
-      p.remove(DeepWorkService.xpLedgerKey),
+      for (final k in DeepWorkService.accountKeys) p.remove(k),
       p.remove('goals'),
       p.remove('group_code'),
       p.remove('group_id'),
@@ -150,7 +150,8 @@ class AccountSwitch {
       p.remove(GoogleCalendarService.rememberedAccountsKey),
     ];
     for (final k in p.getKeys().toList()) {
-      if (k.startsWith('item_categories_') ||
+      if (UiPrefsService.isPersonal(k) ||
+          k.startsWith('item_categories_') ||
           k.startsWith('form_draft_') ||
           k.startsWith('kpi_deadline_shown_') ||
           k.startsWith(AiConsent.prefix) ||
@@ -220,6 +221,7 @@ class AccountSwitch {
     ExternalCalendarService().reset();
     await CloudKvService.forgetSyncMarks(p);
     await SettingsService().reloadFromStorage();
+    await UiPrefsService().init();
     await AndroidWidgetService().clearWidgetData();
     AndroidWidgetService().requestUpdate();
     if (AlarmService.isReady) {

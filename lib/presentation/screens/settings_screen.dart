@@ -440,9 +440,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (result.isSuccess) {
       await _calendarService.setCalendarSyncTarget('google');
       ExternalCalendarService().reset();
-      final upd = _settingsService.cachedSettings;
-      setState(() => _settings = upd);
       if (!mounted) return;
+      setState(() => _settings = _settingsService.cachedSettings);
       AppToast.showSuccess(
         context,
         tr(
