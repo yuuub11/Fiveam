@@ -112,6 +112,8 @@ class DeepWorkService {
   static const String _activeDurationMinsKey = 'deep_work_active_duration_mins';
   static const String _allowedAppsKey = 'deep_work_allowed_apps_v1';
 
+  static const accountKeys = [xpKey, xpLedgerKey, _xpSessionKey, _allowedAppsKey];
+
   Future<List<String>> getAllowedApps() async {
     final p = await SharedPreferences.getInstance();
     return p.getStringList(_allowedAppsKey) ?? const [];

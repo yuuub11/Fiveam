@@ -147,6 +147,9 @@ class UiPrefsService extends ChangeNotifier {
   static const _planViewKey = 'ui_plan_view_v1';
   static const appIconKey = 'ui_app_icon_v1';
 
+  static bool isPersonal(String key) =>
+      key.startsWith('ui_') && key != appIconKey;
+
   SharedPreferences? _prefs;
   String preset = 'swipe';
   final Map<CompleteSection, CompleteMode> _custom = {
@@ -461,7 +464,7 @@ class UiPrefsService extends ChangeNotifier {
     final out = <String, Object?>{};
     for (final k in p
         .getKeys()
-        .where((k) => k.startsWith('ui_') && k != appIconKey)) {
+        .where(isPersonal)) {
       out[k] = p.get(k);
     }
     return const JsonEncoder.withIndent('  ')
@@ -483,7 +486,7 @@ class UiPrefsService extends ChangeNotifier {
       for (final e in (data['values'] as Map).entries) {
         final k = e.key.toString();
         var v = e.value;
-        if (!k.startsWith('ui_') || k == appIconKey) continue;
+        if (!isPersonal(k)) continue;
         final cur = p.get(k);
         if (k == _textScaleKey && v is num) v = v.toDouble();
         if (cur is double && v is int) v = v.toDouble();
@@ -511,7 +514,7 @@ class UiPrefsService extends ChangeNotifier {
       }
       final incoming = (data['values'] as Map).map((k, v) => MapEntry('$k', v));
       for (final k in p.getKeys().toList()) {
-        if (!k.startsWith('ui_') || k == appIconKey || k == _fieldDefaultsV2Key) {
+        if (!isPersonal(k) || k == _fieldDefaultsV2Key) {
           continue;
         }
         if (!incoming.containsKey(k) || incoming[k] == null) {

@@ -77,6 +77,15 @@ void main() {
     expect(calls, isEmpty);
   });
 
+  test('a busy Google server does not cost the token', () async {
+    for (final code in [429, 503]) {
+      calls.clear();
+      answer = (_) => http.Response('', code);
+      expect(await GoogleTokenManager().getValidAccessToken(), 'old');
+      expect(calls, ['GET www.googleapis.com']);
+    }
+  });
+
   test('invalid_grant clears both tokens', () async {
     answer = (_) => http.Response(
         '{"error":"invalid_grant","error_description":"Token has been expired or revoked."}',
