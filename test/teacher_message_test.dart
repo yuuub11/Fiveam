@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:daily_tracker_app/core/utils/logical_date_helper.dart';
 import 'package:daily_tracker_app/data/services/gemini_voice_service.dart';
 import 'package:daily_tracker_app/data/services/settings_service.dart';
@@ -191,5 +194,29 @@ void main() {
 
   test('English output has the English name of the general subject', () {
     expect(run('1. оформити ЛР17\n2. здати ЛР18', lang: 'en').map((i) => i.subjectName).toSet(), {'General (KPI)'});
+  });
+
+  test('messages in many styles give the right work and dates', () {
+    final cases = jsonDecode(File('test/teacher_phrases.json').readAsStringSync()) as List;
+    final wrong = <String>[];
+    for (final c in cases.cast<Map<String, dynamic>>()) {
+      final at = DateTime.parse(c['at'] as String);
+      final text = c['text'] as String;
+      final left = run(text, at: at).toList();
+      final today = DateTime(at.year, at.month, at.day, 23, 59);
+      for (final want in (c['items'] as List).cast<Map<String, dynamic>>()) {
+        final has = RegExp(want['has'] as String, caseSensitive: false, dotAll: true, multiLine: true);
+        final due = want['due'] == null ? null : DateTime.parse(want['due'] as String);
+        final found = left.indexWhere((i) =>
+            has.hasMatch('${i.title}\n${i.description ?? ''}') &&
+            (i.deadline == due || due == null && i.deadline == today) &&
+            (i.type == 'scheduled_event') == (want['event'] == true));
+        found < 0 ? wrong.add('$text -> no ${want['has']}') : left.removeAt(found);
+      }
+      if (left.length > ((c['maybe'] as int?) ?? 0)) {
+        wrong.add('$text -> extra ${left.map((i) => i.title)}');
+      }
+    }
+    expect(wrong, isEmpty);
   });
 }

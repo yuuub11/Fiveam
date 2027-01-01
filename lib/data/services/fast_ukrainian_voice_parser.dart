@@ -69,7 +69,7 @@ class FastUkrainianVoiceParser {
     final uiLang = _resolveTargetLanguage(targetLang ?? targetLanguage);
     final list = QuickAddList.read(rawText);
     if (list != null) return list.parse(uiLang);
-    final numbers = ThingNumbers.hide(rawText.trim());
+    final numbers = ThingNumbers.hide(rawText.trim().replaceFirst(_toAll, ''));
     final items = _parseText(numbers.text, uiLang);
     if (numbers.isEmpty) return items;
     return [
@@ -78,6 +78,8 @@ class FastUkrainianVoiceParser {
           it.copyWith(title: t.title, description: t.aside),
     ];
   }
+
+  static final RegExp _toAll = RegExp(r'^(?:hi|hello|dear)\s+(?:everyone|all|students)\s*[,!.]\s*', caseSensitive: false);
 
   static GeminiParsedItem? parseOne(String text, String uiLang) {
     final numbers = ThingNumbers.hide(text.trim(), withName: true);

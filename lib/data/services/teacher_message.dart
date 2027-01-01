@@ -13,9 +13,9 @@ class TeacherMessage {
   static const _noun =
       r"(?:лр|дз|ргр|мкр|зкр|кр)[-_\s]?\d*(?![\p{L}])|(?:лаб[аиуі]?(?!\p{L})|лабораторн|протокол|домашн|завдан|задач|"
       r"тест(?!ув)|контрольн|екзам|іспит|залік|сесі[яюї]|захист(?!ит)|робот[аиіу]?(?!\p{L})|робіт|здач|звіт|лекці|конспект|реферат|"
-      r"пр[еи]зентаці|відповід[іьей]|питан|прізвищ|умов|курсов|про[єе]кт|відпрацюв|олімпіад|атестаці|файл|тем[аиу](?!\p{L}))\p{L}*";
+      r"пр[еи]зентаці|відповід[іьей]|питан|прізвищ|умов|курсов|про[єе]кт|відпрацюв|олімпіад|атестаці|доповід|вправ|есе(?!\p{L})|колоквіум|домашк|заяв|параграф|розділ|етап|статт|відгук|бланк|самостійн[ау](?!\p{L})|заборгован|анкет|список|практичн|самостійн\p{L}*\s+робот|тестуванн|борг|скрін|варі?ан[тц]|варант|файл|тем(?:[аиу]|ах)(?!\p{L}))\p{L}*";
   static final _study = _r('(?<!\\p{L})(?:$_noun)');
-  static final _exam = _r(r"(?<!\p{L})(?:(?:мкр|зкр|кр)[-_\s]?\d*(?!\p{L})|(?:контрольн|екзам|іспит|залік|олімпіад|тест(?!ув)|сесі[яюї]|консультац)\p{L}*)");
+  static final _exam = _r(r"(?<!\p{L})(?:(?:мкр|зкр|кр)[-_\s]?\d*(?!\p{L})|(?:контрольн|екзам|іспит|залік|олімпіад|колоквіум|тест(?!ув)|сесі[яюї]|консультац|опитуванн|перездач|відпрацюванн|перескладанн|семінар(?!с)|самостійн[ау](?!\p{L})|модульн\p{L}+\s+контрол|захист(?!ит))\p{L}*)");
   static final _pairWord = _r(r'(?<!\p{L})[1-5]\s+пар[аіу](?!\p{L})');
   static final _homework = _r(r'^#?(?:лр|дз|ргр|мкр|домашн\p{L}*|лабораторн\p{L}*|щодо\s+\p{L}+)(?!\p{L})');
   static final _strongWork = _r(r'(?<!\p{L})(?:лр|дз|ргр|мкр|зкр)(?!\p{L})');
@@ -23,37 +23,43 @@ class TeacherMessage {
   static const _deadlineWord = r'(?:де+д?лайн|дедла[йи]н|делайн|дедлан)\p{L}*';
   static final _deadline = _r('(?<!\\p{L})$_deadlineWord');
   static final _dueMark = _r('(?<!\\p{L})(?:$_deadlineWord|'
-      r'(?:кінцевий\s+)?термін\s+здачі|приймаю(?:ться)?|приймається|відкрит\p{L}*|відкриватись|закри(?:ється|ються|ття)|'
+      r'(?:кінцевий\s+|останній\s+|крайній\s+)?термін\s+(?:здачі|виконання|подачі)|термін(?=\s*[-–—:]|\s+до\s)|чекаю|доступн\p{L}*|останній\s+день\s+(?:здач|подач|подан|прийом)\p{L}*|приймаю(?:ться)?|приймається|відкрит\p{L}*|відкриватись|закри(?:ється|ються|ття|ю)|до\s+кінця\s+пари|'
       r'здача|здавати|здати|доздати|не\s+пізніше|час\s+(?:для|на)\s+виконання)(?!\p{L})');
 
   static const _ask =
-      r"(?:під)?готуйте(?:ся|сь)?|викон(?:уйте|айте)|(?:з|до)?роб(?:іть|ите)|зда(?:вайте|йте|єте|сте)|(?:на)?пиш(?:іть|ете)|"
+      r"(?:під)?готуйте(?:ся|сь)?|викон(?:уйте|айте|уєте)|дооформ\p{L}+те|продовжуйте|відправ(?:ляйте|те|ляєте|ляємо)|(?:при|під)ходьте|(?:під)?готуємо(?:ся|сь)?|скинути|розташ(?:овуйте|уйте)|(?:з|до)?роб(?:іть|ите)|зда(?:вайте|йте|єте|сте)|(?:на)?пиш(?:іть|ете)|"
       r"надсила(?:йте|єте)|надішліть|присилайте|пришліть|прикріп(?:ляйте|іть)|(?:за|під)вантаж(?:уйте|те|іть)|загруз\p{L}*іть|"
       r"видал(?:іть|яйте)|опрацьовуйте|опрацюйте|прогля(?:ньте|дайте|нете)|перегля(?:ньте|дайте|нете)|подивіться|"
-      r"(?:про)?чита(?:йте|єте)|вивч(?:іть|айте)|пройд(?:іть|ете)|перев\p{L}{1,5}те|розв'яж\p{L}+|(?:по)?розв'яз(?:ати|увати|уйте)|"
+      r"(?:про)?чита(?:йте|єте)|вивч(?:іть|айте)|про(?:йд(?:іть|ете)|ходьте|ходимо)|візьміть|згадайте|здамо|отримаєте|підготовлять|перев\p{L}{1,5}те|розв'яж\p{L}+|(?:по)?розв'яз(?:ати|увати|уйте)|"
       r"оформ(?:іть|ляйте|люйте)|захищайте|захистіть|принес(?:іть|ете)|перенос(?:ьте|ите)|перенесіть|виправ(?:те|ляйте)|"
-      r"зареєструйтес[яь]|обирайте|оберіть|повтор(?:іть|юйте)|скиньте|скидайте|подумайте|не\s+забу(?:вайте|дьте)|"
-      r"зверніть\s+увагу\s+на\s+(?=задач|тем|лекці|питан)|(?:при|над)силаємо|нехай\s+буде|"
-      r"(?:треба|потрібно|необхідно)\s+(?:\p{L}+\s+){0,2}(?:здати|написати|виконати|зробити|підготувати|надіслати|завантажити|оформити)";
+      r"зареєструйтес[яь]|обирайте|оберіть|повтор(?:іть|юйте)|скиньте|скидайте|подумайте|не\s+забу(?:вайте|дьте|ваємо)|(?:задача|завдання)\s+на\s+парі|"
+      r"зверніть\s+увагу\s+на\s+(?=задач|тем|лекці|питан)|(?:при|над)силаємо|здаємо|здають|заповнити|нехай\s+буде|"
+      "(?:треба|потрібно|необхідно)\\s+(?:[\\p{L}\\d.]+\\s+){0,4}(?:$_do)|"
+      "(?:повинні|можете\\s+ще)\\s+(?:\\p{L}+\\s+){0,2}(?:$_do)";
+  static const _do =
+      'здати|обрати|доздати|написати|виконати|зробити|підготувати|надіслати|завантажити|оформити|подивитися|розташувати|мати|пройти|завершити';
   static final _request = _r("(?<!\\p{L})(?<!не\\s+)(?:$_ask)(?!\\p{L})");
-  static final _handIn = _r(r"(?<!\p{L})(?<!не\s+)(?:зда(?:вайте|йте|єте)|надсилайте|надішліть|прикріп(?:ляйте|іть)|(?:за|під)вантаж(?:уйте|те))(?!\p{L})");
+  static final _handIn = _r(r"(?<!\p{L})(?<!не\s+)(?:напишіть\s+(?:мені|сюди)|зда(?:вайте|йте|єте|мо)|надсила(?:йте|єте|ємо)|надішліть|скиньте|скидайте|відправ(?:ляйте|те)|розташ(?:овуйте|уйте)|прикріп(?:ляйте|іть)|(?:за|під)вантаж(?:уйте|те))(?!\p{L})");
 
   static const _sentWord =
-      r'(?:розісла|надісла|призначи|викла|створи|відкри|зада)(?:ла|в)';
-  static final _sent = _r('^(?:я\\s+)?$_sentWord(?!\\p{L})|(?<!\\p{L})$_sentWord[\\s.!]*\$');
-  static final _sentEnd = _r('[\\s,-]*(?<!\\p{L})$_sentWord[\\s.!]*\$');
+      r'(?:(?:розісла|надісла|призначи|зада)(?:ла|в))';
+  static const _hedge = r'(?:(?:я|ніби|наче(?:бто)?|всім|усім|вже|вам)\s+)*';
+  static final _sent = _r('^$_hedge$_sentWord(?!\\p{L})|(?<!\\p{L})$_sentWord[\\s.!]*\$|(?<!\\p{L})призначаю(?!\\p{L})');
+  static final _sentEnd = _r('[\\s,-]+(?<!\\p{L})$_hedge$_sentWord[\\s.!]*\$');
+  static final _sentStart = _r('^$_hedge$_sentWord\\s+(?:вам\\s+)?(?=захист|мкр|зкр|тест|дз|лр|ргр)');
 
   static final _greeting = _r(
       r'^(?:(?:добр(?:ий|ого|ої)|добридень)(?:\s+(?:день|дня|вечір|вечора|ранок|ранку))?|'
-      r'вітаю(?:\s+(?:груп|всіх|вас|хлопці|дівчата|студент)[^.!,]*)?|шановні(?:\s+\p{L}+)?|колеги|друзі)(?!\p{L})[\s,.!]*');
+      r'вітаю(?:\s+(?:груп|всіх|вас|хлопці|дівчата|студент)[^.!,]*)?|шановні(?:\s+\p{L}+)?|колеги|друзі|увага|(?:всім\s+)?привіт(?:\s+(?:всім|усім))?|(?:хай|hi|hello)\s+everyone|хлопці(?:\s+(?:та\s+)?дівчата)?)(?!\p{L})[\s,.!]*');
   static final _opener = _r(
-      r'^(?:нагадую(?:,?\s+що(?!\p{L})|[:,])|будь\s+ласка,?|уточнення!+|також|тому|а|та|і|то|якщо(?=\s+до\s)|щодо)(?!\p{L})[\s,]*');
+      r'^(?:нагадую(?:,?\s+що(?!\p{L})|[:,])|будь\s+ласка,?|уточнення!+|також|тому|а|та|і|то|якщо(?=\s+до\s)|щодо|отже|так(?=\s+(?:треба|потрібно)))(?!\p{L})[\s,]*');
   static final _newTask = _r(r'^нов[еі]\s+завдан+\p{L}*[\s!.:]*$');
   static final _junkStart = _r(r'^[^\p{L}\p{N}#(«"]+');
 
   static final _groupCode = _r(r'(?<![\p{L}\d])\p{L}{2}\s?-\s?\d{2}\p{L}?(?![\p{L}\d-])');
   static final _groupLine = _r(r'^\p{Lu}{2}\s?-\s?\d{2}\p{Ll}?(?:\s*(?:,|і|та)\s*(?:\p{Lu}{2}\s?-\s?)?\d{2})*:?$');
   static final _file = _r(r'^(?:файл:\s*)(\S.*)\.(?:docx?|pdf|pptx?|xlsx?|zip|rar|jpe?g|png|txt)$');
+  static final _link = RegExp(r'https?://\S+');
   static final _url = RegExp(r'^https?://\S+$');
   static final _numbersOnly = _r(r'^(?:(?:задач[іаи]|№|n|вправ[иа])\s*)?\d+\.\d+(?:\(\d+\))?(?:\s*(?:,|та|і|й)\s*\d+\.\d+(?:\(\d+\))?)*\.?$');
   static final _roster = RegExp(r"^\p{Lu}[\p{Ll}'’ʼ]+(?:\s\p{Lu}[\p{L}.]*)*\s*[-–—]\s*\S{1,8}$", unicode: true);
@@ -62,7 +68,6 @@ class TeacherMessage {
   static final _bareMark = RegExp(r'^(\d{1,2})\s+(?=\p{L}{2})', unicode: true);
   static final _rule = _r(
       r"(?<!\p{L})(?:має|мають|забороняється|зобов'язан\p{L}*|повинн\p{L}*|може\s+бути|викону(?:ється|ються)|право)(?!\p{L})");
-  static final _infinitiveStart = _r(r"^[\p{L}']+(?:ти|тися|тись)(?!\p{L})");
   static final _row = _r('^(?:${TeacherWhen.weekdays}|${TeacherWhen.shortDays})[,.]?\\s+'
       r'\d{1,2}(?:\.\d{2}(?:\.\d{4})?|\s+\p{L}+)[,:]?\s*(?:о\s+)?(?:\d{1,2}[:.]\d{2})?\s*[-–—:,]?\s*(?=\p{L})');
   static final _datedRow = _r(r'^(\S.{1,70}?)\s*[-–—:]\s*((?:до\s+)?\d{1,2}(?:\.\d{2}(?:\.\d{4})?|\s+\p{L}+))\.?$');
@@ -70,13 +75,20 @@ class TeacherMessage {
   static final _spent = _r(r'на\s+(?:час\s+)?виконання\s*[-–—:]?\s*\d');
 
   static final _telegramHead = RegExp(r'^(.{1,60}), \[(\d{1,2})\.(\d{1,2})\.(\d{4}) (\d{1,2}):(\d{2})(?::\d{2})?\]:?\s*$');
+  static final _inlineHead = RegExp(r'^\[(\d{1,2})\.(\d{1,2})\.(\d{4}) (\d{1,2}):(\d{2})\]\s*[^:\[\]]{1,60}:\s*(\S.*)$');
   static final _exportHead = RegExp(r'^#{2,4}\s+(\d{1,2})\.(\d{1,2})\.(\d{4}) (\d{1,2}):(\d{2}), .*$');
   static final _chatHead = RegExp(r'^#{1,2}\s+(\S.*)$');
   static final _chatInfo = _r(r'^чат:\s.*повідомлень:\s*\d+\.?$');
   static final _sentence = RegExp(r'(?<=[.!?…])\s+(?=[^\p{L}\d]*[\p{Lu}])', unicode: true);
   static final _parens = RegExp(r'\([^()]*\)');
 
-  static List<GeminiParsedItem>? read(String text, String uiLang) {
+  static List<GeminiParsedItem> dated(String text, String uiLang) => [
+        if (_study.hasMatch(text) || _exam.hasMatch(text))
+        for (final i in read(text, uiLang, always: true)!)
+          if (i.deadline != null) i,
+      ];
+
+  static List<GeminiParsedItem>? read(String text, String uiLang, {bool always = false, bool isList = false}) {
     final own = SettingsService().cachedSettings.groupCode;
     final all = <_Found>[];
     var chat = '';
@@ -103,15 +115,17 @@ class TeacherMessage {
       lines = [];
     }
 
-    for (final raw in text.split(RegExp(r'[\r\n]+'))) {
+    for (final raw in _inlineLists(_withoutTypos(text)).split(RegExp(r'[\r\n]+'))) {
       final line = raw.trim();
-      final sent = _exportHead.firstMatch(line) ?? _telegramHead.firstMatch(line);
+      final inline = _inlineHead.firstMatch(line);
+      final sent = inline ?? _exportHead.firstMatch(line) ?? _telegramHead.firstMatch(line);
       if (sent != null) {
         head ? close() : lines = [];
         head = true;
         final at = sent.pattern == _telegramHead ? 1 : 0;
         int n(int i) => int.parse(sent[i + at]!);
         now = DateTime(n(3), n(2), n(1), n(4), n(5));
+        if (inline != null) lines.add(inline[6]!);
       } else if (_chatHead.firstMatch(line) case final m?) {
         if (head) close();
         chat = m[1]!;
@@ -119,25 +133,92 @@ class TeacherMessage {
         lines.add(line);
       }
     }
-    if (!head && !_isTeacher(text)) return null;
+    if (!always && !head && !_isTeacher(_withoutTypos(text), isList)) return null;
     close();
     all.addAll(part?._found ?? const []);
+    if (all.isEmpty && !always && _ownWish.hasMatch(text.trim())) return null;
     return [for (final f in all) f.item(uiLang)];
   }
 
-  static bool _isTeacher(String text) {
+  static final _word = RegExp(r"[\p{L}'’ʼ`]{5,}", unicode: true);
+  static const _rightWords = [
+    'дедлайн', 'дедлайну', 'дедлайни', 'понеділок', 'понеділка', 'вівторок', 'вівторка', 'середа', 'середи', 'середу',
+    'четвер', 'четверга', "п'ятниця", "п'ятниці", "п'ятницю", 'субота', 'суботи', 'суботу', 'неділя', 'неділі', 'неділю',
+  ];
+  static final _hourAfter = RegExp(r'^\s*,?\s*(?:о\s+)?\d{1,2}[-:.]\d{2}');
+
+  static String _withoutTypos(String text) => text.replaceAllMapped(_word, (m) {
+        final said = TeacherWhen.plain(m[0]!).toLowerCase();
+        if (_rightWords.contains(said)) return m[0]!;
+        final isDay = _hourAfter.hasMatch(text.substring(m.end));
+        for (final right in _rightWords) {
+          if (!isDay && !right.startsWith('дедл')) continue;
+          if (isDay && right.startsWith('дедл') && !said.startsWith('де')) continue;
+          if (_oneEdit(said, right)) {
+            return m[0]![0] == m[0]![0].toUpperCase() ? right[0].toUpperCase() + right.substring(1) : right;
+          }
+        }
+        return m[0]!;
+      });
+
+  static bool _oneEdit(String a, String b) {
+    if ((a.length - b.length).abs() > 1) return false;
+    var i = 0;
+    while (i < a.length && i < b.length && a[i] == b[i]) {
+      i++;
+    }
+    if (a.length > b.length) return a.substring(i + 1) == b.substring(i);
+    if (a.length < b.length) return a.substring(i) == b.substring(i + 1);
+    return i < a.length && a.substring(i + 1) == b.substring(i + 1);
+  }
+
+  static final _workList = _r(r'^(.*(?<!\p{L})(?:дз|завдання)\s+на\s[^:]{0,40}:)\s*(1[.)]\s*\S.*)$', lines: true);
+
+  static String _inlineLists(String text) => text.replaceAllMapped(_workList, (m) {
+        var rest = m[2]!;
+        for (var n = 2; n < 20; n++) {
+          final next = RegExp('[\\s;；,]+(?=$n[.)]\\s*\\D)').firstMatch(rest);
+          if (next == null) break;
+          rest = rest.replaceRange(next.start, next.end, '\n');
+        }
+        return '${m[1]}\n$rest';
+      });
+
+  static final _workHeader = _r(r'^(?:домашнє(?:\s+завдання)?|дз|завдання(?:\s+на\s+тиждень)?):$|(?<!\p{L})(?:дз|домашнє|завдання)\s+на\s.*:$');
+
+  static bool _isTeacher(String text, bool isList) {
     final t = TeacherWhen.plain(text);
     final lines = [for (final l in t.split('\n')) l.trim()];
+    if (_study.hasMatch(t) && !_mine.hasMatch(t) && !t.trim().contains('\n') && _doAndSend.hasMatch(t.trim())) return true;
+    if (!text.trim().contains('\n') && _infinitiveStart.hasMatch(t.trim()) && t.trim().split(_sentence).length < 2) return false;
     if (lines.any((l) =>
         _file.hasMatch(l) ||
         _newTask.hasMatch(l) ||
         l.toLowerCase().startsWith('#дз') ||
-        _numberedWork.hasMatch(l))) {
+        _numberedWork.hasMatch(l) ||
+        _workHeader.hasMatch(l) ||
+        _workList.hasMatch(l) ||
+        _bareWork.hasMatch(l) ||
+        _dayAndHour.hasMatch(l) ||
+        _tasksFor.hasMatch(l) ||
+        _inlineHead.hasMatch(l) ||
+        _label.hasMatch(l) && lines.length > 1 && _exam.hasMatch(t) ||
+        _talk.hasMatch(l))) {
       return true;
     }
     if (lines.where(_roster.hasMatch).length > 2 && _groupCode.hasMatch(t)) return true;
+    if (!isList && _study.hasMatch(t) && _notNeeded.hasMatch(t)) return true;
+    if (!isList && _study.hasMatch(t) && _severalDue.hasMatch(t)) return true;
+    if ((_exam.hasMatch(t) || _lesson.hasMatch(t)) && _movedExam.hasMatch(t)) return true;
     if (lines.where(_datedRow.hasMatch).length > 1) return true;
     final sentences = [for (final l in lines) ...l.split(_sentence).where((s) => s.trim().isNotEmpty)];
+    if (isList && _lastDue.hasMatch(lines.last) && TeacherWhen.find(lines.last, LogicalDateHelper.clock()) != null) {
+      return true;
+    }
+    if (!isList && sentences.length > 1 && (_study.hasMatch(t) || _exam.hasMatch(t)) && !_mine.hasMatch(t)) return true;
+    if (!isList && sentences.length > 1 && sentences.skip(1).any(_weHand.hasMatch) && !_mine.hasMatch(t)) return true;
+    if (sentences.length > 1 && _toStudents.hasMatch(t) && _graded.hasMatch(t)) return true;
+    if (sentences.length > 1 && _greetingLine.hasMatch(t)) return true;
     if (sentences.length > 2 && (_toStudents.hasMatch(t) || _greetingLine.hasMatch(t))) return true;
     final several = sentences.length > 1;
     for (final line in [...lines, if (several) lines.join(' ')]) {
@@ -145,22 +226,43 @@ class TeacherMessage {
       for (final s in line.split(_sentence)) {
         final study = _study.hasMatch(s);
         if (_request.hasMatch(s) && (_handIn.hasMatch(s) || study) && _plural.hasMatch(s)) return true;
-        if (_sent.hasMatch(s) && study && s.split(' ').length < 8) return true;
+        if (_sent.hasMatch(s) && study && s.split(' ').length < 10) return true;
         if (study && _spent.hasMatch(s)) return true;
         if (!_deadline.hasMatch(s) && !_teacherDue.hasMatch(s)) continue;
         final found = TeacherWhen.find(s, LogicalDateHelper.clock(), deadline: true);
-        if (found != null && (several || found.minutes != null || _teacherDue.hasMatch(s))) return true;
+        if (found != null && (several || found.minutes != null || _deadlineColon.hasMatch(s) || _teacherDue.hasMatch(s))) return true;
       }
     }
     return false;
   }
 
+  static final _graded = _r(r"(?<!\p{L})(?:$_noun|розв'яз\p{L}*|бал(?:и|ів|а)?(?!\p{L}))".replaceFirst(r'$_noun', _noun));
+  static final _movedExam = _r(r'(?<!\p{L})(?:перенос(?:имо|ить(?:ся)?)|переношу|перенесл[аи]|перен[іе]с|перенесен[оаи]й?)(?!\p{L}).*(?<!\p{L})на\s');
+  static final _ownWish = _r(r'^(?:потрібно|прохання)\s[^.!?\n]*[.!]?$');
+  static final _severalDue = _r(r'^потрібно\s+до\s|до\s+\d.*,\s.*\sдо\s+\d|\d\.\d{2},\s\D.*\d\.\d{2}\.?$');
+  static final _doAndSend = _r(r'^\p{L}+ти\s.*(?<!\p{L})(?:і|та|й)\s+(?:надіслати|здати|завантажити|відправити)\s.*(?<!\p{L})до\s');
+  static final _lesson = _r(r'(?<!\p{L})(?:занятт|лекці|практик)\p{L}*');
+  static final _tasksFor = _r('^(?:задачі|вправи|№)\\s.*\\sна\\s+${TeacherWhen.weekdays}');
+  static final _lastDue = _r(r'^(?:здати|здаємо|здача|термін)(?!\p{L})');
+  static final _notNeeded = _r(r'(?<!\p{L})не\s+(?:треба|потрібно)(?!\p{L})');
+  static final _mine = _r(r'(?<!\p{L})(?:мені|мене|мій|моя|моє|нагадай|додай|запиши|постав|треба\s+мені)(?!\p{L})');
+  static final _bareWork = _r(r'^(?:практична|самостійна\s+робота)(?:\s*№?\s*\d+)?$');
+  static final _onlyWork = _r(
+      r'^(?:(?:практична|лабораторна|самостійна|ргр|дз|лр|мкр|завдання)(?:\s+робота)?(?:\s*№?\s*\d+)?(?:\s+частина)?|.*[-–—]\s*самостій\p{L}*\s+робота)$');
+  static final _dayAndHour = _r('^(?:${TeacherWhen.weekdays}\\s+\\d{1,2}-\\d{2}\$|для\\s+${TeacherWhen.weekdays}(?!\\p{L}))');
+  static final _deadlineColon = _r('$_deadlineWord\\s*:|$_deadlineWord.*(?<!\\p{L})перен[ео]с|$_deadlineWord\\s+\\d');
+  static final _infinitiveStart = _r(r"^(?!(?:студен|робо|тес|результа|варіан|про[єе]к|звіт|конспек|рефера|біле|пунк|аспіран)ти(?!\p{L}))[\p{L}']+(?:ти|тися|тись)(?!\p{L})");
+  static final _talk = _r(r'(?<!\p{L})(?:атестаці\p{L}*|перевірятиму|перевіряти\s+буду|буду\s+перевіряти|зараховую|зарахуванн\p{L}*|'
+      r'проставлятиму|розпорядженн\p{L}*|допуск|методичк\p{L}*|силабус\p{L}*|на\s+наступний\s+раз|у\s+вас\s+буде|перевірю|пар[аи]\s+(?:\p{L}+\s+)?не\s+буде|'
+      r'в\s+списку|заплановані\s+тести|задача\s+на\s+парі|прописуємо|переписувати|віртуальні\s+лабораторні|'
+      r'від\s+руки|вартує|ще\s+доздати|будемо\s+захищати|домашні\p{L}?\s+(?:завдання\s+)?(?:відновимо|в\s+онлайн)|потрібно\s+розв.язувати)(?!\p{L})|'
+      r'^сем\.?\s*\d|^так\s+само\s+\d|^з\s+\d{1,2}[:.]\d{2}\s*-\s*\d{1,2}[:.]\d{2}$|виконувати\s+домашні|^на\s+наступн\p{L}+\s+(?:раз|заняття)\s*[-–—:]|^(?:домашка|домашнє(?:\s+завдання)?|дз|завдання\s+до)(?:\s[^:]{0,30})?:|^студенти[,\s]|^прохання\s|не\s+зможу\s+бути|(?:лр|лаб\p{L}*|дз)\s*\d+\s+до\s.*,\s.*\sдо|має\s+бути\s+готов\p{L}+\s+до|^посилання\s+на\s|^(?:колеги|староста),|ауд\.\s*\d');
   static final _toStudents = _r(r'(?<!\p{L})(?:ви|вас|вам|ваш\p{L}*|студент\p{L}*)(?!\p{L})');
-  static final _greetingLine = _r(r'^(?:добр\p{L}+(?:\s+(?:день|дня|вечір|вечора|ранку))?)\s*[.!]', lines: true);
-  static final _toGroup = _r(r'(?<!\p{L})(?:шановні|вітаю\s+груп\p{L}*|(?:вітаю|добр\p{L}+\s+\p{L}+)[,\s]+(?:\p{L}+\s+)?студент\p{L}*)(?!\p{L})');
+  static final _greetingLine = _r(r'^(?:добр\p{L}+(?:\s+(?:день|дня|вечір|вечора|ранку))?|вітаю|(?:всім\s+)?привіт(?:\s+(?:всім|усім))?)(?:,?\s+(?:колеги|усім|всім))?\s*(?:[.!]|$)', lines: true);
+  static final _toGroup = _r(r'^(?:колеги|друзі)[!,]|(?<!\p{L})(?:шановні|вітаю\s+груп\p{L}*|(?:вітаю|добр\p{L}+\s+\p{L}+)[,\s]+(?:\p{L}+\s+)?студент\p{L}*)(?!\p{L})');
   static final _plural = _r(r"(?<!\p{L})\p{L}+(?:те|теся|тесь|іть|ємо)(?!\p{L})|(?:треба|потрібно)\s.*\sвам");
   static final _teacherDue = _r(
-      r'(?<!\p{L})(?:кінцевий\s+термін|термін\s+здачі|приймаю(?:ться)?|(?:буд\p{L}+|тест\p{L}*.*)\s+відкрит\p{L}*|закриється)(?!\p{L})');
+      r'(?<!\p{L})(?:кінцевий\s+термін|термін\s+(?:здачі|виконання)|закрию|чекаю\s+до|приймаю(?:ться)?|(?:буд\p{L}+|тест\p{L}*.*)\s+відкрит\p{L}*|закриється|доступн\p{L}*\s+(?:до|з)|чекаю\s+(?:на\s+)?(?:ваш\p{L}*|протокол\p{L}*|звіт\p{L}*|робот\p{L}*|скрін\p{L}*)|moodle|classroom|класрум\p{L}*|гугл\s+клас\p{L}*)(?!\p{L})');
 
   final DateTime _now;
   final String _group;
@@ -186,7 +288,18 @@ class TeacherMessage {
     var subject = _subjectOf(_chat) ?? _subjectOf(whole);
     if (subject == null && _chat.isNotEmpty) subject = _chat.split(':').first.trim();
 
-    if (!_schedule(lines)) _readLines(_datedRows(lines));
+    if (!_schedule(lines)) _readLines(_datedRows(_labelled(lines)));
+    final text = [for (final l in lines) if (!_file.hasMatch(l)) l];
+    if (_found.length == before && text.length == 1 && _onlyWork.hasMatch(text.single)) {
+      _found.add(_Found(text.single, _today));
+      lines.where(_file.hasMatch).forEach(_found.last.add);
+    }
+    if (_tierDue != null) {
+      if (_found.length == before && _heading != null) _found.add(_Found(_heading!, _today));
+      for (final f in _found.skip(before)) {
+        if (f.fromList || _found.length == before + 1) f.due ??= _tierDue;
+      }
+    }
     for (final f in _found.skip(before)) {
       f.subject ??= subject;
     }
@@ -244,6 +357,15 @@ class TeacherMessage {
     return true;
   }
 
+  static final _points = _r(r'^\d+\s+бал');
+  static final _kinds = [
+    (_r(r'практичн'), 'Практична'),
+    (_r(r'лабораторн'), 'Лабораторна'),
+    (_r(r'домашн'), 'Домашнє завдання'),
+    (_r(r'завдан'), 'Завдання'),
+  ];
+  DateTime? _tierDue;
+
   List<String> _datedRows(List<String> lines) {
     final rows = {
       for (final l in lines)
@@ -251,7 +373,15 @@ class TeacherMessage {
           if (TeacherWhen.find(m[2]!, _now) case final found? when found.day != null) l: (m[1]!, found),
     };
     if (rows.length < 2) return lines;
-    for (final (title, found) in rows.values) {
+    final around = [for (final l in lines) if (!rows.containsKey(l)) l].join(' ');
+    final tiers = [for (final (title, found) in rows.values) if (_points.hasMatch(title)) found.at(_today)]..sort();
+    if (tiers.length == rows.length) {
+      _tierDue = tiers.first;
+      return [for (final l in lines) if (!rows.containsKey(l) && !_points.hasMatch(l)) l];
+    }
+    final kind = _kinds.where((k) => k.$1.hasMatch(around)).firstOrNull?.$2;
+    for (final (said, found) in rows.values) {
+      final title = kind != null && int.tryParse(said) != null ? '$kind $said' : said;
       _found.add(_Found(title.replaceFirst(_mark, ''), _today)..due = found.at(_today));
     }
     return [for (final l in lines) if (!rows.containsKey(l)) l];
@@ -266,24 +396,20 @@ class TeacherMessage {
 
     var i = 0;
     while (i < lines.length) {
-      final list = <String>[];
-      var last = 0;
-      var j = i;
-      for (; j < lines.length; j++) {
-        final line = lines[j].replaceFirstMapped(_keycap, (m) => '${m[1]}. ');
-        final m = _mark.firstMatch(line) ??
-            (list.isEmpty ? null : switch (_bareMark.firstMatch(line)) {
-              final b? when int.parse(b[1]!) == last + 1 => b,
-              _ => null,
-            });
-        if (m == null) break;
-        last = int.tryParse(m[1] ?? '') ?? last;
-        list.add(line.substring(m.end).trim());
-      }
-      if (list.length > 1) {
+      if (_hashWork.hasMatch(lines[i])) {
         flush();
-        _list(list);
-        i = j;
+        _hashed(lines.sublist(i));
+        return;
+      }
+      final (list, end) = _listFrom(lines, i);
+      final header = prose.isEmpty ? '' : prose.last;
+      final isWork = _workHeader.hasMatch(header);
+      if (list.length > 1 || isWork && list.isNotEmpty) {
+        final when = isWork ? TeacherWhen.find(header, _now) : null;
+        if (isWork) prose.removeLast();
+        flush();
+        _list(list, header, when, isWork);
+        i = end;
         continue;
       }
       prose.add(lines[i++]);
@@ -291,17 +417,70 @@ class TeacherMessage {
     flush();
   }
 
-  void _list(List<String> list) {
-    bool tells(String s) =>
-        !_infinitiveStart.hasMatch(TeacherWhen.plain(s)) &&
-        !_request.hasMatch(TeacherWhen.plain(s).split(' ').take(4).join(' ')) &&
-        (_rule.hasMatch(TeacherWhen.plain(s)) || s.split(' ').length > 20);
-    if (list.where(tells).length * 2 > list.length) return;
+  static (List<String>, int) _listFrom(List<String> lines, int start) {
+    final list = <String>[];
+    var last = 0;
+    var end = start;
+    Match? markOf(String line) {
+      final m = _mark.firstMatch(line);
+      if (m != null || list.isEmpty) return m;
+      final bare = _bareMark.firstMatch(line);
+      return bare != null && int.parse(bare[1]!) == last + 1 ? bare : null;
+    }
+
+    for (var j = start; j < lines.length; j++) {
+      final line = lines[j].replaceFirstMapped(_keycap, (m) => '${m[1]}. ');
+      final m = markOf(line);
+      if (m == null) {
+        if (list.isEmpty || last == 0 || _deadline.hasMatch(line)) break;
+        final goesOn = lines.skip(j + 1).take(3).any((l) => int.tryParse(_mark.firstMatch(l)?[1] ?? '') == last + 1);
+        if (!goesOn) break;
+        list.last = '${list.last} $line';
+        continue;
+      }
+      last = int.tryParse(m[1] ?? '') ?? last;
+      list.add(line.substring(m.end).trim());
+      end = j + 1;
+    }
+    return (list, end);
+  }
+
+  static final _hashWork = _r(r'^#\s*дз(?!\p{L})');
+
+  void _hashed(List<String> lines) {
+    final first = lines.first.replaceFirst(RegExp(r'^#\s*'), '');
+    final named = first.length > 3 || lines.length < 2 || _numbersOnly.hasMatch(lines[1]);
+    final note = lines.skip(named ? 1 : 2).join('\n');
+    _found.add(_Found(named ? first : lines[1], _today)
+      ..note = note.isEmpty ? null : note
+      ..hasFile = true);
+  }
+
+  static final _aboutList = _r(
+      r'(?<!\p{L})(?:пропозиці\p{L}*|наприклад|підказ\p{L}*|звіт\p{L}*|містить|питан\p{L}*|способ\p{L}*|faq|помил\p{L}*|вимог\p{L}*|теми)(?!\p{L})');
+  static final _partsOfWork = _r(r'(?<!\p{L})(?:звіт\p{L}*|містить|питан\p{L}*)(?!\p{L})');
+  static final _loose = _r(r'^(?:якщо|можна|бажано|краще|вказуйте)(?!\p{L})');
+  static final _doing = _r(r"^(?!(?:студен|робо|тес|результа|варіан|про[єе]к|конспек|рефера|біле|пунк)ти(?!\p{L}))(?:не\s+забуваємо|[\p{L}'’ʼ]+(?:ти|тися|тись|йте|іть)(?!\p{L}))");
+
+  void _list(List<String> list, String header, TeacherWhen? headerWhen, bool isHomework) {
+    bool isWork(String s) {
+      final t = TeacherWhen.plain(s);
+      if (_loose.hasMatch(t) || _rule.hasMatch(t)) return false;
+      return _doing.hasMatch(t) || _strongWork.hasMatch(t) || s.split(' ').length < 8 && _study.hasMatch(t);
+    }
+
+    if (!isHomework &&
+        (_aboutList.hasMatch(header) || list.where(isWork).length * 2 <= list.length)) {
+      if (_partsOfWork.hasMatch(header) && _hasOwn) {
+        list.forEach(_found.last.add);
+      }
+      return;
+    }
     for (final s in list) {
-      final when = TeacherWhen.find(s, _now);
-      final day = when != null && (when.isDue || when.day != null) ? when : null;
-      _found.add(_Found(day?.without(s) ?? s, _today)
-        ..due = day?.at(_today)
+      final own = TeacherWhen.find(s, _now);
+      final when = own != null && (own.isDue || own.day != null) ? own : null;
+      _found.add(_Found(when?.without(s) ?? s, _today)
+        ..due = (when ?? headerWhen)?.at(_today)
         ..list = list);
     }
     _headingIsLast = false;
@@ -359,11 +538,13 @@ class TeacherMessage {
       _found.last
         ..hasFile = true
         ..add(line);
-    } else if (_exam.hasMatch(title)) {
+    } else if (_exam.hasMatch(title) && !_plans.hasMatch(title) || _taskFile.hasMatch(title) && !_hasOwn) {
       _found.add(_Found(title, _today)..hasFile = true);
     }
   }
 
+  static final _plans = _r(r'^(?:плани?|програма|семінари?)(?!\p{L})');
+  static final _taskFile = _r(r'^(?:завдання|дз|ргр)\s*№?\s*\d+$');
   static final _dateLine = _r(r'^(?:до\s+)?\d{1,2}(?:\.\d{2}(?:\.\d{4})?|\s+\p{L}{5,})\.?$');
 
   void _sentences(List<String> lines) {
@@ -380,11 +561,13 @@ class TeacherMessage {
       }
     }
     for (final line in joined) {
-      if (_numberedWork.firstMatch(line) case final m?) {
+      final parts = line.split(_sentence);
+      if (_numberedWork.firstMatch(parts.first) case final m?) {
         _found.add(_Found(m[1]!, _today)..note = m[2]);
-        continue;
+        parts.removeAt(0);
       }
-      line.split(_sentence).forEach(_one);
+      _before = null;
+      parts.forEach(_one);
     }
   }
 
@@ -401,23 +584,44 @@ class TeacherMessage {
     final wasHeading = _headingIsLast;
     _headingIsLast = false;
     if (s.isEmpty || _newTask.hasMatch(s)) return;
-    final t = TeacherWhen.plain(s);
-    final main = t.replaceAll(_parens, ' ');
-    final deadline = _deadline.hasMatch(t);
-    final when = TeacherWhen.find(s, _now, deadline: deadline, lastDay: _lastDay);
-    final study = _study.hasMatch(t);
-    final asks = _request.hasMatch(main) && (study || _handIn.hasMatch(main));
-
-    if (when?.day != null) _lastDay = when!.day;
-
-    final due = when != null && (_dueMark.hasMatch(t) || when.isDue && study);
-    if (due) {
-      _addDue(s, when, study);
+    if (_nextTime.firstMatch(s) case final m?) {
+      _found.add(_Found(m[1]!, _today));
       return;
     }
-    final event = when != null &&
-        when.day != null &&
-        (_exam.hasMatch(main) || _pairWord.hasMatch(main) && when.minutes != null);
+    s = s.replaceFirst(_teacherPart, '');
+    final t = TeacherWhen.plain(s);
+    if (_aside.hasMatch(t)) return;
+    final main = t.replaceAll(_parens, ' ');
+    final deadline = _deadline.hasMatch(t);
+    final when = TeacherWhen.find(_movedTo(s), _now, deadline: deadline || _dueMark.hasMatch(t) || _dayAndHour.hasMatch(t), lastDay: _lastDay);
+    final study = _study.hasMatch(t);
+    final doing = _taskStart.hasMatch(main);
+    final asks = _request.hasMatch(main) && (study || _handIn.hasMatch(main)) || doing && !_weHand.hasMatch(main) || _tasksFor.hasMatch(t);
+
+    if (when?.day != null) _lastDay = when!.day;
+    final earlier = _before;
+    _before = study || doing ? s : earlier;
+
+    if (when?.day != null && _ownDates(s)) return;
+    final due = when != null &&
+        (_dueMark.hasMatch(t) || when.isDue || _dayAndHour.hasMatch(t) || _hasOwn && when.day != null && when.without(s).replaceAll(_link, '').trim().isEmpty);
+    if (!due && when?.day == null && _standing.hasMatch(t)) return;
+    if (due) {
+      _addDue(s, when, study, earlier);
+      return;
+    }
+    if (when?.day != null && !study && (_handIn.hasMatch(main) || _weHand.hasMatch(main))) {
+      if (_attachDue(s, when!.at(_today))) return;
+      if (earlier != null && !_hasOwn) {
+        _found.add(_Found.of(earlier, _today, _request)..due = when.at(_today));
+        return;
+      }
+    }
+    final meets = when?.minutes != null && _meeting.hasMatch(main);
+    final event = meets ||
+        when?.day != null &&
+            (_exam.hasMatch(main) || _defend.hasMatch(main) || _pairWord.hasMatch(main) && when!.minutes != null);
+    if (event && when!.day != null && _hasOwn && _sameWork(s) && _attachDue(s, when.at(_today))) return;
     if (event || asks && when?.day != null) {
       _found.add(_Found.of(when!.without(s), _today, _request, s)
         ..due = when.at(_today)
@@ -433,7 +637,7 @@ class TeacherMessage {
       return;
     }
     if (study && _sent.hasMatch(main)) {
-      final name = s.replaceFirst(_sentEnd, '');
+      final name = s.replaceFirst(_sentEnd, '').replaceFirst(_sentStart, '');
       _found.add(_Found(name.isEmpty ? s : name, _today));
       return;
     }
@@ -442,7 +646,7 @@ class TeacherMessage {
       return;
     }
     final short = s.split(' ').length < 9;
-    if (t.startsWith('#') || _homework.hasMatch(t) && _r(r'^(?:дз|лр)').hasMatch(t) && short) {
+    if (_homeworkLine.hasMatch(t) || _homework.hasMatch(t) && _r(r'^(?:дз|лр)').hasMatch(t) && short) {
       _found.add(_Found(s.replaceFirst('#', ''), _today)..takesLinks = true);
       return;
     }
@@ -452,6 +656,69 @@ class TeacherMessage {
     } else if (deadline && _found.isEmpty && when != null) {
       _addDue(s, when, study);
     }
+  }
+
+  static final _nextTime = _r(r'^на\s+наступн\p{L}+\s+(?:раз|занятт\p{L}*)\s*[-–—:]\s*(\S.*)$');
+  static final _teacherPart = _r(r',?\s+(?:а|і)\s+(?:завтра\s+)?я\s.*$');
+  static final _aside = _r(r'^(?:результати|щоб|наприклад|якщо\s+(?:хочете|здаєте|здано|стоїть|просто)|якщо\s+до\s.*\sбуде|або|обов.язково)(?!\p{L})|атестаці\p{L}*\s.*(?<!\p{L})з\s+\d|(?<!\p{L})якщо\s+до\s.*\sбуде(?!\p{L})|'
+      r'(?<!\p{L})(?:запитан\p{L}*|питан\p{L}*)\s.*пишіть|(?<!\p{L})(?:зроблю|оцінка\s+перетворюється|не\s+забу\p{L}+\s+підпис\p{L}+|уважно\s+читайте|не\s+(?:треба|потрібно))(?!\p{L})');
+  static final _standing = _r(r'від\s+руки|в\s+зошиті|теоретичні\s+відомості');
+  static final _meeting = _r(r'(?<!\p{L})(?:зустріч(?!а)|зустрінемо\p{L}+|занятт\p{L}\s.*перенос|зустрічаємо\p{L}+|(?:пар[ау]|занятт\p{L}|лекці\p{L})\s+(?:розпочн|почн|почин)\p{L}+|відбу(?:деться|дуться|ватиметься|вається|ватися)|^сем\p{L}*\.?\s*\d)');
+  static final _defend = _r(r'(?<!\p{L})(?:будемо\s+захищати|захищаємо)(?!\p{L})');
+
+  bool _ownDates(String s) {
+    final clauses = s.split(RegExp(r',\s+(?![^(]*\))'));
+    if (clauses.length < 2) return false;
+    final parts = <_Found>[];
+    for (final c in clauses) {
+      final when = TeacherWhen.find(c, _now);
+      if (when?.day == null) return false;
+      final name = when!.without(c);
+      final isWork = _study.hasMatch(name) || _strongWork.hasMatch(name);
+      if (!isWork && (parts.isEmpty || !name.contains(_letter) || !when.isDue && name.split(' ').length > 3)) return false;
+      parts.add(_Found(name, _today)..due = when.at(_today));
+    }
+    if (_hasOwn && _found.last.due == null) {
+      final whole = _found.removeLast();
+      for (final p in parts) {
+        p.note = whole.title;
+      }
+    }
+    _found.addAll(parts);
+    return true;
+  }
+
+  static final _letter = RegExp(r'\p{L}', unicode: true);
+  static final _label = _r(r'^(?:дата|час|початок|коли)\s*:\s*\S');
+  static final _place = _r(r'^(?:аудиторія|місце|де|корпус)\s*:\s*\S');
+
+  List<String> _labelled(List<String> lines) {
+    final at = lines.indexWhere(_label.hasMatch);
+    if (at < 1) return lines;
+    var end = at;
+    while (end < lines.length && (_label.hasMatch(lines[end]) || _place.hasMatch(lines[end]))) {
+      end++;
+    }
+    final facts = lines.sublist(at, end).join(', ');
+    final when = TeacherWhen.find(facts, _now);
+    if (when?.day == null) return lines;
+    _found.add(_Found(lines[at - 1], _today)
+      ..note = facts
+      ..due = when!.at(_today)
+      ..isEvent = when.minutes != null);
+    return [...lines.take(at - 1), ...lines.skip(end)];
+  }
+
+  String? _before;
+  static final _homeworkLine = _r(r'^(?:домашка|домашнє(?:\s+завдання)?|дз|завдання)(?:\s[^:]{0,30})?:\s*\S');
+  static final _taskStart = _r(r"^(?:вдома:\s*)?(?:про|пере)?(?:читати|вивчити|глянути|розв'язати|виконати|зробити|підготувати(?:ся|сь)?|оформити|написати|"
+      r"опрацювати|повторити|доробити|завантажити|надіслати|знайти|обчислити|скласти|побудувати|законспектувати|принести)(?!\p{L})");
+  static final _weHand = _r(r'(?<!\p{L})(?:здаємо|здача|здати|обговорюємо|розбираємо|приносимо)(?!\p{L})');
+  static final _moved = _r(r'(?<!\p{L})перен[еоі]с\p{L}*\s+(?=на\s)');
+
+  static String _movedTo(String s) {
+    final m = _moved.firstMatch(s);
+    return m == null ? s : s.substring(m.end).padLeft(s.length, '_');
   }
 
   bool _sameWork(String title) {
@@ -474,22 +741,27 @@ class TeacherMessage {
 
   static final _opens = _r(r'(?<!\p{L})буд\p{L}+\s+(?:відкрит\p{L}*|відкриватис[ья])');
   static final _someTime = RegExp(r'\d{1,2}[:.]\d{2}');
-  static final _onlyDeadline = _r('$_deadlineWord|виконання');
+  static final _deadlineEnd = _r('[\\s,:]*(?:(?:до|поки)\\s+)?$_deadlineWord[\\s:]*\$');
+  static final _onlyDeadline = _r('$_deadlineWord|(?:крайній\\s+|кінцевий\\s+|останній\\s+)?термін\\p{L}*\\s+(?:здачі|подачі)[\\s:.–—-]*(?=\\d|${TeacherWhen.weekdays}|до\\s)|виконання');
 
-  void _addDue(String s, TeacherWhen when, bool study) {
+  void _addDue(String s, TeacherWhen when, bool study, [String? earlier]) {
     final own = study && _study.hasMatch(TeacherWhen.plain(s).replaceAll(_onlyDeadline, ' '));
     final at = when.at(_today);
     if (!own) {
       if (_attachDue(s, at)) return;
-      if (_heading != null) {
-        _found.add(_Found.of(_heading!, _today, _exam)
+      final about = _heading ?? earlier;
+      if (about != null) {
+        _found.add(_Found.of(about, _today, _exam)
           ..note = s
           ..due = at);
         _heading = null;
         return;
       }
     }
-    final title = when.without(s);
+    if (!study && !_dueMark.hasMatch(s) && !_dayAndHour.hasMatch(TeacherWhen.plain(s)) && when.without(s).isEmpty) return;
+    final title = _deadline.matchAsPrefix(s) != null
+        ? when.withoutAll(s)
+        : when.without(s).replaceFirst(_deadlineEnd, '');
     if (_deadline.matchAsPrefix(s) != null && _sameWork(title) && _attachDue(s, at)) return;
     _found.add(_Found.of(title.isEmpty ? s : title, _today, _dueMark, s)..due = at);
   }

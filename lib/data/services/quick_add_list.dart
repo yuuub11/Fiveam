@@ -14,6 +14,7 @@ class QuickAddList {
 
   static final _number = RegExp(r'^\s*(\d{1,2})[.)]\s*(?!\d)(?=\S)');
   static const _action = r"(?=[\p{L}'’ʼ]{2,}(?:ти|тися|тись)(?!\p{L}))";
+  static final _anyBareNumber = RegExp(r'^\s*(\d{1,2})\s+(?=\p{L}{2})', unicode: true);
   static final _bareNumber = RegExp('^\\s*(\\d{1,2})\\s+$_action', unicode: true);
   static final _bullet = RegExp(r'^\s*(?:[-–—•*▪]\s+|[✅☑✔🔹🔸📌]\uFE0F?\s*)(?=\S)', unicode: true);
   static final _keycap = RegExp('(\\d)\uFE0F?\u20E3\\s*');
@@ -38,9 +39,9 @@ class QuickAddList {
   );
 
   static QuickAddList? read(String text) {
-    if (TeacherMessage.read(text, 'uk') != null) return QuickAddList._message(text);
     final plain = text.replaceAllMapped(_keycap, (m) => '${m[1]}. ');
     final groups = _lines(plain) ?? _inline(plain);
+    if (TeacherMessage.read(text, 'uk', isList: groups != null) != null) return QuickAddList._message(text);
     if (groups == null) return null;
     return QuickAddList._(groups);
   }
@@ -56,9 +57,12 @@ class QuickAddList {
     final groups = [_Group()];
     var loose = <String>[];
     var last = 0;
+    final study = lines.any(_academic.hasMatch);
     for (final line in lines) {
       var number = _number.firstMatch(line);
-      final bare = number == null ? _bareNumber.firstMatch(line) : null;
+      final bare = number != null
+          ? null
+          : _bareNumber.firstMatch(line) ?? (study ? _anyBareNumber.firstMatch(line) : null);
       if (bare != null && last > 0 && int.parse(bare[1]!) == last + 1) number = bare;
       if (number != null) last = int.parse(number[1]!);
       final mark = number ?? _bullet.firstMatch(line);
@@ -142,7 +146,7 @@ class QuickAddList {
   }
 
   List<GeminiParsedItem> parse(String uiLang) => switch (_message) {
-        final text? => TeacherMessage.read(text, uiLang) ?? const [],
+        final text? => TeacherMessage.read(text, uiLang, always: true) ?? const [],
         null => [for (final g in _groups) ...g.parse(uiLang)],
       };
 
