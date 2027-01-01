@@ -351,6 +351,27 @@ void main() {
       expect(phone.created, hasLength(2));
     });
 
+    test('in Google mode exams go to Google, not to the phone', () async {
+      final exam = KpiExam(
+          id: 'e1', subject: 'Math', date: DateTime(2026, 12, 20), time: '9:30');
+      await _target('device');
+      await GoogleCalendarService().syncAllExams(exams: [exam]);
+      final onPhone = phone.stored.keys.single;
+
+      await _target('google', connected: true);
+      GoogleTokenManager().markGood('tok', const Duration(minutes: 5));
+      final sent = <String>[];
+      GoogleCalendarRest.useClientForTest(MockClient((r) async {
+        sent.add(r.method);
+        return http.Response(
+            r.method == 'GET' ? '{"items":[]}' : '{"id":"abcdef"}', 200);
+      }));
+      expect(await GoogleCalendarService().syncAllExams(exams: [exam]), 1);
+      expect(sent, ['GET', 'POST']);
+      expect(phone.deleted, [onPhone]);
+      expect(phone.created, hasLength(1));
+    });
+
     test('a habit before 05:00 lands on the next calendar day', () async {
       await _target('device');
       final day = DateTime(2026, 10, 21);

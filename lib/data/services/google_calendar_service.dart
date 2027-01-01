@@ -634,6 +634,7 @@ class GoogleCalendarService {
       final prefs = await SharedPreferences.getInstance();
       final ids = sharedIds ?? _examEventIdMap(prefs);
       var knownId = ids[exam.id];
+      if (GoogleCalendarRest.isGoogleEventId(knownId)) knownId = null;
       if (knownId == null) {
         final same = await _gateway.events([targetId], start,
             start.add(const Duration(minutes: 1)));
@@ -816,9 +817,8 @@ class GoogleCalendarService {
     int leadMinutes = 10,
   }) async {
     if (exams.isEmpty) return 0;
-    if (!PhoneCalendarService.supported) {
-      return _syncExamsRest(exams, leadMinutes);
-    }
+    final inGoogle = await _syncExamsRest(exams, leadMinutes);
+    if (inGoogle > 0 || !PhoneCalendarService.supported) return inGoogle;
     if (!await hasCalendarPermissions()) return 0;
     final calendarId = (await findActiveCalendar())?.id;
     if (calendarId == null) return 0;
@@ -851,12 +851,17 @@ class GoogleCalendarService {
     var synced = 0;
     await runLimited(exams, 4, (exam) async {
       final (start, end) = _examTimes(exam);
-      final knownId = ids[exam.id] ??
-          await GoogleCalendarRest().findAt(
-            token: token,
-            start: start,
-            mine: (title) => _isExamTitle(title, exam),
-          );
+      final oldId = ids[exam.id];
+      final onPhone =
+          oldId != null && !GoogleCalendarRest.isGoogleEventId(oldId);
+      final found = onPhone || oldId == null
+          ? await GoogleCalendarRest().findAt(
+              token: token,
+              start: start,
+              mine: (title) => _isExamTitle(title, exam),
+            )
+          : null;
+      final knownId = onPhone ? found : oldId ?? found;
       final id = await GoogleCalendarRest().upsert(
         token: token,
         fixedId: restEventIdFor('exam', exam.id),
@@ -877,6 +882,12 @@ class GoogleCalendarService {
         },
       );
       if (id == null) return;
+      if (onPhone &&
+          found == null &&
+          PhoneCalendarService.supported &&
+          await hasCalendarPermissions()) {
+        await _gateway.deleteEvent(oldId);
+      }
       ids[exam.id] = id;
       synced++;
     });

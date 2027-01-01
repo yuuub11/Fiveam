@@ -137,7 +137,7 @@ class _KpiHubScreenState extends State<KpiHubScreen>
       onOpenSettings: widget.onOpenSettings,
     );
 
-    final today = LogicalDateHelper.currentCalendarDate();
+    final today = LogicalDateHelper.currentLogicalDate();
     final weekStart = LogicalDateHelper.mondayOf(today);
     final weekEnd = LogicalDateHelper.addDays(weekStart, 7);
     var activeCount = 0;
