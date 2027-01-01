@@ -12,6 +12,7 @@ import 'voice_rules.dart';
 import 'ai_consent.dart';
 import 'parsed_voice_item.dart';
 import 'quick_add_list.dart';
+import 'teacher_message.dart';
 import 'thing_numbers.dart';
 import '../../core/utils/error_log.dart';
 
@@ -986,7 +987,10 @@ ${VoiceRules.promptRules(now: now)}''';
   }) {
     final uiLang = _resolveOutputLanguage(targetUiLang);
     final list = QuickAddList.read(originalTranscript);
-    if (list != null) return list.check(items, uiLang);
+    if (list != null) {
+      final checked = list.check(items, uiLang);
+      if (checked.isNotEmpty) return checked;
+    }
     final spoken = ThingNumbers.hide(originalTranscript).text;
     final allowHabits =
         FastUkrainianVoiceParser.hasExplicitHabitKeyword(originalTranscript) ||
@@ -1456,9 +1460,9 @@ ${VoiceRules.promptRules(now: now)}''';
       targetLanguage: uiLang,
     );
     if (QuickAddList.read(transcript) != null) return parsed;
-    if (_onlyTalk(transcript)) return const [];
+    if (_onlyTalk(transcript)) return TeacherMessage.dated(transcript, uiLang);
     if (parsed.isEmpty) {
-      if (!looksLikeIntent(transcript)) return const [];
+      if (!looksLikeIntent(transcript)) return TeacherMessage.dated(transcript, uiLang);
       final title = FastUkrainianVoiceParser.localizeTitleForUi(
         transcript.trim(),
         uiLang,
@@ -1480,7 +1484,7 @@ ${VoiceRules.promptRules(now: now)}''';
         : parsed
               .where((i) => i.type == 'habit' || i.scheduledTime != null)
               .toList();
-    if (kept.isEmpty) return const [];
+    if (kept.isEmpty) return TeacherMessage.dated(transcript, uiLang);
     return enforceRoutingGuard(kept, transcript,
         targetUiLang: uiLang, localItems: parsed);
   }
