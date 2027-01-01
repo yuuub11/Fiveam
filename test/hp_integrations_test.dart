@@ -136,6 +136,7 @@ void main() {
       '${UiPrefsService.soundPrefix}plan': false,
       '${UiPrefsService.vibratePrefix}plan': true,
       'notification_vibrate': false,
+      'notification_language': 'en',
     });
     final prefs = await SharedPreferences.getInstance();
 
@@ -144,8 +145,20 @@ void main() {
 
     final details = await fiveamNotificationDetails(42, prefs: prefs);
     expect(details.android?.channelId, 'fiveam_s0v0');
+    expect(details.android?.channelName, 'Reminders: silent');
+    expect(details.android?.channelDescription, 'Fiveam reminders');
     expect(details.android?.playSound, isFalse);
     expect(details.android?.enableVibration, isFalse);
+  });
+
+  test('a reminder of a past item is not shown after a long power-off', () {
+    final at = DateTime(2026, 12, 10, 9);
+    bool late(int hours, String? kind) =>
+        reminderIsLate(at, at.add(Duration(hours: hours, minutes: 1)), kind);
+    expect([late(1, 'plan'), late(2, 'plan')], [false, true]);
+    expect([late(1, 'kpiDeadlines'), late(2, 'kpiDeadlines')], [false, true]);
+    expect([late(8, 'habits'), late(12, 'habits')], [false, true]);
+    expect(late(8, null), isFalse);
   });
 
   test('HP-PERF-004 & Obsidian: ExternalCalendarService.reset and Obsidian report',

@@ -57,20 +57,27 @@ class AppDataService {
 
   Future<BackupRestoreStatus> restoreFullBackupJsonDetailed(
     String raw, {
-    bool restampAndPush = true,
+    bool sync = true,
+    bool? restampAndPush,
     bool stripCalendarEventIds = false,
   }) async {
+    final shouldSync = restampAndPush ?? sync;
     final status = await SyncService().runPausedForRestore(
       () => CloudKvService().runSuppressed(
         () => _restore(
           raw,
           rollback: true,
-          restampAndPush: restampAndPush,
+          reviveDeleted: shouldSync,
           stripCalendarEventIds: stripCalendarEventIds,
         ),
       ),
     );
     if (status == BackupRestoreStatus.ok) {
+      if (shouldSync) {
+        unawaited(CloudKvService()
+            .mergeAfterRestore()
+            .catchError((Object e) => ErrorLog.note('RESTORE SETTINGS', e)));
+      }
       unawaited(SyncPort.instance
           .resyncAfterRestore()
           .catchError((Object e) => ErrorLog.note('RESTORE RESYNC', e)));
@@ -80,10 +87,12 @@ class AppDataService {
 
   Future<bool> restoreFullBackupJson(
     String jsonStr, {
-    bool restampAndPush = true,
+    bool sync = true,
+    bool? restampAndPush,
   }) async =>
       await restoreFullBackupJsonDetailed(
         jsonStr,
+        sync: sync,
         restampAndPush: restampAndPush,
       ) ==
       BackupRestoreStatus.ok;
@@ -209,7 +218,7 @@ class AppDataService {
     final back = await _restore(
       before,
       rollback: false,
-      restampAndPush: false,
+      reviveDeleted: false,
     );
     debugPrint('[RESTORE BACKUP] previous data put back: $back');
     if (back == BackupRestoreStatus.ok) {
@@ -225,7 +234,7 @@ class AppDataService {
   Future<BackupRestoreStatus> _restore(
     String jsonStr, {
     required bool rollback,
-    bool restampAndPush = true,
+    required bool reviveDeleted,
     bool stripCalendarEventIds = false,
   }) async {
     String? before;
@@ -345,9 +354,6 @@ class AppDataService {
         await _s.reloadFromStorage();
         await UiPrefsService().init();
         await SubjectTasksService().init();
-        if (restampAndPush) {
-          await SubjectTasksService().restampAndPushAll();
-        }
         await TasksStorageService().reloadFromStorage();
         await HabitsStorageService().reloadFromStorage();
         await ItemCategories.load();
@@ -357,16 +363,9 @@ class AppDataService {
         KpiScheduleService().changedElsewhere();
         ExternalCalendarService().reset();
         await ExternalCalendarService().loadDone();
-        if (restampAndPush) {
-          unawaited(CloudKvService().pushSettings());
-          unawaited(CloudKvService().pushDeepWork());
-        }
       } else if (collectionPrefs.isNotEmpty) {
         await RecordStore.restoreCollections(collectionPrefs);
         await SubjectTasksService().init();
-        if (restampAndPush) {
-          await SubjectTasksService().restampAndPushAll();
-        }
         await TasksStorageService().reloadFromStorage();
         await HabitsStorageService().reloadFromStorage();
       }
@@ -438,42 +437,17 @@ class AppDataService {
 
       final tasksService = TasksStorageService();
       if (tasks != null) {
-        await tasksService.saveTasks(tasks, pushToCloud: restampAndPush);
+        await tasksService.saveTasks(tasks);
       }
       if (slots != null) {
-        await tasksService.saveScheduleSlots(slots, pushToCloud: restampAndPush);
+        await tasksService.saveScheduleSlots(slots);
       }
 
-      if (restampAndPush) {
-        if (habits == null && tasks == null && slots == null) {
-          if (habitsService.allHabits.isNotEmpty) {
-            await habitsService.saveAllHabits(
-              habitsService.allHabits.toList(),
-              pushToCloud: true,
-            );
-          }
-          for (final h in habitsService.allHabits) {
-            await SyncPort.instance.pushHabit(h);
-          }
-          unawaited(SyncPort.instance.pushHabitYears());
-          if (tasksService.allTasks.isNotEmpty) {
-            await tasksService.saveTasks(
-              tasksService.allTasks.toList(),
-              pushToCloud: true,
-            );
-          }
-          if (tasksService.allSlots.isNotEmpty) {
-            await tasksService.saveScheduleSlots(
-              tasksService.allSlots.toList(),
-              pushToCloud: true,
-            );
-          }
-        } else if (habits != null || logs != null) {
-          for (final h in habitsService.allHabits) {
-            await SyncPort.instance.pushHabit(h);
-          }
-          unawaited(SyncPort.instance.pushHabitYears());
-        }
+      if (reviveDeleted) {
+        await habitsService.reviveDeleted();
+        await tasksService.reviveDeleted();
+        await SubjectTasksService().reviveDeleted();
+        unawaited(SyncPort.instance.pushHabitYears());
       }
 
       if (AlarmService.isReady) {

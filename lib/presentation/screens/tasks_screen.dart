@@ -94,13 +94,19 @@ class TasksScreenState extends State<TasksScreen>
 
   void _switchActiveTab(int tab) {
     if (_activeTab == tab) return;
-    setState(() => _activeTab = tab);
+    setState(() {
+      _activeTab = tab;
+      _limit = _page;
+    });
     _switchController.forward(from: 0.0);
   }
 
   void _switchSubjectFilter(String filter) {
     if (_selectedSubjectFilter == filter) return;
-    setState(() => _selectedSubjectFilter = filter);
+    setState(() {
+      _selectedSubjectFilter = filter;
+      _limit = _page;
+    });
     _switchController.forward(from: 0.0);
   }
 
@@ -226,6 +232,23 @@ class TasksScreenState extends State<TasksScreen>
       return LogicalDateHelper.daysFromToday(d) < 0;
     }
     return d.isBefore(now);
+  }
+
+  static const _page = 20;
+  int _limit = _page;
+  bool _more = false;
+
+  bool _maybeShowMore(ScrollNotification n) {
+    if (_more &&
+        n.depth == 0 &&
+        n.metrics.axis == Axis.vertical &&
+        n.metrics.extentAfter < 1000) {
+      _more = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _limit += _page);
+      });
+    }
+    return false;
   }
 
   Object? _displayKey;
@@ -671,6 +694,7 @@ class TasksScreenState extends State<TasksScreen>
     final pad = desk ? 0.0 : 16.0;
 
     Widget list() {
+      _more = false;
       if (_isLoading) {
         return Center(
           child: Padding(
@@ -713,17 +737,17 @@ class TasksScreenState extends State<TasksScreen>
               : null,
         );
       }
+      final left = _swipedIds.isEmpty
+          ? displayList
+          : displayList.where((t) => !_swipedIds.contains(t.id)).toList();
+      _more = left.length > _limit;
       return RepaintBoundary(
         child: AnimatedSize(
           duration: AppMotion.of(context, AppMotion.slow),
           curve: AppMotion.easeOut,
           alignment: Alignment.topCenter,
           child: DfAnimatedColumn<SubjectTask>(
-            items: _swipedIds.isEmpty
-                ? displayList
-                : displayList
-                    .where((t) => !_swipedIds.contains(t.id))
-                    .toList(),
+            items: _more ? left.sublist(0, _limit) : left,
             idOf: (t) => t.id,
             separate: true,
             wrapInCard: false,
@@ -747,7 +771,9 @@ class TasksScreenState extends State<TasksScreen>
         onRefresh: _loadData,
         color: AppTheme.primaryAccent,
         backgroundColor: AppTheme.elev,
-        child: SingleChildScrollView(
+        child: NotificationListener<ScrollNotification>(
+          onNotification: _maybeShowMore,
+          child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.only(bottom: 130),
           child: Center(
@@ -823,6 +849,7 @@ class TasksScreenState extends State<TasksScreen>
               ),
             ),
           ),
+        ),
         ),
       ),
     );

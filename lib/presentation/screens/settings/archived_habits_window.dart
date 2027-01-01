@@ -89,8 +89,9 @@ class ArchivedHabitsWindow extends StatelessWidget {
             svg: StudyOsSvgIcons.unarchiveSvg,
             label: tr('Повернути', 'Restore'),
             onTap: () async {
-              await HabitsStorageService().archiveHabit(h.id, false);
-              if (context.mounted) {
+              final saved = await _saved(context,
+                  () => HabitsStorageService().archiveHabit(h.id, false));
+              if (saved && context.mounted) {
                 AppToast.showSuccess(
                   context,
                   tr('Звичку «${h.title}» повернуто до активних!',
@@ -111,9 +112,10 @@ class ArchivedHabitsWindow extends StatelessWidget {
                     'Are you sure you want to delete?'),
                 message: h.title,
               );
-              if (!confirmed) return;
-              await HabitsStorageService().deleteHabitPermanently(h.id);
-              if (context.mounted) {
+              if (!confirmed || !context.mounted) return;
+              final saved = await _saved(context,
+                  () => HabitsStorageService().deleteHabitPermanently(h.id));
+              if (saved && context.mounted) {
                 AppToast.showInfo(
                   context,
                   tr('Звичку «${h.title}» видалено назавжди',
@@ -125,6 +127,20 @@ class ArchivedHabitsWindow extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+Future<bool> _saved(BuildContext context, Future<void> Function() save) async {
+  try {
+    await save();
+    return true;
+  } catch (e) {
+    ErrorLog.note('ARCHIVED HABITS SAVE', e);
+    if (context.mounted) {
+      AppToast.showError(context,
+          tr('Не вдалося зберегти зміну', 'Could not save the change'));
+    }
+    return false;
   }
 }
 

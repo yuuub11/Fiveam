@@ -87,6 +87,42 @@ class KpiScheduleService extends ChangeNotifier {
   static String examsCacheKey(String groupId) =>
       groupId.trim().isEmpty ? '' : '$_examsCacheKeyPrefix${groupId.trim()}';
 
+  static Map<String, Object?> customExamsByGroup(SharedPreferences p) => {
+        for (final k in p.getKeys())
+          if (k.startsWith(_customExamsKeyPrefix))
+            k.substring(_customExamsKeyPrefix.length): _examsById(
+              p.getString(k),
+            ),
+      };
+
+  static Map<String, Object?> _examsById(String? raw) {
+    try {
+      final list = jsonDecode(raw ?? '[]');
+      return {
+        if (list is List)
+          for (final e in list)
+            if (e is Map && e['id'] != null) '${e['id']}': e,
+      };
+    } on FormatException catch (e) {
+      ErrorLog.note('KPI CUSTOM EXAMS SYNC', e);
+      return const {};
+    }
+  }
+
+  static Future<void> saveCustomExamsByGroup(
+    SharedPreferences p,
+    Map<dynamic, dynamic> byGroup,
+  ) async {
+    for (final e in byGroup.entries) {
+      final exams = e.value;
+      if (exams is! Map) continue;
+      await p.setString(
+        '$_customExamsKeyPrefix${e.key}',
+        jsonEncode(exams.values.toList()),
+      );
+    }
+  }
+
   static String customExamsKey(String groupId) =>
       groupId.trim().isEmpty ? '' : '$_customExamsKeyPrefix${groupId.trim()}';
 

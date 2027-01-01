@@ -128,6 +128,11 @@ extension SyncArchive on SyncService {
       sinceCursor: _cursors['r2_archive'],
     );
     if (owner != _activePairKey) return (applied: 0, ok: false);
+    final failure = res.failure;
+    if (failure != null) {
+      _noteFailure(failure);
+      return (applied: 0, ok: false);
+    }
     final afterHead = ErrorLog.entries.isEmpty ? null : ErrorLog.entries.first;
     final hadError = afterHead != beforeHead &&
         afterHead != null &&
@@ -135,6 +140,7 @@ extension SyncArchive on SyncService {
     if (hadError && res.months.isEmpty && res.cursor == null) {
       return (applied: 0, ok: false);
     }
+    _lastR2PullAt = DateTime.now();
     final applied =
         res.months.isEmpty ? 0 : await _applyArchiveMonths(res.months);
     if (owner != _activePairKey) return (applied: applied, ok: false);

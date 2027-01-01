@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import '../../data/services/ui_prefs_service.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
@@ -397,6 +398,9 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
       final gap = plannedBetween(days[i - 1], days[i]);
       if (gap > longest) longest = gap;
     }
+    if (days.isNotEmpty) {
+      longest = math.max(longest, plannedBetween(days.last, todayDn));
+    }
     _longestBreak = longest;
     _sinceLast = days.isEmpty ? null : todayDn - days.last;
   }
@@ -416,14 +420,11 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
       await _store.toggleHabitCompletion(_h.id,
           timestamp: LogicalDateHelper.getDayStartTime(day));
     } catch (e) {
-      ErrorLog.note('HABIT DETAIL TOGGLE', e);
-      if (mounted) {
-        setState(() {});
-        AppToast.showError(
-          context,
-          tr('Не вдалося зберегти зміну', 'Could not save the change'),
-        );
-      }
+      ErrorLog.note('HABIT DAY SAVE', e);
+      if (!mounted) return;
+      _reload();
+      AppToast.showError(context,
+          tr('Не вдалося зберегти зміну', 'Could not save the change'));
     }
   }
 

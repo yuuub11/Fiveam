@@ -118,6 +118,8 @@ class DeepWorkService {
   static final String _processRunId =
       'r${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
 
+  static const accountKeys = [xpKey, xpLedgerKey, _xpSessionKey, _allowedAppsKey];
+
   Future<List<String>> getAllowedApps() async {
     final p = await SharedPreferences.getInstance();
     return p.getStringList(_allowedAppsKey) ?? const [];

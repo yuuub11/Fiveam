@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import '../../core/utils/logical_date_helper.dart';
 import 'habit_score.dart';
 import 'habits_storage_service.dart';
@@ -89,6 +90,7 @@ class MonthStats {
     final wdDone = List<int>.filled(7, 0);
     final wdPossible = List<int>.filled(7, 0);
     DateTime utc(DateTime d) => DateTime.utc(d.year, d.month, d.day);
+    final todayU = utc(today);
     final createdDay = <String, DateTime>{
       for (final h in habits)
         h.id: utc(LogicalDateHelper.getLogicalDate(h.createdAt)),
@@ -111,13 +113,22 @@ class MonthStats {
           return a;
         }(),
     };
+    final covered = {
+      for (final h in habits) h.id: habitsSvc.coveredDateKeysView(h.id),
+    };
+    bool periodOver(StoredHabit h, DateTime day) {
+      final last = h.planType == 'Monthly'
+          ? DateTime.utc(day.year, day.month + 1, 0)
+          : DateTime.utc(day.year, day.month, day.day + 7 - day.weekday);
+      return last.isBefore(todayU);
+    }
+
     final hActive = <String, int>{for (final h in habits) h.id: 0};
-    final todayU = utc(today);
     for (var d = 1; d <= days; d++) {
       final day = DateTime.utc(month.year, month.month, d);
       if (day.isAfter(todayU)) break;
       final key = LogicalDateHelper.formatKey(day);
-      var dayDone = 0, dayPossible = 0;
+      var dayDone = 0, dayPossible = 0, dayMissed = 0;
       for (final h in habits) {
         final created = createdDay[h.id]!;
         final isDone = doneKeys[h.id]!.contains(key);
@@ -132,7 +143,10 @@ class MonthStats {
                 false)) {
           continue;
         }
-        if (perPeriod(h) && !isDone) continue;
+        if (perPeriod(h) && !isDone) {
+          if (periodOver(h, day) && !covered[h.id]!.contains(key)) dayMissed++;
+          continue;
+        }
         dayPossible++;
         if (isDone) {
           dayDone++;
@@ -140,13 +154,13 @@ class MonthStats {
         }
       }
       wdDone[day.weekday - 1] += dayDone;
-      wdPossible[day.weekday - 1] += dayPossible;
+      wdPossible[day.weekday - 1] += dayPossible + dayMissed;
       if (dayPossible > 0) rate[d] = dayDone / dayPossible;
       if (dayDone > 0) {
         active++;
         run++;
         if (run > best) best = run;
-      } else if (dayPossible > 0) {
+      } else if (dayPossible + dayMissed > 0) {
         run = 0;
       }
     }
@@ -181,7 +195,13 @@ class MonthStats {
       habitPossible: total.possible,
       dayRate: rate,
       activeDays: active,
-      bestRun: best,
+      bestRun: habitId != null
+          ? byHabit[habitId]?.bestRun ?? 0
+          : [
+              best,
+              for (final h in habits)
+                if (perPeriod(h)) byHabit[h.id]!.bestRun,
+            ].reduce(math.max),
       planTotal: planTotal,
       planDone: planDone,
       tasksDone: tasksDone,

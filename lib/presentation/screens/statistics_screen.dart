@@ -665,7 +665,7 @@ class _StatisticsScreenState extends State<StatisticsScreen>
         LogicalDateHelper.formatKey(DateTime(_month.year, _month.month, d));
     Widget row(StoredHabit h) {
       final sum = stats.byHabit[h.id];
-      final streak = _currentStreak(h.id);
+      final streak = _isCurrent ? _currentStreak(h.id) : sum?.bestRun ?? 0;
       final done = svc.completedDateKeysView(h.id);
       final covered = svc.coveredDateKeysView(h.id);
       final rate = ((sum?.score.rate ?? 0) * 100).round();
@@ -673,8 +673,8 @@ class _StatisticsScreenState extends State<StatisticsScreen>
         button: _habitId == null,
         onTap: _habitId == null ? () => setState(() => _filter = h.id) : null,
         label: tr(
-          '${h.title}, $rate%, серія $streak дн',
-          '${h.title}, $rate%, streak ${daysCount(streak)}',
+          '${h.title}, $rate%, ${_isCurrent ? 'серія' : 'найдовша серія'} $streak дн',
+          '${h.title}, $rate%, ${_isCurrent ? 'streak' : 'best run'} ${daysCount(streak)}',
         ),
         excludeSemantics: true,
         child: DfPressable(
@@ -701,7 +701,9 @@ class _StatisticsScreenState extends State<StatisticsScreen>
                       Expanded(child: _threadName(_habitLabel(h))),
                     const SizedBox(width: 8),
                     Text(
-                      tr('серія $streak дн', 'streak $streak d'),
+                      _isCurrent
+                          ? tr('серія $streak дн', 'streak $streak d')
+                          : tr('найдовша $streak дн', 'best $streak d'),
                       style: TextStyle(
                         fontSize: 13,
                         color: AppTheme.text2,

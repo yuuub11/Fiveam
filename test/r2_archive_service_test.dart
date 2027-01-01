@@ -153,7 +153,7 @@ void main() {
   });
 
   group('pull cursor', () {
-    Future<({List<Map<String, dynamic>> months, String? cursor})> pull(
+    Future<R2Pull> pull(
         Map<String, http.Response> byMonth) {
       configure(MockClient((req) async {
         if (req.url.path == '/manifest') {

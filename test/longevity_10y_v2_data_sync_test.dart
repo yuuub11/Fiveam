@@ -6,7 +6,9 @@ import 'package:daily_tracker_app/core/utils/server_clock.dart';
 import 'package:daily_tracker_app/data/db/record_store.dart';
 import 'package:daily_tracker_app/data/services/app_data_service.dart';
 import 'package:daily_tracker_app/data/services/corrupt_copy.dart';
+import 'package:daily_tracker_app/data/services/deep_work_service.dart';
 import 'package:daily_tracker_app/data/services/sync_account_switch.dart';
+import 'package:daily_tracker_app/data/services/ui_prefs_service.dart';
 import 'package:daily_tracker_app/data/services/subject_tasks_service.dart';
 import 'package:daily_tracker_app/data/services/sync_service.dart';
 import 'package:daily_tracker_app/data/services/tasks_storage_service.dart';
@@ -69,7 +71,7 @@ void main() {
 
     final ok = await appData.restoreFullBackupJson(
       jsonStr,
-      restampAndPush: false,
+      sync: false,
     );
     expect(ok, isTrue);
   });
@@ -84,6 +86,9 @@ void main() {
     await prefs.setString('kpi_custom_lessons_v1', '[]');
     await prefs.setString('item_categories_tasks', '{}');
     await prefs.setString('sync_unparsed_since_v1', '{}');
+    await prefs.setBool('ui_numeric_dates', true);
+    await prefs.setString(UiPrefsService.appIconKey, 'light');
+    await DeepWorkService().setAllowedApps(['com.example.chat']);
 
     final ok = await AccountSwitch.backupAndClearLocal(
       prefs,
@@ -98,6 +103,9 @@ void main() {
     expect(prefs.getString('kpi_custom_lessons_v1'), isNull);
     expect(prefs.getString('item_categories_tasks'), isNull);
     expect(prefs.getString('sync_unparsed_since_v1'), isNull);
+    expect(prefs.get('ui_numeric_dates'), isNull);
+    expect(prefs.getString(UiPrefsService.appIconKey), 'light');
+    expect(await DeepWorkService().getAllowedApps(), isEmpty);
   });
 
   test('TasksStorageService slot indexes stay fresh across all mutations',
@@ -136,7 +144,7 @@ void main() {
     expect(store.slotById('slot_idx_1'), isNull);
   });
 
-  test('AppDataService v3.1 restore respects restampAndPush flag', () async {
+  test('AppDataService v3.1 restore keeps the change time of each record', () async {
     final tasksStore = TasksStorageService();
     await tasksStore.clearAll();
     final oldStamp = DateTime.utc(2024, 1, 1, 12);
@@ -153,17 +161,17 @@ void main() {
 
     await tasksStore.clearAll();
     expect(
-      await AppDataService().restoreFullBackupJson(json, restampAndPush: false),
+      await AppDataService().restoreFullBackupJson(json, sync: false),
       isTrue,
     );
     expect(tasksStore.allTasks.single.updatedAt.toUtc(), oldStamp);
 
     await tasksStore.clearAll();
     expect(
-      await AppDataService().restoreFullBackupJson(json, restampAndPush: true),
+      await AppDataService().restoreFullBackupJson(json, sync: true),
       isTrue,
     );
-    expect(tasksStore.allTasks.single.updatedAt.isAfter(oldStamp), isTrue);
+    expect(tasksStore.allTasks.single.updatedAt.toUtc(), oldStamp);
   });
 
   test('SubjectTasksService loadFailed guard blocks overwriting corrupt data',

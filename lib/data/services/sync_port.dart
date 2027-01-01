@@ -34,4 +34,6 @@ abstract interface class SyncPort {
   Future<bool Function(String id, Map<String, dynamic> data)> unsentTest(
     String kind,
   );
+
+  Future<bool Function(String id)> deletedTest(String kind);
 }

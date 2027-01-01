@@ -92,6 +92,7 @@ class DfSegmented<T> extends StatelessWidget {
                 Expanded(
                   child: DfPressable(
                     onTap: () => onChanged(it.value),
+                    selected: it.value == value,
                     child: Center(
                       child: it.child ??
                           Row(
@@ -369,6 +370,7 @@ class DfChip extends StatelessWidget {
   Widget build(BuildContext context) {
     return DfPressable(
       onTap: onTap,
+      selected: selected,
       minTouch: 48,
       child: AnimatedContainer(
         duration: AppMotion.of(context, AppMotion.fast),

@@ -17,7 +17,12 @@ void main() {
   for (final p in AppTheme.palettes) {
     test('text and tags read in ${p.id}', () {
       AppTheme.applySettings(palette: p.id, accent: 'auto');
-      for (final under in [AppTheme.bg, AppTheme.surface, AppTheme.surface2]) {
+      for (final under in [
+        AppTheme.bg,
+        AppTheme.surface,
+        AppTheme.surface2,
+        AppTheme.surface3,
+      ]) {
         for (final c in [AppTheme.text, AppTheme.text2, AppTheme.text3]) {
           expect(_contrast(c, under), greaterThanOrEqualTo(4.5),
               reason: '$c on $under');

@@ -25,6 +25,7 @@ class FakeCloud {
   final tables = <String, Map<String, Map<String, dynamic>>>{};
 
   int? failAfter;
+  String? failReadsOf;
   int requests = 0;
   DateTime _last = DateTime.utc(2030, 1, 1);
 
@@ -84,7 +85,9 @@ class FakeCloud {
     Object? out;
     var code = 200;
     final left = failAfter;
-    if (left != null && left <= 0) {
+    final readFails =
+        r.method == 'GET' && r.uri.pathSegments.last == failReadsOf;
+    if (readFails || (left != null && left <= 0)) {
       code = 503;
       out = {'message': 'down'};
     } else {

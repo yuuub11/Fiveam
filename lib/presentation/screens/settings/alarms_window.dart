@@ -50,7 +50,7 @@ class _AlarmsWindowState extends State<AlarmsWindow> {
     if (mounted) setState(() {});
   }
 
-  static final bool _windows = !kIsWeb && Platform.isWindows;
+  static final bool _noReminders = kIsWeb || Platform.isWindows;
 
   @override
   Widget build(BuildContext context) {
@@ -59,10 +59,14 @@ class _AlarmsWindowState extends State<AlarmsWindow> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_windows) ...[
-          DfText(tr(
-              'На Windows сповіщення не показуються. Ці налаштування діють на телефоні.',
-              'Windows shows no notifications. These settings work on your phone.')),
+        if (_noReminders) ...[
+          DfText(kIsWeb
+              ? tr(
+                  'У браузері сповіщення не показуються. Ці налаштування діють на телефоні.',
+                  'The browser shows no notifications. These settings work on your phone.')
+              : tr(
+                  'На Windows сповіщення не показуються. Ці налаштування діють на телефоні.',
+                  'Windows shows no notifications. These settings work on your phone.')),
           const SizedBox(height: 14),
         ],
         DfLabel(tr('Коли нагадувати', 'When to remind')),
@@ -156,8 +160,8 @@ class _AlarmsWindowState extends State<AlarmsWindow> {
             ),
           ],
         ),
-        if (!_windows) const SizedBox(height: 12),
-        if (!_windows)
+        if (!_noReminders) const SizedBox(height: 12),
+        if (!_noReminders)
           DfButton(
           expand: true,
           kind: DfButtonKind.secondary,

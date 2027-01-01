@@ -134,6 +134,7 @@ class GoogleTokenManager {
           markGood(token, const Duration(minutes: 20));
           return token;
         }
+        if (testRes.statusCode == 429 || testRes.statusCode >= 500) return token;
         rejected = token;
       } catch (e) {
         if (isNetworkError(e)) networkFailed = true;

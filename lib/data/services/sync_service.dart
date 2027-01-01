@@ -488,6 +488,12 @@ class SyncService implements SyncPort {
   }
 
   @override
+  Future<bool Function(String id)> deletedTest(String kind) async {
+    await _loadTombstones();
+    return (id) => _isDeleted(kind, id);
+  }
+
+  @override
   final ValueNotifier<String?> cloudLimit = ValueNotifier(null);
 
   Future<void> _checkQuota() async {
@@ -1257,6 +1263,7 @@ class SyncService implements SyncPort {
   static const _dayOpsKey = 'sync_habit_day_ops_v1';
 
   static const dayOpsChunk = 500;
+  static const yearsChunk = 500;
 
   final Map<String, bool> _dayOps = {};
   Future<void>? _dayOpsLoad;
@@ -1705,11 +1712,14 @@ class SyncService implements SyncPort {
       if (!keepCursor) _commitCursor(kind, page.cursor);
       return n;
     } catch (e) {
+      _unreadKinds.add(kind);
       _noteFailure(e);
       ErrorLog.note('SYNC PULL $kind', e);
       return 0;
     }
   }
+
+  final Set<String> _unreadKinds = {};
 
   Future<List<String>?> _liftedMarkers(
     String kind,
@@ -1901,6 +1911,7 @@ class SyncService implements SyncPort {
   ) async {
     if (!isConfigured) return 0;
     if (cloudLimit.value != null) return 0;
+    if (_unreadKinds.contains(kind)) return 0;
     final owner = _activePairKey;
     if (owner.isEmpty) return 0;
     final rows = <Map<String, dynamic>>[];
@@ -2213,6 +2224,7 @@ class SyncService implements SyncPort {
     };
     _runErrors = 0;
     _runFailure = null;
+    _unreadKinds.clear();
     _lastSyncFailed = false;
     if (!isConfigured) {
       final success = await initialize(pull: false);

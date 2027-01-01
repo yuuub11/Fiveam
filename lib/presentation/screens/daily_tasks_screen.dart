@@ -685,7 +685,14 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
 
     if (draft.delete && existingSlot != null) {
       if (!await _saved(
-        () => TasksStorageService().deleteScheduleSlot(existingSlot.id),
+        () => TasksStorageService().deleteScheduleSlots([
+          existingSlot.id,
+          if (draft.following)
+            for (final s in TasksStorageService().laterInSeries(
+              existingSlot.id,
+            ))
+              s.id,
+        ]),
       )) {
         return;
       }
@@ -695,7 +702,9 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
       );
       AppToast.show(
         context,
-        tr('Пункт розкладу видалено', 'Schedule item deleted'),
+        draft.following
+            ? tr('Повторення видалено', 'Repeats deleted')
+            : tr('Пункт розкладу видалено', 'Schedule item deleted'),
       );
       return;
     }
@@ -729,6 +738,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
       if (!await _saved(
         () => TasksStorageService().updateScheduleSlot(
           existingSlot.toItem(curLogDate),
+          following: draft.following,
         ),
       )) {
         return;
@@ -1147,7 +1157,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                 }
               },
             ),
-            if (selectedMode == 2 && !moveToSchedule)
+            if (selectedMode == 2 && (!moveToSchedule || deadline != null))
               _deadlineRow(ctx, deadline, (d) {
                 setModalState(() => deadline = d);
               }),
@@ -1282,6 +1292,12 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                           !moveToSchedule &&
                           task.logicalDate.isNotEmpty
                       ? task.logicalDate
+                      : moveToSchedule &&
+                            deadline != null &&
+                            deadline!.isAfter(
+                              LogicalDateHelper.currentLogicalDate(),
+                            )
+                      ? LogicalDateHelper.formatKey(deadline!)
                       : todayKey;
                 } else {
                   targetDate = LogicalDateHelper.formatKey(customDate);

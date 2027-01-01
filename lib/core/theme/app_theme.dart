@@ -146,7 +146,7 @@ class AppTheme {
       badgeLekBg: Color(0xFF1E222A),
       textPrimary: Color(0xFFF3F4F6),
       textSecondary: Color(0xFF9BA3B0),
-      textTertiary: Color(0xFF848C98),
+      textTertiary: Color(0xFF8B93A0),
       isDark: true,
     ),
     AppPalettePreset(
@@ -325,8 +325,8 @@ class AppTheme {
       badgeLek: Color(0xFF144FCF),
       badgeLekBg: Color(0xFFECE6DA),
       textPrimary: Color(0xFF27221D),
-      textSecondary: Color(0xFF695F54),
-      textTertiary: Color(0xFF695F54),
+      textSecondary: Color(0xFF685E53),
+      textTertiary: Color(0xFF685E53),
       isDark: false,
     ),
   ];

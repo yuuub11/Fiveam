@@ -157,6 +157,30 @@ class TasksStorageService extends ChangeNotifier {
         notifyListeners();
       });
 
+  Future<void> reviveDeleted() => _serial(() async {
+        final now = ServerClock.now();
+        final taskGone = await SyncPort.instance.deletedTest('task');
+        final slotGone = await SyncPort.instance.deletedTest('slot');
+        final tasks = [
+          for (final t in _tasksCache)
+            if (taskGone(t.id)) t.copyWith(updatedAt: now),
+        ];
+        final slots = [
+          for (final s in _slotsCache)
+            if (slotGone(s.id)) s.copyWith(updatedAt: now),
+        ];
+        if (tasks.isEmpty && slots.isEmpty) return;
+        final taskOf = {for (final t in tasks) t.id: t};
+        final slotOf = {for (final s in slots) s.id: s};
+        _tasksCache = [for (final t in _tasksCache) taskOf[t.id] ?? t];
+        _slotsCache = [for (final s in _slotsCache) slotOf[s.id] ?? s];
+        _invalidateSlotIndexes();
+        await _persist();
+        unawaited(SyncPort.instance.pushTasks(tasks));
+        unawaited(SyncPort.instance.pushSlots(slots));
+        notifyListeners();
+      });
+
   Future<int> deleteUpcomingCalendarEvents() async {
     if (!SettingsService().cachedSettings.isCalendarSyncEnabled) return 0;
     final today = LogicalDateHelper.formatKey(
@@ -676,10 +700,30 @@ class TasksStorageService extends ChangeNotifier {
   Future<void> _saveDoneCounts() async {
     try {
       final p = await SharedPreferences.getInstance();
-      await p.setString(doneCountsKey, jsonEncode(_doneCounts));
+      final json = jsonEncode(_doneCounts);
+      if (json == p.getString(doneCountsKey)) return;
+      await p.setString(doneCountsKey, json);
+      doneCountsChanged.value++;
     } catch (e, st) {
       ErrorLog.record(e, st);
     }
+  }
+
+  static final ValueNotifier<int> doneCountsChanged = ValueNotifier(0);
+
+  Future<bool> mergeDoneCounts(Map<dynamic, dynamic> remote) async {
+    await init();
+    var grew = false;
+    remote.forEach((month, n) {
+      if (n is! num || n <= (_doneCounts['$month'] ?? 0)) return;
+      _doneCounts['$month'] = n.toInt();
+      grew = true;
+    });
+    if (grew) {
+      await _saveDoneCounts();
+      notifyListeners();
+    }
+    return _doneCounts.entries.any((e) => remote[e.key] != e.value);
   }
 
   Future<bool Function(TaskItem)> _unsentTasks() async {
@@ -1243,6 +1287,24 @@ class TasksStorageService extends ChangeNotifier {
     notifyListeners();
   });
 
+  List<ScheduleSlotItem> laterInSeries(String slotId) {
+    final slot = _slotsCache.where((s) => s.id == slotId).firstOrNull;
+    final series = slot?.seriesId;
+    if (slot == null || series == null) return const [];
+    return [
+      for (final s in _slotsCache)
+        if (s.seriesId == series &&
+            s.logicalDate.compareTo(slot.logicalDate) > 0)
+          s,
+    ];
+  }
+
+  Future<void> deleteScheduleSlots(List<String> slotIds) async {
+    for (final id in slotIds) {
+      await deleteScheduleSlot(id);
+    }
+  }
+
   Future<void> deleteScheduleSlot(String slotId) => _serial(() async {
     final slot = _slotsCache.firstWhere(
       (s) => s.id == slotId,
@@ -1367,7 +1429,44 @@ class TasksStorageService extends ChangeNotifier {
         return moved.length;
       });
 
-  Future<void> updateScheduleSlot(ScheduleSlotItem slot) => _serial(() async {
+  Future<void> updateScheduleSlot(
+    ScheduleSlotItem slot, {
+    bool following = false,
+  }) async {
+    final later =
+        following ? laterInSeries(slot.id) : const <ScheduleSlotItem>[];
+    await _updateScheduleSlot(slot);
+    await addScheduleSlots([for (final s in later) _likeFirst(slot, s)]);
+  }
+
+  static ScheduleSlotItem _likeFirst(
+    ScheduleSlotItem first,
+    ScheduleSlotItem later,
+  ) =>
+      ScheduleSlotItem(
+        id: later.id,
+        logicalDate: later.logicalDate,
+        isDone: later.isDone,
+        alarmId: later.alarmId,
+        linkedTaskId: later.linkedTaskId,
+        calendarEventId: later.calendarEventId,
+        startTime: first.startTime,
+        endTime: first.endTime,
+        title: first.title,
+        category: first.category,
+        iconCodePoint: first.iconCodePoint,
+        colorHex: first.colorHex,
+        alarmEnabled: first.alarmEnabled,
+        description: first.description,
+        location: first.location,
+        guests: first.guests,
+        addMeet: first.addMeet,
+        colorId: first.colorId,
+        seriesId: first.seriesId,
+        repeatDays: first.repeatDays,
+      );
+
+  Future<void> _updateScheduleSlot(ScheduleSlotItem slot) => _serial(() async {
     final idx = _slotsCache.indexWhere((s) => s.id == slot.id);
     if (idx != -1) {
       ScheduleSlotItem slotToUpdate = slot.copyWith(

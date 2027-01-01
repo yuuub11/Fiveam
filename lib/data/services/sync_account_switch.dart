@@ -131,10 +131,7 @@ class AccountSwitch {
     await DeepWorkService().abortActiveSession();
     await AlarmService().cancelAllScheduledAlarms();
     final userKvKeys = <Future<bool>>[
-      p.remove(DeepWorkService.xpKey),
-      p.remove(DeepWorkService.xpLedgerKey),
-      p.remove('deep_work_allowed_apps_v1'),
-      p.remove('deep_work_active_xp_session_v1'),
+      for (final k in DeepWorkService.accountKeys) p.remove(k),
       p.remove('deep_work_battery_asked_v1'),
       p.remove('goals'),
       p.remove('group_code'),
@@ -155,7 +152,8 @@ class AccountSwitch {
       p.remove(GoogleCalendarService.rememberedAccountsKey),
     ];
     for (final k in p.getKeys().toList()) {
-      if (k.startsWith('item_categories_') ||
+      if (UiPrefsService.isPersonal(k) ||
+          k.startsWith('item_categories_') ||
           k.startsWith('form_draft_') ||
           k.startsWith('kpi_deadline_shown_') ||
           k.startsWith(AiConsent.prefix) ||

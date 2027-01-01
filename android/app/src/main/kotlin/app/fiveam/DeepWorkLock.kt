@@ -223,7 +223,11 @@ object DeepWorkLock {
         return true
     }
 
-    private val end = Runnable { if (!stopIfOver()) planEnd() }
+    fun checkEnd() {
+        if (!stopIfOver()) planEnd()
+    }
+
+    private val end = Runnable { checkEnd() }
 
     private fun planEnd() {
         main.removeCallbacks(end)

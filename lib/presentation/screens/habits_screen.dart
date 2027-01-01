@@ -49,6 +49,7 @@ class _HabitsScreenState extends State<HabitsScreen>
   final Set<String> _completingHabitIds = {};
   bool _isReorderMode = false;
   bool _showCompletedHabits = true;
+  bool _showUpcomingHabits = false;
 
   late final AnimationController _switchController;
   late final Animation<double> _fadeAnimation;
@@ -137,36 +138,38 @@ class _HabitsScreenState extends State<HabitsScreen>
     }
   }
 
-  Future<void> _saveOrder() async {
+  Future<bool> _saved(Future<void> Function() save) async {
     try {
-      await HabitsStorageService()
-          .reorderHabits([for (final h in _habitsData) h.id]);
+      await save();
+      return true;
     } catch (e) {
       ErrorLog.note('HABITS SAVE', e);
       await _notSaved();
+      return false;
     }
   }
+
+  Future<void> _saveOrder() => _saved(() => HabitsStorageService()
+      .reorderHabits([for (final h in _habitsData) h.id]));
 
   Future<void> _notSaved() async {
     await HabitsStorageService().reloadFromStorage();
     if (!mounted) return;
+    _reloadHabits();
     AppToast.showError(
         context, tr('Не вдалося зберегти зміну', 'Could not save the change'));
   }
 
-  Future<void> _saveHabit(StoredHabit habit) async {
-    try {
-      await HabitsStorageService().updateHabit(habit);
-    } catch (e) {
-      ErrorLog.note('HABITS SAVE', e);
-      await _notSaved();
-    }
-  }
+  Future<void> _saveHabit(StoredHabit habit) =>
+      _saved(() => HabitsStorageService().updateHabit(habit));
 
   static bool _settled(StoredHabit h) => h.isCompletedToday;
 
   Future<void> _archiveHabit(StoredHabit habit) async {
-    await HabitsStorageService().archiveHabit(habit.id, true);
+    if (!await _saved(
+        () => HabitsStorageService().archiveHabit(habit.id, true))) {
+      return;
+    }
     if (mounted) {
       setState(() {
         _habitsData.removeWhere((x) => x.id == habit.id);
@@ -179,7 +182,10 @@ class _HabitsScreenState extends State<HabitsScreen>
           label: AppStrings.cancel,
           textColor: AppTheme.success,
           onPressed: () async {
-            await HabitsStorageService().archiveHabit(habit.id, false);
+            if (!await _saved(
+                () => HabitsStorageService().archiveHabit(habit.id, false))) {
+              return;
+            }
             if (mounted && !_habitsData.any((x) => x.id == habit.id)) {
               setState(() {
                 _habitsData.insert(0, habit.copyWith(isArchived: false));
@@ -196,24 +202,8 @@ class _HabitsScreenState extends State<HabitsScreen>
     _habitsData = [];
   }
 
-  Future<void> _toggleHabitById(String id) async {
-    try {
-      await HabitsStorageService().toggleHabitCompletion(id);
-    } catch (e) {
-      ErrorLog.note('HABITS: toggle not saved', e);
-      if (mounted) {
-        setState(() {
-          _habitsData = _deduplicateDisplayHabits(
-            List.of(HabitsStorageService().startedHabits),
-          );
-        });
-        AppToast.showError(
-          context,
-          tr('Не вдалося зберегти зміну', 'Could not save the change'),
-        );
-      }
-    }
-  }
+  Future<void> _toggleHabitById(String id) =>
+      _saved(() => HabitsStorageService().toggleHabitCompletion(id));
 
   Future<void> _toggleHabitWithAnimation(String id) async {
     final i = _habitsData.indexWhere((h) => h.id == id);
@@ -244,26 +234,15 @@ class _HabitsScreenState extends State<HabitsScreen>
   Future<void> _toggleWeekDay(int habitIndex, DateTime day) async {
     if (habitIndex < 0 || habitIndex >= _habitsData.length) return;
     final h = _habitsData[habitIndex];
-    try {
-      await HabitsStorageService().toggleHabitCompletion(h.id,
-          timestamp: LogicalDateHelper.getDayStartTime(day));
-    } catch (e) {
-      ErrorLog.note('HABITS: week day toggle not saved', e);
-      if (mounted) {
-        AppToast.showError(
-          context,
-          tr('Не вдалося зберегти зміну', 'Could not save the change'),
+    await _saved(() => HabitsStorageService().toggleHabitCompletion(h.id,
+        timestamp: LogicalDateHelper.getDayStartTime(day)));
+    final active = HabitsStorageService().startedHabits;
+    if (mounted) {
+      setState(() {
+        _habitsData = _deduplicateDisplayHabits(
+          List.of(active),
         );
-      }
-    } finally {
-      final active = HabitsStorageService().startedHabits;
-      if (mounted) {
-        setState(() {
-          _habitsData = _deduplicateDisplayHabits(
-            List.of(active),
-          );
-        });
-      }
+      });
     }
   }
 
@@ -630,7 +609,10 @@ class _HabitsScreenState extends State<HabitsScreen>
 
   Widget _buildTodayView() {
     if (_habitsData.isEmpty) {
-      return _buildEmptyHabitsPlaceholder();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [_buildEmptyHabitsPlaceholder(), _buildUpcomingHabits()],
+      );
     }
 
     final activeHabits = _habitsData
@@ -706,7 +688,40 @@ class _HabitsScreenState extends State<HabitsScreen>
                   ),
                 ),
         ),
+        if (!_isReorderMode) _buildUpcomingHabits(),
       ],
+    );
+  }
+
+  Widget _buildUpcomingHabits() {
+    final upcoming = HabitsStorageService().upcomingHabits;
+    if (upcoming.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: DfFold(
+        title: tr('Почнуться пізніше', 'Start later'),
+        count: upcoming.length,
+        open: _showUpcomingHabits,
+        onToggle: () =>
+            setState(() => _showUpcomingHabits = !_showUpcomingHabits),
+        child: DfGroup(
+          color: AppTheme.surface,
+          children: [
+            for (final h in upcoming)
+              DfRow(
+                onTap: () => _openEditHabit(h),
+                body: DfRowText(
+                  title: h.title,
+                  titleLines: 1,
+                  subtitle: tr(
+                    'З ${formatShortDate(LogicalDateHelper.getLogicalDate(h.createdAt))}',
+                    'From ${formatShortDate(LogicalDateHelper.getLogicalDate(h.createdAt))}',
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -1121,8 +1136,8 @@ class _HabitsScreenState extends State<HabitsScreen>
     );
     if (confirmed != true || !mounted) return false;
     setState(() => _habitsData.removeWhere((x) => x.id == habit.id));
-    await HabitsStorageService().deleteHabitPermanently(habit.id);
-    return true;
+    return _saved(
+        () => HabitsStorageService().deleteHabitPermanently(habit.id));
   }
 
   void _completeBySwipe(StoredHabit h) {
@@ -1277,7 +1292,7 @@ class _HabitsScreenState extends State<HabitsScreen>
     if (mounted) {
       setState(() => _habitsData.removeWhere((x) => x.id == habit.id));
     }
-    await HabitsStorageService().deleteHabitPermanently(habit.id);
+    await _saved(() => HabitsStorageService().deleteHabitPermanently(habit.id));
   }
 
   void _showHabitMenu(
@@ -1559,6 +1574,9 @@ class _UpdateHabitScreenState extends State<UpdateHabitScreen> {
             ? tr('$_frequency р / міс', '$_frequency/mo')
             : tr('$_frequency р / тижд', '$_frequency/wk');
 
+    final daysFitPlan = _repeatType == 'Weekly' &&
+        _frequency <= widget.habit.activeDays.length;
+
     final updated = widget.habit.copyWith(
       title: title,
       description: _descController.text.trim(),
@@ -1566,6 +1584,7 @@ class _UpdateHabitScreenState extends State<UpdateHabitScreen> {
       repeatEnabled: _repeatEnabled,
       repeatType: _repeatType,
       frequency: _frequency,
+      activeDays: daysFitPlan ? null : const [1, 2, 3, 4, 5, 6, 7],
       frequencyLabel: freqLabel,
       reminderEnabled: _reminderEnabled,
       reminderTime: _reminderTime,

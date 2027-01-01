@@ -58,14 +58,17 @@ class HabitsStorageService extends ChangeNotifier {
   List<StoredHabit> get activeHabits =>
       List.unmodifiable(_habitsCache.where((h) => !h.isArchived));
 
-  List<StoredHabit> get startedHabits {
-    final today = LogicalDateHelper.currentLogicalDate();
-    return List.unmodifiable(
-      activeHabits.where(
-        (h) => !LogicalDateHelper.getLogicalDate(h.createdAt).isAfter(today),
-      ),
-    );
-  }
+  static bool _startsLater(StoredHabit h) =>
+      LogicalDateHelper.getLogicalDate(h.createdAt)
+          .isAfter(LogicalDateHelper.currentLogicalDate());
+
+  List<StoredHabit> get startedHabits =>
+      List.unmodifiable(activeHabits.where((h) => !_startsLater(h)));
+
+  List<StoredHabit> get upcomingHabits => List.unmodifiable(
+        activeHabits.where(_startsLater).toList()
+          ..sort((a, b) => a.createdAt.compareTo(b.createdAt)),
+      );
 
   List<StoredHabit> get archivedHabits =>
       List.unmodifiable(_habitsCache.where((h) => h.isArchived));
@@ -173,11 +176,11 @@ class HabitsStorageService extends ChangeNotifier {
     try {
       decoded = jsonDecode(raw);
     } catch (e) {
-      ErrorLog.note('HABITS CORRUPT', e);
+      ErrorLog.note('HABITS STORAGE: $key has unreadable data', e);
       corruptionDetected.value = true;
       debugPrint('[HABITS STORAGE] unreadable $key, backup kept: $e');
       await _keepBackup(prefs, key, raw);
-      return <T>[];
+      decoded = await RecordStore.readableRows(key) ?? const [];
     }
     var broken = false;
     final out = decodeEach(
@@ -648,7 +651,7 @@ class HabitsStorageService extends ChangeNotifier {
     final changed = <String>{};
     final deduplicated = _deduplicateById(habits);
     _habitsCache = deduplicated.map((h) {
-      final isChanged = pushToCloud || before[h.id] != _userFields(h);
+      final isChanged = before[h.id] != _userFields(h);
       if (isChanged) changed.add(h.id);
       return h.copyWith(
         updatedAt: isChanged
@@ -665,6 +668,24 @@ class HabitsStorageService extends ChangeNotifier {
       _syncReminder(h);
     }
   }
+
+  Future<void> reviveDeleted() => _serial(() async {
+    await _ensureInitializedLocked();
+    final gone = await SyncPort.instance.deletedTest('habit');
+    final now = ServerClock.now();
+    _habitsCache = [
+      for (final h in _habitsCache)
+        if (gone(h.id)) h.copyWith(updatedAt: now) else h,
+    ];
+    final revived = _habitsCache.where((h) => gone(h.id)).toList();
+    if (revived.isEmpty) return;
+    _recomputeDerived();
+    await _persistHabits();
+    for (final h in revived) {
+      unawaited(SyncPort.instance.pushHabit(h));
+    }
+    notifyListeners();
+  });
 
   Future<void> updateHabit(StoredHabit habit) => _serial(() async {
     await _ensureInitializedLocked();
@@ -704,6 +725,7 @@ class HabitsStorageService extends ChangeNotifier {
             hour: hour.clamp(0, 23),
             minute: minute.clamp(0, 59),
             days: h.plannedDays,
+            from: h.createdAt,
           )
           .catchError((Object e) => ErrorLog.note('HABIT REMINDER RESYNC', e)),
     );

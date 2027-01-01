@@ -16,6 +16,7 @@ import 'item_categories.dart';
 import 'kpi_schedule_service.dart';
 import 'settings_service.dart';
 import 'sync_port.dart';
+import 'tasks_storage_service.dart';
 import 'ui_prefs_service.dart';
 import 'update_service.dart';
 import '../../core/utils/pending_saves.dart';
@@ -148,6 +149,7 @@ class CloudKvService {
       UiPrefsService().addListener(_onLocalSettings);
       ItemCategories.changed.addListener(_onLocalSettings);
       KpiScheduleService().addListener(_onLocalSettings);
+      TasksStorageService.doneCountsChanged.addListener(_onLocalSettings);
     }
     _lastResync = DateTime.now();
     await _pullAll();
@@ -213,6 +215,16 @@ class CloudKvService {
     kv._lastKvUpdatedAt = null;
   }
 
+  Future<void> mergeAfterRestore() async {
+    final p = await SharedPreferences.getInstance();
+    await forgetSyncMarks(p);
+    await _touch(p, settingsKey);
+    await _touch(p, deepWorkKey);
+    _hasPulledOnce = false;
+    await _resyncRun;
+    await resync(force: true);
+  }
+
   Map<String, Object?> _collectSettings(SharedPreferences p) {
     Map<String, dynamic> app = {};
     try {
@@ -228,15 +240,17 @@ class CloudKvService {
           if (app.containsKey(k)) k: app[k],
       },
       'ui': {
-        for (final k in p.getKeys().where(
-          (k) => k.startsWith('ui_') && k != UiPrefsService.appIconKey,
-        ))
+        for (final k in p.getKeys().where(UiPrefsService.isPersonal))
           k: p.get(k),
       },
       'categories': p.getStringList(_categoriesKey) ?? const <String>[],
       'category_icons': _jsonMap(p.getString(_categoryIconsKey)),
       'kpi_links': _jsonMap(p.getString(_zoomLinksKey)),
       'kpi_custom': _lessonsById(p.getString(_customLessonsKey)),
+      'kpi_exams': KpiScheduleService.customExamsByGroup(p),
+      'done_counts':
+          _jsonMap(p.getString(TasksStorageService.doneCountsKey)) ??
+          const <String, Object?>{},
     };
   }
 
@@ -272,7 +286,7 @@ class CloudKvService {
 
   Future<void> _applySettings(Map value) async {
     final p = await SharedPreferences.getInstance();
-    var missingKpi = false;
+    var cloudIsBehind = false;
     _applying = true;
     try {
       final app = value['app'];
@@ -383,15 +397,27 @@ class CloudKvService {
         await p.setString(_customLessonsKey, custom);
         kpiChanged = true;
       }
+      final exams = value['kpi_exams'];
+      if (exams is Map) {
+        await KpiScheduleService.saveCustomExamsByGroup(p, exams);
+        kpiChanged = true;
+      } else if (KpiScheduleService.customExamsByGroup(p).isNotEmpty) {
+        cloudIsBehind = true;
+      }
       if (kpiChanged) KpiScheduleService().changedElsewhere();
       if (!value.containsKey('kpi_links') &&
           (p.getString(_zoomLinksKey) ?? '').length > 2) {
-        missingKpi = true;
+        cloudIsBehind = true;
+      }
+      final counts = value['done_counts'];
+      if (await TasksStorageService()
+          .mergeDoneCounts(counts is Map ? counts : const {})) {
+        cloudIsBehind = true;
       }
     } finally {
       _applying = false;
     }
-    if (missingKpi || _changedWhileApplying) {
+    if (cloudIsBehind || _changedWhileApplying) {
       _changedWhileApplying = false;
       _onLocalSettings();
     }
@@ -617,6 +643,8 @@ class CloudKvService {
               ErrorLog.record(e, st);
             }
           }
+          final counts = value['done_counts'];
+          if (counts is Map) await TasksStorageService().mergeDoneCounts(counts);
           final merged = _merge3(baseValue, _collectSettings(p), value);
           if (merged is Map) {
             await _applySettings(merged.cast<String, dynamic>());
@@ -848,6 +876,7 @@ class CloudKvService {
       UiPrefsService().removeListener(_onLocalSettings);
       ItemCategories.changed.removeListener(_onLocalSettings);
       KpiScheduleService().removeListener(_onLocalSettings);
+      TasksStorageService.doneCountsChanged.removeListener(_onLocalSettings);
       _listening = false;
     }
     await _channel?.unsubscribe();

@@ -4,6 +4,7 @@ import 'package:daily_tracker_app/core/utils/logical_date_helper.dart';
 import 'package:daily_tracker_app/data/services/cloud_kv_service.dart';
 import 'package:daily_tracker_app/data/services/settings_service.dart';
 import 'package:daily_tracker_app/data/services/subject_tasks_service.dart';
+import 'package:daily_tracker_app/data/services/sync_port.dart';
 import 'package:daily_tracker_app/data/services/ui_prefs_service.dart';
 import 'package:daily_tracker_app/domain/models/planner_entities.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -91,18 +92,23 @@ void main() {
     });
   });
 
-  test('after a restore every KPI task gets a new change time', () async {
+  test('only a KPI task that was deleted gets a new change time', () async {
     SharedPreferences.setMockInitialValues({});
     final old = DateTime(2020);
     await SubjectTasksService().saveTasks([
-      SubjectTask(
-          id: 'k1', subjectName: 'Math', title: 'Lab',
-          dueDate: DateTime(2026, 11, 20),
-          status: SubjectTaskStatus.notStarted,
-          createdAt: DateTime(2026, 11, 1), updatedAt: old),
+      for (final id in ['kept', 'gone'])
+        SubjectTask(
+            id: id, subjectName: 'Math', title: id,
+            dueDate: DateTime(2026, 11, 20),
+            status: SubjectTaskStatus.notStarted,
+            createdAt: DateTime(2026, 11, 1), updatedAt: old),
     ]);
-    await SubjectTasksService().restampAndPushAll();
-    final t = (await SubjectTasksService().getAllTasks()).single;
-    expect(t.updatedAt.isAfter(old), isTrue);
+    await SyncPort.instance.deleteSubjectTask('gone');
+    await SubjectTasksService().reviveDeleted();
+    final byId = {
+      for (final t in await SubjectTasksService().getAllTasks()) t.id: t,
+    };
+    expect(byId['gone']!.updatedAt.isAfter(old), isTrue);
+    expect(byId['kept']!.updatedAt, old);
   });
 }

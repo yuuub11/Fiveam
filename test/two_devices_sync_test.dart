@@ -103,6 +103,15 @@ Future<void> _waitUntil(bool Function() ready) async {
   }
 }
 
+Future<void> _newerChanges() async {
+  final t = TasksStorageService();
+  await t.updateTask(
+      t.allTasks.firstWhere((x) => x.id == '1').copyWith(title: 'Newer'));
+  await t.toggleTask('3');
+  await SubjectTasksService()
+      .updateTaskStatus('s', SubjectTaskStatus.completed);
+}
+
 void main() {
   late FakeCloud cloud;
   late Device a, b;
@@ -254,6 +263,37 @@ void main() {
     expect(s.where((x) => x.startsWith('task')), hasLength(5));
     expect(s.where((x) => x.startsWith('task 2')), hasLength(1));
     expect(s.firstWhere((x) => x.startsWith('habit')), contains('2026-12-28'));
+  });
+
+  test('an old backup does not undo newer changes on both devices', () async {
+    await fill();
+    final backup = await a.on(() => AppDataService().exportFullBackupJson());
+    await both();
+    await b.on(_newerChanges);
+    await both();
+    final newest = await b.state();
+    expect(newest.join(), contains('Newer'));
+    expect(await a.on(_restore(backup)), isTrue);
+    await a.on(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await both();
+    expect(await a.state(), newest);
+  });
+
+  test('a restore while tasks cannot be read does not push old tasks',
+      () async {
+    await fill();
+    final backup = await a.on(() => AppDataService().exportFullBackupJson());
+    await both();
+    await b.on(_newerChanges);
+    await both();
+    cloud.failReadsOf = 'study_os_tasks';
+    expect(await a.on(_restore(backup)), isTrue);
+    await a.on(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    expect(await a.sync(), isFalse);
+    expect('${cloud.table('study_os_tasks')['1']}', contains('Newer'));
+    cloud.failReadsOf = null;
+    await both();
+    expect((await a.state()).join(), contains('Newer'));
   });
 
   test('a restore on a clean device', () async {
