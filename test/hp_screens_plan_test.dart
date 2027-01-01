@@ -140,7 +140,8 @@ void main() {
 
   testWidgets('KpiHubScreen renders weekly ring count accurately', (t) async {
     await initServices();
-    final today = LogicalDateHelper.currentCalendarDate();
+    LogicalDateHelper.clock = () => DateTime(2026, 12, 14, 2);
+    final today = LogicalDateHelper.currentLogicalDate();
     final monday = LogicalDateHelper.mondayOf(today);
     await SubjectTasksService().addTask(SubjectTask(
       id: 'kpi_ring_1',
