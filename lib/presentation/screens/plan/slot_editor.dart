@@ -17,6 +17,7 @@ class _SlotDraft {
   final bool addMeet;
   final String? colorId;
   final bool delete;
+  final bool following;
   final int? switchKind;
 
   const _SlotDraft({
@@ -35,6 +36,7 @@ class _SlotDraft {
     this.addMeet = false,
     this.colorId,
     this.delete = false,
+    this.following = false,
     this.switchKind,
   });
 }
@@ -199,13 +201,64 @@ class _SlotEditorState extends State<_SlotEditor> {
     setState(() => _type = picked);
   }
 
-  void _save() {
+  bool get _inSeries => widget.slot?.seriesId != null;
+
+  bool get _endsAfterStart =>
+      _end.hour * 60 + _end.minute > _start.hour * 60 + _start.minute ||
+      LogicalDateHelper.endsLater(_fmt(_start), _fmt(_end));
+
+  Future<bool?> _askFollowing(String title, {DfButtonKind? kind}) async {
+    final later = TasksStorageService().laterInSeries(widget.slot!.id).length;
+    if (later == 0) return false;
+    return showAppDialog<bool>(
+      context: context,
+      barrierColor: AppTheme.scrim,
+      animationStyle: AppMotion.styleOf(context, AppTheme.dialogAnimation),
+      builder: (ctx) => DfDialog(
+        title: title,
+        actions: [
+          DfButton(
+            label: AppStrings.cancel,
+            kind: DfButtonKind.secondary,
+            onTap: () => Navigator.pop(ctx),
+          ),
+          DfButton(
+            label: tr('Цей і наступні ($later)', 'This and next ($later)'),
+            kind: kind ?? DfButtonKind.secondary,
+            onTap: () => Navigator.pop(ctx, true),
+          ),
+          DfButton(
+            label: tr('Лише цей пункт', 'Only this item'),
+            kind: kind ?? DfButtonKind.primary,
+            onTap: () => Navigator.pop(ctx, false),
+          ),
+        ],
+        children: [DfText(widget.slot!.title)],
+      ),
+    );
+  }
+
+  Future<void> _save() async {
     final title = _title.text.trim();
     if (title.isEmpty) {
       _shake.currentState?.shake();
       return;
     }
     if (_guest.text.trim().isNotEmpty && !_addGuest()) return;
+    if (!_endsAfterStart) {
+      AppToast.showError(
+        context,
+        tr(
+          'Кінець має бути пізніше за початок',
+          'The end must be after the start',
+        ),
+      );
+      return;
+    }
+    final following = _inSeries && _weekly
+        ? await _askFollowing(tr('Що змінити?', 'What to change?'))
+        : false;
+    if (following == null || !mounted) return;
     Navigator.pop(
       context,
       _SlotDraft(
@@ -223,11 +276,25 @@ class _SlotEditorState extends State<_SlotEditor> {
         guests: List.of(_guests),
         addMeet: _addMeet,
         colorId: _colorId,
+        following: following,
       ),
     );
   }
 
   Future<void> _delete() async {
+    final inSeries =
+        _inSeries &&
+        TasksStorageService().laterInSeries(widget.slot!.id).isNotEmpty;
+    if (inSeries) {
+      final following = await _askFollowing(
+        tr('Що видалити?', 'What to delete?'),
+        kind: DfButtonKind.danger,
+      );
+      if (following != null && mounted) {
+        Navigator.pop(context, _SlotDraft(delete: true, following: following));
+      }
+      return;
+    }
     final ok = await AppConfirmDialog.show(
       context,
       title: tr('Видалити пункт?', 'Delete item?'),
@@ -277,7 +344,7 @@ class _SlotEditorState extends State<_SlotEditor> {
                             DfFold(
                               title: '',
                               showHeader: false,
-                              open: _weekly,
+                              open: _weekly && !_inSeries,
                               onToggle: () {},
                               child: Padding(
                                 padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
@@ -334,7 +401,7 @@ class _SlotEditorState extends State<_SlotEditor> {
                                           ),
                                       ],
                                     ),
-                                    if (!_isEdit) ...[
+                                    if (!_inSeries) ...[
                                       const SizedBox(height: 12),
                                       DfSegmented<bool>.small(
                                         value: _until != null,
