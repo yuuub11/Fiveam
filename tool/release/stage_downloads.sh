@@ -3,15 +3,19 @@
 # <site>/download/<name> redirects to the file on GitHub Releases.
 # Cloudflare Pages takes files of at most 25 MiB, so the files stay on GitHub.
 #
-# Usage: stage_downloads.sh <folder with release files> <site folder> <release tag>
+# Usage: stage_downloads.sh [--strict] <release files> <site folder> <release tag>, or --check <release files>
 # Needs GITHUB_REPOSITORY (owner/name).
 set -euo pipefail
 strict=false
+check=false
 if [ "${1:-}" = --strict ]; then strict=true; shift; fi
+if [ "${1:-}" = --check ]; then check=true; strict=true; shift; fi
 src="$1"
-site="$2"
-base="https://github.com/$GITHUB_REPOSITORY/releases/download/$3"
-page="https://github.com/$GITHUB_REPOSITORY/releases/tag/$3"
+if ! $check; then
+  site="$2"
+  base="https://github.com/$GITHUB_REPOSITORY/releases/download/$3"
+  page="https://github.com/$GITHUB_REPOSITORY/releases/tag/$3"
+fi
 shopt -s nullglob
 
 # $1: fixed name; the rest: patterns, the first with exactly one file wins.
@@ -21,6 +25,7 @@ pick() {
   for pattern in "$@"; do
     files=("$src"/$pattern)
     if [ "${#files[@]}" -eq 1 ]; then
+      if $check; then return 0; fi
       url="$base/${files[0]##*/}"
       if ! curl -sSfIL --retry 5 --retry-all-errors --max-time 30 -o /dev/null "$url"; then
         echo "::error::$url does not open: the Update button would get a 404."
