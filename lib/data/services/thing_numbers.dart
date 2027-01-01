@@ -16,7 +16,7 @@ class ThingNumbers {
     r'(?<!\p{L})(?:(?<aside>задач[аіуию]?|вправ[аиіу]?|приклад\p{L}*|номер\p{L}*|пункт\p{L}*|'
     r'розділ\p{L}*|раздел\p{L}*|параграф\p{L}*|глав[аиіу]|упражнени\p{L}*|пример\p{L}*|'
     r'tasks?|exercises?|problems?|chapters?|sections?)|'
-    r'завдан\p{L}*|домашк\p{L}*|дз|д/з|лр|лаб\p{L}*|мкр|ргр|№|'
+    r'тем[аиіу]|завдан\p{L}*|домашк\p{L}*|дз|д/з|лр|лаб\p{L}*|мкр|ргр|№|'
     r'homework|labs?|python|flutter|dart|java|kotlin|node|android|ios|windows|ubuntu|linux|gradle|unity|blender)'
     '\\s*(?:№\\s*)?(?<list>$_one(?:$_joint$_one$_end)*)$_end',
     caseSensitive: false,
