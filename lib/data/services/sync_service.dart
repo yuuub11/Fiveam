@@ -2066,6 +2066,7 @@ class SyncService implements SyncPort {
     _incomingFlush = null;
     _incoming.clear();
     final ch = _subscription;
+    final wasSubscribed = ch != null;
     _subscription = null;
     if (ch != null) {
       try {
@@ -2086,7 +2087,7 @@ class SyncService implements SyncPort {
       return await action();
     } finally {
       _restorePaused = false;
-      if (isConfigured && !_hidden && _subscription == null) {
+      if (wasSubscribed && isConfigured && !_hidden && _subscription == null) {
         subscribeToRemoteChanges();
       }
     }

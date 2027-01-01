@@ -302,6 +302,8 @@ void main() {
 
   test('AppDataService restore rollback suppresses CloudKvService debounce push',
       () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_secureChannel, (_) async => null);
     await SettingsService().saveSettings(
       SettingsService().cachedSettings.copyWith(dailyGoal: 'Original Goal'),
     );

@@ -116,6 +116,7 @@ class FakeCloud {
   }
 
   Object? _run(String method, Uri uri, Object? body, String userId) {
+    if (uri.path.contains('/realtime/')) return const <String, dynamic>{};
     final name = uri.pathSegments.last;
     if (uri.path.contains('/rpc/')) return _rpc(name, body as Map? ?? {}, userId);
     final where = _filter(uri.queryParametersAll);
@@ -207,7 +208,9 @@ class FakeCloud {
           tests.add((r) => ids.contains('${r[col]}'));
         } else {
           final dot = v.indexOf('.');
-          tests.add(one(col, v.substring(0, dot), v.substring(dot + 1)));
+          if (dot > 0) {
+            tests.add(one(col, v.substring(0, dot), v.substring(dot + 1)));
+          }
         }
       }
     });

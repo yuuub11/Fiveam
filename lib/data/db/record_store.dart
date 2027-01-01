@@ -562,7 +562,13 @@ class _SqliteBackend extends _RowBackend {
           if (e is Map) Map<String, dynamic>.from(e),
       ];
     }
-    await keepCorruptCopy(p, collection, raw);
+    await keepCorruptCopy(
+      p,
+      collection,
+      raw,
+      readText: _readTextUnlocked,
+      writeText: _writeTextUnlocked,
+    );
     return null;
   }
 
@@ -750,7 +756,13 @@ class _SqliteBackend extends _RowBackend {
             _replace(c, const []);
             continue;
           }
-          final items = await RecordStore._decodeListForRestore(p, c, raw);
+          final items = await RecordStore._decodeListForRestore(
+            p,
+            c,
+            raw,
+            readText: _readTextUnlocked,
+            writeText: _writeTextUnlocked,
+          );
           if (items != null) {
             await _rows(c);
             _replace(c, items);
@@ -891,37 +903,44 @@ class _SqliteBackend extends _RowBackend {
     return rows.isEmpty ? null : rows.first['v'] as String;
   }
 
+  Future<String?> _readTextUnlocked(String key) async {
+    final have = _text(key);
+    if (have != null) return have;
+    final p = await SharedPreferences.getInstance();
+    final old = p.getString(key);
+    if (old == null) return null;
+    db.execute('insert or ignore into texts (k, v) values (?, ?)', [key, old]);
+    await p.remove(key);
+    return _text(key);
+  }
+
+  Future<void> _writeTextUnlocked(String key, String? value) async {
+    if (value == null) {
+      db.execute('delete from texts where k = ?', [key]);
+    } else {
+      db.execute('insert or replace into texts (k, v) values (?, ?)', [
+        key,
+        value,
+      ]);
+    }
+    if (_cleanedTextPrefs.add(key)) {
+      final p = await SharedPreferences.getInstance();
+      if (p.containsKey(key)) await p.remove(key);
+    }
+  }
+
   @override
   Future<String?> readText(String key) async {
     final have = _text(key);
     if (have != null) return have;
     final p = await SharedPreferences.getInstance();
     if (p.getString(key) == null) return null;
-    return _serial(() async {
-      final newer = _text(key);
-      final old = p.getString(key);
-      if (newer != null || old == null) return newer;
-      db.execute('insert or ignore into texts (k, v) values (?, ?)', [key, old]);
-      await p.remove(key);
-      return _text(key);
-    });
+    return _serial(() => _readTextUnlocked(key));
   }
 
   @override
-  Future<void> writeText(String key, String? value) => _serial(() async {
-        if (value == null) {
-          db.execute('delete from texts where k = ?', [key]);
-        } else {
-          db.execute('insert or replace into texts (k, v) values (?, ?)', [
-            key,
-            value,
-          ]);
-        }
-        if (_cleanedTextPrefs.add(key)) {
-          final p = await SharedPreferences.getInstance();
-          if (p.containsKey(key)) await p.remove(key);
-        }
-      });
+  Future<void> writeText(String key, String? value) =>
+      _serial(() => _writeTextUnlocked(key, value));
 
   @override
   Future<void> removeTexts(bool Function(String key) test) => _serial(() async {
