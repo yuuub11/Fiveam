@@ -299,7 +299,7 @@ class _DfSwipeDoneState extends State<DfSwipeDone> {
             key: w.itemKey,
             direction: DismissDirection.startToEnd,
             dismissThresholds: const {DismissDirection.startToEnd: 0.35},
-            movementDuration: AppMotion.base,
+            movementDuration: AppMotion.of(context, AppMotion.base),
             resizeDuration: null,
             onUpdate: (d) => _moved.value = d.progress > 0,
             onDismissed: (_) {

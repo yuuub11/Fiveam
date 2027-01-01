@@ -494,7 +494,7 @@ Future<T?> showAppSheet<T>({
     barrierDismissible: true,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierColor: barrierColor ?? AppTheme.scrim,
-    transitionDuration: AppMotion.base,
+    transitionDuration: AppMotion.of(context, AppMotion.base),
     pageBuilder: (ctx, _, _) {
       final bg =
           backgroundColor == null || backgroundColor == Colors.transparent
@@ -563,7 +563,7 @@ Future<T?> showAppDialog<T>({
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierColor: barrierColor ?? AppTheme.scrim,
     useRootNavigator: useRootNavigator,
-    transitionDuration: AppMotion.base,
+    transitionDuration: AppMotion.of(context, AppMotion.base),
     pageBuilder: (ctx, _, _) => Builder(builder: builder),
     transitionBuilder: (_, anim, _, child) {
       final a = routeCurve(anim);

@@ -52,6 +52,7 @@ class DfPressable extends StatefulWidget {
   final BorderRadius? borderRadius;
   final bool hover;
   final String? tooltip;
+  final bool? selected;
 
   final double minTouch;
 
@@ -64,6 +65,7 @@ class DfPressable extends StatefulWidget {
     this.borderRadius,
     this.hover = false,
     this.tooltip,
+    this.selected,
     this.minTouch = 0,
   });
 
@@ -89,7 +91,8 @@ class _DfPressableState extends State<DfPressable>
       AnimationController Function() make) {
     if (!on && c == null) return;
     final ctl = c ?? make();
-    ctl.animateTo(on ? 1 : 0, duration: d, curve: AppMotion.easeOut);
+    ctl.animateTo(on ? 1 : 0,
+        duration: AppMotion.of(context, d), curve: AppMotion.easeOut);
   }
 
   void _sync() {
@@ -204,7 +207,11 @@ class _DfPressableState extends State<DfPressable>
       },
       child: child,
     );
-    return Semantics(button: true, enabled: enabled, child: child);
+    return Semantics(
+        button: true,
+        enabled: enabled,
+        selected: widget.selected,
+        child: child);
   }
 }
 
@@ -252,7 +259,19 @@ class _DfEnterState extends State<DfEnter>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AppMotion.reduced(context)) _showAtOnce();
+  }
+
+  void _showAtOnce() {
+    _delayTimer?.cancel();
+    _c.value = 1;
+  }
+
+  @override
   void onReplay() {
+    if (AppMotion.reduced(context)) return _showAtOnce();
     _c.value = 0;
     _startAfter(Duration(milliseconds: 32 * math.min(widget.index, 6)));
   }
