@@ -1216,6 +1216,7 @@ class SyncService implements SyncPort {
   static const _dayOpsKey = 'sync_habit_day_ops_v1';
 
   static const dayOpsChunk = 500;
+  static const yearsChunk = 500;
 
   final Map<String, bool> _dayOps = {};
   Future<void>? _dayOpsLoad;
