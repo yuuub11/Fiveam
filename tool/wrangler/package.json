@@ -3,7 +3,7 @@
   "private": true,
   "description": "Pinned Cloudflare wrangler for the web deploy (CI installs it with npm ci from the lock file).",
   "dependencies": {
-    "wrangler": "4.173.1"
+    "wrangler": "4.177.0"
   },
   "overrides": {
     "ws": "8.23.4"
