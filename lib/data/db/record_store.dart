@@ -269,20 +269,8 @@ class RecordStore {
     Map<String, String> collectionsJson,
   ) async {
     final b = await _get();
-    final p = await SharedPreferences.getInstance();
-    final lists = <String, List<Map<String, dynamic>>>{};
-    for (final c in collections) {
-      final raw = collectionsJson[c];
-      final items =
-          raw == null ? null : await _decodeListForRestore(p, c, raw);
-      if (raw == null) {
-        lists[c] = const [];
-      } else if (items != null) {
-        lists[c] = items;
-      }
-    }
     _checkWrite();
-    await b.writeLists(lists);
+    await b.restoreCollections(collectionsJson);
   }
 
   static Future<List<Object?>?> readableRows(String collection) async {
@@ -378,6 +366,20 @@ abstract class _Backend {
   Future<String?> readText(String key);
   Future<void> writeText(String key, String? value);
   Future<void> removeTexts(bool Function(String key) test);
+  Future<void> restoreCollections(Map<String, String> collectionsJson) async {
+    final p = await SharedPreferences.getInstance();
+    for (final c in RecordStore.collections) {
+      final raw = collectionsJson[c];
+      if (raw == null) {
+        await writeList(c, const []);
+        continue;
+      }
+      final items = await RecordStore._decodeListForRestore(p, c, raw);
+      if (items != null) {
+        await writeList(c, items);
+      }
+    }
+  }
   void close() {}
 }
 
@@ -513,10 +515,22 @@ class _SqliteBackend extends _RowBackend {
   native.AppStatement? _deleteStmt;
   final Set<String> _cleanedTextPrefs = {};
   final Map<String, ({int min, int max})> _posBounds = {};
+  Future<void>? _queue;
 
-  Future<void> _checkpoint() async {
-    db.execute('pragma wal_checkpoint(truncate)');
+  Future<T> _serial<T>(Future<T> Function() op) {
+    final prev = _queue;
+    final run = prev == null ? op() : prev.then((_) => op());
+    late final Future<void> tail;
+    tail = run.then((_) {}, onError: (_) {}).whenComplete(() {
+      if (identical(_queue, tail)) _queue = null;
+    });
+    _queue = tail;
+    return run;
   }
+
+  Future<void> _checkpoint() => _serial(() async {
+    db.execute('pragma wal_checkpoint(truncate)');
+  });
 
   final native.AppDatabase db;
   final Map<String, Map<String, (int, _RowSig)>> _mirror = {};
@@ -571,7 +585,13 @@ class _SqliteBackend extends _RowBackend {
           if (e is Map) Map<String, dynamic>.from(e),
       ];
     }
-    await keepCorruptCopy(p, collection, raw);
+    await keepCorruptCopy(
+      p,
+      collection,
+      raw,
+      readText: _readTextUnlocked,
+      writeText: _writeTextUnlocked,
+    );
     return null;
   }
 
@@ -742,10 +762,36 @@ class _SqliteBackend extends _RowBackend {
   Future<void> writeList(
     String collection,
     List<Map<String, dynamic>> items,
-  ) async {
-    await _rows(collection);
-    _replace(collection, items);
-  }
+  ) =>
+      _serial(() async {
+        await _rows(collection);
+        _replace(collection, items);
+      });
+
+  @override
+  Future<void> restoreCollections(Map<String, String> collectionsJson) =>
+      _serial(() async {
+        final p = await SharedPreferences.getInstance();
+        for (final c in RecordStore.collections) {
+          final raw = collectionsJson[c];
+          if (raw == null) {
+            await _rows(c);
+            _replace(c, const []);
+            continue;
+          }
+          final items = await RecordStore._decodeListForRestore(
+            p,
+            c,
+            raw,
+            readText: _readTextUnlocked,
+            writeText: _writeTextUnlocked,
+          );
+          if (items != null) {
+            await _rows(c);
+            _replace(c, items);
+          }
+        }
+      });
 
   @override
   Future<void> writeLists(
@@ -769,93 +815,95 @@ class _SqliteBackend extends _RowBackend {
     List<Map<String, dynamic>> upserts,
     List<String> deleteIds, {
     bool prepend = false,
-  }) async {
-    final rows = await _rows(collection);
-    var bounds = _posBounds[collection];
-    if (bounds == null) {
-      var minP = 0;
-      var maxP = -1;
-      for (final r in rows.values) {
-        if (r.$1 > maxP) maxP = r.$1;
-        if (r.$1 < minP) minP = r.$1;
-      }
-      bounds = (min: minP, max: maxP);
-    }
-    var nextPos = bounds.max + 1;
-    var firstPos = bounds.min;
-    final changes = <String, (int, _RowSig)>{};
-    final changeJson = <String, String>{};
-    for (final m in prepend ? upserts.reversed : upserts) {
-      final rawId = m['id'];
-      if (rawId == null || '$rawId'.isEmpty) {
-        throw ArgumentError.value(
-          rawId,
-          'id',
-          'RecordStore.writeRows requires a non-empty id',
-        );
-      }
-      final id = '$rawId';
-      final pos =
-          rows[id]?.$1 ?? changes[id]?.$1 ?? (prepend ? --firstPos : nextPos++);
-      final json = jsonEncode(m);
-      changes[id] = (pos, _RowSig.of(json));
-      changeJson[id] = json;
-    }
-    _writeRows((upsert, delete) {
-      for (final e in changes.entries) {
-        if (rows[e.key] != e.value) {
-          upsert.execute([collection, e.key, e.value.$1, changeJson[e.key]!]);
+  }) =>
+      _serial(() async {
+        final rows = await _rows(collection);
+        var bounds = _posBounds[collection];
+        if (bounds == null) {
+          var minP = 0;
+          var maxP = -1;
+          for (final r in rows.values) {
+            if (r.$1 > maxP) maxP = r.$1;
+            if (r.$1 < minP) minP = r.$1;
+          }
+          bounds = (min: minP, max: maxP);
         }
-      }
-      for (final id in deleteIds) {
-        if (rows.containsKey(id)) delete.execute([collection, id]);
-      }
-    });
-    rows.addAll(changes);
-    deleteIds.forEach(rows.remove);
-    if (deleteIds.isNotEmpty) {
-      _posBounds.remove(collection);
-    } else {
-      _posBounds[collection] = (min: firstPos, max: nextPos - 1);
-    }
-  }
+        var nextPos = bounds.max + 1;
+        var firstPos = bounds.min;
+        final changes = <String, (int, _RowSig)>{};
+        final changeJson = <String, String>{};
+        for (final m in prepend ? upserts.reversed : upserts) {
+          final rawId = m['id'];
+          if (rawId == null || '$rawId'.isEmpty) {
+            throw ArgumentError.value(
+              rawId,
+              'id',
+              'RecordStore.writeRows requires a non-empty id',
+            );
+          }
+          final id = '$rawId';
+          final pos = rows[id]?.$1 ??
+              changes[id]?.$1 ??
+              (prepend ? --firstPos : nextPos++);
+          final json = jsonEncode(m);
+          changes[id] = (pos, _RowSig.of(json));
+          changeJson[id] = json;
+        }
+        _writeRows((upsert, delete) {
+          for (final e in changes.entries) {
+            if (rows[e.key] != e.value) {
+              upsert.execute([collection, e.key, e.value.$1, changeJson[e.key]!]);
+            }
+          }
+          for (final id in deleteIds) {
+            if (rows.containsKey(id)) delete.execute([collection, id]);
+          }
+        });
+        rows.addAll(changes);
+        deleteIds.forEach(rows.remove);
+        if (deleteIds.isNotEmpty) {
+          _posBounds.remove(collection);
+        } else {
+          _posBounds[collection] = (min: firstPos, max: nextPos - 1);
+        }
+      });
 
   @override
-  Future<void> absorbFromPrefs() async {
-    final p = await SharedPreferences.getInstance();
-    for (final c in RecordStore.collections) {
-      final raw = p.getString(c);
-      if (raw == null) continue;
-      final items = await _decodePrefsList(p, c, raw);
-      if (items != null) {
-        await _rows(c);
-        _replace(c, items);
-      }
-      await p.remove(c);
-    }
-  }
+  Future<void> absorbFromPrefs() => _serial(() async {
+        final p = await SharedPreferences.getInstance();
+        for (final c in RecordStore.collections) {
+          final raw = p.getString(c);
+          if (raw == null) continue;
+          final items = await _decodePrefsList(p, c, raw);
+          if (items != null) {
+            await _rows(c);
+            _replace(c, items);
+          }
+          await p.remove(c);
+        }
+      });
 
   @override
-  Future<void> clearAll() async {
-    _transaction(() {
-      db.execute('delete from records');
-      db.execute('delete from texts');
-      for (final c in RecordStore.collections) {
-        db.execute('insert or replace into meta (k, v) values (?, ?)', [
-          'moved:$c',
-          DateTime.now().toIso8601String(),
-        ]);
-      }
-    });
-    _mirror.clear();
-    _posBounds.clear();
-    try {
-      db.execute('vacuum');
-      db.execute('pragma wal_checkpoint(truncate)');
-    } catch (e) {
-      ErrorLog.note('DB VACUUM', e);
-    }
-  }
+  Future<void> clearAll() => _serial(() async {
+        _transaction(() {
+          db.execute('delete from records');
+          db.execute('delete from texts');
+          for (final c in RecordStore.collections) {
+            db.execute('insert or replace into meta (k, v) values (?, ?)', [
+              'moved:$c',
+              DateTime.now().toIso8601String(),
+            ]);
+          }
+        });
+        _mirror.clear();
+        _posBounds.clear();
+        try {
+          db.execute('vacuum');
+          db.execute('pragma wal_checkpoint(truncate)');
+        } catch (e) {
+          ErrorLog.note('DB VACUUM', e);
+        }
+      });
 
   bool _inTransaction = false;
 
@@ -906,8 +954,7 @@ class _SqliteBackend extends _RowBackend {
     return rows.isEmpty ? null : rows.first['v'] as String;
   }
 
-  @override
-  Future<String?> readText(String key) async {
+  Future<String?> _readTextUnlocked(String key) async {
     final have = _text(key);
     if (have != null) return have;
     final p = await SharedPreferences.getInstance();
@@ -918,8 +965,7 @@ class _SqliteBackend extends _RowBackend {
     return _text(key);
   }
 
-  @override
-  Future<void> writeText(String key, String? value) async {
+  Future<void> _writeTextUnlocked(String key, String? value) async {
     if (value == null) {
       db.execute('delete from texts where k = ?', [key]);
     } else {
@@ -935,22 +981,35 @@ class _SqliteBackend extends _RowBackend {
   }
 
   @override
-  Future<void> removeTexts(bool Function(String key) test) async {
-    final keys = [
-      for (final r in db.select('select k from texts')) r['k'] as String,
-    ].where(test).toList();
-    if (keys.isNotEmpty) {
-      _transaction(() {
-        for (final k in keys) {
-          db.execute('delete from texts where k = ?', [k]);
+  Future<String?> readText(String key) async {
+    final have = _text(key);
+    if (have != null) return have;
+    final p = await SharedPreferences.getInstance();
+    if (p.getString(key) == null) return null;
+    return _serial(() => _readTextUnlocked(key));
+  }
+
+  @override
+  Future<void> writeText(String key, String? value) =>
+      _serial(() => _writeTextUnlocked(key, value));
+
+  @override
+  Future<void> removeTexts(bool Function(String key) test) => _serial(() async {
+        final keys = [
+          for (final r in db.select('select k from texts')) r['k'] as String,
+        ].where(test).toList();
+        if (keys.isNotEmpty) {
+          _transaction(() {
+            for (final k in keys) {
+              db.execute('delete from texts where k = ?', [k]);
+            }
+          });
+        }
+        final p = await SharedPreferences.getInstance();
+        for (final k in p.getKeys().where(test).toList()) {
+          await p.remove(k);
         }
       });
-    }
-    final p = await SharedPreferences.getInstance();
-    for (final k in p.getKeys().where(test).toList()) {
-      await p.remove(k);
-    }
-  }
 
   @override
   void close() {
@@ -1144,6 +1203,33 @@ class _IdbBackend extends _RowBackend {
   Future<void> writeLists(Map<String, List<Map<String, dynamic>>> lists) =>
       _serial(() async {
         await ensureMigrated();
+        await _replaceUnlocked(lists);
+      });
+
+  @override
+  Future<void> restoreCollections(Map<String, String> collectionsJson) =>
+      _serial(() async {
+        await ensureMigrated();
+        final p = await SharedPreferences.getInstance();
+        final lists = <String, List<Map<String, dynamic>>>{};
+        for (final c in RecordStore.collections) {
+          final raw = collectionsJson[c];
+          if (raw == null) {
+            lists[c] = const [];
+            continue;
+          }
+          final items = await RecordStore._decodeListForRestore(
+            p,
+            c,
+            raw,
+            readText: driver.readText,
+            writeText: driver.writeText,
+          );
+          if (items != null) {
+            lists[c] = items;
+          }
+        }
+        RecordStore._checkWrite();
         await _replaceUnlocked(lists);
       });
 

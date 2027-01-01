@@ -129,7 +129,7 @@ void main() {
 
     test('required blocks sync and the block survives a restart', () async {
       SharedPreferences.setMockInitialValues({
-        _rowKey: jsonEncode(_rel(min: build + 1).toMap()),
+        _rowKey: jsonEncode(_rel(latest: build + 2, min: build + 1).toMap()),
       });
       final (level, _) = await UpdateService().check(platform: 'android');
       expect(level, UpdateLevel.required);

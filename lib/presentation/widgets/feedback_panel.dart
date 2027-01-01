@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -21,6 +22,18 @@ class _FeedbackPanelState extends State<FeedbackPanel> {
   final _text = TextEditingController();
   String _kind = 'rating';
   int _rating = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_refreshLog());
+  }
+
+  Future<void> _refreshLog() async {
+    final before = ErrorLog.entries.length;
+    await ErrorLog.refreshFromBackground();
+    if (mounted && ErrorLog.entries.length != before) setState(() {});
+  }
 
   @override
   void dispose() {

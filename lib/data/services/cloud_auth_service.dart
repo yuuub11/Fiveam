@@ -7,6 +7,7 @@ import 'google_mobile_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'cloud_kv_service.dart';
 import 'google_calendar_service.dart';
 import 'loopback_redirect.dart';
 import 'r2_archive_service.dart';
@@ -79,10 +80,13 @@ class CloudAuthService {
         _desktopRun = null;
       }
     } on AuthException catch (e) {
-      debugPrint('[CLOUD AUTH] ${e.message}');
-      return e.message;
+      ErrorLog.note('AUTH SIGNIN', e);
+      return tr(
+        'Не вдалося увійти. Спробуйте ще раз.',
+        'Could not sign in. Please try again.',
+      );
     } catch (e) {
-      ErrorLog.note('CLOUD AUTH', e);
+      ErrorLog.note('AUTH SIGNIN', e);
       return GoogleCalendarService.explainSignInError(e);
     }
   }
@@ -274,6 +278,8 @@ class CloudAuthService {
     if (client == null || user == null) {
       return tr('Ви не увійшли в акаунт', 'You are not signed in');
     }
+    await CloudKvService().stop();
+    await SyncService().pauseForWipe();
     var archiveGone = false;
     try {
       if (client.auth.currentSession?.isExpired ?? false) {
@@ -291,6 +297,8 @@ class CloudAuthService {
       }
     } catch (e) {
       ErrorLog.note('CLOUD AUTH DELETE', e);
+      SyncService().resumeAfterWipe();
+      unawaited(CloudKvService().start());
       if (archiveGone) {
         return tr(
             'Видалено лише архів старих записів. Решта даних ще в хмарі: перевірте інтернет і повторіть видалення.',

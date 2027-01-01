@@ -31,6 +31,7 @@ import '../../../core/localization/date_names.dart';
 import '../../../data/services/app_data_service.dart';
 import '../../../data/services/google_token_manager.dart';
 import '../../../data/services/cloud_kv_service.dart';
+import '../../../core/utils/error_log.dart';
 
 class SyncWindow extends StatefulWidget {
   final TextEditingController vaultController;
@@ -242,7 +243,7 @@ class _SyncWindowState extends State<SyncWindow> {
             tr('Ви вийшли, пристрій очищено', 'Signed out, the device is cleared'))
         : AppToast.showError(
             context,
-            tr('Не все вдалося очистити. Спробуйте повне скидання в «Копія та дані».',
+            tr('Не все вдалося очистити. Спробуйте повне скидання в «Резервна копія».',
                 'Not everything was cleared. Try the factory reset in Backup.'));
   }
 
@@ -275,19 +276,21 @@ class _SyncWindowState extends State<SyncWindow> {
     syncService.recordSyncAttempt();
     setState(() => _isSyncingCloud = true);
     try {
+      await PendingSaves.flushAll();
       final err = await syncService.checkConnection();
       if (err != null) {
         if (mounted) AppToast.showError(context, err);
         return;
       }
       final counts = await syncService.syncAll();
+      final kvOk = await CloudKvService().resync(force: true);
       final total = (counts['tasks'] ?? 0) +
           (counts['slots'] ?? 0) +
           (counts['habits'] ?? 0) +
           (counts['logs'] ?? 0) +
           (counts['subjects'] ?? 0);
       if (!mounted) return;
-      if (syncService.lastSyncFailed) {
+      if (syncService.lastSyncFailed || !kvOk) {
         AppToast.showError(
           context,
           SyncService.lastError.value ??
@@ -303,6 +306,7 @@ class _SyncWindowState extends State<SyncWindow> {
         );
       }
     } catch (e) {
+      ErrorLog.note('SYNC CLOUD NOW', e);
       if (mounted) {
         AppToast.showError(context, tr('Помилка синхронізації', 'Sync error'));
       }
@@ -417,64 +421,68 @@ class _SyncWindowState extends State<SyncWindow> {
                             : tr('Вийти', 'Sign out'),
                         onTap: () async {
                           if (_signingOut) return;
-                          var clear = false;
-                          final sure = await showAppDialog<bool>(
-                            context: context,
-                            builder: (ctx) => DfDialog(
-                              title: tr('Вийти з акаунта?', 'Sign out?'),
-                              actions: [
-                                DfButton(
-                                  label: tr('Скасувати', 'Cancel'),
-                                  kind: DfButtonKind.secondary,
-                                  onTap: () => Navigator.pop(ctx, false),
-                                ),
-                                DfButton(
-                                  label: tr('Вийти', 'Sign out'),
-                                  kind: DfButtonKind.danger,
-                                  onTap: () => Navigator.pop(ctx, true),
-                                ),
-                              ],
-                              children: [
-                                DfText(
-                                  tr(
-                                    'Зміни спершу підуть у хмару. Дані, ключі ШІ та доступ до календаря лишаються на пристрої, синхронізація зупиниться до наступного входу.',
-                                    'Changes go to the cloud first. Data, AI keys and calendar access stay on this device; sync stops until you sign in again.',
-                                  ),
-                                ),
-                                StatefulBuilder(
-                                  builder: (ctx, setDialog) => DfRow(
-                                    onTap: () =>
-                                        setDialog(() => clear = !clear),
-                                    body: DfRowText(
-                                      title: tr('Очистити цей пристрій',
-                                          'Clear this device'),
-                                      subtitle: tr(
-                                          'Якщо ним користується хтось інший',
-                                          'If someone else uses it'),
-                                    ),
-                                    trailing: DfSwitch(
-                                      value: clear,
-                                      onChanged: (v) =>
-                                          setDialog(() => clear = v),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                          if (sure != true || !mounted || _signingOut) return;
                           setState(() => _signingOut = true);
                           try {
+                            var clear = false;
+                            final sure = await showAppDialog<bool>(
+                              context: context,
+                              builder: (ctx) => DfDialog(
+                                title: tr('Вийти з акаунта?', 'Sign out?'),
+                                actions: [
+                                  DfButton(
+                                    label: tr('Скасувати', 'Cancel'),
+                                    kind: DfButtonKind.secondary,
+                                    onTap: () => Navigator.pop(ctx, false),
+                                  ),
+                                  DfButton(
+                                    label: tr('Вийти', 'Sign out'),
+                                    kind: DfButtonKind.danger,
+                                    onTap: () => Navigator.pop(ctx, true),
+                                  ),
+                                ],
+                                children: [
+                                  DfText(
+                                    tr(
+                                      'Зміни спершу підуть у хмару. Дані, ключі ШІ та доступ до календаря лишаються на пристрої, синхронізація зупиниться до наступного входу.',
+                                      'Changes go to the cloud first. Data, AI keys and calendar access stay on this device; sync stops until you sign in again.',
+                                    ),
+                                  ),
+                                  StatefulBuilder(
+                                    builder: (ctx, setDialog) => DfRow(
+                                      onTap: () =>
+                                          setDialog(() => clear = !clear),
+                                      body: DfRowText(
+                                        title: tr('Очистити цей пристрій',
+                                            'Clear this device'),
+                                        subtitle: tr(
+                                            'Якщо ним користується хтось інший',
+                                            'If someone else uses it'),
+                                      ),
+                                      trailing: DfSwitch(
+                                        value: clear,
+                                        onChanged: (v) =>
+                                            setDialog(() => clear = v),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (sure != true || !mounted) return;
                             var syncFailed = false;
                             try {
                               await PendingSaves.flushAll();
                               await SyncService()
                                   .syncAll()
                                   .timeout(const Duration(seconds: 20));
-                              if (SyncService().lastSyncFailed) {
+                              final kvOk = await CloudKvService()
+                                  .resync(force: true)
+                                  .timeout(const Duration(seconds: 20));
+                              if (SyncService().lastSyncFailed || !kvOk) {
                                 syncFailed = true;
                               }
-                            } catch (_) {
+                            } catch (e) {
+                              ErrorLog.note('SIGN OUT SYNC', e);
                               syncFailed = true;
                             }
                             if (syncFailed) {

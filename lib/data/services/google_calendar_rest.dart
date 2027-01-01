@@ -32,10 +32,6 @@ class GoogleCalendarRest {
       'https://www.googleapis.com/calendar/v3/calendars';
   static const Duration _timeout = Duration(seconds: 12);
 
-  static void _log(String message) {
-    if (kDebugMode) debugPrint(message);
-  }
-
   Future<String?> _token({bool forceRefresh = false, String? rejected}) {
     final t = _tokenForTest;
     if (t != null) return t(forceRefresh);
@@ -94,7 +90,10 @@ class GoogleCalendarRest {
           return decoded['id'].toString();
         }
       } else {
-        _log('[GOOGLE REST CALENDAR ERROR] HTTP ${res.statusCode}');
+        ErrorLog.note(
+          'GOOGLE CALENDAR HTTP ${res.statusCode}',
+          StateError('http'),
+        );
       }
     } on EventRemovedByUser {
       rethrow;
@@ -164,7 +163,13 @@ class GoogleCalendarRest {
       final res = await _http
           .get(uri, headers: {'Authorization': 'Bearer $token'})
           .timeout(_timeout);
-      if (res.statusCode != 200) return null;
+      if (res.statusCode != 200) {
+        ErrorLog.note(
+          'GOOGLE CALENDAR SEARCH HTTP ${res.statusCode}',
+          StateError('http'),
+        );
+        return null;
+      }
       for (final e in (jsonDecode(res.body)['items'] as List?) ?? const []) {
         if (e is! Map) continue;
         final at = DateTime.tryParse('${(e['start'] as Map?)?['dateTime']}');
@@ -204,7 +209,13 @@ class GoogleCalendarRest {
               .get(uri, headers: {'Authorization': 'Bearer $token'})
               .timeout(_timeout);
         }
-        if (res.statusCode != 200) return -1;
+        if (res.statusCode != 200) {
+          ErrorLog.note(
+            'GOOGLE CALENDAR DELETE TAGGED HTTP ${res.statusCode}',
+            StateError('http'),
+          );
+          return -1;
+        }
         final items = (jsonDecode(res.body)['items'] as List?) ?? const [];
         if (items.isEmpty) return n;
         var gone = 0;
@@ -241,7 +252,13 @@ class GoogleCalendarRest {
               Duration(seconds: waits.removeAt(0)) * backoffScale);
           continue;
         }
-        if (res.statusCode != 401 || refreshed) break;
+        if (res.statusCode != 401 || refreshed) {
+          ErrorLog.note(
+            'GOOGLE CALENDAR DELETE HTTP ${res.statusCode}',
+            StateError('http'),
+          );
+          break;
+        }
         refreshed = true;
         bearer = await _token(forceRefresh: true, rejected: bearer);
       }

@@ -50,7 +50,10 @@ void main() {
       await f.load();
     });
 
-    tearDown(() => LogicalDateHelper.clock = DateTime.now);
+    tearDown(() {
+      LogicalDateHelper.clock = DateTime.now;
+      KpiScheduleService.httpForTest = null;
+    });
     setUp(() async {
       LogicalDateHelper.clock = () => DateTime(2026, 12, 7, 12);
       SharedPreferences.setMockInitialValues({});

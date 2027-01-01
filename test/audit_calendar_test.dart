@@ -16,6 +16,7 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    SettingsService().forgetCache();
     LogicalDateHelper.clock = () => DateTime(2026, 10, 21, 12);
   });
 

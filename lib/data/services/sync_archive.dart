@@ -28,13 +28,32 @@ extension SyncArchive on SyncService {
     return applied;
   }
 
+  Future<String?> _freshR2AccessToken() async {
+    final auth = _supabase?.auth;
+    if (auth == null) return null;
+    var session = auth.currentSession;
+    if (session == null) return null;
+    if (session.isExpired) {
+      try {
+        final res =
+            await auth.refreshSession().timeout(SyncService._requestTimeout);
+        session = res.session ?? auth.currentSession;
+      } catch (e) {
+        ErrorLog.note('SYNC R2 REFRESH', e);
+        return null;
+      }
+    }
+    final token = session?.accessToken ?? '';
+    return token.isEmpty ? null : token;
+  }
+
   Future<void> _offloadArchiveMonthsToR2(
     List<Map<String, dynamic>> months,
   ) async {
     final r2 = R2ArchiveService();
     if (!r2.isConfigured || !isConfigured) return;
-    final token = _supabase?.auth.currentSession?.accessToken ?? '';
-    if (token.isEmpty) return;
+    final token = await _freshR2AccessToken();
+    if (token == null) return;
     final owner = _activePairKey;
     if (owner.isEmpty) return;
 
@@ -90,36 +109,51 @@ extension SyncArchive on SyncService {
     return _pendingR2Deletes.length;
   }
 
-  Future<int> pullR2Archive() async {
+  Future<bool> pullR2Archive() async =>
+      (await _pullR2ArchiveDetailed()).ok;
+
+  Future<({int applied, bool ok})> _pullR2ArchiveDetailed() async {
     final r2 = R2ArchiveService();
-    if (!isConfigured || !r2.isConfigured) return 0;
-    final token = _supabase?.auth.currentSession?.accessToken ?? '';
-    if (token.isEmpty) return 0;
+    if (!isConfigured || !r2.isConfigured) {
+      return (applied: 0, ok: !r2.isConfigured);
+    }
+    final token = await _freshR2AccessToken();
+    if (token == null) return (applied: 0, ok: false);
     await _loadSyncState();
     final owner = _activePairKey;
     await _flushR2Deletes(token);
+    final beforeHead = ErrorLog.entries.isEmpty ? null : ErrorLog.entries.first;
     final res = await r2.pullArchives(
       accessToken: token,
       sinceCursor: _cursors['r2_archive'],
     );
-    if (owner != _activePairKey) return 0;
+    if (owner != _activePairKey) return (applied: 0, ok: false);
     final failure = res.failure;
     if (failure != null) {
       _noteFailure(failure);
-    } else {
-      _lastR2PullAt = DateTime.now();
+      return (applied: 0, ok: false);
     }
+    final afterHead = ErrorLog.entries.isEmpty ? null : ErrorLog.entries.first;
+    final hadError = afterHead != beforeHead &&
+        afterHead != null &&
+        (afterHead.contains('[R2 ARCHIVE:') || afterHead.contains('[NETWORK]'));
+    if (hadError && res.months.isEmpty && res.cursor == null) {
+      return (applied: 0, ok: false);
+    }
+    _lastR2PullAt = DateTime.now();
     final applied =
         res.months.isEmpty ? 0 : await _applyArchiveMonths(res.months);
-    if (owner != _activePairKey) return applied;
+    if (owner != _activePairKey) return (applied: applied, ok: false);
     if (res.cursor != null) {
       _commitCursor('r2_archive', res.cursor);
     }
-    return applied;
+    return (applied: applied, ok: true);
   }
 
-  Future<int> pullArchive({bool pullR2 = true}) async {
-    if (!isConfigured) return 0;
+  Future<({int applied, bool r2Ok})> _pullArchiveWithR2({
+    bool pullR2 = true,
+  }) async {
+    if (!isConfigured) return (applied: 0, r2Ok: false);
     final supabaseApplied = await _pullKind<Map<String, dynamic>>(
       'archive',
       (m) => m,
@@ -131,9 +165,13 @@ extension SyncArchive on SyncService {
       pageSize: 4,
       trackHashes: false,
     );
-    final r2Applied = pullR2 ? await pullR2Archive() : 0;
-    return supabaseApplied + r2Applied;
+    if (!pullR2) return (applied: supabaseApplied, r2Ok: false);
+    final r2 = await _pullR2ArchiveDetailed();
+    return (applied: supabaseApplied + r2.applied, r2Ok: r2.ok);
   }
+
+  Future<int> pullArchive({bool pullR2 = true}) async =>
+      (await _pullArchiveWithR2(pullR2: pullR2)).applied;
 
   @visibleForTesting
   List<TaskItem> archiveTasksForTest(List<Map<String, dynamic>> months) =>

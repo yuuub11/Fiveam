@@ -216,6 +216,7 @@ void main() async {
     RecordStore.externalChanges.addListener(() {
       extReloadDebounce?.cancel();
       extReloadDebounce = Timer(const Duration(milliseconds: 150), () {
+        background('RELOAD', SettingsService().reloadFromStorage());
         background('RELOAD', TasksStorageService().reloadFromStorage());
         background('RELOAD', HabitsStorageService().reloadFromStorage());
         background('RELOAD', SubjectTasksService().init());
@@ -333,6 +334,47 @@ Future<void> _moveAlarmsToWideIds() async {
   await p.setBool(flag, true);
 }
 
+bool _updateDialogOpen = false;
+bool _deepWorkActive = false;
+
+Future<void> _showUpdateIfNeeded(
+  BuildContext? context,
+  UpdateLevel level,
+  ReleaseInfo? release,
+) async {
+  if (level == UpdateLevel.none || release == null) return;
+  if (_updateDialogOpen ||
+      _deepWorkActive ||
+      context == null ||
+      !context.mounted) {
+    return;
+  }
+  _updateDialogOpen = true;
+  try {
+    await showUpdateDialog(context, level, release);
+  } finally {
+    _updateDialogOpen = false;
+  }
+}
+
+@visibleForTesting
+DateTime resolveQuickAddKpiDueDate({
+  DateTime? deadline,
+  DateTime? scheduledTime,
+  String? logicalDate,
+  DateTime? today,
+}) {
+  if (deadline != null) return deadline;
+  if (scheduledTime != null) return scheduledTime;
+  final baseToday = today ?? LogicalDateHelper.currentLogicalDate();
+  final tomorrow = LogicalDateHelper.addDays(baseToday, 1);
+  final said =
+      logicalDate == null ? null : LogicalDateHelper.parseStrict(logicalDate);
+  final fallbackDay =
+      (said != null && !said.isBefore(baseToday)) ? said : tomorrow;
+  return DateTime(fallbackDay.year, fallbackDay.month, fallbackDay.day, 23, 59);
+}
+
 class DailyTrackerApp extends StatefulWidget {
   const DailyTrackerApp({super.key});
 
@@ -344,7 +386,9 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
     with WidgetsBindingObserver {
   String _themeSig = '';
   String _langSig = '';
+  final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
   final GlobalKey<DfThemeFadeState> _themeFade = GlobalKey<DfThemeFadeState>();
+  bool _toldStorageCorruption = false;
 
   @override
   void initState() {
@@ -362,6 +406,8 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
     _startDayTimer();
     RecordStore.saveFailures.addListener(_onSaveFailure);
     SettingsService.secretsNotKept.addListener(_onSecretsNotKept);
+    HabitsStorageService.corruptionDetected.addListener(_onStorageCorruption);
+    TasksStorageService.corruptionDetected.addListener(_onStorageCorruption);
     SyncService().cloudLimit.addListener(_onCloudLimit);
     if (RecordStore.damagedDatabaseReplaced.value) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _tellDamagedDb());
@@ -371,6 +417,11 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
     }
     if (SettingsService.secretsNotKept.value) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _onSecretsNotKept());
+    }
+    if (HabitsStorageService.corruptionDetected.value ||
+        TasksStorageService.corruptionDetected.value) {
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _onStorageCorruption());
     }
   }
 
@@ -452,6 +503,24 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
             'The key store does not work. Sign-in and API keys will not be kept after a restart.'));
   }
 
+  void _onStorageCorruption() {
+    if (_toldStorageCorruption) return;
+    if (!HabitsStorageService.corruptionDetected.value &&
+        !TasksStorageService.corruptionDetected.value) {
+      return;
+    }
+    final ctx = AppToast.rootScaffoldMessengerKey.currentContext;
+    if (ctx == null) return _afterFrame(_onStorageCorruption);
+    _toldStorageCorruption = true;
+    AppToast.showError(
+      ctx,
+      tr(
+        'Частина локальних даних виявилась пошкодженою. Перевірте список і за потреби відновіть резервну копію.',
+        'Some local data was corrupted. Check your items and restore a backup if needed.',
+      ),
+    );
+  }
+
   void _onSaveFailure() {
     final now = DateTime.now();
     final last = _lastSaveWarning;
@@ -490,6 +559,7 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
     AndroidWidgetService().requestUpdate();
     TasksStorageService().resyncAlarms();
     unawaited(SubjectTasksService().resyncAlarms());
+    unawaited(AlarmService().scheduleGoalReminders());
   }
 
   Duration _lastZone = DateTime.now().timeZoneOffset;
@@ -533,7 +603,11 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
       if (_lastUpdateCheckAt == null ||
           now.difference(_lastUpdateCheckAt!) >= const Duration(hours: 6)) {
         _lastUpdateCheckAt = now;
-        unawaited(UpdateService().check().then<void>((_) {}, onError: (_) {}));
+        unawaited(UpdateService().check().then<void>((res) async {
+          final (level, release) = res;
+          if (!mounted) return;
+          await _showUpdateIfNeeded(_navKey.currentContext, level, release);
+        }, onError: (_) {}));
       }
     } else if (state == AppLifecycleState.hidden) {
       unawaited(PendingSaves.flushAll());
@@ -572,6 +646,9 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
     AppTheme.accentOverride.removeListener(_onSettingsUpdate);
     RecordStore.saveFailures.removeListener(_onSaveFailure);
     SettingsService.secretsNotKept.removeListener(_onSecretsNotKept);
+    HabitsStorageService.corruptionDetected
+        .removeListener(_onStorageCorruption);
+    TasksStorageService.corruptionDetected.removeListener(_onStorageCorruption);
     SyncService().cloudLimit.removeListener(_onCloudLimit);
     super.dispose();
   }
@@ -603,7 +680,10 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
         '${LogicalDateHelper.dayStartHour}:${LogicalDateHelper.dayStartMinute}';
     if (dayStart != _dayStartSig) {
       _dayStartSig = dayStart;
-      unawaited(HabitsStorageService().refreshForNewDay());
+      _onTick();
+      HabitsStorageService().resyncReminders();
+      TasksStorageService().resyncAlarms();
+      unawaited(SubjectTasksService().resyncAlarms());
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _rebuildAll();
       });
@@ -657,14 +737,25 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
 
   late final Widget _home = _resolveInitialHome();
 
+  static bool _isAllowedSettingsWindow(String? window) {
+    if (window == 'barriers' && (kIsWeb || !Platform.isAndroid)) return false;
+    if (window == 'alarms' && kIsWeb) return false;
+    return true;
+  }
+
   Widget _resolveInitialHome() {
     final uri = Uri.base;
     final screenParam = uri.queryParameters['screen'];
     if (screenParam == null) return const MainNavigationShell();
     final settingsWindow = _settingsRoutes[screenParam];
     if (settingsWindow != null) {
+      if (!_isAllowedSettingsWindow(settingsWindow)) {
+        return const MainNavigationShell();
+      }
       return SettingsScreen(initialWindow: settingsWindow);
     }
+    final rawWindow = uri.queryParameters['window'];
+    final safeWindow = _isAllowedSettingsWindow(rawWindow) ? rawWindow : null;
     return switch (screenParam) {
       'plan_schedule' =>
         const MainNavigationShell(initialIndex: 0, initialPlanMode: 0),
@@ -678,7 +769,7 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
       'deep_work' => const MainNavigationShell(initialIndex: 3),
       'analytics' => const MainNavigationShell(initialIndex: 4),
       'settings_hub' || 'settings' =>
-        SettingsScreen(initialWindow: uri.queryParameters['window']),
+        SettingsScreen(initialWindow: safeWindow),
       'google_dialog' => const SettingsScreen(
           initialWindow: 'sync', autoOpenGoogleDialog: true),
       _ => const MainNavigationShell(),
@@ -689,6 +780,7 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Fiveam',
+      navigatorKey: _navKey,
       restorationScopeId: 'app',
       scaffoldMessengerKey: AppToast.rootScaffoldMessengerKey,
       debugShowCheckedModeBanner: false,
@@ -813,7 +905,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
     if (level == UpdateLevel.none || release == null) return;
     await Future<void>.delayed(const Duration(seconds: 2));
     if (!mounted || _isDeepWorkActive) return;
-    await showUpdateDialog(context, level, release);
+    await _showUpdateIfNeeded(context, level, release);
   }
 
   Future<void> _maybeAskRating() async {
@@ -894,6 +986,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
     SettingsService().removeListener(_onStorageUpdate);
     UiPrefsService().removeListener(_onUiPrefs);
     AlarmService.openTab.removeListener(_onNotificationTap);
+    if (_isDeepWorkActive) _deepWorkActive = false;
     super.dispose();
   }
 
@@ -1043,9 +1136,6 @@ class _MainNavigationShellState extends State<MainNavigationShell>
                   ? habitsExisting++
                   : habitsAdded++;
             } else if (item.type == 'kpi_task' || item.type == 'kpi_lesson') {
-              final tomorrow = LogicalDateHelper.addDays(
-                  LogicalDateHelper.currentLogicalDate(), 1);
-              final said = LogicalDateHelper.parseStrict(item.logicalDate);
               await subjectTasksService.addTask(
                 SubjectTask(
                   id: 'voice_kpi_$ts',
@@ -1053,11 +1143,11 @@ class _MainNavigationShellState extends State<MainNavigationShell>
                       item.subjectName ?? tr('Загальне (КПІ)', 'General (KPI)'),
                   title: item.title,
                   description: _noteOf(item),
-                  dueDate: item.deadline ??
-                      item.scheduledTime ??
-                      (said != null && said.isAfter(tomorrow)
-                          ? DateTime(said.year, said.month, said.day, 23, 59)
-                          : tomorrow),
+                  dueDate: resolveQuickAddKpiDueDate(
+                    deadline: item.deadline,
+                    scheduledTime: item.scheduledTime,
+                    logicalDate: item.logicalDate,
+                  ),
                   status: SubjectTaskStatus.notStarted,
                   createdAt: ServerClock.now(),
                 ),
@@ -1076,7 +1166,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
               final rawEnd = item.endTimeStr?.trim() ?? '';
               final parsedEnd = parseHhmm(rawEnd);
               final endStr = (parsedEnd != null && parsedEnd < 1440)
-                  ? rawEnd
+                  ? hhmmFromMinutes(parsedEnd)
                   : TasksStorageService.addMinutesToTime(
                       startStr,
                       item.durationMinutes > 0 ? item.durationMinutes : 30,
@@ -1194,6 +1284,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
             onActiveChanged: (active) {
               if (!mounted || _isDeepWorkActive == active) return;
               if (active && _currentIndex != 3) _switchTab(3);
+              _deepWorkActive = active;
               setState(() => _isDeepWorkActive = active);
             },
           ),
