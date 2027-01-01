@@ -31,7 +31,7 @@ class TeacherWhen {
   static final _shortLead = _r(
       r'(?:^|(?<!\p{L})(?:до|на|захист|залік|екзамен|іспит|контрольна|колоквіум|мкр|консультація|семінар|дедлайн|термін|буде|відбудеться|здати|здаємо|по)\s+|[-–—:(]\s*|(?<!\p{L})(?:' '$weekdays|$shortDays' r')[,.]?\s+)$');
   static final _ofMonth = _r(r'(?<![\d.,])(\d{1,2})(?:-?го(?:\s+числа)?|\s+числа)(?!\p{L})');
-  static final _till = _r(r'(?<!\p{L})до\s+(?:кінця\s+(?:доби|дня)\s+)?$|(?<!\p{L})з\s+\d{1,2}\.\d{2}\s+по\s+$');
+  static final _till = _r(r'(?<!\p{L})до\s+(?:кінця\s+(?:доби|дня)\s+)?$|(?<!\p{L})з\s+\d{1,2}\s+по\s+$|(?<!\p{L})з\s+\d{1,2}\.\d{2}\s+по\s+$');
   static final _numbers = _r(r'(?<!\p{L})(?:задач|вправ|номер|завдан|прикл|тем[аиу]|розділ|параграф|стор|дз|ргр)|[№§]');
   static final _unit = _r(r'^\s*(?:мм|см|м|кг|г|%|бал|ом)(?!\p{L})');
   static final _beforeTime = _r(r'(?<!\p{L})(?:о|об|в|у|з|із|від)\s+$|[,№\p{L}]$');
@@ -44,6 +44,7 @@ class TeacherWhen {
   static final _weekEnd = _r(r'(?<!\p{L})до\s+кінця\s+(?:цього\s+)?(?:дня|тижня|місяця)(?!\p{L})');
   static final _nextDay = _r('(?<!\\p{L})(?:(?:у|в|на)\\s+)?наступн\\p{L}+\\s+($weekdays)(?!\\p{L})');
   static final _inWeeks = _r(r'(?<=термін(?:\s+\p{L}+)?\s*[-–—:]?\s*|(?<!\p{L})через\s+)(?:(\d|два|три)\s+)?тиж(?:день|ні)(?!\p{L})');
+  static final _eve = _r(r'(?<!\p{L})напередодні(?!\p{L})');
   static final _shortDay = _r('(?<!\\p{L})$shortDays(?!\\p{L})[.,]?');
   static final _dayOfWeekNote = _r('\\((?:ц[яеи]\\s+)?$weekdays\\)');
 
@@ -52,11 +53,16 @@ class TeacherWhen {
       r'\d{1,2}(?:[:.-]\d{2}|\s+годин\p{L}*(?:\s+ранку)?)' '(?:\\s*(?:до|-|–|—)\\s*$_t|\\s+до\\s+(\\d{1,2})-(\\d{2})(?!\\d))');
   static final _tillTime = _r('(?<!\\p{L})(?:до|закри(?:ю|ється)\\s+об?|не\\s+пізніше(?:\\s+(?:ніж\\s+)?о)?)\\s+$_t');
   static final _atTime = _r('(?<!\\p{L})(?:о|об|в|у)\\s+$_t');
+  static final _tillDash = _r(
+      r'(?<!\p{L})до\s+(\d{1,2})-([0-5][05]|59)(?!\d|\s*(?:люд|осіб|хв|стор|слайд|шт|год|бал|задач|питан|раз|студент|числ|го))');
+  static final _atDash = _r(r'(?<!\p{L})(?:о|об)\s+(\d{1,2})-([0-5][05]|59)(?!\d)');
+  static final _pastDay = _r(r"(?<!\p{L})(?:груп\p{L}{0,3}|був|була|були|відсутн\p{L}*|пропусти\p{L}+|(?:писа|зда|надісла|прийш)(?:в|ла|ли|ов))\s+$");
   static final _bareTime = _r(r'(?<![\d.:-])(\d{1,2}):(\d{2})(?!\d)');
   static final _dashTime = _r(r'(?<![\d.,-])(\d{1,2})-(00|15|30|45|59)(?![\d-])');
   static final _wholeHour = _r(r'(?<!\p{L})(?:о|об)\s+(\d{1,2})(?![\d:.,-]|\s*(?:пар|год\p{L}*\s+тому))');
   static final _pair = _r(r'(?<![\d.,-])(?:на\s+)?([1-5])\s+пар(?:[аіуи]|ою)(?!\p{L})');
-  static final _closes = _r(r'закри(?:ється|ються|ття|ю)|не\s+пізніше');
+  static final _dayTime = _r('(?<!\\p{L})(?:$weekdays|завтра|післязавтра|сьогодні)[,]?\\s+$_t');
+  static final _closes = _r(r'закри(?:ється|ються|вається|ваються|ваю|ття|ю)|не\s+пізніше');
 
   static bool hasDashTime(String text) => _dashTime.hasMatch(text);
 
@@ -90,10 +96,13 @@ class TeacherWhen {
                   _unit.hasMatch(text.substring(m.end))) && !_hourFollows.hasMatch(text.substring(m.end))) {
         continue;
       }
-      date(m, _date(int.parse(m[1]!), int.parse(m[2]!), null, base, text));
+      final short = _date(int.parse(m[1]!), int.parse(m[2]!), null, base, text);
+      if (short != null && _isHour(m, short, text, now, lastDay != null)) continue;
+      date(m, short);
     }
+    final hasMonth = dates.isNotEmpty;
     for (final m in _ofMonth.allMatches(text)) {
-      if (_taken(spans, m)) continue;
+      if (hasMonth || _taken(spans, m)) continue;
       final n = int.parse(m[1]!);
       if (n < 1 || n > 31) continue;
       var month = DateTime(base.year, base.month, n);
@@ -103,13 +112,15 @@ class TeacherWhen {
     dates.sort((a, b) => a.start.compareTo(b.start));
 
     final range = _free(_range, text, spans);
-    final tillTime = _free(_tillTime, text, spans);
+    final tillTime = _free(_tillTime, text, spans) ?? _free(_tillDash, text, spans);
     final atTime = _free(_atTime, text, spans);
     int? minutes;
     for (final m in [
       range,
       tillTime,
       atTime,
+      _free(_atDash, text, spans),
+      _free(_dayTime, text, spans),
       _free(_bareTime, text, spans),
       if (deadline) _free(_dashTime, text, spans),
     ]) {
@@ -136,7 +147,7 @@ class TeacherWhen {
     var day = (dates.where((d) => d.till).firstOrNull ?? dates.firstOrNull)?.day;
     var till = dates.any((d) => d.till);
     var only = false;
-    final relative = _relative.firstMatch(text);
+    final relative = _relative.allMatches(text).where((m) => !_pastDay.hasMatch(text.substring(0, m.start))).firstOrNull;
     if (relative != null) {
       final word = relative[2]!.toLowerCase();
       till = till || relative[1]?.toLowerCase() == 'до';
@@ -146,10 +157,12 @@ class TeacherWhen {
     }
     final weekday = _weekday
             .allMatches(text)
+            .where((m) => !_pastDay.hasMatch(text.substring(0, m.start)))
             .where((m) => m[1]?.toLowerCase() == 'до')
             .firstOrNull ??
         _weekday
             .allMatches(text)
+            .where((m) => !_pastDay.hasMatch(text.substring(0, m.start)))
             .where((m) => deadline || m[1] != null || m.start == 0 || _colon.hasMatch(text.substring(0, m.start)))
             .firstOrNull;
     if (weekday != null) {
@@ -182,6 +195,11 @@ class TeacherWhen {
       spans.add((inWeeks.start, inWeeks.end));
       day = LogicalDateHelper.addDays(base, 7 * (FastUkrainianVoiceParser.smallNumber(inWeeks[1]) ?? 1));
     }
+    final eve = _eve.firstMatch(text);
+    if (eve != null && day == null && lastDay != null) {
+      spans.add((eve.start, eve.end));
+      day = LogicalDateHelper.addDays(lastDay, -1);
+    }
     final weekEnd = _weekEnd.firstMatch(text);
     if (weekEnd != null) {
       spans.add((weekEnd.start, weekEnd.end));
@@ -207,6 +225,17 @@ class TeacherWhen {
     );
   }
 
+  static final _hourLead = _r(r'(?<!\p{L})(?:до|о|об)\s+$');
+
+  static bool _isHour(Match m, DateTime asDate, String text, DateTime now, bool hasDay) {
+    final hour = int.parse(m[1]!), minute = int.parse(m[2]!);
+    return hour < 24 &&
+        minute % 5 == 0 &&
+        (hasDay || hour * 60 + minute > now.hour * 60 + now.minute) &&
+        _hourLead.hasMatch(text.substring(0, m.start)) &&
+        LogicalDateHelper.daysBetween(LogicalDateHelper.getLogicalDate(now), asDate) > 120;
+  }
+
   static bool _taken(List<(int, int)> spans, Match m) =>
       spans.any((s) => m.start < s.$2 && s.$1 < m.end);
 
@@ -228,7 +257,7 @@ class TeacherWhen {
     return d.day == day ? d : null;
   }
 
-  static final _openEnd = _r(r'(?:[\s,;:(\-–—]|(?<!\p{L})(?:до|о|об|у|в|на|з|із|від|поки|і|та))+$');
+  static final _openEnd = _r(r'(?:[\s,;:(\-–—]|(?<!\p{L})(?:до|о|об|у|в|на|з|із|від|поки|через|і|та))+$');
   static final _openStart = _r(r'^(?:[\s,;:.)\-–—]+|(?:до|року)(?!\p{L}))+');
 
   static final _tail = _r(r'\([^()]*\)|включно|[\s*.,;!]|(?<!\p{L})р(?![\p{L}.])');
@@ -239,8 +268,9 @@ class TeacherWhen {
       if (e <= out.length) out = '${out.substring(0, s)} ${out.substring(e)}';
     }
     return out
+        .replaceAll(RegExp(r'\(\s*\)'), ' ')
         .replaceAll(RegExp(r'\s+(?=[,.])'), '')
-        .replaceAll(_r(r'\s+(?:до|о|об|на|поки|р)(?=[\s*]*(?:\(|$))'), '')
+        .replaceAll(_r(r'\s+(?:до|о|об|на|поки|р)(?=[\s*.!]*(?:\(|$))'), '')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
   }
@@ -251,8 +281,9 @@ class TeacherWhen {
     var changed = true;
     while (changed) {
       changed = false;
-      for (final (s, e) in cuts) {
-        if (s >= to || e <= from) continue;
+      for (final (start, stop) in cuts) {
+        if (start >= to || stop <= from) continue;
+        final s = start < from ? from : start, e = stop > to ? to : stop;
         if (text.substring(e, to).replaceAll(_tail, '').replaceAll(')', '').isEmpty) {
           to = s;
           to -= _openEnd.stringMatch(text.substring(from, to))?.length ?? 0;

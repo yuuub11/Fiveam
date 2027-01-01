@@ -5,7 +5,8 @@ class ThingNumbers {
   final List<({String number, String name, bool aside})> _kept;
 
   static const _letters = 'бвгґджзклмнпрстфхцч';
-  static const _one = r'\d+(?:\.\d+)*(?:\(\d+\))?';
+  static const _parts = r'\(\d+(?:\s*[,-]\s*\d+)*\)';
+  static const _one = '\\d+(?:\\.\\d+)*(?:$_parts)?';
 
   static const _end = r'(?![\d:(]|\.\d|\s*(?:%|(?:січ|лют|берез|квіт|трав|черв|лип|серп|верес|жовт|'
       r'листоп|груд|год|хв|дн|день|тиж|міс|раз|стор|ран|веч|грн|км|кг|числ|пар[аиу]|am|pm|'
@@ -23,7 +24,7 @@ class ThingNumbers {
     unicode: true,
   );
 
-  static final _bracketed = RegExp('(?<![\\d.,\\p{L}])\\d+(?:\\.\\d+)*\\(\\d+\\)', unicode: true);
+  static final _bracketed = RegExp('(?<![\\d.,\\p{L}])\\d+(?:\\.\\d+)*$_parts', unicode: true);
 
   static final _dateLike = RegExp(r'(?<![\d.])\d{1,2}\.0\d(?![\d(])|\d\.\d+\.\d{2,4}(?!\d)');
   static final _several = RegExp(r'[.(]|\d\D+\d');
