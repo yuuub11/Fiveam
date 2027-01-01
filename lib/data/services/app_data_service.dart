@@ -263,6 +263,10 @@ class AppDataService {
       }
       await CloudKvService().stop();
       await CloudAuthService().signOut(localOnly: true);
+      final googleAccess = _s.cachedSettings.googleCalendarRefreshToken ?? '';
+      if (googleAccess.isNotEmpty) {
+        unawaited(GoogleTokenManager().revoke(googleAccess));
+      }
       GoogleTokenManager().forgetGood();
       if (AlarmService.isReady) await AlarmService().cancelAllScheduledAlarms();
       final prefs = await SharedPreferences.getInstance();

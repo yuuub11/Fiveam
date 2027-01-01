@@ -15,19 +15,25 @@ import android.os.IBinder
 import android.util.Log
 
 class DeepWorkLockService : Service() {
-    private val onUnlock = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = DeepWorkLock.coverAfterUnlock()
+    private val onWake = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            DeepWorkLock.checkEnd()
+            if (intent.action == Intent.ACTION_USER_PRESENT) DeepWorkLock.coverAfterUnlock()
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
-        registerReceiver(onUnlock, IntentFilter(Intent.ACTION_USER_PRESENT))
+        registerReceiver(
+            onWake,
+            IntentFilter(Intent.ACTION_USER_PRESENT).apply { addAction(Intent.ACTION_SCREEN_ON) }
+        )
     }
 
     override fun onDestroy() {
-        unregisterReceiver(onUnlock)
+        unregisterReceiver(onWake)
         super.onDestroy()
     }
 
