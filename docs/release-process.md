@@ -47,7 +47,7 @@ Workflow нічого не збирає заново. Він перевіряє,
 Після продакшн-релізу онови таблицю `app_release` у Supabase (Table Editor), окремо для кожної платформи: `android`, `windows-x64`, `windows-arm64`, `web`.
 
 - `latest` — назва версії, наприклад `1.2.0`.
-- `latest_build` — номер збірки (`+N` у `pubspec.yaml`).
+- `latest_build` — номер збірки `build_number` зі `staging-info.json` або підсумку workflow Staging / Production (не `+N` у `pubspec.yaml`, бо Staging сам збільшує номер збірки).
 - `url` — пряме посилання на файл, вже заповнене й зазвичай не змінюється. Це постійні адреси на сайті, які ведуть на файли в GitHub Releases; production (`web: true`) оновлює їх для кожного релізу (`tool/release/stage_downloads.sh`):
   - `https://appfiveam.pages.dev/download/Fiveam-android.apk`
   - `https://appfiveam.pages.dev/download/Fiveam-windows-x64-setup.exe`
@@ -86,7 +86,7 @@ Actions → **Play rollout** → Run workflow:
 
 ## Секрети
 
-- Секрети репозиторію: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `GOOGLE_WEB_CLIENT_ID`, `GOOGLE_DESKTOP_CLIENT_ID`, `GOOGLE_DESKTOP_CLIENT_SECRET`.
+- Секрети репозиторію: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `GOOGLE_WEB_CLIENT_ID`, `GOOGLE_DESKTOP_CLIENT_ID`, `GOOGLE_DESKTOP_CLIENT_SECRET`, `R2_ARCHIVE_URL`.
 - Environment `release` (тільки `main` і теги `v*`): `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `PLAY_SERVICE_ACCOUNT_JSON`.
 - Environment `release`, Cloudflare: секрет `CLOUDFLARE_API_TOKEN`, змінні `CLOUDFLARE_ACCOUNT_ID` і `CLOUDFLARE_PAGES_PROJECT` (за замовчуванням `appfiveam`).
 - Змінна environment `release`: `PLAY_INTERNAL_STATUS`. Поки застосунок ще не опубліковано в Play, постав `draft`. Після публікації видали змінну або постав `completed`.
@@ -100,6 +100,7 @@ Actions → **Play rollout** → Run workflow:
 5. Новий особистий акаунт розробника: перед Production Google вимагає закрите тестування, 12 тестувальників протягом 14 днів.
 6. Play Console → Policy → App content: заповни декларації для чутливих дозволів. Без них Google відхилить випуск.
    - `SYSTEM_ALERT_WINDOW`: Deep Work показує екран блокування поверх інших застосунків, поки триває сесія фокусу. Додай коротке відео, як це працює.
+   - `FOREGROUND_SERVICE_SPECIAL_USE`: `DeepWorkLockService` тримає екран блокування Deep Work активним із постійним сповіщенням під час сесії фокусу.
    - `PACKAGE_USAGE_STATS`: Deep Work бачить, який застосунок відкрито, щоб повернути користувача до фокусу. Дані не покидають телефон.
    - `READ_CALENDAR` / `WRITE_CALENDAR`: показ і запис подій календаря телефону в плані дня.
    - `RECORD_AUDIO`: голосове введення задач.

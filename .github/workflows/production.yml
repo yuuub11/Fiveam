@@ -66,6 +66,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.staging_tag }}
+          DEPLOY_WEB: ${{ inputs.web }}
         run: |
           set -euo pipefail
           if ! [[ "$TAG" =~ ^staging-v[0-9]+\.[0-9]+\.[0-9]+-b[0-9]+$ ]]; then
@@ -86,6 +87,26 @@ jobs:
           version=$(jq -r .version assets/staging-info.json)
           if ! [ -s "docs/release-notes/$version.md" ]; then
             echo "::error::Write docs/release-notes/$version.md: what is new, in plain words."; exit 1
+          fi
+          if [ "$DEPLOY_WEB" = "true" ]; then
+            shopt -s nullglob
+            zips=(assets/*-web.zip)
+            if [ "${#zips[@]}" -ne 1 ]; then
+              echo "::error::$TAG has no single web zip (required when web=true)."; exit 1
+            fi
+            check_asset() {
+              local name="$1"; shift
+              local pattern files
+              for pattern in "$@"; do
+                files=(assets/$pattern)
+                if [ "${#files[@]}" -eq 1 ]; then return 0; fi
+              done
+              echo "::error::$TAG is missing a single release file for download/$name (patterns: $*). Re-run Staging with windows_arm64=true or run Production with web=false."
+              exit 1
+            }
+            check_asset Fiveam-android.apk '*-android.apk' '*-android-arm64-v8a.apk'
+            check_asset Fiveam-windows-x64-setup.exe '*-windows-x64-setup.exe'
+            check_asset Fiveam-windows-arm64-setup.exe '*-windows-arm64-setup.exe'
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "build_number=$(jq -r .build_number assets/staging-info.json)" >> "$GITHUB_OUTPUT"
@@ -210,14 +231,21 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT || 'appfiveam' }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.verify.outputs.version }}
           COMMIT: ${{ needs.verify.outputs.commit }}
           STAGING_TAG: ${{ inputs.staging_tag }}
-          # Without a GitHub Release in this run: the same files on staging.
-          FILES_TAG: ${{ needs.github-release.result == 'success' && format('v{0}', needs.verify.outputs.version) || inputs.staging_tag }}
+          GITHUB_RELEASE_RESULT: ${{ needs.github-release.result }}
         run: |
           set -euo pipefail
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "::error::Set CLOUDFLARE_API_TOKEN (secret) and CLOUDFLARE_ACCOUNT_ID (variable) in the 'release' environment."; exit 1
+          fi
+          if [ "$GITHUB_RELEASE_RESULT" = "success" ] || gh release view "v$VERSION" >/dev/null 2>&1; then
+            FILES_TAG="v$VERSION"
+          else
+            FILES_TAG="$STAGING_TAG"
           fi
           shopt -s nullglob
           zips=(assets/*-web.zip)

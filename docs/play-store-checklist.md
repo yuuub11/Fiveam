@@ -15,7 +15,7 @@ Network Abuse, AI-Generated Content, Target API, тестування нових
 | Політика: строки зберігання, видалення, список програм Deep Work | `docs/privacy.md` (сторінка `/privacy`) |
 | Згода перед надсиланням голосу/тексту до Groq, Gemini або OpenAI | Вікно «Надсилати голос і текст до …?» перед першим записом або розбором через ШІ (`ai_consent_dialog.dart`) |
 | targetSdk 36 (вимога з 31.08.2026) | `android/app/build.gradle.kts` |
-| Без обмежених дозволів | Немає Accessibility, `QUERY_ALL_PACKAGES` (лише `<queries>`), точних будильників, foreground service, full-screen intent |
+| Дозволи | Немає Accessibility, `QUERY_ALL_PACKAGES` (лише `<queries>`), точних будильників і full-screen intent; `FOREGROUND_SERVICE_SPECIAL_USE` використовується для `DeepWorkLockService` (потрібна декларація в Play Console) |
 
 Сторінки `/privacy` і `/delete-account` після кожної зміни тексту збирає
 `python tool/make_privacy_page.py`; на Cloudflare вони з'являються після
