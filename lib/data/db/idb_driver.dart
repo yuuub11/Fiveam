@@ -8,6 +8,8 @@ class IdbRow {
   final String data;
 }
 
+typedef IdbBatch = ({List<IdbRow> upserts, List<String> deleteIds});
+
 class ExternalStoreChange {
   const ExternalStoreChange({
     this.collections = const <String>{},
@@ -23,11 +25,7 @@ class ExternalStoreChange {
 abstract class IdbDriver {
   Future<void> open();
   Future<List<IdbRow>> readRows(String coll);
-  Future<void> writeRowBatch(
-    String coll,
-    List<IdbRow> upserts,
-    List<String> deleteIds,
-  );
+  Future<void> writeBatches(Map<String, IdbBatch> batches);
   Future<String?> readText(String key);
   Future<void> writeText(String key, String? value);
   Future<List<String>> listTextKeys();

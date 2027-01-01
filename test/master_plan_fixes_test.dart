@@ -85,20 +85,6 @@ void main() {
       expect(store.allSlots.where((s) => s.id == 's1'), isEmpty);
       expect(store.allTasks.where((t) => t.id == 'task_l'), isEmpty);
     });
-
-    test('a restore (pushToCloud) gives each item a new change time',
-        () async {
-      final store = TasksStorageService();
-      await store.init();
-      final old = DateTime(2020);
-      await store.saveTasks([
-        TaskItem(id: 't', title: 'T', logicalDate: '2026-11-10', updatedAt: old)
-      ], pushToCloud: true);
-      await store.saveScheduleSlots(
-          [_slot('s').copyWith(updatedAt: old)], pushToCloud: true);
-      expect(store.allTasks.single.updatedAt.isAfter(old), isTrue);
-      expect(store.allSlots.single.updatedAt!.isAfter(old), isTrue);
-    });
   });
 
   group('voice tasks: dates ahead', () {

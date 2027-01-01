@@ -103,6 +103,12 @@ extension SyncArchive on SyncService {
       sinceCursor: _cursors['r2_archive'],
     );
     if (owner != _activePairKey) return 0;
+    final failure = res.failure;
+    if (failure != null) {
+      _noteFailure(failure);
+    } else {
+      _lastR2PullAt = DateTime.now();
+    }
     final applied =
         res.months.isEmpty ? 0 : await _applyArchiveMonths(res.months);
     if (owner != _activePairKey) return applied;

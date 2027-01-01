@@ -58,10 +58,13 @@ class SubjectTasksService extends ChangeNotifier {
       _loadFailed = false;
     } catch (e) {
       ErrorLog.note('SUBJECT TASKS LOAD', e);
-      _loadFailed = true;
       await _saveBackup(prefs, jsonStr);
-      _tasksCache = [];
-      return [];
+      decoded = await RecordStore.readableRows(_storageKey);
+      _loadFailed = decoded == null;
+      if (decoded == null) {
+        _tasksCache = [];
+        return [];
+      }
     }
     var skipped = 0;
     final loaded = decodeEach(decoded, SubjectTask.fromMap, onSkip: (e) {
@@ -102,13 +105,17 @@ class SubjectTasksService extends ChangeNotifier {
   Future<void> saveTasks(List<SubjectTask> tasks) =>
       _serial(() => _saveTasks(tasks));
 
-  Future<void> restampAndPushAll() => _serial(() async {
+  Future<void> reviveDeleted() => _serial(() async {
+        final gone = await SyncPort.instance.deletedTest('subject');
         final now = ServerClock.now();
-        final stamped = [
-          for (final t in await _getAllTasksLocked()) t.copyWith(updatedAt: now),
+        final all = [
+          for (final t in await _getAllTasksLocked())
+            if (gone(t.id)) t.copyWith(updatedAt: now) else t,
         ];
-        await _saveTasks(stamped);
-        unawaited(SyncPort.instance.pushSubjectTasks(stamped));
+        final revived = all.where((t) => gone(t.id)).toList();
+        if (revived.isEmpty) return;
+        await _saveTasks(all);
+        unawaited(SyncPort.instance.pushSubjectTasks(revived));
       });
 
   Future<void> _saveTasks(

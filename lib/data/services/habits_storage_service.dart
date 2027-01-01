@@ -153,9 +153,9 @@ class HabitsStorageService extends ChangeNotifier {
     try {
       decoded = jsonDecode(raw);
     } catch (e) {
-      debugPrint('[HABITS STORAGE] unreadable $key, backup kept: $e');
+      ErrorLog.note('HABITS STORAGE: $key has unreadable data', e);
       await _keepBackup(prefs, key, raw);
-      return <T>[];
+      decoded = await RecordStore.readableRows(key) ?? const [];
     }
     var broken = false;
     final out = decodeEach(
@@ -601,17 +601,14 @@ class HabitsStorageService extends ChangeNotifier {
     return n;
   }
 
-  Future<void> saveAllHabits(
-    List<StoredHabit> habits, {
-    bool pushToCloud = false,
-  }) async {
+  Future<void> saveAllHabits(List<StoredHabit> habits) async {
     if (!_isInitialized) await init();
     final before = {for (final h in _habitsCache) h.id: _userFields(h)};
     final stampOf = {for (final h in _habitsCache) h.id: h.updatedAt};
     final changed = <String>{};
     final deduplicated = _deduplicateById(habits);
     _habitsCache = deduplicated.map((h) {
-      final isChanged = pushToCloud || before[h.id] != _userFields(h);
+      final isChanged = before[h.id] != _userFields(h);
       if (isChanged) changed.add(h.id);
       return h.copyWith(
         updatedAt: isChanged
@@ -627,6 +624,23 @@ class HabitsStorageService extends ChangeNotifier {
       unawaited(SyncPort.instance.pushHabit(h));
       _syncReminder(h);
     }
+  }
+
+  Future<void> reviveDeleted() async {
+    final gone = await SyncPort.instance.deletedTest('habit');
+    final now = ServerClock.now();
+    _habitsCache = [
+      for (final h in _habitsCache)
+        if (gone(h.id)) h.copyWith(updatedAt: now) else h,
+    ];
+    final revived = _habitsCache.where((h) => gone(h.id)).toList();
+    if (revived.isEmpty) return;
+    _recomputeDerived();
+    await _persistHabits();
+    for (final h in revived) {
+      unawaited(SyncPort.instance.pushHabit(h));
+    }
+    notifyListeners();
   }
 
   Future<void> updateHabit(StoredHabit habit) async {

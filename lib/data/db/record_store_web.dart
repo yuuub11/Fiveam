@@ -205,25 +205,25 @@ class BrowserIdbDriver implements IdbDriver {
   }
 
   @override
-  Future<void> writeRowBatch(
-    String coll,
-    List<IdbRow> upserts,
-    List<String> deleteIds,
-  ) async {
-    if (upserts.isEmpty && deleteIds.isEmpty) return;
+  Future<void> writeBatches(Map<String, IdbBatch> batches) async {
+    if (batches.values.every((b) => b.upserts.isEmpty && b.deleteIds.isEmpty)) {
+      return;
+    }
     final db = await _ensureDb();
     final tx = db.transaction(_recordsStore.toJS, 'readwrite');
     final store = tx.objectStore(_recordsStore);
-    for (final row in upserts) {
-      final obj = JSObject();
-      obj['coll'] = coll.toJS;
-      obj['rid'] = row.rid.toJS;
-      obj['pos'] = row.pos.toJS;
-      obj['data'] = row.data.toJS;
-      store.put(obj);
-    }
-    for (final id in deleteIds) {
-      store.delete(<JSString>[coll.toJS, id.toJS].toJS);
+    for (final MapEntry(key: coll, value: batch) in batches.entries) {
+      for (final row in batch.upserts) {
+        final obj = JSObject();
+        obj['coll'] = coll.toJS;
+        obj['rid'] = row.rid.toJS;
+        obj['pos'] = row.pos.toJS;
+        obj['data'] = row.data.toJS;
+        store.put(obj);
+      }
+      for (final id in batch.deleteIds) {
+        store.delete(<JSString>[coll.toJS, id.toJS].toJS);
+      }
     }
     await _txComplete(tx);
   }

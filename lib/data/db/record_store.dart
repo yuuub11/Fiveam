@@ -270,17 +270,33 @@ class RecordStore {
   ) async {
     final b = await _get();
     final p = await SharedPreferences.getInstance();
+    final lists = <String, List<Map<String, dynamic>>>{};
     for (final c in collections) {
       final raw = collectionsJson[c];
+      final items =
+          raw == null ? null : await _decodeListForRestore(p, c, raw);
       if (raw == null) {
-        await b.writeList(c, const []);
-        continue;
-      }
-      final items = await _decodeListForRestore(p, c, raw);
-      if (items != null) {
-        await b.writeList(c, items);
+        lists[c] = const [];
+      } else if (items != null) {
+        lists[c] = items;
       }
     }
+    _checkWrite();
+    await b.writeLists(lists);
+  }
+
+  static Future<List<Object?>?> readableRows(String collection) async {
+    final rows = await readRowStrings(collection);
+    if (rows == null) return null;
+    final out = <Object?>[];
+    for (final row in rows) {
+      try {
+        out.add(jsonDecode(row));
+      } on FormatException catch (e) {
+        ErrorLog.note('RECORDS: $collection has an unreadable row', e);
+      }
+    }
+    return out;
   }
 
   static Future<List<Map<String, dynamic>>?> _decodeListForRestore(
@@ -349,6 +365,14 @@ abstract class _Backend {
   Future<String?> readJson(String collection);
   Future<List<String>?> readRowStrings(String collection) async => null;
   Future<void> writeList(String collection, List<Map<String, dynamic>> items);
+  Future<void> writeLists(
+    Map<String, List<Map<String, dynamic>>> lists,
+  ) async {
+    for (final e in lists.entries) {
+      await writeList(e.key, e.value);
+    }
+  }
+
   Future<void> absorbFromPrefs();
   Future<void> clearAll();
   Future<String?> readText(String key);
@@ -724,6 +748,22 @@ class _SqliteBackend extends _RowBackend {
   }
 
   @override
+  Future<void> writeLists(
+    Map<String, List<Map<String, dynamic>>> lists,
+  ) async {
+    for (final collection in lists.keys) {
+      await _rows(collection);
+    }
+    try {
+      _transaction(() => lists.forEach(_replace));
+    } catch (_) {
+      lists.keys.forEach(_mirror.remove);
+      lists.keys.forEach(_posBounds.remove);
+      rethrow;
+    }
+  }
+
+  @override
   Future<void> writeRows(
     String collection,
     List<Map<String, dynamic>> upserts,
@@ -817,7 +857,19 @@ class _SqliteBackend extends _RowBackend {
     }
   }
 
+  bool _inTransaction = false;
+
   void _transaction(void Function() body) {
+    if (_inTransaction) return body();
+    _inTransaction = true;
+    try {
+      _ownTransaction(body);
+    } finally {
+      _inTransaction = false;
+    }
+  }
+
+  void _ownTransaction(void Function() body) {
     var open = false;
     try {
       db.execute('begin');
@@ -962,7 +1014,7 @@ class _IdbBackend extends _RowBackend {
             writeText: driver.writeText,
           );
           if (items != null) {
-            await _replaceUnlocked(c, items, broadcast: false);
+            await _replaceUnlocked({c: items}, broadcast: false);
           }
           movedKeys.add(c);
         }
@@ -1013,11 +1065,10 @@ class _IdbBackend extends _RowBackend {
     return _mirror[collection] = map;
   }
 
-  Future<void> _replaceUnlocked(
+  Future<(IdbBatch, Map<String, (int, _RowSig)>)> _batchFor(
     String collection,
-    List<Map<String, dynamic>> items, {
-    bool broadcast = true,
-  }) async {
+    List<Map<String, dynamic>> items,
+  ) async {
     final rawRows = await driver.readRows(collection);
     final old = <String, (int, _RowSig)>{
       for (final r in rawRows) r.rid: (r.pos, _RowSig.of(r.data)),
@@ -1040,11 +1091,23 @@ class _IdbBackend extends _RowBackend {
       for (final k in old.keys)
         if (!next.containsKey(k)) k,
     ];
-    await driver.writeRowBatch(collection, upserts, deletes);
-    _mirror[collection] = next;
-    if (broadcast) {
-      driver.broadcastChange(collections: {collection});
+    return ((upserts: upserts, deleteIds: deletes), next);
+  }
+
+  Future<void> _replaceUnlocked(
+    Map<String, List<Map<String, dynamic>>> lists, {
+    bool broadcast = true,
+  }) async {
+    final batches = <String, IdbBatch>{};
+    final mirrors = <String, Map<String, (int, _RowSig)>>{};
+    for (final e in lists.entries) {
+      final (batch, next) = await _batchFor(e.key, e.value);
+      batches[e.key] = batch;
+      mirrors[e.key] = next;
     }
+    await driver.writeBatches(batches);
+    _mirror.addAll(mirrors);
+    if (broadcast) driver.broadcastChange(collections: lists.keys.toSet());
     unawaited(driver.requestPersistOnce());
   }
 
@@ -1075,9 +1138,13 @@ class _IdbBackend extends _RowBackend {
     String collection,
     List<Map<String, dynamic>> items,
   ) =>
+      writeLists({collection: items});
+
+  @override
+  Future<void> writeLists(Map<String, List<Map<String, dynamic>>> lists) =>
       _serial(() async {
         await ensureMigrated();
-        await _replaceUnlocked(collection, items);
+        await _replaceUnlocked(lists);
       });
 
   @override
@@ -1123,7 +1190,9 @@ class _IdbBackend extends _RowBackend {
           for (final id in deleteIds)
             if (rows.containsKey(id)) id,
         ];
-        await driver.writeRowBatch(collection, toWrite, toDelete);
+        await driver.writeBatches({
+          collection: (upserts: toWrite, deleteIds: toDelete),
+        });
         rows.addAll(changes);
         for (final id in deleteIds) {
           rows.remove(id);
@@ -1148,7 +1217,7 @@ class _IdbBackend extends _RowBackend {
             writeText: driver.writeText,
           );
           if (items != null) {
-            await _replaceUnlocked(c, items, broadcast: false);
+            await _replaceUnlocked({c: items}, broadcast: false);
             changed.add(c);
           }
           await p.remove(c);

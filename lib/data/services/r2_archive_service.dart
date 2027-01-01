@@ -6,6 +6,12 @@ import 'package:http/http.dart' as http;
 import '../../core/config/app_config.dart';
 import '../../core/utils/error_log.dart';
 
+typedef R2Pull = ({
+  List<Map<String, dynamic>> months,
+  String? cursor,
+  Object? failure,
+});
+
 class R2ArchiveService {
   static final R2ArchiveService _instance = R2ArchiveService._internal();
   factory R2ArchiveService() => _instance;
@@ -41,12 +47,15 @@ class R2ArchiveService {
       DateTime.tryParse(cursor)?.toUtc().subtract(_overlap).toIso8601String() ??
       cursor;
 
-  Future<({List<Map<String, dynamic>> months, String? cursor})> pullArchives({
+  static R2Pull _nothing(Object? failure) =>
+      (months: const [], cursor: null, failure: failure);
+
+  Future<R2Pull> pullArchives({
     required String accessToken,
     String? sinceCursor,
   }) async {
     if (!isConfigured || accessToken.isEmpty) {
-      return (months: const <Map<String, dynamic>>[], cursor: null);
+      return _nothing(null);
     }
     final client = _client;
     final since = sinceCursor ?? '';
@@ -62,14 +71,14 @@ class R2ArchiveService {
           await client.get(uri, headers: headers).timeout(_timeout);
       if (manifestRes.statusCode != 200) {
         _noteStatus('manifest', manifestRes.statusCode);
-        return (months: const <Map<String, dynamic>>[], cursor: null);
+        return _nothing(StateError('http ${manifestRes.statusCode}'));
       }
       final manifestJson = jsonDecode(manifestRes.body);
       final objects = manifestJson is Map && manifestJson['objects'] is List
           ? manifestJson['objects'] as List
           : const [];
       if (objects.isEmpty) {
-        return (months: const <Map<String, dynamic>>[], cursor: null);
+        return _nothing(null);
       }
 
       final entries = <({String id, String? updatedAt})>[];
@@ -115,10 +124,16 @@ class R2ArchiveService {
         if (newest == null || u.compareTo(newest) > 0) newest = u;
       }
       if (newest != null && newest.compareTo(since) <= 0) newest = null;
-      return (months: months, cursor: newest);
+      return (
+        months: months,
+        cursor: newest,
+        failure: results.every((r) => r.ok)
+            ? null
+            : StateError('some archive months were not read'),
+      );
     } catch (e) {
       ErrorLog.note('R2 ARCHIVE: pull error', e);
-      return (months: const <Map<String, dynamic>>[], cursor: null);
+      return _nothing(e);
     }
   }
 
