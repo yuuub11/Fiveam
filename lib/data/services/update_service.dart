@@ -162,8 +162,8 @@ class UpdateService {
         skippedBuild: p.getInt(_skippedKey),
       );
       return (level, release);
-    } catch (e) {
-      if (kDebugMode) ErrorLog.note('UPDATE CHECK', e);
+    } catch (e, st) {
+      ErrorLog.note('UPDATE CHECK', e, st);
       return (UpdateLevel.none, null);
     }
   }
@@ -193,8 +193,8 @@ class UpdateService {
           .maybeSingle()
           .timeout(timeout);
       return (true, ReleaseInfo.fromMap(row));
-    } catch (e) {
-      if (kDebugMode) ErrorLog.note('UPDATE FETCH', e);
+    } catch (e, st) {
+      ErrorLog.note('UPDATE FETCH', e, st);
       return null;
     }
   }

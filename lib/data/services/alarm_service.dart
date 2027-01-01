@@ -120,12 +120,20 @@ Future<void> moveAlarmsToZone(
       var next = wall;
       if (!next.isAfter(now)) {
         if (!(p.getBool('alarm_is_habit_$id') ?? false)) {
-          await cancel(id);
-          continue;
+          final repeat = p.getString('alarm_repeat_$id');
+          if (repeat == 'weekly_goal' || repeat == 'monthly_goal') {
+            final times = AlarmService.goalReminderTimes(
+                now.add(const Duration(minutes: 2)));
+            next = repeat == 'weekly_goal' ? times.week : times.month;
+          } else {
+            await cancel(id);
+            continue;
+          }
+        } else {
+          next = nextHabitReminder(wall, now,
+              p.getInt('alarm_hm_$id') ?? wall.hour * 60 + wall.minute,
+              days: _alarmDays(p, id));
         }
-        next = nextHabitReminder(wall, now,
-            p.getInt('alarm_hm_$id') ?? wall.hour * 60 + wall.minute,
-            days: _alarmDays(p, id));
       }
       if (!await plan(next, id)) continue;
       await p.setInt(key, next.millisecondsSinceEpoch);
@@ -166,12 +174,42 @@ List<String> _alarmKeys(Object id) => [
       'alarm_title_$id',
       'alarm_body_$id',
       'alarm_is_habit_$id',
+      'alarm_repeat_$id',
       'alarm_at_$id',
       'alarm_hm_$id',
       'alarm_days_$id',
       'alarm_kind_$id',
       alarmWallKey(id),
     ];
+
+bool _isGoalRepeat(String? repeat) =>
+    repeat == 'weekly_goal' || repeat == 'monthly_goal';
+
+@visibleForTesting
+Future<DateTime?> rescheduleGoalAlarm(
+  SharedPreferences p,
+  int id, {
+  required DateTime now,
+  required Future<bool> Function(DateTime at, int id) plan,
+}) async {
+  final repeat = p.getString('alarm_repeat_$id');
+  if (!_isGoalRepeat(repeat)) return null;
+  final times =
+      AlarmService.goalReminderTimes(now.add(const Duration(minutes: 2)));
+  final next = repeat == 'weekly_goal' ? times.week : times.month;
+  await p.setInt('alarm_at_$id', next.millisecondsSinceEpoch);
+  await p.setString(alarmWallKey(id), _wall(next));
+  var planned = false;
+  for (var attempt = 0; attempt < 3 && !planned; attempt++) {
+    if (attempt > 0) await Future.delayed(Duration(seconds: 2 * attempt));
+    try {
+      planned = await plan(next, id);
+    } catch (e) {
+      ErrorLog.note('GOAL REMINDER RESCHEDULE', e);
+    }
+  }
+  return next;
+}
 
 @visibleForTesting
 Future<bool> planAndroidAlarm(DateTime at, int id) =>
@@ -229,9 +267,12 @@ Future<void> alarmCallback(int id) async {
   }
 
   var isHabit = false;
+  var isGoalRepeat = false;
   try {
     final p = prefs ?? await SharedPreferences.getInstance();
     isHabit = p.getBool('alarm_is_habit_$id') ?? false;
+    final repeat = p.getString('alarm_repeat_$id');
+    isGoalRepeat = _isGoalRepeat(repeat);
     if (isHabit) {
       final now = DateTime.now();
       final at = p.getInt('alarm_at_$id');
@@ -250,13 +291,21 @@ Future<void> alarmCallback(int id) async {
           ErrorLog.note('HABIT REMINDER RESCHEDULE', e);
         }
       }
+    } else if (isGoalRepeat) {
+      await rescheduleGoalAlarm(
+        p,
+        id,
+        now: DateTime.now(),
+        plan: planAndroidAlarm,
+      );
     }
   } catch (e) {
     ErrorLog.note('HABIT REMINDER RESCHEDULE', e);
   }
 
+  final isRepeating = isHabit || isGoalRepeat;
   try {
-    if (!isHabit && !hasMeta) return;
+    if (!isRepeating && !hasMeta) return;
     if (await fiveamQuietNow(null, prefs)) return;
     try {
       final p = prefs ?? await SharedPreferences.getInstance();
@@ -279,7 +328,7 @@ Future<void> alarmCallback(int id) async {
       ErrorLog.note('ALARM CALLBACK SHOW', e);
     }
   } finally {
-    if (!isHabit) {
+    if (!isRepeating) {
       try {
         final p = prefs ?? await SharedPreferences.getInstance();
         await Future.wait([for (final k in _alarmKeys(id)) p.remove(k)]);
@@ -301,9 +350,8 @@ String habitReminderBody(String lang) =>
     lang == 'en' ? 'Time for this habit' : 'Час для звички';
 
 String deadlineReminderBody(DateTime due, DateTime at, String lang) {
-  final days = DateTime.utc(due.year, due.month, due.day)
-      .difference(DateTime.utc(at.year, at.month, at.day))
-      .inDays;
+  final today = LogicalDateHelper.getLogicalDate(at);
+  final days = LogicalDateHelper.daysBetween(today, due);
   final en = lang == 'en';
   if (days <= 0) return en ? 'Due today' : 'Дедлайн сьогодні';
   if (days == 1) return en ? 'Due tomorrow' : 'Дедлайн завтра';
@@ -449,7 +497,8 @@ class AlarmService {
       for (final k in keys) {
         if (k.startsWith('alarm_at_')) {
           final idStr = k.substring('alarm_at_'.length);
-          if (prefs.getBool('alarm_is_habit_$idStr') ?? false) {
+          if ((prefs.getBool('alarm_is_habit_$idStr') ?? false) ||
+              _isGoalRepeat(prefs.getString('alarm_repeat_$idStr'))) {
             activeIds.add(idStr);
             continue;
           }
@@ -472,6 +521,7 @@ class AlarmService {
         'alarm_title_',
         'alarm_body_',
         'alarm_is_habit_',
+        'alarm_repeat_',
         'alarm_hm_',
         'alarm_days_',
         'alarm_kind_',
@@ -482,7 +532,10 @@ class AlarmService {
           if (!k.startsWith(prefix)) continue;
           final idStr = k.substring(prefix.length);
           if (activeIds.contains(idStr)) break;
-          if (prefs.getBool('alarm_is_habit_$idStr') ?? false) break;
+          if ((prefs.getBool('alarm_is_habit_$idStr') ?? false) ||
+              _isGoalRepeat(prefs.getString('alarm_repeat_$idStr'))) {
+            break;
+          }
           markExpiredId(idStr);
           break;
         }
@@ -603,6 +656,7 @@ class AlarmService {
     required DateTime scheduledTime,
     String? body,
     bool isHabit = false,
+    String? repeat,
     NotifyKind? kind,
     int? clockMinutes,
     List<int> habitDays = const [],
@@ -614,6 +668,7 @@ class AlarmService {
           scheduledTime: scheduledTime,
           body: body,
           isHabit: isHabit,
+          repeat: repeat,
           kind: kind,
           clockMinutes: clockMinutes,
           habitDays: habitDays,
@@ -626,6 +681,7 @@ class AlarmService {
     required DateTime scheduledTime,
     String? body,
     bool isHabit = false,
+    String? repeat,
     NotifyKind? kind,
     int? clockMinutes,
     List<int> habitDays = const [],
@@ -655,10 +711,12 @@ class AlarmService {
       final existingAt = prefs.getInt('alarm_at_$alarmId');
       final existingTitle = prefs.getString('alarm_title_$alarmId');
       final existingBody = prefs.getString('alarm_body_$alarmId');
+      final existingRepeat = prefs.getString('alarm_repeat_$alarmId');
       if (_plannedThisRun.contains(alarmId) &&
           existingAt == targetMs &&
           existingTitle == title &&
           existingBody == resolvedBody &&
+          existingRepeat == repeat &&
           listEquals(_alarmDays(prefs, alarmId), habitDays)) {
         return;
       }
@@ -673,6 +731,11 @@ class AlarmService {
       await prefs.setString('alarm_title_$alarmId', title);
       await prefs.setString('alarm_body_$alarmId', resolvedBody);
       await prefs.setBool('alarm_is_habit_$alarmId', isHabit);
+      if (repeat != null && repeat.isNotEmpty) {
+        await prefs.setString('alarm_repeat_$alarmId', repeat);
+      } else {
+        await prefs.remove('alarm_repeat_$alarmId');
+      }
       await prefs.setInt('alarm_at_$alarmId', targetMs);
       await prefs.setString(alarmWallKey(alarmId), _wall(scheduledTime));
       if (isHabit) {
@@ -746,6 +809,18 @@ class AlarmService {
             clockMinutes: clockMinutes,
             habitDays: habitDays,
           );
+        } else if (_isGoalRepeat(repeat)) {
+          final times = goalReminderTimes(
+              DateTime.now().add(const Duration(minutes: 2)));
+          await scheduleAlarm(
+            alarmId: alarmId,
+            title: title,
+            body: body,
+            scheduledTime:
+                repeat == 'weekly_goal' ? times.week : times.month,
+            repeat: repeat,
+            kind: kind,
+          );
         }
       });
     }
@@ -799,8 +874,10 @@ class AlarmService {
   static DateTime deadlineReminderTime(DateTime due) =>
       DateTime(due.year, due.month, due.day - 1, 10);
 
-  static bool deadlineIsNear(DateTime due, DateTime now) =>
-      due.isAfter(now) && LogicalDateHelper.daysBetween(now, due) <= 1;
+  static bool deadlineIsNear(DateTime due, DateTime now) {
+    final today = LogicalDateHelper.getLogicalDate(now);
+    return due.isAfter(now) && LogicalDateHelper.daysBetween(today, due) <= 1;
+  }
 
   Future<void> scheduleKpiDeadlineReminder({
     required int taskId,
@@ -975,6 +1052,7 @@ class AlarmService {
               title: en ? 'New week' : 'Новий тиждень',
               body: en ? 'Set your goal for this week' : 'Онови ціль на тиждень',
               scheduledTime: week,
+              repeat: 'weekly_goal',
               kind: NotifyKind.weeklyGoal,
             )
           : cancelAlarm(_weeklyGoalAlarmId),
@@ -984,6 +1062,7 @@ class AlarmService {
               title: en ? 'New month' : 'Новий місяць',
               body: en ? 'Set your goal for this month' : 'Онови ціль на місяць',
               scheduledTime: first,
+              repeat: 'monthly_goal',
               kind: NotifyKind.monthlyGoal,
             )
           : cancelAlarm(_monthlyGoalAlarmId),

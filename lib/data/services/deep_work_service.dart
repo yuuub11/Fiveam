@@ -110,7 +110,13 @@ class DeepWorkService {
   }
   static const String _activeEndEpochKey = 'deep_work_active_end_epoch_ms';
   static const String _activeDurationMinsKey = 'deep_work_active_duration_mins';
+  static const String _activeAnchorWallKey = 'deep_work_active_anchor_wall_ms';
+  static const String _activeAnchorSteadyKey =
+      'deep_work_active_anchor_steady_ms';
+  static const String _activeAnchorRunKey = 'deep_work_active_anchor_run_id';
   static const String _allowedAppsKey = 'deep_work_allowed_apps_v1';
+  static final String _processRunId =
+      'r${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
 
   Future<List<String>> getAllowedApps() async {
     final p = await SharedPreferences.getInstance();
@@ -262,12 +268,12 @@ class DeepWorkService {
   static final Stopwatch _steady = Stopwatch()..start();
 
   Future<int?> steadyMs() async {
-    if (kIsWeb) return null;
-    if (!Platform.isAndroid) return _steady.elapsedMilliseconds;
+    if (kIsWeb || !Platform.isAndroid) return _steady.elapsedMilliseconds;
     try {
-      return await _channel.invokeMethod<int>('elapsedRealtime');
+      return await _channel.invokeMethod<int>('elapsedRealtime') ??
+          _steady.elapsedMilliseconds;
     } catch (_) {
-      return null;
+      return _steady.elapsedMilliseconds;
     }
   }
 
@@ -280,10 +286,23 @@ class DeepWorkService {
     return step.abs() < const Duration(seconds: 5) ? end : end.add(step);
   }
 
+  Future<void> _saveAnchor(SharedPreferences prefs, int nowMs) async {
+    final steady = await steadyMs();
+    if (steady == null) return;
+    await prefs.setInt(_activeAnchorWallKey, nowMs);
+    await prefs.setInt(_activeAnchorSteadyKey, steady);
+    if (kIsWeb || !Platform.isAndroid) {
+      await prefs.setString(_activeAnchorRunKey, _processRunId);
+    } else {
+      await prefs.remove(_activeAnchorRunKey);
+    }
+  }
+
   Future<void> moveActiveEnd(DateTime end) async {
     final prefs = await SharedPreferences.getInstance();
     if (!prefs.containsKey(_activeEndEpochKey)) return;
     await prefs.setInt(_activeEndEpochKey, end.millisecondsSinceEpoch);
+    await _saveAnchor(prefs, DateTime.now().millisecondsSinceEpoch);
   }
 
   Future<bool> startLockOverlay(
@@ -291,12 +310,14 @@ class DeepWorkService {
       required int durationMinutes,
       int? endEpochMs}) async {
     final prefs = await SharedPreferences.getInstance();
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
     final endEpoch = endEpochMs ??
         DateTime.now()
             .add(Duration(minutes: durationMinutes))
             .millisecondsSinceEpoch;
     await prefs.setInt(_activeEndEpochKey, endEpoch);
     await prefs.setInt(_activeDurationMinsKey, durationMinutes);
+    await _saveAnchor(prefs, nowMs);
 
     if (kIsWeb) return true;
     if (Platform.isAndroid) {
@@ -366,6 +387,9 @@ class DeepWorkService {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_activeEndEpochKey);
       await prefs.remove(_activeDurationMinsKey);
+      await prefs.remove(_activeAnchorWallKey);
+      await prefs.remove(_activeAnchorSteadyKey);
+      await prefs.remove(_activeAnchorRunKey);
     }
 
     if (kIsWeb) return;
@@ -384,11 +408,46 @@ class DeepWorkService {
     }
   }
 
-  Future<({int? endEpochMs, int? durationMinutes})>
-      getActiveSessionState() async {
+  Future<({int? endEpochMs, int? durationMinutes})> getActiveSessionState({
+    DateTime? now,
+    int? steadyNowMs,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
-    final endEpoch = prefs.getInt(_activeEndEpochKey);
+    var endEpoch = prefs.getInt(_activeEndEpochKey);
     final durationMins = prefs.getInt(_activeDurationMinsKey);
+    if (endEpoch == null || durationMins == null) {
+      return (endEpochMs: endEpoch, durationMinutes: durationMins);
+    }
+    final anchorWall = prefs.getInt(_activeAnchorWallKey);
+    final anchorSteady = prefs.getInt(_activeAnchorSteadyKey);
+    final anchorRun = prefs.getString(_activeAnchorRunKey);
+    final sameSteadyDomain = (!kIsWeb && Platform.isAndroid) ||
+        (anchorRun != null && anchorRun == _processRunId);
+    final steady = steadyNowMs ?? await steadyMs();
+    final currentWallMs = (now ?? DateTime.now()).millisecondsSinceEpoch;
+    if (sameSteadyDomain &&
+        anchorWall != null &&
+        anchorSteady != null &&
+        steady != null &&
+        steady >= anchorSteady) {
+      final fixed = endAfterClockChange(
+        end: DateTime.fromMillisecondsSinceEpoch(endEpoch),
+        passedByClock: Duration(milliseconds: currentWallMs - anchorWall),
+        passed: Duration(milliseconds: steady - anchorSteady),
+      );
+      if (fixed.millisecondsSinceEpoch != endEpoch) {
+        endEpoch = fixed.millisecondsSinceEpoch;
+        await prefs.setInt(_activeEndEpochKey, endEpoch);
+        await prefs.setInt(_activeAnchorWallKey, currentWallMs);
+        await prefs.setInt(_activeAnchorSteadyKey, steady);
+      }
+    }
+    final maxEndMs =
+        currentWallMs + Duration(minutes: durationMins).inMilliseconds;
+    if (endEpoch > maxEndMs) {
+      endEpoch = maxEndMs;
+      await prefs.setInt(_activeEndEpochKey, endEpoch);
+    }
     return (endEpochMs: endEpoch, durationMinutes: durationMins);
   }
 
