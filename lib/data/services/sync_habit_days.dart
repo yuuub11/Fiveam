@@ -25,11 +25,20 @@ extension SyncHabitDays on SyncService {
   @visibleForTesting
   Map<String, bool> get dayOpsForTest => _dayOps;
 
-  Future<void> _queueDay(String habitId, String day, bool done) async {
-    await _loadDayOps();
-    _dayOps['$habitId|$day'] = done;
-    await _saveDayOps();
-    if (isConfigured) await _flushDayOps();
+  Future<void> _queueDay(String habitId, String day, bool done) {
+    final prev = _dayOpsPending;
+    Future<void> run() async {
+      if (prev != null) await prev;
+      await _loadDayOps();
+      _dayOps['$habitId|$day'] = done;
+      await _saveDayOps();
+      if (isConfigured) await _flushDayOps();
+    }
+    late final Future<void> f;
+    f = run().whenComplete(() {
+      if (identical(_dayOpsPending, f)) _dayOpsPending = null;
+    });
+    return _dayOpsPending = f;
   }
 
   Future<void> _flushDayOps() {

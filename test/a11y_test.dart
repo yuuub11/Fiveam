@@ -83,6 +83,15 @@ void main() {
         createdAt: DateTime(2026, 11, 1),
         updatedAt: now,
       ),
+      StoredHabit(
+        id: 'a11y_h2',
+        title: 'Читання книги',
+        category: 'Study',
+        colorHex: '#22C55E',
+        iconCodePoint: 0xe58b,
+        createdAt: DateTime(2026, 11, 2),
+        updatedAt: now,
+      ),
     ]);
     await habits.saveAllLogs([
       for (final day in [

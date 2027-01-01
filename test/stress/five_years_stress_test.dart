@@ -32,7 +32,8 @@ void main() {
     await FiveYears.seed();
     SyncService().resetTombstonesForTest();
   });
-  tearDown(() {
+  tearDown(() async {
+    await SyncService().drainPendingWritesForTest();
     RecordStore.useInMemorySqliteForTest(false);
     LogicalDateHelper.clock = DateTime.now;
   });

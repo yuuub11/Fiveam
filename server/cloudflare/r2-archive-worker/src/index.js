@@ -130,7 +130,8 @@ async function verifyJwtLocally(token, supabaseUrl) {
     sig,
     data,
   );
-  return ok ? { uid: payload.sub, expMs: payload.exp * 1000 } : null;
+  const iatMs = typeof payload?.iat === 'number' ? payload.iat * 1000 : null;
+  return ok ? { uid: payload.sub, expMs: payload.exp * 1000, iatMs } : null;
 }
 
 async function authenticate(request, env) {
@@ -142,13 +143,16 @@ async function authenticate(request, env) {
   const key = await sha256Hex(token);
   const now = Date.now();
   const cached = tokenCache.get(key);
-  if (cached && cached.expiresAt > now) return cached.uid;
+  if (cached && cached.expiresAt > now) {
+    return { uid: cached.uid, iatMs: cached.iatMs };
+  }
 
   const supabaseUrl = (env.SUPABASE_URL || '').replace(/\/+$/, '');
   if (!supabaseUrl) return null;
 
   const local = await verifyJwtLocally(token, supabaseUrl).catch(() => null);
   let uid = local?.uid ?? null;
+  let iatMs = local?.iatMs ?? null;
   let expiresAt = local ? Math.min(now + TOKEN_CACHE_TTL_MS, local.expMs) : now + TOKEN_CACHE_TTL_MS;
 
   if (!uid) {
@@ -159,6 +163,7 @@ async function authenticate(request, env) {
         const nowSec = Math.floor(Date.now() / 1000);
         if (typeof p?.exp === 'number' && p.exp <= nowSec) return null;
         if (typeof p?.exp === 'number') expiresAt = Math.min(expiresAt, p.exp * 1000);
+        if (typeof p?.iat === 'number') iatMs = p.iat * 1000;
       } catch {
         return null;
       }
@@ -178,8 +183,20 @@ async function authenticate(request, env) {
   }
 
   if (tokenCache.size > 500) tokenCache.clear();
-  tokenCache.set(key, { uid, expiresAt });
-  return uid;
+  tokenCache.set(key, { uid, iatMs, expiresAt });
+  return { uid, iatMs };
+}
+
+async function isSessionInvalidated(bucket, prefix, iatMs) {
+  if (iatMs == null) return false;
+  const marker = await bucket.get(`${prefix}_wiped.json`);
+  if (!marker) return false;
+  try {
+    const data = JSON.parse(await new Response(marker.body).text());
+    return typeof data?.wipedAtMs === 'number' && iatMs < data.wipedAtMs;
+  } catch {
+    return false;
+  }
 }
 
 async function gzipBytes(str) {
@@ -308,10 +325,11 @@ export default {
       return new Response(null, { status: 204, headers: cors });
     }
 
-    const uid = await authenticate(request, env);
-    if (!uid) {
+    const auth = await authenticate(request, env);
+    if (!auth) {
       return jsonResponse({ error: 'unauthorized' }, 401, cors);
     }
+    const { uid, iatMs } = auth;
 
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '');
@@ -348,10 +366,18 @@ export default {
       for (let i = 0; i < keys.length; i += 1000) {
         await env.ARCHIVE_BUCKET.delete(keys.slice(i, i + 1000));
       }
+      await env.ARCHIVE_BUCKET.put(
+        `${prefix}_wiped.json`,
+        JSON.stringify({ wipedAtMs: Date.now() }),
+        { httpMetadata: { contentType: 'application/json; charset=utf-8' } },
+      );
       return jsonResponse({ deleted: keys.length }, 200, cors);
     }
 
     if (request.method === 'DELETE' && path === '/items') {
+      if (await isSessionInvalidated(env.ARCHIVE_BUCKET, prefix, iatMs)) {
+        return jsonResponse({ error: 'session_invalidated' }, 401, cors);
+      }
       const raw = await readStreamWithLimit(request.body, MAX_UPLOAD_BYTES, false);
       let body = null;
       try {
@@ -419,6 +445,9 @@ export default {
       }
 
       if (request.method === 'PUT') {
+        if (await isSessionInvalidated(env.ARCHIVE_BUCKET, prefix, iatMs)) {
+          return jsonResponse({ error: 'session_invalidated' }, 401, cors);
+        }
         const isGzip = request.headers.get('Content-Encoding') === 'gzip';
         let rawText;
         try {

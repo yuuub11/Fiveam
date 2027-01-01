@@ -166,6 +166,7 @@ class SyncService implements SyncPort {
     }
   }
   Future<void>? _tombLoad;
+  Future<void>? _tombSavePending;
 
   Future<void> _loadTombstones() => _tombLoad ??= () async {
     try {
@@ -979,21 +980,40 @@ class SyncService implements SyncPort {
     );
   }
 
-  Future<void> _delete(String kind, String id) async {
-    final key = '$kind:$id';
-    _keyMutations[key] = (_keyMutations[key] ?? 0) + 1;
-    await _loadTombstones();
-    _echo.rememberDelete(key);
-    _noteSize(key, fits: true);
-    _tombstones[key] = ServerClock.now().millisecondsSinceEpoch;
-    _pendingUndeletes.remove(key);
-    _pendingDeletes.add(key);
-    _incoming[kind]?.remove(id);
-    _queueR2Delete(kind, id);
-    await _saveTombstones();
-    if (!isConfigured) return;
-    final owner = _activePairKey;
-    return _serial(key, () => _uploadDelete(kind, id, owner));
+  @visibleForTesting
+  Future<void> drainPendingWritesForTest() async {
+    while (_dayOpsPending != null || _tombSavePending != null) {
+      await _dayOpsPending;
+      await _tombSavePending;
+    }
+  }
+
+  Future<void> _delete(String kind, String id) {
+    final prev = _tombSavePending;
+    Future<void> run() async {
+      if (prev != null) await prev;
+      final key = '$kind:$id';
+      _keyMutations[key] = (_keyMutations[key] ?? 0) + 1;
+      await _loadTombstones();
+      _echo.rememberDelete(key);
+      _noteSize(key, fits: true);
+      _tombstones[key] = ServerClock.now().millisecondsSinceEpoch;
+      _pendingUndeletes.remove(key);
+      _pendingDeletes.add(key);
+      _incoming[kind]?.remove(id);
+      _queueR2Delete(kind, id);
+      await _saveTombstones();
+    }
+    late final Future<void> f;
+    f = run().whenComplete(() {
+      if (identical(_tombSavePending, f)) _tombSavePending = null;
+    });
+    _tombSavePending = f;
+    return f.then((_) async {
+      if (!isConfigured) return;
+      final owner = _activePairKey;
+      await _serial('$kind:$id', () => _uploadDelete(kind, id, owner));
+    });
   }
 
   Future<void> _deleteMany(String kind, Iterable<String> ids) async {
@@ -1240,6 +1260,7 @@ class SyncService implements SyncPort {
 
   final Map<String, bool> _dayOps = {};
   Future<void>? _dayOpsLoad;
+  Future<void>? _dayOpsPending;
 
   Future<void>? _dayFlush;
 
