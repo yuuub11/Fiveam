@@ -198,8 +198,22 @@ extension SyncHabitDays on SyncService {
       if (!_needsPush(key, data)) continue;
       dirty.add((habitId, year, bits, key));
     }
-    if (dirty.isEmpty) return 0;
+    var n = 0;
+    for (var i = 0; i < dirty.length; i += SyncService.yearsChunk) {
+      final part = dirty.sublist(
+          i, math.min(i + SyncService.yearsChunk, dirty.length));
+      final merged = await _mergeYears(part, owner);
+      n += merged;
+      if (merged < part.length || owner != _activePairKey) break;
+    }
+    return n;
+  }
 
+  Future<int> _mergeYears(
+    List<(String, int, String, String)> dirty,
+    String owner,
+  ) async {
+    final habits = HabitsStorageService();
     if (!_mergeYearsBatchUnavailable && dirty.length > 1) {
       try {
         final res = await _supabase!
