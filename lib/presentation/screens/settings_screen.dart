@@ -79,10 +79,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final TextEditingController _vaultController = TextEditingController();
   bool _subjectsOpen = false;
 
+  static String? _sanitizeWindow(String? window) {
+    if (window == 'barriers' && (kIsWeb || !Platform.isAndroid)) return null;
+    if (window == 'alarms' && kIsWeb) return null;
+    return window;
+  }
+
   @override
   void initState() {
     super.initState();
-    _activeWindow = widget.initialWindow;
+    _activeWindow = _sanitizeWindow(widget.initialWindow);
     SettingsScreen.backHandler = _systemBack;
     PendingSaves.add(_flushFieldJob);
     if (widget.autoOpenGoogleDialog) {
@@ -108,8 +114,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _scheduleFieldSave() {
     _fieldSaveTimer?.cancel();
-    _fieldSaveTimer =
-        Timer(const Duration(milliseconds: 500), _flushFieldSave);
+    _fieldSaveTimer = Timer(
+      const Duration(milliseconds: 500),
+      () => unawaited(_flushFieldSave()),
+    );
   }
 
   void _cancelFieldSave() {
@@ -117,7 +125,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _fieldSaveTimer = null;
   }
 
-  Future<void> _flushFieldJob() async => _flushFieldSave();
+  Future<void> _flushFieldJob() => _flushFieldSave();
 
   Future<void> _afterDataReplaced() async {
     final s = await _settingsService.getSettings();
@@ -131,26 +139,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
     unawaited(_loadSettings());
   }
 
-  void _flushFieldSave() {
+  Future<void> _flushFieldSave() async {
     final pending = _fieldSaveTimer;
     if (pending == null) return;
     pending.cancel();
     _fieldSaveTimer = null;
     final aiKey = _aiKeyController.text.trim();
     final aiKeyOk = AiConsent.isKnownKey(aiKey);
-    final latest = _settingsService.cachedSettings;
-    final nextKey = aiKeyOk ? aiKey : latest.geminiApiKey;
-    final keptModel = nextKey != null &&
-            latest.customAiModel != null &&
-            GeminiVoiceService.modelsFor(nextKey).contains(latest.customAiModel)
-        ? latest.customAiModel
-        : null;
-    _settings = latest.copyWith(
-      obsidianVaultPath: _vaultController.text.trim(),
-      geminiApiKey: nextKey,
-      customAiModel: keptModel,
-    );
-    unawaited(_settingsService.saveSettings(_settings));
+    final vaultPath = _vaultController.text.trim();
+    await _settingsService.updateSettings((latest) {
+      final nextKey = aiKeyOk ? aiKey : latest.geminiApiKey;
+      final keptModel = nextKey != null &&
+              latest.customAiModel != null &&
+              GeminiVoiceService.modelsFor(nextKey)
+                  .contains(latest.customAiModel)
+          ? latest.customAiModel
+          : null;
+      final next = latest.copyWith(
+        obsidianVaultPath: vaultPath,
+        geminiApiKey: nextKey,
+        customAiModel: keptModel,
+      );
+      _settings = next;
+      return next;
+    });
   }
 
   void _openWindow(String? windowKey) {
@@ -162,10 +174,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       openLatestRelease();
       return;
     }
-    if (_activeWindow == windowKey) return;
+    final target = _sanitizeWindow(windowKey);
+    if (_activeWindow == target) return;
     setState(() {
-      _navBack = windowKey == null;
-      _activeWindow = windowKey;
+      _navBack = target == null;
+      _activeWindow = target;
     });
   }
 
@@ -176,7 +189,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     _settingsService.removeListener(_onSettingsChanged);
     PendingSaves.remove(_flushFieldJob);
-    _flushFieldSave();
+    unawaited(_flushFieldSave());
     _groupInputController.dispose();
     _aiKeyController.dispose();
     _vaultController.dispose();
@@ -467,7 +480,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         low.contains('calendar api') ||
         low.contains('calendar-json') ||
         low.contains('calendar.googleapis')) {
-      ErrorLog.note('GOOGLE ACCESS DENIED', raw);
+      ErrorLog.note(
+        'GOOGLE ACCESS DENIED',
+        StateError(raw.isEmpty ? 'access_denied' : raw),
+      );
       title = tr('Google не дав доступ', 'Google did not give access');
       text = tr(
           'Спробуйте ще раз і підтвердьте доступ до календаря. Якщо не допоможе, напишіть нам: Налаштування → Звʼязок.',

@@ -492,11 +492,16 @@ class _SqliteBackend extends _RowBackend {
   native.AppStatement? _deleteStmt;
   final Set<String> _cleanedTextPrefs = {};
   final Map<String, ({int min, int max})> _posBounds = {};
-  Future<void> _queue = Future<void>.value();
+  Future<void>? _queue;
 
   Future<T> _serial<T>(Future<T> Function() op) {
-    final run = _queue.then((_) => op());
-    _queue = run.then((_) {}, onError: (_) {});
+    final prev = _queue;
+    final run = prev == null ? op() : prev.then((_) => op());
+    late final Future<void> tail;
+    tail = run.then((_) {}, onError: (_) {}).whenComplete(() {
+      if (identical(_queue, tail)) _queue = null;
+    });
+    _queue = tail;
     return run;
   }
 

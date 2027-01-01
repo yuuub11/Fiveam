@@ -156,10 +156,14 @@ void _startBackground() {
 @pragma('vm:entry-point')
 Future<void> timeZoneCallback() async {
   _startBackground();
-  final p = await SharedPreferences.getInstance();
-  await p.reload();
-  await moveAlarmsToZone(p,
-      now: DateTime.now(), plan: planAndroidAlarm, cancel: _dropAlarm);
+  try {
+    final p = await SharedPreferences.getInstance();
+    await p.reload();
+    await moveAlarmsToZone(p,
+        now: DateTime.now(), plan: planAndroidAlarm, cancel: _dropAlarm);
+  } finally {
+    await ErrorLog.flush();
+  }
 }
 
 Future<void> _dropAlarm(int id) async {
@@ -343,6 +347,7 @@ Future<void> alarmCallback(int id) async {
         }
       }
     }
+    await ErrorLog.flush();
   }
 }
 

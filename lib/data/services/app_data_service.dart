@@ -19,6 +19,7 @@ import 'cloud_auth_service.dart';
 import 'cloud_kv_service.dart';
 import 'deep_work_service.dart';
 import 'external_calendar_service.dart';
+import 'gemini_voice_service.dart';
 import 'google_mobile_sign_in.dart';
 import 'google_token_manager.dart';
 import 'habits_storage_service.dart';
@@ -59,11 +60,15 @@ class AppDataService {
     bool restampAndPush = true,
     bool stripCalendarEventIds = false,
   }) async {
-    final status = await _restore(
-      raw,
-      rollback: true,
-      restampAndPush: restampAndPush,
-      stripCalendarEventIds: stripCalendarEventIds,
+    final status = await SyncService().runPausedForRestore(
+      () => CloudKvService().runSuppressed(
+        () => _restore(
+          raw,
+          rollback: true,
+          restampAndPush: restampAndPush,
+          stripCalendarEventIds: stripCalendarEventIds,
+        ),
+      ),
     );
     if (status == BackupRestoreStatus.ok) {
       unawaited(SyncPort.instance
@@ -549,6 +554,7 @@ class AppDataService {
       ItemCategories.icons.clear();
       ItemCategories.changed.value++;
       await DeepWorkService().abortActiveSession();
+      GeminiVoiceService.clearLimits();
       CloudKvService.deepWorkChanged.value++;
 
       AppTheme.applySettings(

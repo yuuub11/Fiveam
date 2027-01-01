@@ -122,18 +122,24 @@ class SettingsService extends ChangeNotifier {
     return v is num ? v : null;
   }
 
-  Future<void> _queue = Future<void>.value();
+  Future<void>? _queue;
 
   Future<T> _serial<T>(Future<T> Function() op) {
     final prev = _queue;
     final completer = Completer<T>();
-    _queue = prev.whenComplete(() async {
+    Future<void> run() async {
       try {
         completer.complete(await op());
       } catch (e, st) {
         completer.completeError(e, st);
       }
+    }
+    late final Future<void> tail;
+    final next = prev == null ? run() : prev.whenComplete(run);
+    tail = next.whenComplete(() {
+      if (identical(_queue, tail)) _queue = null;
     });
+    _queue = tail;
     return completer.future;
   }
 

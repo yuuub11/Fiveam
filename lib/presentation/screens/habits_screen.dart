@@ -197,7 +197,22 @@ class _HabitsScreenState extends State<HabitsScreen>
   }
 
   Future<void> _toggleHabitById(String id) async {
-    await HabitsStorageService().toggleHabitCompletion(id);
+    try {
+      await HabitsStorageService().toggleHabitCompletion(id);
+    } catch (e) {
+      ErrorLog.note('HABITS: toggle not saved', e);
+      if (mounted) {
+        setState(() {
+          _habitsData = _deduplicateDisplayHabits(
+            List.of(HabitsStorageService().startedHabits),
+          );
+        });
+        AppToast.showError(
+          context,
+          tr('Не вдалося зберегти зміну', 'Could not save the change'),
+        );
+      }
+    }
   }
 
   Future<void> _toggleHabitWithAnimation(String id) async {
@@ -229,15 +244,26 @@ class _HabitsScreenState extends State<HabitsScreen>
   Future<void> _toggleWeekDay(int habitIndex, DateTime day) async {
     if (habitIndex < 0 || habitIndex >= _habitsData.length) return;
     final h = _habitsData[habitIndex];
-    await HabitsStorageService().toggleHabitCompletion(h.id,
-        timestamp: LogicalDateHelper.getDayStartTime(day));
-    final active = HabitsStorageService().startedHabits;
-    if (mounted) {
-      setState(() {
-        _habitsData = _deduplicateDisplayHabits(
-          List.of(active),
+    try {
+      await HabitsStorageService().toggleHabitCompletion(h.id,
+          timestamp: LogicalDateHelper.getDayStartTime(day));
+    } catch (e) {
+      ErrorLog.note('HABITS: week day toggle not saved', e);
+      if (mounted) {
+        AppToast.showError(
+          context,
+          tr('Не вдалося зберегти зміну', 'Could not save the change'),
         );
-      });
+      }
+    } finally {
+      final active = HabitsStorageService().startedHabits;
+      if (mounted) {
+        setState(() {
+          _habitsData = _deduplicateDisplayHabits(
+            List.of(active),
+          );
+        });
+      }
     }
   }
 
@@ -585,12 +611,18 @@ class _HabitsScreenState extends State<HabitsScreen>
               },
             )
           : canReorder
-              ? DfLink(
-                  tr('Порядок', 'Reorder'),
-                  onTap: () {
-                    setState(() => _isReorderMode = true);
-                    _triggerSwitchAnimation();
-                  },
+              ? ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: 44,
+                    minWidth: 44,
+                  ),
+                  child: DfLink(
+                    tr('Порядок', 'Reorder'),
+                    onTap: () {
+                      setState(() => _isReorderMode = true);
+                      _triggerSwitchAnimation();
+                    },
+                  ),
                 )
               : null,
     );
@@ -1332,11 +1364,13 @@ class _HabitsScreenState extends State<HabitsScreen>
             item(StudyOsSvgIcons.editPencilSvg, tr('Редагувати', 'Edit'),
                 () => _openEditHabit(open.value)),
             line,
-            item(
-                StudyOsSvgIcons.calendarSvg,
-                tr('У Google Календар', 'To Google Calendar'),
-                () => _addHabitToCalendar(open.value)),
-            line,
+            if (SettingsService().cachedSettings.googleCalendarConnected) ...[
+              item(
+                  StudyOsSvgIcons.calendarSvg,
+                  tr('У Google Календар', 'To Google Calendar'),
+                  () => _addHabitToCalendar(open.value)),
+              line,
+            ],
             item(StudyOsSvgIcons.reorderSvg, tr('Змінити порядок', 'Reorder'),
                 () {
               setState(() => _isReorderMode = true);

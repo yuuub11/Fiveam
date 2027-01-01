@@ -32,11 +32,16 @@ class HabitsStorageService extends ChangeNotifier {
 
   static final ValueNotifier<bool> corruptionDetected = ValueNotifier<bool>(false);
 
-  Future<void> _queue = Future<void>.value();
+  Future<void>? _queue;
 
   Future<T> _serial<T>(Future<T> Function() job) {
-    final next = _queue.then((_) => job());
-    _queue = next.then((_) {}, onError: (_) {});
+    final prev = _queue;
+    final next = prev == null ? job() : prev.then((_) => job());
+    late final Future<void> tail;
+    tail = next.then((_) {}, onError: (_) {}).whenComplete(() {
+      if (identical(_queue, tail)) _queue = null;
+    });
+    _queue = tail;
     return next;
   }
 

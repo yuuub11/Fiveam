@@ -15,6 +15,7 @@ import '../../data/services/settings_service.dart';
 import '../widgets/study_os_svg_icons.dart';
 import '../widgets/app_confirm_dialog.dart';
 import '../../core/utils/time_format.dart';
+import '../../core/utils/server_clock.dart';
 import '../../core/utils/error_log.dart';
 import '../../core/utils/text_fold.dart';
 
@@ -111,12 +112,20 @@ class TasksScreenState extends State<TasksScreen>
 
   bool get _swipeKpi => UiPrefsService().swipes(CompleteSection.kpiTasks);
 
+  int _swipeRollbackToken = 0;
+
   Future<void> _kpiSwiped(SubjectTask t) async {
     setState(() => _swipedIds.add(t.id));
+    var ok = false;
     try {
-      await _toggleTaskCompletion(t);
+      ok = await _toggleTaskCompletion(t);
     } finally {
-      if (mounted) setState(() => _swipedIds.remove(t.id));
+      if (mounted) {
+        setState(() {
+          _swipedIds.remove(t.id);
+          if (!ok) _swipeRollbackToken++;
+        });
+      }
     }
   }
 
@@ -191,13 +200,14 @@ class TasksScreenState extends State<TasksScreen>
     }
   }
 
-  Future<void> _toggleTaskCompletion(SubjectTask task) async {
+  Future<bool> _toggleTaskCompletion(SubjectTask task) async {
     final isDone = task.status == SubjectTaskStatus.completed;
     final nextStatus =
         isDone ? SubjectTaskStatus.notStarted : SubjectTaskStatus.completed;
 
     try {
       await _tasksService.updateTaskStatus(task.id, nextStatus);
+      return true;
     } catch (e) {
       ErrorLog.note('SUBJECT TASK TOGGLE', e);
       if (mounted) {
@@ -206,6 +216,7 @@ class TasksScreenState extends State<TasksScreen>
             tr('Не вдалося оновити задачу',
                 'Could not update the task'));
       }
+      return false;
     }
   }
 
@@ -408,7 +419,7 @@ class TasksScreenState extends State<TasksScreen>
                       : null,
                   dueDate: fullDue,
                   status: SubjectTaskStatus.notStarted,
-                  createdAt: DateTime.now(),
+                  createdAt: ServerClock.now(),
                 );
 
                 final nav = Navigator.of(ctx);
@@ -721,6 +732,7 @@ class TasksScreenState extends State<TasksScreen>
               enabled: _swipeKpi &&
                   t.status != SubjectTaskStatus.completed &&
                   !_swipedIds.contains(t.id),
+              resetToken: _swipeRollbackToken,
               onDone: () => _kpiSwiped(t),
               child: DfCard(child: _buildTaskCard(t, now)),
             ),
