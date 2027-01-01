@@ -9,17 +9,28 @@ import 'package:android_alarm_manager_plus/android_alarm_manager_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'settings_service.dart';
 import '../../core/utils/logical_date_helper.dart';
-import '../../core/localization/app_strings.dart';
 import '../../core/utils/error_log.dart';
 
-String fiveamChannelName(bool sound, bool vibrate) => switch ((sound, vibrate)) {
-      (true, true) => tr('Нагадування: звук і вібрація',
-          'Reminders: sound and vibration'),
-      (true, false) => tr('Нагадування: лише звук', 'Reminders: sound only'),
-      (false, true) =>
-        tr('Нагадування: лише вібрація', 'Reminders: vibration only'),
-      (false, false) => tr('Нагадування: беззвучно', 'Reminders: silent'),
-    };
+String fiveamChannelName(bool sound, bool vibrate, String lang) {
+  final en = lang == 'en';
+  return switch ((sound, vibrate)) {
+    (true, true) =>
+      en ? 'Reminders: sound and vibration' : 'Нагадування: звук і вібрація',
+    (true, false) => en ? 'Reminders: sound only' : 'Нагадування: лише звук',
+    (false, true) =>
+      en ? 'Reminders: vibration only' : 'Нагадування: лише вібрація',
+    (false, false) => en ? 'Reminders: silent' : 'Нагадування: беззвучно',
+  };
+}
+
+String fiveamChannelDescription(String lang) =>
+    lang == 'en' ? 'Fiveam reminders' : 'Нагадування Fiveam';
+
+bool reminderIsLate(DateTime at, DateTime now, String? kind) {
+  final tiedToTime =
+      kind == NotifyKind.plan.name || kind == NotifyKind.kpiDeadlines.name;
+  return now.difference(at) > Duration(hours: tiedToTime ? 2 : 12);
+}
 
 Future<NotificationDetails> fiveamNotificationDetails(
   int id, {
@@ -27,8 +38,10 @@ Future<NotificationDetails> fiveamNotificationDetails(
 }) async {
   var sound = true;
   var vibrate = true;
+  var lang = 'uk';
   try {
     final p = prefs ?? await SharedPreferences.getInstance();
+    lang = p.getString('notification_language') ?? lang;
     final kind = p.getString('alarm_kind_$id');
     if (kind != null) {
       sound = p.getBool('${UiPrefsService.soundPrefix}$kind') ?? true;
@@ -42,8 +55,8 @@ Future<NotificationDetails> fiveamNotificationDetails(
   return NotificationDetails(
     android: AndroidNotificationDetails(
       channel,
-      fiveamChannelName(sound, vibrate),
-      channelDescription: tr('Нагадування Fiveam', 'Fiveam reminders'),
+      fiveamChannelName(sound, vibrate, lang),
+      channelDescription: fiveamChannelDescription(lang),
       importance: Importance.high,
       priority: Priority.high,
       category: AndroidNotificationCategory.reminder,
@@ -205,6 +218,7 @@ Future<void> alarmCallback(int id) async {
   String notificationTitle = 'Fiveam';
   String? notificationBody;
   var hasMeta = false;
+  var late = false;
   SharedPreferences? prefs;
 
   try {
@@ -213,7 +227,11 @@ Future<void> alarmCallback(int id) async {
     final customTitle = prefs.getString('alarm_title_$id');
     final customBody = prefs.getString('alarm_body_$id');
     final notifLang = prefs.getString('notification_language') ?? 'uk';
-    hasMeta = (prefs.getInt('alarm_at_$id') != null) ||
+    final plannedAt = prefs.getInt('alarm_at_$id');
+    late = plannedAt != null &&
+        reminderIsLate(DateTime.fromMillisecondsSinceEpoch(plannedAt),
+            DateTime.now(), prefs.getString('alarm_kind_$id'));
+    hasMeta = plannedAt != null ||
         (customTitle != null && customTitle.isNotEmpty);
 
     if (customTitle != null && customTitle.isNotEmpty) {
@@ -256,7 +274,7 @@ Future<void> alarmCallback(int id) async {
   }
 
   try {
-    if (!isHabit && !hasMeta) return;
+    if (late || (!isHabit && !hasMeta)) return;
     if (await fiveamQuietNow(null, prefs)) return;
     try {
       final p = prefs ?? await SharedPreferences.getInstance();
@@ -519,6 +537,7 @@ class AlarmService {
   }
 
   Future<void> _createChannels() async {
+    final lang = SettingsService().cachedSettings.resolvedNotificationLanguage;
     if (!kIsWeb && Platform.isAndroid) {
       final androidPlugin =
           _notificationsPlugin.resolvePlatformSpecificImplementation<
@@ -529,8 +548,8 @@ class AlarmService {
             androidPlugin?.createNotificationChannel(
                   AndroidNotificationChannel(
                     'fiveam_s${sound ? 1 : 0}v${vibrate ? 1 : 0}',
-                    fiveamChannelName(sound, vibrate),
-                    description: tr('Нагадування Fiveam', 'Fiveam reminders'),
+                    fiveamChannelName(sound, vibrate, lang),
+                    description: fiveamChannelDescription(lang),
                     importance: Importance.high,
                     playSound: sound,
                     enableVibration: vibrate,
