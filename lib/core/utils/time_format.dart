@@ -47,7 +47,7 @@ String normalizeHhmm(String? raw, {String empty = '00:00'}) {
     }
     return hhmm(h, m);
   }
-  return trimmed;
+  return empty;
 }
 
 String toRfc3339(DateTime dt) {

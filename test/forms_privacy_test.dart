@@ -10,7 +10,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    SettingsService().forgetCache();
+  });
 
   testWidgets('empty name: shake shows a grey hint, typing hides it', (
     tester,

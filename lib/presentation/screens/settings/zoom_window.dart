@@ -70,21 +70,20 @@ class _ZoomWindowState extends State<ZoomWindow> {
         Future<void> save() async {
         if (saving) return;
         final subj = customSubjectCtrl.text.trim();
-        final link = urlCtrl.text.trim();
-        if (subj.isEmpty || link.isEmpty) return;
-        final uri = Uri.tryParse(link);
-        final scheme = uri?.scheme.toLowerCase() ?? '';
-        if (uri == null ||
-            !const {'http', 'https', 'zoommtg', 'zoomus'}.contains(scheme)) {
+        final rawLink = urlCtrl.text.trim();
+        if (subj.isEmpty || rawLink.isEmpty) return;
+        final uri = parseSafeLessonLink(rawLink);
+        if (uri == null) {
           if (mounted) {
             AppToast.showError(
               context,
-              tr('Некоректне посилання (потрібно https://)',
-                  'Invalid link (use https://)'),
+              tr('Некоректне посилання (потрібно https:// або zoommtg://)',
+                  'Invalid link (use https:// or zoommtg://)'),
             );
           }
           return;
         }
+        final link = uri.toString();
         setSheet(() => saving = true);
         try {
 

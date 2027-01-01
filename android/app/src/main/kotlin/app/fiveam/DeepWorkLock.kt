@@ -37,9 +37,11 @@ import org.json.JSONObject
 object DeepWorkLock {
     private const val TIME = "timeText"
     private const val END = "endElapsedMs"
+    private const val BOOT_COUNT = "bootCount"
     private const val COLORS = "colors"
     private const val TEXTS = "texts"
     private const val APPS = "allowedApps"
+    private const val MAX_ALLOWED_MS = 24L * 60L * 60L * 1000L
 
     private class Away(val apps: Set<String>, val isPhone: Boolean) {
         val sinceMs = SystemClock.elapsedRealtime()
@@ -87,6 +89,7 @@ object DeepWorkLock {
         saved(app).edit()
             .putString(TIME, timeText)
             .putLong(END, endElapsedMs)
+            .putInt(BOOT_COUNT, currentBootCount(app))
             .putString(COLORS, JSONObject(colors).toString())
             .putString(TEXTS, JSONObject(texts).toString())
             .putString(APPS, JSONArray(allowedApps).toString())
@@ -102,7 +105,15 @@ object DeepWorkLock {
         if (active) return false
         val state = saved(context)
         val end = state.getLong(END, 0L)
-        if (end <= SystemClock.elapsedRealtime()) return false
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val savedBoot = state.getInt(BOOT_COUNT, -1)
+        val currentBoot = currentBootCount(context)
+        val bootChanged = savedBoot != -1 && currentBoot != -1 && savedBoot != currentBoot
+        val remaining = end - nowElapsed
+        if (end <= nowElapsed || bootChanged || remaining > MAX_ALLOWED_MS) {
+            state.edit().clear().apply()
+            return false
+        }
         app = context.applicationContext
         endElapsedMs = end
         timeText = state.getString(TIME, null) ?: timeText
@@ -169,6 +180,21 @@ object DeepWorkLock {
 
     private fun saved(context: Context) =
         context.getSharedPreferences("DeepWorkLockPrefs", Context.MODE_PRIVATE)
+
+    private fun currentBootCount(context: Context): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            try {
+                Settings.Global.getInt(
+                    context.contentResolver,
+                    Settings.Global.BOOT_COUNT,
+                    -1,
+                )
+            } catch (_: Exception) {
+                -1
+            }
+        } else {
+            -1
+        }
 
     private fun readMap(json: String?): Map<String, String> = try {
         val values = JSONObject(json ?: "{}")

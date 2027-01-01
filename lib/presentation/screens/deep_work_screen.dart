@@ -23,6 +23,28 @@ import '../widgets/usage_access_dialog.dart';
 import '../../core/utils/error_log.dart';
 import '../../core/utils/text_fold.dart';
 
+@visibleForTesting
+String deepWorkActiveNotice({
+  required bool isWeb,
+  required bool isAndroid,
+  required bool isWindows,
+  required bool hasOverlayPermission,
+}) {
+  if (!isWeb && isAndroid && hasOverlayPermission) {
+    return AppStrings.screenLockedNotice;
+  }
+  if (!isWeb && isWindows) {
+    return tr(
+      'Фокус активний: вікно залишається поверх інших, але його можна згорнути.',
+      'Focus is active: the window stays on top, but you can minimize it.',
+    );
+  }
+  return tr(
+    'Режим фокусу активний: працює лише таймер без блокування інших застосунків.',
+    'Focus mode is active: timer only, without blocking other apps.',
+  );
+}
+
 class DeepWorkScreen extends StatefulWidget {
   final VoidCallback? onOpenSettings;
   final VoidCallback? onOpenVoice;
@@ -99,37 +121,44 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
   }
 
   AppLifecycleListener? _life;
+  bool _confirmingExit = false;
 
   Future<AppExitResponse> _confirmExit() async {
     if (!_isActive || !mounted) return AppExitResponse.exit;
-    await WindowTray.showWindow();
-    if (!mounted) return AppExitResponse.exit;
-    final leave = await showAppDialog<bool>(
-      context: context,
-      builder: (ctx) => DfDialog(
-        title: tr('Закрити під час фокусу?', 'Close during focus?'),
-        actions: [
-          DfButton(
-            label: tr('Залишитися', 'Stay'),
-            kind: DfButtonKind.secondary,
-            onTap: () => Navigator.pop(ctx, false),
-          ),
-          DfButton(
-            label: tr('Закрити', 'Close'),
-            onTap: () => Navigator.pop(ctx, true),
-          ),
-        ],
-        children: [
-          DfText(
-            tr(
-              'Сесія не зупиниться: таймер продовжиться, коли ви знову відкриєте Fiveam.',
-              'The session does not stop: the timer goes on when you open Fiveam again.',
+    if (_confirmingExit) return AppExitResponse.cancel;
+    _confirmingExit = true;
+    try {
+      await WindowTray.showWindow();
+      if (!mounted) return AppExitResponse.exit;
+      final leave = await showAppDialog<bool>(
+        context: context,
+        builder: (ctx) => DfDialog(
+          title: tr('Закрити під час фокусу?', 'Close during focus?'),
+          actions: [
+            DfButton(
+              label: tr('Залишитися', 'Stay'),
+              kind: DfButtonKind.secondary,
+              onTap: () => Navigator.pop(ctx, false),
             ),
-          ),
-        ],
-      ),
-    );
-    return leave == true ? AppExitResponse.exit : AppExitResponse.cancel;
+            DfButton(
+              label: tr('Закрити', 'Close'),
+              onTap: () => Navigator.pop(ctx, true),
+            ),
+          ],
+          children: [
+            DfText(
+              tr(
+                'Сесія не зупиниться: таймер продовжиться, коли ви знову відкриєте Fiveam.',
+                'The session does not stop: the timer goes on when you open Fiveam again.',
+              ),
+            ),
+          ],
+        ),
+      );
+      return leave == true ? AppExitResponse.exit : AppExitResponse.cancel;
+    } finally {
+      _confirmingExit = false;
+    }
   }
 
   @override
@@ -637,6 +666,7 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
 
   BuildContext? _exitDialogCtx;
   Timer? _penaltyTimer;
+  bool _exitDialogOpen = false;
 
   void _closeExitDialog() {
     _penaltyTimer?.cancel();
@@ -647,6 +677,8 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
   }
 
   void _confirmEmergencyExit() {
+    if (_exitDialogOpen) return;
+    _exitDialogOpen = true;
     int penaltySeconds = 15;
     Timer? penaltyTimer;
 
@@ -753,6 +785,7 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
       penaltyTimer?.cancel();
       if (identical(_penaltyTimer, penaltyTimer)) _penaltyTimer = null;
       _exitDialogCtx = null;
+      _exitDialogOpen = false;
     });
   }
 
@@ -783,7 +816,12 @@ class _DeepWorkScreenState extends State<DeepWorkScreen>
             if (_isActive)
               DfBanner(
                 svg: StudyOsSvgIcons.shieldLockSvg,
-                text: AppStrings.screenLockedNotice,
+                text: deepWorkActiveNotice(
+                  isWeb: kIsWeb,
+                  isAndroid: !kIsWeb && Platform.isAndroid,
+                  isWindows: !kIsWeb && Platform.isWindows,
+                  hasOverlayPermission: _hasOverlayPermission,
+                ),
               ),
             _buildLevelLine(),
             Padding(

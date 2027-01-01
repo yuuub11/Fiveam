@@ -23,6 +23,7 @@ import '../../data/services/android_widget_service.dart';
 import '../../core/utils/time_format.dart';
 import '../../core/utils/error_log.dart';
 import '../../core/utils/text_fold.dart';
+import '../../core/utils/zoom_scope_helper.dart';
 
 class ScheduleScreen extends StatefulWidget {
   final void Function([String? window]) onOpenSettings;
@@ -454,11 +455,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
 
   Future<void> _handleZoomClick(KpiLesson lesson) async {
     if (lesson.zoomUrl != null && lesson.zoomUrl!.isNotEmpty) {
-      String raw = lesson.zoomUrl!.trim();
-      if (!raw.startsWith('http://') && !raw.startsWith('https://')) {
-        raw = 'https://$raw';
-      }
-      final uri = Uri.tryParse(raw);
+      final uri = parseSafeLessonLink(lesson.zoomUrl!);
       if (uri != null && await canLaunchUrl(uri)) {
         await launchUrl(uri, mode: LaunchMode.externalApplication);
         return;
@@ -779,11 +776,7 @@ class ScheduleScreenState extends State<ScheduleScreen>
 
   Future<void> _handleExamZoomClick(KpiExam exam) async {
     if (exam.zoomUrl != null && exam.zoomUrl!.isNotEmpty) {
-      String raw = exam.zoomUrl!.trim();
-      if (!raw.startsWith('http://') && !raw.startsWith('https://')) {
-        raw = 'https://$raw';
-      }
-      final uri = Uri.tryParse(raw);
+      final uri = parseSafeLessonLink(exam.zoomUrl!);
       if (uri != null && await canLaunchUrl(uri)) {
         await launchUrl(uri, mode: LaunchMode.externalApplication);
         return;

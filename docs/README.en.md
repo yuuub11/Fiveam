@@ -76,7 +76,7 @@ Habits take one tap. There are streaks, a weekly grid and monthly stats.
 
 When it's finally time to sit down and work, start Deep Work. On Android it also keeps you out of other apps until the session ends.
 
-You can add things with a phrase, by voice or text. "Gym at 3 pm" becomes an event, "2 L of water every day" a habit. This needs your own Groq, Gemini or OpenAI key, and the [help pages](https://github.com/yuuub11/Fiveam/wiki/Home-EN) say how to get one.
+You can add things with a phrase, by text or voice. "Gym at 3 pm" becomes an event, "2 L of water every day" a habit. Text works offline without a key; voice input needs your own Groq, Gemini or OpenAI key, and the [help pages](https://github.com/yuuub11/Fiveam/wiki/Home-EN) say how to get one.
 
 Fiveam also works with Google Calendar, and keeps the same data on your phone and computer if you sign in with Google.
 

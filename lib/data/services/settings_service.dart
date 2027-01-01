@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart';
@@ -8,6 +9,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/error_log.dart';
 import '../db/record_store.dart';
 import 'corrupt_copy.dart';
+import 'gemini_voice_service.dart';
 import 'secret_store.dart';
 
 class SettingsService extends ChangeNotifier {
@@ -120,7 +122,30 @@ class SettingsService extends ChangeNotifier {
     return v is num ? v : null;
   }
 
-  Future<UserSettings> getSettings() async {
+  Future<void>? _queue;
+
+  Future<T> _serial<T>(Future<T> Function() op) {
+    final prev = _queue;
+    final completer = Completer<T>();
+    Future<void> run() async {
+      try {
+        completer.complete(await op());
+      } catch (e, st) {
+        completer.completeError(e, st);
+      }
+    }
+    late final Future<void> tail;
+    final next = prev == null ? run() : prev.whenComplete(run);
+    tail = next.whenComplete(() {
+      if (identical(_queue, tail)) _queue = null;
+    });
+    _queue = tail;
+    return completer.future;
+  }
+
+  Future<UserSettings> getSettings() => _getSettingsUnlocked();
+
+  Future<UserSettings> _getSettingsUnlocked() async {
     final prefs = await SharedPreferences.getInstance();
     final jsonStr = prefs.getString(settingsKey);
     if (jsonStr == null) {
@@ -225,7 +250,7 @@ class SettingsService extends ChangeNotifier {
           (!explicitlySelected && storedCode.isNotEmpty) ||
           (rawApiKey != null && _isOldBuiltIn(rawApiKey.trim()))) {
         try {
-          await saveSettings(settings);
+          await _saveSettingsUnlocked(settings);
         } catch (e, st) {
           ErrorLog.record(e, st);
         }
@@ -313,7 +338,7 @@ class SettingsService extends ChangeNotifier {
     map.addAll(stored);
   }
 
-  Future<void> _storeSecrets(Map<String, dynamic> map) async {
+  Future<bool> _storeSecrets(Map<String, dynamic> map) async {
     final values = <String, String?>{
       for (final f in SecretStore.fields)
         f: (map[f] as String?)?.isEmpty == true ? null : map[f] as String?,
@@ -333,6 +358,7 @@ class SettingsService extends ChangeNotifier {
             for (final e in values.entries)
               if (cache[e.key] != e.value) e.key: e.value,
           };
+    var ok = true;
     if (changed.isNotEmpty && !await SecretStore.write(changed)) {
       _memorySecrets
         ..clear()
@@ -341,6 +367,7 @@ class SettingsService extends ChangeNotifier {
             if (e.value != null) e.key: e.value!,
         });
       secretsNotKept.value = true;
+      ok = false;
     } else {
       _secretCache = values;
       _memorySecrets.clear();
@@ -348,6 +375,7 @@ class SettingsService extends ChangeNotifier {
     for (final f in SecretStore.fields) {
       map.remove(f);
     }
+    return ok;
   }
 
   String? _unreadableNotKept;
@@ -379,8 +407,20 @@ class SettingsService extends ChangeNotifier {
 
   static final ValueNotifier<bool> secretsNotKept = ValueNotifier(false);
 
-  Future<void> saveSettings(UserSettings settings) async {
+  Future<bool> saveSettings(UserSettings settings) =>
+      _serial(() => _saveSettingsUnlocked(settings));
+
+  Future<bool> updateSettings(
+    UserSettings Function(UserSettings current) transform,
+  ) => _serial(() async {
+    final current = _cachedSettings ?? await _getSettingsUnlocked();
+    return _saveSettingsUnlocked(transform(current));
+  });
+
+  Future<bool> _saveSettingsUnlocked(UserSettings settings) async {
     final prefs = await SharedPreferences.getInstance();
+    final prevApiKey =
+        _cachedSettings?.geminiApiKey ?? _secretCache?['gemini_api_key'];
     final hasGroup =
         settings.groupCode.trim().isNotEmpty &&
         settings.groupId.trim().isNotEmpty;
@@ -431,15 +471,21 @@ class SettingsService extends ChangeNotifier {
               ? normalizedSettings.customAiModel!.trim()
               : null,
     };
-    await _storeSecrets(map);
+    final secretsOk = await _storeSecrets(map);
     final keepText = !await _unreadableTextKept(prefs);
-    await Future.wait([
+    final writeResults = await Future.wait([
       if (!keepText) prefs.setString(settingsKey, jsonEncode(map)),
       ..._derivedWrites(prefs, normalizedSettings),
     ]);
+    final prefsOk = !keepText && writeResults.every((ok) => ok);
+    if ((prevApiKey ?? '').trim() !=
+        (normalizedSettings.geminiApiKey ?? '').trim()) {
+      GeminiVoiceService.clearLimits();
+    }
     _applyInMemory(normalizedSettings);
     _cachedSettings = normalizedSettings;
     notifyListeners();
+    return secretsOk && prefsOk;
   }
 
   List<Future<bool>> _derivedWrites(
@@ -460,14 +506,14 @@ class SettingsService extends ChangeNotifier {
     );
   }
 
-  Future<void> reloadFromStorage() async {
+  Future<void> reloadFromStorage() => _serial(() async {
     _cachedSettings = null;
-    final s = await getSettings();
+    final s = await _getSettingsUnlocked();
     final prefs = await SharedPreferences.getInstance();
     await Future.wait(_derivedWrites(prefs, s));
     _applyInMemory(s);
     notifyListeners();
-  }
+  });
 
   void forgetCache() {
     _cachedSettings = null;

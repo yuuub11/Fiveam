@@ -84,8 +84,24 @@ class CloudKvService {
   }
 
   bool _applying = false;
+  int _suppressed = 0;
   bool _listening = false;
   Timer? _debounce;
+
+  Future<T> runSuppressed<T>(Future<T> Function() action) async {
+    _debounce?.cancel();
+    _debounce = null;
+    _localPending = false;
+    _suppressed++;
+    try {
+      return await action();
+    } finally {
+      _debounce?.cancel();
+      _debounce = null;
+      _localPending = false;
+      _suppressed--;
+    }
+  }
 
   SupabaseClient? _testClient;
 
@@ -150,6 +166,7 @@ class CloudKvService {
   static Object? _canon(Object? v) => canonicalJson(v);
 
   void _onLocalSettings() {
+    if (_suppressed > 0) return;
     if (_applying) {
       _changedWhileApplying = true;
       return;
@@ -274,19 +291,84 @@ class CloudKvService {
     try {
       final app = value['app'];
       if (app is Map) {
-        Map<String, dynamic> local = {};
-        try {
-          local =
-              jsonDecode(p.getString(_appSettingsKey) ?? '{}')
-                  as Map<String, dynamic>;
-        } catch (e, st) {
-          ErrorLog.record(e, st);
-        }
-        for (final k in sharedSettingKeys) {
-          if (app.containsKey(k)) local[k] = app[k];
-        }
-        await p.setString(_appSettingsKey, jsonEncode(local));
-        await SettingsService().reloadFromStorage();
+        await SettingsService().updateSettings((cur) {
+          int? asInt(String k) {
+            final v = app[k];
+            return v is num ? v.toInt() : null;
+          }
+
+          String? asStr(String k) {
+            final v = app[k];
+            return v is String ? v : null;
+          }
+
+          bool? asBool(String k) {
+            final v = app[k];
+            return v is bool ? v : null;
+          }
+
+          final paletteId = asStr('color_palette_id') ?? cur.colorPaletteId;
+          final rawHidden = app['hidden_subjects'];
+          final hidden = rawHidden is List
+              ? rawHidden
+                    .map((e) => e.toString().trim())
+                    .where((s) => s.isNotEmpty)
+                    .toList()
+              : cur.hiddenSubjects;
+          final explicit =
+              asBool('group_explicitly_selected') ??
+              cur.groupExplicitlySelected;
+          final rawCode = asStr('group_code')?.trim();
+          final rawId = asStr('group_id')?.trim();
+          final code = explicit ? (rawCode ?? cur.groupCode) : '';
+          final gid = explicit ? (rawId ?? cur.groupId) : '';
+          final voiceLang = switch (asStr('voice_output_language')) {
+            'uk' => 'uk',
+            'en' => 'en',
+            'ui' => 'ui',
+            _ => cur.voiceOutputLanguage,
+          };
+          final notifLang = switch (asStr('notification_language')) {
+            'uk' => 'uk',
+            'en' => 'en',
+            'ui' => 'ui',
+            _ => cur.notificationLanguage,
+          };
+          final next = cur.copyWith(
+            dayStartHour: (asInt('day_start_hour') ?? cur.dayStartHour).clamp(
+              0,
+              23,
+            ),
+            dayStartMinute: (asInt('day_start_minute') ?? cur.dayStartMinute)
+                .clamp(0, 59),
+            groupCode: code,
+            groupId: gid,
+            groupExplicitlySelected: explicit && code.isNotEmpty,
+            alarmLeadMinutes:
+                asInt('alarm_lead_minutes') ?? cur.alarmLeadMinutes,
+            alarmVibration: asBool('alarm_vibration') ?? cur.alarmVibration,
+            colorPaletteId: paletteId,
+            accentColorId: asStr('accent_color_id') ?? cur.accentColorId,
+            themeModeDarkAmoled: paletteId == 'amoled_pitch',
+            dailyGoal: app.containsKey('daily_goal')
+                ? SettingsService.sanitizeDailyGoal(asStr('daily_goal'))
+                : cur.dailyGoal,
+            weeklyGoal: app.containsKey('weekly_goal')
+                ? SettingsService.sanitizeWeeklyGoal(asStr('weekly_goal'))
+                : cur.weeklyGoal,
+            monthlyGoal: app.containsKey('monthly_goal')
+                ? SettingsService.sanitizeMonthlyGoal(asStr('monthly_goal'))
+                : cur.monthlyGoal,
+            hiddenSubjects: hidden,
+            language: asStr('language') ?? cur.language,
+            voiceOutputLanguage: voiceLang,
+            notificationLanguage: notifLang,
+          );
+          if (app.containsKey('custom_ai_model')) {
+            return next.copyWith(customAiModel: asStr('custom_ai_model'));
+          }
+          return next;
+        });
       }
       final ui = value['ui'];
       if (ui is Map) {
@@ -431,37 +513,39 @@ class CloudKvService {
 
   Future<void> _pushSettingsQueue = Future<void>.value();
 
-  Future<void> pushSettings() {
+  Future<bool> pushSettings() {
     final run = _pushSettingsQueue.then((_) => _pushSettings());
     _pushSettingsQueue = run.then((_) {}, onError: (_) {});
     return run;
   }
 
-  Future<void> _pushSettings() async {
-    if (!await enabled) return;
+  Future<bool> _pushSettings() async {
+    if (!await enabled) return true;
     final p = await SharedPreferences.getInstance();
-    if (_client == null || _user.isEmpty) return;
+    if (_client == null || _user.isEmpty) return false;
     await _touch(p, settingsKey);
     final value = _collectSettings(p);
     if (await _upsert(settingsKey, value)) {
       _syncedSettings = _sig(value);
       await p.setString(_baseSettingsKey, jsonEncode(value));
+      return true;
     }
+    return false;
   }
 
   Future<void> _pushDeepWorkQueue = Future<void>.value();
 
-  Future<void> _serializeDeepWork(Future<void> Function() op) {
+  Future<T> _serializeDeepWork<T>(Future<T> Function() op) {
     final run = _pushDeepWorkQueue.then((_) => op());
     _pushDeepWorkQueue = run.then((_) {}, onError: (_) {});
     return run;
   }
 
-  Future<void> pushDeepWork() => _serializeDeepWork(() async {
+  Future<bool> pushDeepWork() => _serializeDeepWork(() async {
     final p = await SharedPreferences.getInstance();
     final ledger = DeepWorkService.readLedger(p);
     await _touch(p, deepWorkKey);
-    await _upsert(deepWorkKey, {
+    return _upsert(deepWorkKey, {
       'sessions': const [],
       'xp': ledger.total,
       'ledger': ledger.toJson(),
@@ -633,10 +717,11 @@ class CloudKvService {
   bool _hasPulledOnce = false;
   String? _lastKvUpdatedAt;
 
-  Future<void> _pullAll() async {
+  Future<bool> _pullAll() async {
     final client = _client;
-    if (client == null || _user.isEmpty) return;
+    if (client == null || _user.isEmpty) return false;
     final epoch = _epoch;
+    var ok = true;
     try {
       final incremental = _hasPulledOnce && _lastKvUpdatedAt != null;
       var query = client.from(_table).select().eq('sync_user_id', _user);
@@ -648,7 +733,7 @@ class CloudKvService {
         query = query.gte('updated_at', overlap ?? _lastKvUpdatedAt!);
       }
       final rows = await query.timeout(const Duration(seconds: 20));
-      if (epoch != _epoch) return;
+      if (epoch != _epoch) return false;
       final keys = <String>{};
       DateTime? maxAt = _lastKvUpdatedAt == null
           ? null
@@ -663,6 +748,7 @@ class CloudKvService {
             maxAt = at;
           }
         } catch (e) {
+          ok = false;
           ErrorLog.note('CLOUD KV: apply', e);
           if (at != null && (failedAt == null || at.isBefore(failedAt))) {
             failedAt = at;
@@ -672,27 +758,31 @@ class CloudKvService {
       if (failedAt != null && (maxAt == null || maxAt.isAfter(failedAt))) {
         maxAt = failedAt;
       }
-      if (epoch != _epoch) return;
+      if (epoch != _epoch) return false;
       if (maxAt != null) {
         _lastKvUpdatedAt = maxAt.toUtc().toIso8601String();
       }
       if (!incremental) {
         _hasPulledOnce = true;
-        await Future.wait([
+        final results = await Future.wait([
           if (!keys.contains(settingsKey)) pushSettings(),
           if (!keys.contains(deepWorkKey)) pushDeepWork(),
         ]);
+        if (results.any((r) => !r)) ok = false;
       } else {
         final p = await SharedPreferences.getInstance();
         bool waits(String key) =>
             !keys.contains(key) && (p.getBool('$_dirtyPrefix$key') ?? false);
-        await Future.wait([
+        final results = await Future.wait([
           if (waits(settingsKey)) pushSettings(),
           if (waits(deepWorkKey)) pushDeepWork(),
         ]);
+        if (results.any((r) => !r)) ok = false;
       }
+      return ok;
     } catch (e) {
       ErrorLog.note('CLOUD KV: pull', e);
+      return false;
     }
   }
 
@@ -745,24 +835,26 @@ class CloudKvService {
     _subscribe();
   }
 
-  Future<void>? _resyncRun;
+  Future<bool>? _resyncRun;
   DateTime? _lastResync;
   bool _skipInitialSubscribeResync = false;
 
-  Future<void> resync({bool force = false}) {
+  Future<bool> resync({bool force = false}) {
     final running = _resyncRun;
     if (running != null) return running;
+    if (_user.isEmpty) return Future<bool>.value(false);
     final last = _lastResync;
-    if (_user.isEmpty ||
-        (!force &&
-            last != null &&
-            !olderThan(last, const Duration(seconds: 20)))) {
-      return Future<void>.value();
+    if (!force &&
+        last != null &&
+        !olderThan(last, const Duration(seconds: 20))) {
+      return Future<bool>.value(true);
     }
     _lastResync = DateTime.now();
     final run = _pullAll();
     _resyncRun = run;
-    return run.whenComplete(() => _resyncRun = null);
+    return run.whenComplete(() {
+      if (identical(_resyncRun, run)) _resyncRun = null;
+    });
   }
 
   Future<void> stop() async {

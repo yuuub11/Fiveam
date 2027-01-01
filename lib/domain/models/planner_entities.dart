@@ -299,18 +299,18 @@ class KpiExam {
     if (parsedDate == null) {
       throw FormatException('KpiExam without a valid date: ${map['date']}');
     }
+    final local = parsedDate.isUtc ? parsedDate.toLocal() : parsedDate;
+    final examDate = parsedDate.isUtc
+        ? DateTime(local.year, local.month, local.day)
+        : parsedDate;
     String? parsedTime = map['time']?.toString();
-    if (parsedTime == null && map['date'] != null) {
-      final dt = DateTime.tryParse(map['date'].toString())?.toLocal();
-      if (dt != null && (dt.hour != 0 || dt.minute != 0)) {
-        parsedTime =
-            hhmm(dt.hour, dt.minute);
-      }
+    if (parsedTime == null && (local.hour != 0 || local.minute != 0)) {
+      parsedTime = hhmm(local.hour, local.minute);
     }
     return KpiExam(
       id: (map['id'] ?? stableIdFor('exam_', map)).toString(),
       subject: (map['subject'] ?? map['name'] ?? map['title'] ?? '').toString(),
-      date: parsedDate,
+      date: examDate,
       time: parsedTime ?? '10:00',
       lecturerName: (map['lecturerName'] ?? map['lecturer'] ?? map['teacher'])
           ?.toString(),

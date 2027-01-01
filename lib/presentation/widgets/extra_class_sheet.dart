@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/localization/date_names.dart';
 import '../../core/utils/error_log.dart';
+import '../../core/utils/zoom_scope_helper.dart';
 import '../../data/services/kpi_schedule_service.dart';
 import '../../domain/models/planner_entities.dart';
 import 'app_toast.dart';
@@ -146,6 +147,22 @@ void showExtraClassSheet(BuildContext context,
                 return;
               }
               if (saving) return;
+              final rawZoom = zoomCtrl.text.trim();
+              String? safeZoom;
+              if (rawZoom.isNotEmpty) {
+                final uri = parseSafeLessonLink(rawZoom);
+                if (uri == null) {
+                  AppToast.showError(
+                    ctx,
+                    tr(
+                      'Некоректне посилання (потрібно https:// або zoommtg://)',
+                      'Invalid link (use https:// or zoommtg://)',
+                    ),
+                  );
+                  return;
+                }
+                safeZoom = uri.toString();
+              }
               saving = true;
               try {
                 final times = lessonTime.split(' - ');
@@ -169,9 +186,7 @@ void showExtraClassSheet(BuildContext context,
                       location: roomCtrl.text.trim().isEmpty
                           ? null
                           : roomCtrl.text.trim(),
-                      zoomUrl: zoomCtrl.text.trim().isEmpty
-                          ? null
-                          : zoomCtrl.text.trim(),
+                      zoomUrl: safeZoom,
                       dates: const [],
                     ),
                   );

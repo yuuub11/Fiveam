@@ -101,8 +101,18 @@ class GeminiParsedItem {
     );
   }
 
-  static String? _str(Object? v, [int max = 200]) =>
-      v is String ? (v.length > max ? v.substring(0, max) : v) : null;
+  static String? _str(Object? v, [int max = 200]) {
+    if (v is! String) return null;
+    if (v.length <= max) return v;
+    var cut = max;
+    if (cut > 0) {
+      final lastUnit = v.codeUnitAt(cut - 1);
+      if (lastUnit >= 0xD800 && lastUnit <= 0xDBFF) {
+        cut--;
+      }
+    }
+    return v.substring(0, cut);
+  }
 
   static const maxItems = 30;
 

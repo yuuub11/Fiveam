@@ -1,7 +1,7 @@
 name: daily_tracker_app
-description: "Cross-platform Habit Tracker, Day Planner & Alarm System with AI voice input (Groq, Gemini, OpenAI) and 05:00 day boundary"
+description: "Cross-platform Habit Tracker, Day Planner & Reminders with AI voice input (Groq, Gemini, OpenAI) and 05:00 day boundary"
 publish_to: 'none'
-version: 1.2.0+4
+version: 1.2.0+6
 
 environment:
   sdk: '>=3.9.0 <4.0.0'

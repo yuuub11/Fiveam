@@ -130,7 +130,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('лис').last);
     await tester.pumpAndSettle();
-    expect(find.text('Old habit'), findsWidgets);
+    expect(find.textContaining('Old habit'), findsWidgets);
     expect(find.text('найдовша 1 дн'), findsOneWidget);
   });
 

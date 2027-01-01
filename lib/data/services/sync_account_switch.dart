@@ -11,6 +11,7 @@ import 'backup_export.dart';
 import 'android_widget_service.dart';
 import 'cloud_kv_service.dart';
 import 'external_calendar_service.dart';
+import 'gemini_voice_service.dart';
 import 'google_calendar_service.dart';
 import 'google_token_manager.dart';
 import 'deep_work_service.dart';
@@ -131,6 +132,7 @@ class AccountSwitch {
     await AlarmService().cancelAllScheduledAlarms();
     final userKvKeys = <Future<bool>>[
       for (final k in DeepWorkService.accountKeys) p.remove(k),
+      p.remove('deep_work_battery_asked_v1'),
       p.remove('goals'),
       p.remove('group_code'),
       p.remove('group_id'),
@@ -155,7 +157,8 @@ class AccountSwitch {
           k.startsWith('form_draft_') ||
           k.startsWith('kpi_deadline_shown_') ||
           k.startsWith(AiConsent.prefix) ||
-          k.startsWith('kpi_custom_exams_v1_')) {
+          k.startsWith('kpi_custom_exams_v1_') ||
+          (k.startsWith('ui_') && k != UiPrefsService.appIconKey)) {
         userKvKeys.add(p.remove(k));
       }
     }
@@ -217,6 +220,7 @@ class AccountSwitch {
     await VoiceRecordings.cleanOld(age: Duration.zero);
     await ErrorLog.clear();
     SettingsService().forgetCache();
+    GeminiVoiceService.clearLimits();
     GoogleTokenManager().forgetGood();
     ExternalCalendarService().reset();
     await CloudKvService.forgetSyncMarks(p);

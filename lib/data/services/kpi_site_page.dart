@@ -24,9 +24,13 @@ class KpiSitePage {
   static String _data(String html) {
     final out = StringBuffer();
     for (final m in _dataChunk.allMatches(html)) {
-      final chunk = jsonDecode(m.group(1)!);
-      if (chunk is List && chunk.length > 1 && chunk[1] is String) {
-        out.write(chunk[1]);
+      try {
+        final chunk = jsonDecode(m.group(1)!);
+        if (chunk is List && chunk.length > 1 && chunk[1] is String) {
+          out.write(chunk[1]);
+        }
+      } catch (_) {
+        continue;
       }
     }
     return out.toString();
@@ -34,28 +38,40 @@ class KpiSitePage {
 
   static Object? _valueOf(String data, String key) {
     final mark = '"$key":';
-    final at = data.indexOf(mark);
-    if (at < 0) return null;
-    final start = at + mark.length;
-    var depth = 0;
-    var inText = false;
-    for (var i = start; i < data.length; i++) {
-      final c = data[i];
-      if (inText) {
-        if (c == r'\') {
-          i++;
+    var searchFrom = 0;
+    while (searchFrom < data.length) {
+      final at = data.indexOf(mark, searchFrom);
+      if (at < 0) return null;
+      final start = at + mark.length;
+      searchFrom = start;
+      if (start >= data.length) return null;
+      final first = data[start];
+      if (first != '{' && first != '[') continue;
+      var depth = 0;
+      var inText = false;
+      for (var i = start; i < data.length; i++) {
+        final c = data[i];
+        if (inText) {
+          if (c == r'\') {
+            i++;
+          } else if (c == '"') {
+            inText = false;
+          }
         } else if (c == '"') {
-          inText = false;
+          inText = true;
+        } else if (c == '{' || c == '[') {
+          depth++;
+        } else if (c == '}' || c == ']') {
+          depth--;
+          if (depth == 0) {
+            try {
+              return jsonDecode(data.substring(start, i + 1));
+            } catch (_) {
+              break;
+            }
+          }
         }
-      } else if (c == '"') {
-        inText = true;
-      } else if (c == '{' || c == '[') {
-        depth++;
-      } else if (c == '}' || c == ']') {
-        depth--;
-        if (depth == 0) return jsonDecode(data.substring(start, i + 1));
       }
-      if (depth == 0 && !inText) return null;
     }
     return null;
   }

@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' show ClientException;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'time_format.dart';
 
@@ -18,6 +21,8 @@ class ErrorLog {
   static List<String> get entries => List.unmodifiable(_entries);
 
   static Future<void>? _loading;
+  static Future<void> _saving = Future<void>.value();
+  static int _gen = 0;
 
   static Future<void> loadInBackground() {
     _key = backgroundKey;
@@ -28,6 +33,40 @@ class ErrorLog {
     if (_loaded) return _loading ?? Future.value();
     _loaded = true;
     return _loading = _read();
+  }
+
+  static Future<void> flush() async {
+    await _loading;
+    await _saving;
+  }
+
+  static Future<void> refreshFromBackground() async {
+    if (_key == backgroundKey) return;
+    await load();
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.reload();
+      final bgRaw = p.getString(backgroundKey);
+      if (bgRaw == null || bgRaw.isEmpty) return;
+      final list = _decodeList(bgRaw);
+      final seen = {for (final e in _entries) _what(e)};
+      var merged = false;
+      for (final e in list.whereType<String>().toList().reversed) {
+        if (seen.add(_what(e))) {
+          _entries.insert(0, e);
+          merged = true;
+        }
+      }
+      if (_entries.length > maxEntries) {
+        _entries.removeRange(maxEntries, _entries.length);
+      }
+      if (merged) {
+        await p.setString(_key, jsonEncode(_entries));
+      }
+      await p.remove(backgroundKey);
+    } catch (e) {
+      _printOnly(e);
+    }
   }
 
   static Future<void> _read() async {
@@ -80,14 +119,24 @@ class ErrorLog {
     record(error, stack, tag: _isNetwork(error) ? 'NETWORK' : tag);
   }
 
-  static bool _isNetwork(Object e) => const {
-        'SocketException',
-        '_ClientSocketException',
-        'ClientException',
-        'TimeoutException',
-        'HandshakeException',
-        'AuthRetryableFetchException',
-      }.contains(e.runtimeType.toString());
+  static bool _isNetwork(Object e) {
+    if (e is SocketException ||
+        e is TimeoutException ||
+        e is HandshakeException ||
+        e is HttpException ||
+        e is ClientException) {
+      return true;
+    }
+    return const {
+      'SocketException',
+      '_ClientSocketException',
+      'ClientException',
+      'TimeoutException',
+      'HandshakeException',
+      'HttpException',
+      'AuthRetryableFetchException',
+    }.contains(e.runtimeType.toString());
+  }
 
   static List<String> forLetter(int n) {
     bool caught(String e) => e.length > 17 && e[17] == '[';
@@ -118,10 +167,16 @@ class ErrorLog {
   }
 
   static void _save() {
-    load()
-        .then((_) => SharedPreferences.getInstance())
-        .then((p) => p.setString(_key, jsonEncode(_entries)))
-        .catchError((Object _) => false);
+    final gen = _gen;
+    _saving = _saving
+        .then((_) => load())
+        .then((_) async {
+          if (gen != _gen) return;
+          final p = await SharedPreferences.getInstance();
+          if (gen != _gen) return;
+          await p.setString(_key, jsonEncode(_entries));
+        })
+        .then((_) {}, onError: (Object _) {});
   }
 
   @visibleForTesting
@@ -168,6 +223,7 @@ class ErrorLog {
   }
 
   static Future<void> clear() async {
+    _gen++;
     await _loading;
     _entries.clear();
     _loaded = true;
@@ -184,9 +240,11 @@ class ErrorLog {
 
   @visibleForTesting
   static void clearForTest() {
+    _gen++;
     _entries.clear();
     _key = storageKey;
     _loaded = false;
     _loading = null;
+    _saving = Future<void>.value();
   }
 }

@@ -30,6 +30,10 @@ void main() {
     RecordStore.useInMemorySqliteForTest(true);
   });
 
+  tearDown(() {
+    RecordStore.useInMemorySqliteForTest(false);
+  });
+
   group('deep work clock', () {
     final end = DateTime(2026, 12, 23, 13);
     DateTime fix(int clockMin, int realMin) =>
