@@ -108,6 +108,32 @@ void main() {
     expect(find.byKey(const ValueKey('hero_2026_11_all')), findsOneWidget);
   });
 
+  testWidgets('an archived habit stays in its past months', (tester) async {
+    LogicalDateHelper.clock = () => DateTime(2026, 11, 10, 12);
+    final store = HabitsStorageService();
+    await store.upsertHabitWithDeduplication(StoredHabit(
+      id: 'old',
+      title: 'Old habit',
+      category: '',
+      colorHex: '#34D399',
+      iconCodePoint: 0,
+      createdAt: DateTime(2026, 11, 2),
+    ));
+    await store.toggleHabitCompletion('old');
+    await store.archiveHabit('old', true);
+    LogicalDateHelper.clock = () => DateTime(2026, 12, 20, 12);
+
+    await tester.pumpWidget(const MaterialApp(home: StatisticsScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('Old habit'), findsNothing);
+    await tester.tap(find.byTooltip('Обрати місяць'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('лис').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Old habit'), findsWidgets);
+    expect(find.text('найдовша 1 дн'), findsOneWidget);
+  });
+
   testWidgets('HabitsScreen renders Today, Week and Overall views cleanly',
       (tester) async {
     final habit = StoredHabit(

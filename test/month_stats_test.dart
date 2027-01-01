@@ -89,7 +89,7 @@ void main() {
     expect(s.dayRate, {1: 1.0, 2: 1.0, 3: 1.0, 4: 0.0, 5: 1.0, 6: 0.0, 7: 0.0, 8: 0.0});
     expect((s.activeDays, s.bestRun), (4, 3));
     expect(s.weekdayDone, [2, 2, 0, 1, 0, 0, 1]);
-    expect(s.weekdayPossible, [2, 2, 1, 1, 1, 1, 2]);
+    expect(s.weekdayPossible, [2, 2, 2, 2, 2, 2, 4]);
     expect((s.planTotal, s.planDone, s.tasksDone), (2, 1, 1));
     expect(s.isEmpty, isFalse);
 
@@ -102,6 +102,26 @@ void main() {
     final one = MonthStats.compute(month, habitId: 'daily', withPlan: false);
     expect((one.habitDone, one.habitPossible, one.planTotal), (4, 9, 0));
     expect(MonthStats.compute(DateTime(2027, 3)).isEmpty, isTrue);
+  });
+
+  test('a weekly habit: free days of a met week are not missed', () async {
+    at(DateTime(2026, 11, 30, 12));
+    await habits.addHabit(habit('w', 'Weekly', 2, made: DateTime(2026, 11, 2, 12)));
+    await mark('w', [2, 4, 9, 11, 16]);
+    for (final id in [null, 'w']) {
+      final s = MonthStats.compute(month, habitId: id, withPlan: false);
+      expect(s.weekdayDone, [3, 0, 2, 0, 0, 0, 0]);
+      expect(s.weekdayPossible, [4, 2, 4, 2, 2, 2, 2]);
+      expect(s.activeDays, 5);
+      expect(s.bestRun, 5);
+    }
+  });
+
+  test('marks with missed weeks between them are not one run', () async {
+    at(DateTime(2026, 11, 30, 12));
+    await habits.addHabit(habit('w', 'Weekly', 3, made: DateTime(2026, 11, 2, 12)));
+    await mark('w', [3, 11, 19]);
+    expect(MonthStats.compute(month, withPlan: false).bestRun, 1);
   });
 
   test('a habit made at 04:59 belongs to the day before', () async {

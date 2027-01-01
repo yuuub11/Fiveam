@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import '../../data/services/ui_prefs_service.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
@@ -396,6 +397,9 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
     for (var i = 1; i < days.length; i++) {
       final gap = plannedBetween(days[i - 1], days[i]);
       if (gap > longest) longest = gap;
+    }
+    if (days.isNotEmpty) {
+      longest = math.max(longest, plannedBetween(days.last, todayDn));
     }
     _longestBreak = longest;
     _sinceLast = days.isEmpty ? null : todayDn - days.last;
