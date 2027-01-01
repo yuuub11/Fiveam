@@ -196,27 +196,43 @@ void main() {
     expect(run('1. оформити ЛР17\n2. здати ЛР18', lang: 'en').map((i) => i.subjectName).toSet(), {'General (KPI)'});
   });
 
-  test('messages in many styles give the right work and dates', () {
-    final cases = jsonDecode(File('test/teacher_phrases.json').readAsStringSync()) as List;
-    final wrong = <String>[];
-    for (final c in cases.cast<Map<String, dynamic>>()) {
-      final at = DateTime.parse(c['at'] as String);
-      final text = c['text'] as String;
-      final left = run(text, at: at).toList();
-      final today = DateTime(at.year, at.month, at.day, 23, 59);
-      for (final want in (c['items'] as List).cast<Map<String, dynamic>>()) {
-        final has = RegExp(want['has'] as String, caseSensitive: false, dotAll: true, multiLine: true);
-        final due = want['due'] == null ? null : DateTime.parse(want['due'] as String);
-        final found = left.indexWhere((i) =>
-            has.hasMatch('${i.title}\n${i.description ?? ''}') &&
-            (i.deadline == due || due == null && i.deadline == today) &&
-            (i.type == 'scheduled_event') == (want['event'] == true));
-        found < 0 ? wrong.add('$text -> no ${want['has']}') : left.removeAt(found);
+  for (final file in ['teacher_phrases', 'teacher_chats', 'teacher_chats_generated']) {
+    test('$file: every message gives the right work and dates', () {
+      final cases = jsonDecode(File('test/$file.json').readAsStringSync()) as List;
+      final cutTitle = RegExp(r'(?:^|\s)(?:по|до|о|об|на|з|у|в|через|і|та)$| ,', unicode: true);
+      final wrong = <String>[];
+      for (final c in cases.cast<Map<String, dynamic>>()) {
+        final at = DateTime.parse(c['at'] as String);
+        final text = c['text'] as String;
+        final left = run(text, at: at).toList();
+        wrong.addAll(left.where((i) => cutTitle.hasMatch(i.title)).map((i) => '$text -> cut title ${i.title}'));
+        final today = DateTime(at.year, at.month, at.day, 23, 59);
+        for (final want in (c['items'] as List).cast<Map<String, dynamic>>()) {
+          final has = RegExp(want['has'] as String, caseSensitive: false, dotAll: true, multiLine: true);
+          final due = want['due'] == null ? null : DateTime.parse(want['due'] as String);
+          final found = left.indexWhere((i) =>
+              has.hasMatch('${i.title}\n${i.description ?? ''}') &&
+              (i.deadline == due || due == null && i.deadline == today) &&
+              (i.type == 'scheduled_event') == (want['event'] == true));
+          found < 0 ? wrong.add('$text -> no ${want['has']}') : left.removeAt(found);
+        }
+        if (left.length > ((c['maybe'] as int?) ?? 0)) {
+          wrong.add('$text -> extra ${left.map((i) => i.title)}');
+        }
       }
-      if (left.length > ((c['maybe'] as int?) ?? 0)) {
-        wrong.add('$text -> extra ${left.map((i) => i.title)}');
-      }
+      expect(wrong, isEmpty);
+    });
+  }
+
+  test('a homework number with parts in brackets is not a date', () {
+    for (final text in ['виконати ДЗ 1.10(1, 2)', '1. Оформити ЛР 4\n2. виконати ДЗ 1.10(1, 2)']) {
+      final item = run(text, at: DateTime(2027, 2, 9, 10)).last;
+      expect((item.title, item.deadline), ('Виконати ДЗ 1.10(1, 2)', DateTime(2027, 2, 9, 23, 59)), reason: text);
     }
-    expect(wrong, isEmpty);
+  });
+
+  test('a day, a date and an hour in one line do not break the title', () {
+    final item = run('Четвер 29.04 о 10:25 тест з теми 7', at: DateTime(2027, 4, 27, 8)).single;
+    expect((item.title, item.scheduledTime), ('Тест з теми 7', DateTime(2027, 4, 29, 10, 25)));
   });
 }

@@ -2292,7 +2292,10 @@ class FastUkrainianVoiceParser {
   }
 
   static String localizeTitleForUi(String title, String targetLang) {
-    final trimmed = title.trim();
+    final trimmed = title
+        .replaceAll(RegExp(r'\s*,(?:\s*,)*'), ',')
+        .replaceFirst(RegExp(r'[,\s]+$'), '')
+        .trim();
     if (trimmed.isEmpty) return trimmed;
     final lang = targetLang.trim().toLowerCase();
     final lower = trimmed.toLowerCase();
