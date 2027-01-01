@@ -446,6 +446,12 @@ begin
   delete from public.study_os_subject_tasks where sync_user_id = uid::text;
   delete from public.study_os_kv            where sync_user_id = uid::text;
   delete from public.study_os_deleted       where sync_user_id = uid::text;
+  insert into public.study_os_usage (sync_user_id, bytes, wiped_at, updated_at)
+  values (uid::text, 0, now(), now())
+  on conflict (sync_user_id) do update
+     set bytes = 0,
+         wiped_at = now(),
+         updated_at = now();
 end $$;
 revoke all on function public.delete_my_cloud_data() from public, anon;
 grant execute on function public.delete_my_cloud_data() to authenticated;
@@ -563,9 +569,11 @@ create table if not exists public.study_os_usage (
   strike_day date,
   strike_at timestamptz,
   blocked boolean not null default false,
+  wiped_at timestamptz,
   updated_at timestamptz not null default now()
 );
 alter table public.study_os_usage add column if not exists strike_at timestamptz;
+alter table public.study_os_usage add column if not exists wiped_at timestamptz;
 alter table public.study_os_usage enable row level security;
 revoke all on public.study_os_usage from anon, authenticated;
 
@@ -1130,6 +1138,7 @@ declare
   mail text;
   r jsonb;
   present boolean := false;
+  jwt_iat double precision;
   lim_account bigint;
   lim_day bigint;
   lim_db_full bigint;
@@ -1175,6 +1184,12 @@ begin
   if me is not null then
     select created_at, email into made, mail from auth.users where id = me;
     if not found then raise exception 'account deleted' using errcode = '42501'; end if;
+    if u.wiped_at is not null then
+      jwt_iat := nullif(auth.jwt()->>'iat', '')::double precision;
+      if jwt_iat is not null and to_timestamp(jwt_iat) < u.wiped_at then
+        raise exception 'session invalidated by data wipe' using errcode = '42501';
+      end if;
+    end if;
   end if;
   if me is not null and delta > 0 then
     select

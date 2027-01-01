@@ -103,7 +103,7 @@ class _BackupWindowState extends State<BackupWindow> {
                 children: [
                   _tile(StudyOsSvgIcons.copySvg, tr('Скопіювати', 'Copy'),
                       tr('Копія в буфер обміну', 'To the clipboard'),
-                      _copyBackup),
+                      () => _once(_copyBackup)),
                   const SizedBox(width: 8),
                   _tile(StudyOsSvgIcons.layersSvg, tr('Шаблони', 'Templates'),
                       tr('Готові набори звичок', 'Ready habit sets'),
@@ -121,7 +121,7 @@ class _BackupWindowState extends State<BackupWindow> {
                       tr('Дані до зміни акаунта',
                           'Data from before the account change'),
                       null,
-                      _restoreAccountCopy,
+                      () => _once(_restoreAccountCopy),
                     ),
                   ],
                 ),
@@ -178,45 +178,53 @@ class _BackupWindowState extends State<BackupWindow> {
   bool _wiping = false;
 
   Future<void> _deleteAccount() async {
-    final sure = await AppConfirmDialog.show(
-      context,
-      title: tr('Видалити акаунт?', 'Delete account?'),
-      message: tr(
-          'Буде видалено акаунт синхронізації та всі ваші дані в хмарі. На цьому пристрої план і звички залишаться, Google Календар лишиться підключеним. Скасувати не можна.',
-          'Your sync account and all your cloud data will be deleted. The plan and habits on this device stay, and Google Calendar stays connected. This cannot be undone.'),
-      confirmLabel: tr('Видалити', 'Delete'),
-    );
-    if (!sure || !mounted) return;
+    if (_wiping) return;
     setState(() => _wiping = true);
-    final error = await CloudAuthService().deleteAccount();
-    if (!mounted) return;
-    setState(() => _wiping = false);
-    error == null
-        ? AppToast.showSuccess(
-            context, tr('Акаунт видалено', 'Account deleted'))
-        : AppToast.showError(context, error);
+    try {
+      final sure = await AppConfirmDialog.show(
+        context,
+        title: tr('Видалити акаунт?', 'Delete account?'),
+        message: tr(
+            'Буде видалено акаунт синхронізації та всі ваші дані в хмарі. На цьому пристрої план і звички залишаться, Google Календар лишиться підключеним. Скасувати не можна.',
+            'Your sync account and all your cloud data will be deleted. The plan and habits on this device stay, and Google Calendar stays connected. This cannot be undone.'),
+        confirmLabel: tr('Видалити', 'Delete'),
+      );
+      if (!sure || !mounted) return;
+      final error = await CloudAuthService().deleteAccount();
+      if (!mounted) return;
+      error == null
+          ? AppToast.showSuccess(
+              context, tr('Акаунт видалено', 'Account deleted'))
+          : AppToast.showError(context, error);
+    } finally {
+      if (mounted) setState(() => _wiping = false);
+    }
   }
 
   Future<void> _deleteCloudData() async {
-    final sure = await AppConfirmDialog.show(
-      context,
-      title: tr('Видалити дані з хмари?', 'Delete cloud data?'),
-      message: tr(
-        'План, звички й задачі зникнуть із сервера назавжди. На ваших пристроях усе лишиться. Синхронізація вимкнеться, доки ви не ввійдете знову.',
-        'Your plan, habits and tasks will be removed from the server for good. Everything stays on your devices. Sync turns off until you sign in again.',
-      ),
-      confirmLabel: tr('Видалити', 'Delete'),
-    );
-    if (!sure || !mounted) return;
+    if (_wiping) return;
     setState(() => _wiping = true);
-    final err = await CloudAuthService().deleteCloudData();
-    if (!mounted) return;
-    setState(() => _wiping = false);
-    if (err != null) {
-      AppToast.showError(context, err);
-    } else {
-      AppToast.showSuccess(
-          context, tr('Дані з хмари видалено', 'Cloud data deleted'));
+    try {
+      final sure = await AppConfirmDialog.show(
+        context,
+        title: tr('Видалити дані з хмари?', 'Delete cloud data?'),
+        message: tr(
+          'План, звички й задачі зникнуть із сервера назавжди. На ваших пристроях усе лишиться. Синхронізація вимкнеться, доки ви не ввійдете знову.',
+          'Your plan, habits and tasks will be removed from the server for good. Everything stays on your devices. Sync turns off until you sign in again.',
+        ),
+        confirmLabel: tr('Видалити', 'Delete'),
+      );
+      if (!sure || !mounted) return;
+      final err = await CloudAuthService().deleteCloudData();
+      if (!mounted) return;
+      if (err != null) {
+        AppToast.showError(context, err);
+      } else {
+        AppToast.showSuccess(
+            context, tr('Дані з хмари видалено', 'Cloud data deleted'));
+      }
+    } finally {
+      if (mounted) setState(() => _wiping = false);
     }
   }
 
@@ -373,13 +381,14 @@ class _BackupWindowState extends State<BackupWindow> {
                 return;
               }
               widget.beforeReplace();
-              final bool ok;
+              final BackupRestoreStatus status;
               try {
-                ok = await AppDataService().restoreFullBackupJson(text);
+                status =
+                    await AppDataService().restoreFullBackupJsonDetailed(text);
               } finally {
                 restoring = false;
               }
-              if (ok) {
+              if (status == BackupRestoreStatus.ok) {
                 await widget.afterReplace();
                 if (ctx.mounted) Navigator.pop(ctx);
                 if (mounted) {
@@ -388,14 +397,27 @@ class _BackupWindowState extends State<BackupWindow> {
                     tr('Усі дані відновлено.', 'All data restored.'),
                   );
                 }
-              } else {
-                if (mounted) {
-                  AppToast.showError(
-                    context,
-                    tr('Помилка формату JSON бекапу!',
-                        'Invalid JSON backup format!'),
-                  );
-                }
+              } else if (mounted) {
+                final msg = switch (status) {
+                  BackupRestoreStatus.invalidFormat => tr(
+                      'Помилка формату JSON бекапу!',
+                      'Invalid JSON backup format!',
+                    ),
+                  BackupRestoreStatus.tooLarge => tr(
+                      'Файл завеликий для резервної копії',
+                      'The file is too large for a backup',
+                    ),
+                  BackupRestoreStatus.storageErrorRolledBack => tr(
+                      'Помилка збереження під час відновлення. Попередні дані повернуто.',
+                      'Storage error during restore. Previous data was restored.',
+                    ),
+                  BackupRestoreStatus.storageErrorRollbackFailed => tr(
+                      'Критична помилка збереження: не вдалося відновити попередні дані. Спробуйте іншу копію або хмарну синхронізацію.',
+                      'Critical storage error: could not roll back previous data. Try another backup or cloud sync.',
+                    ),
+                  BackupRestoreStatus.ok => '',
+                };
+                AppToast.showError(context, msg);
               }
             },
           ),
@@ -469,6 +491,7 @@ class _BackupWindowState extends State<BackupWindow> {
                 if (!ctx.mounted) return;
                 controller.text = text;
               } catch (e) {
+                ErrorLog.note('BACKUP FILE PICK', e);
                 if (mounted) {
                   AppToast.showError(
                     context,

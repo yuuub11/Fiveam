@@ -156,7 +156,7 @@ try {
   $setup = $null
   if ($iscc) {
     Invoke-Checked 'Inno Setup' {
-      & $iscc "/DAppVersion=$Version" "/DOutputDir=$outFull" (Join-Path $root 'windows\installer.iss')
+      & $iscc "/DAppVersion=$Version" '/DArch=x64' "/DOutputDir=$outFull" (Join-Path $root 'windows\installer.iss')
     }
     $setup = Join-Path $outFull "Fiveam-v$Version-windows-x64-setup.exe"
   } else {

@@ -63,13 +63,26 @@ class _AiWindowState extends State<AiWindow> {
 
   Future<void> _saveKey(String key) async {
     widget.cancelKeySave();
-    final keep = GeminiVoiceService.modelsFor(key)
-        .contains(_settings.customAiModel);
-    await _settingsService.saveSettings(_settings.copyWith(
-      geminiApiKey: key,
-      customAiModel: keep ? _settings.customAiModel : null,
-    ));
+    final ok = await _settingsService.updateSettings((current) {
+      final keep =
+          GeminiVoiceService.modelsFor(key).contains(current.customAiModel);
+      return current.copyWith(
+        geminiApiKey: key,
+        customAiModel: keep ? current.customAiModel : null,
+      );
+    });
     if (!mounted) return;
+    if (!ok) {
+      setState(() => _editing = true);
+      AppToast.showError(
+        context,
+        tr(
+          'Не вдалося зберегти ключ у сховищі пристрою',
+          'Could not save the key in device storage',
+        ),
+      );
+      return;
+    }
     setState(() => _editing = false);
     AppToast.showSuccess(context, tr('Ключ збережено', 'Key saved'));
   }

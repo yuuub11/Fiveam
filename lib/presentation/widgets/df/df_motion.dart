@@ -230,6 +230,7 @@ class DfSwipeDone extends StatefulWidget {
   final Widget child;
 
   final double radius;
+  final int resetToken;
   const DfSwipeDone({
     super.key,
     required this.itemKey,
@@ -238,6 +239,7 @@ class DfSwipeDone extends StatefulWidget {
     required this.child,
     this.color,
     this.radius = AppTheme.rCard,
+    this.resetToken = 0,
   });
 
   @override
@@ -318,7 +320,9 @@ class _DfSwipeDoneState extends State<DfSwipeDone> {
   @override
   void didUpdateWidget(DfSwipeDone old) {
     super.didUpdateWidget(old);
-    if (_dismissed && !old.enabled && widget.enabled) {
+    if (_dismissed &&
+        ((!old.enabled && widget.enabled) ||
+            widget.resetToken != old.resetToken)) {
       _dismissed = false;
       _moved.value = false;
     }

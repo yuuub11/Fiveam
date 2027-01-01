@@ -1,5 +1,32 @@
 import '../localization/app_strings.dart';
 
+const Set<String> _safeLessonSchemes = {'http', 'https', 'zoommtg', 'zoomus'};
+final RegExp _controlOrSpaceRe = RegExp(r'[\x00-\x20\x7F]');
+final RegExp _schemePrefixRe = RegExp(r'^[A-Za-z][A-Za-z0-9+.-]*:');
+final RegExp _hostWithPortRe =
+    RegExp(r'^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+:\d+(?:[/?#]|$)');
+
+Uri? parseSafeLessonLink(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty || _controlOrSpaceRe.hasMatch(trimmed)) return null;
+  if (trimmed.contains('://')) {
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null ||
+        !_safeLessonSchemes.contains(uri.scheme.toLowerCase()) ||
+        uri.host.isEmpty) {
+      return null;
+    }
+    return uri;
+  }
+  if (trimmed.startsWith('/') || trimmed.startsWith(r'\')) return null;
+  if (_schemePrefixRe.hasMatch(trimmed) && !_hostWithPortRe.hasMatch(trimmed)) {
+    return null;
+  }
+  final uri = Uri.tryParse('https://$trimmed');
+  if (uri == null || uri.host.isEmpty) return null;
+  return uri;
+}
+
 class ZoomScopeHelper {
   static String formatKeyToLabel(String rawKey) {
     final key = rawKey.trim();

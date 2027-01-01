@@ -16,6 +16,24 @@ enum ReportTarget { file, clipboard, failed }
 
 class ObsidianSyncService {
   static final String _sep = kIsWeb ? '/' : Platform.pathSeparator;
+  static final RegExp _lineBreaks = RegExp(r'[\r\n]+');
+  static final RegExp _controlChars = RegExp(r'[\x00-\x1F\x7F]');
+  static final RegExp _windowsAbsPath = RegExp(r'^[A-Za-z]:[\\/]');
+
+  static String _oneLine(String text) =>
+      text.replaceAll(_lineBreaks, ' ').trim();
+
+  @visibleForTesting
+  static bool isSafeVaultPath(String rawPath) {
+    final trimmed = rawPath.trim();
+    if (trimmed.isEmpty || _controlChars.hasMatch(trimmed)) return false;
+    final segments = trimmed.split(RegExp(r'[\\/]'));
+    if (segments.any((s) => s == '..')) return false;
+    final isAbs = _windowsAbsPath.hasMatch(trimmed) ||
+        trimmed.startsWith(r'\\') ||
+        trimmed.startsWith('/');
+    return isAbs;
+  }
 
   String generateDailyReportMarkdown({
     required DateTime date,
@@ -53,7 +71,41 @@ class ObsidianSyncService {
       for (final s in dailySlots) {
         final checked = s.isDone ? 'x' : ' ';
         buffer.writeln(
-            '- [$checked] ${s.startTime}–${s.endTime} **${s.title}** (${s.category})');
+            '- [$checked] ${s.startTime}–${s.endTime} **${_oneLine(s.title)}** (${_oneLine(s.category)})');
+      }
+      buffer.writeln();
+    }
+
+    if (lessons.isNotEmpty) {
+      buffer.writeln('## 🎓 ${tr('Пари КПІ', 'KPI Classes')}');
+      for (final l in lessons) {
+        final start = l.time.length >= 5 ? l.time.substring(0, 5) : l.time;
+        final end =
+            l.endTime.length >= 5 ? l.endTime.substring(0, 5) : l.endTime;
+        final timeSpan = end.isNotEmpty ? '$start–$end' : start;
+        final type = _oneLine(l.type);
+        final name = _oneLine(l.name);
+        final room = _oneLine(l.location ?? '');
+        final details = [
+          if (type.isNotEmpty) type,
+          if (room.isNotEmpty) room,
+        ].join(', ');
+        buffer.writeln(details.isEmpty
+            ? '- $timeSpan **$name**'
+            : '- $timeSpan **$name** ($details)');
+      }
+      buffer.writeln();
+    }
+
+    final activeSubjectTasks =
+        tasks.where((t) => t.status != SubjectTaskStatus.completed).toList();
+    if (activeSubjectTasks.isNotEmpty) {
+      buffer.writeln(
+          '## 📚 ${tr('Завдання з предметів', 'Subject Assignments')}');
+      for (final t in activeSubjectTasks) {
+        final due = LogicalDateHelper.formatKey(t.dueDate);
+        buffer.writeln(
+            '- [ ] **${_oneLine(t.title)}** (${_oneLine(t.subjectName)} · $due)');
       }
       buffer.writeln();
     }
@@ -63,7 +115,8 @@ class ObsidianSyncService {
           '## ✅ ${tr('Щоденні та тижневі задачі', 'Daily & Weekly Tasks')}');
       for (final t in dailyTasks) {
         final checked = t.isCompleted ? 'x' : ' ';
-        buffer.writeln('- [$checked] **${t.title}** (${t.category})');
+        buffer.writeln(
+            '- [$checked] **${_oneLine(t.title)}** (${_oneLine(t.category)})');
       }
       buffer.writeln();
     }
@@ -74,7 +127,7 @@ class ObsidianSyncService {
     } else {
       for (final h in habits) {
         final checked = completedHabitIds.contains(h.id) ? 'x' : ' ';
-        buffer.writeln('- [$checked] ${h.title}');
+        buffer.writeln('- [$checked] ${_oneLine(h.title)}');
       }
     }
     buffer.writeln();
@@ -96,7 +149,7 @@ class ObsidianSyncService {
         '- **${tr('Сумарний час у фокусі', 'Total focus time')}**: $totalFocusMinutes ${AppStrings.minutesShort}');
     for (final s in completedSessions) {
       buffer.writeln(
-          '  - ${s.taskGoal} (${s.durationMinutes} ${AppStrings.minutesShort})');
+          '  - ${_oneLine(s.taskGoal)} (${s.durationMinutes} ${AppStrings.minutesShort})');
     }
     buffer.writeln();
 
@@ -135,6 +188,15 @@ class ObsidianSyncService {
       return (
         target: ReportTarget.failed,
         text: tr('Не вдалося скопіювати звіт', 'Could not copy the report'),
+      );
+    }
+
+    if (customVaultPath != null &&
+        customVaultPath.trim().isNotEmpty &&
+        !isSafeVaultPath(customVaultPath)) {
+      return (
+        target: ReportTarget.failed,
+        text: tr('Некоректний шлях до сховища', 'Invalid vault path'),
       );
     }
 
@@ -288,12 +350,18 @@ class ObsidianSyncService {
     }
   }
 
+  @visibleForTesting
+  static String? mergeJournal(String old, String report) =>
+      _mergeJournal(old, report);
+
   static String? _mergeJournal(String old, String report) {
     if (!old.contains('day_start_boundary:')) return null;
     final heading = RegExp('^$_journalMark', multiLine: true);
-    final from = heading.firstMatch(old)?.start;
-    final to = heading.firstMatch(report)?.start;
-    if (from == null || to == null) return null;
+    final oldMatches = heading.allMatches(old).toList();
+    final reportMatches = heading.allMatches(report).toList();
+    if (oldMatches.isEmpty || reportMatches.isEmpty) return null;
+    final from = oldMatches.last.start;
+    final to = reportMatches.last.start;
     return report.substring(0, to) + old.substring(from);
   }
 }

@@ -52,6 +52,17 @@ class FeedbackService {
   @visibleForTesting
   static bool? windowsLimitForTest;
 
+  static String _safePrefix(String text, int maxUnits) {
+    if (maxUnits <= 0) return '';
+    if (maxUnits >= text.length) return text;
+    var end = maxUnits;
+    final lastUnit = text.codeUnitAt(end - 1);
+    if (lastUnit >= 0xD800 && lastUnit <= 0xDBFF) {
+      end--;
+    }
+    return text.substring(0, end);
+  }
+
   static Uri _mail(String subject, String body, String tail) {
     String build(String b) => 'mailto:$email?subject=${Uri.encodeComponent(subject)}'
         '&body=${Uri.encodeComponent(b)}';
@@ -66,12 +77,12 @@ class FeedbackService {
       var keep = body.length;
       while (keep > 0 && url.length > windowsMaxUrl) {
         keep = (keep * 0.9).floor();
-        url = build('${body.substring(0, keep)}…$tail');
+        url = build('${_safePrefix(body, keep)}…$tail');
       }
       var left = tail.length;
       while (left > 0 && url.length > windowsMaxUrl) {
         left = (left * 0.9).floor();
-        url = build('…${tail.substring(0, left)}');
+        url = build('…${_safePrefix(tail, left)}');
       }
     }
     return Uri.parse(url);
@@ -87,7 +98,7 @@ class FeedbackService {
     String? platform,
   }) {
     var body = text.trim();
-    if (body.length > maxLength) body = body.substring(0, maxLength);
+    if (body.length > maxLength) body = _safePrefix(body, maxLength);
     if (kind == 'rating') {
       final r = (rating ?? 0).clamp(1, maxRating);
       final head = 'Rating: $r/$maxRating';

@@ -389,7 +389,7 @@ class KpiScheduleService extends ChangeNotifier {
       }
       throw const FormatException('the page has no expected data');
     } catch (e, st) {
-      ErrorLog.note('KPI SITE PAGE', '$address: $e', st);
+      ErrorLog.note('KPI SITE PAGE', e, st);
       return null;
     }
   }

@@ -55,12 +55,22 @@ class SyncService implements SyncPort {
 
   static final ValueNotifier<String?> lastError = ValueNotifier(null);
   String _activePairKey = '';
+  int _sessionEpoch = 0;
+  bool _wipePaused = false;
+  bool _restorePaused = false;
+
+  @visibleForTesting
+  int get sessionEpochForTest => _sessionEpoch;
 
   bool get isConfigured =>
       _isInitialized &&
       _supabase != null &&
       _activePairKey.trim().isNotEmpty &&
-      !UpdateService().syncBlocked.value;
+      !UpdateService().syncBlocked.value &&
+      !_wipePaused;
+
+  static String _redactId(String id) =>
+      id.length <= 4 ? '***' : '${id.substring(0, 4)}***';
 
   static const Duration _requestTimeout = Duration(seconds: 20);
 
@@ -156,6 +166,7 @@ class SyncService implements SyncPort {
     }
   }
   Future<void>? _tombLoad;
+  Future<void>? _tombSavePending;
 
   Future<void> _loadTombstones() => _tombLoad ??= () async {
     try {
@@ -366,17 +377,26 @@ class SyncService implements SyncPort {
   Future<bool> _clearIfAccountChanged(String userId, [String? email]) async {
     final p = await SharedPreferences.getInstance();
     final last = p.getString(_lastUserKey) ?? '';
-    if (last.isNotEmpty && last != userId) {
+    final lastEmail = (p.getString(_lastEmailKey) ?? '').trim().toLowerCase();
+    final nextEmail = (email ?? '').trim().toLowerCase();
+    final accountChanged =
+        (last.isNotEmpty && last != userId) ||
+        (last.isEmpty &&
+            lastEmail.isNotEmpty &&
+            nextEmail.isNotEmpty &&
+            lastEmail != nextEmail);
+    if (accountChanged) {
+      _sessionEpoch++;
+      final backupId = last.isNotEmpty ? last : lastEmail;
       _log('[SYNC] Account changed: clearing local data of the previous one');
       if (!await AccountSwitch.backupAndClearLocal(
         p,
-        accountBackupKey(last),
+        accountBackupKey(backupId),
         _log,
       )) {
         return false;
       }
-      await p.setString(
-          _backupOwnerKey, '$last|${p.getString(_lastEmailKey) ?? ''}');
+      await p.setString(_backupOwnerKey, '$backupId|$lastEmail');
       await p.setInt(_backupAtKey, DateTime.now().millisecondsSinceEpoch);
       _tombstones.clear();
       _recreatedAt.clear();
@@ -404,16 +424,18 @@ class SyncService implements SyncPort {
       CloudKvService.deepWorkChanged.value++;
     }
     await p.setString(_lastUserKey, userId);
-    if (email != null) await p.setString(_lastEmailKey, email.toLowerCase());
+    if (nextEmail.isNotEmpty) await p.setString(_lastEmailKey, nextEmail);
     await p.remove(AccountSwitch.pendingKey);
     return true;
   }
 
   Future<void> forgetDeletedAccount({bool dropCopy = false}) async {
+    _sessionEpoch++;
+    _wipePaused = false;
     final p = await SharedPreferences.getInstance();
     final last = p.getString(_lastUserKey) ?? '';
     final owner = (p.getString(_backupOwnerKey) ?? '').split('|');
-    final email = p.getString(_lastEmailKey) ?? '';
+    final email = (p.getString(_lastEmailKey) ?? '').trim().toLowerCase();
     final sameEmail = owner.length == 2 && email.isNotEmpty && owner[1] == email;
     if (dropCopy && last.isNotEmpty) {
       await RecordStore.writeText(accountBackupKey(last), null);
@@ -423,7 +445,11 @@ class SyncService implements SyncPort {
       if (sameEmail || owner[0] == last) await p.remove(_backupOwnerKey);
     }
     await p.remove(_lastUserKey);
-    await p.remove(_lastEmailKey);
+    if (email.isNotEmpty) {
+      await p.setString(_lastEmailKey, email);
+    } else {
+      await p.remove(_lastEmailKey);
+    }
     await p.remove(AccountSwitch.pendingKey);
     await _loadTombstones();
     await _loadDayOps();
@@ -583,6 +609,8 @@ class SyncService implements SyncPort {
         if (id.isEmpty || (id == _activePairKey && _isInitialized)) return;
         if (await initialize(pull: false)) unawaited(syncAll());
       } else if (state.event == AuthChangeEvent.signedOut) {
+        _sessionEpoch++;
+        _wipePaused = false;
         _retryTimer?.cancel();
         _retryTimer = null;
         _incomingFlush?.cancel();
@@ -682,7 +710,7 @@ class SyncService implements SyncPort {
         _retryTimer?.cancel();
         _retryCount = 0;
         _isInitialized = true;
-        _log('[SYNC] Supabase initialized with pairKey: $_activePairKey');
+        _log('[SYNC] Supabase initialized (${_redactId(_activePairKey)})');
         subscribeToRemoteChanges();
         await _flushPendingDeletes();
         if (pull) unawaited(autoSync());
@@ -753,7 +781,7 @@ class SyncService implements SyncPort {
               unawaited(autoSync());
             }
           });
-      _log('[SYNC] Subscribed to realtime channel: $channelName');
+      _log('[SYNC] Subscribed to realtime channel');
     } catch (e) {
       ErrorLog.note('SYNC REALTIME', e);
     }
@@ -958,21 +986,40 @@ class SyncService implements SyncPort {
     );
   }
 
-  Future<void> _delete(String kind, String id) async {
-    final key = '$kind:$id';
-    _keyMutations[key] = (_keyMutations[key] ?? 0) + 1;
-    await _loadTombstones();
-    _echo.rememberDelete(key);
-    _noteSize(key, fits: true);
-    _tombstones[key] = ServerClock.now().millisecondsSinceEpoch;
-    _pendingUndeletes.remove(key);
-    _pendingDeletes.add(key);
-    _incoming[kind]?.remove(id);
-    _queueR2Delete(kind, id);
-    await _saveTombstones();
-    if (!isConfigured) return;
-    final owner = _activePairKey;
-    return _serial(key, () => _uploadDelete(kind, id, owner));
+  @visibleForTesting
+  Future<void> drainPendingWritesForTest() async {
+    while (_dayOpsPending != null || _tombSavePending != null) {
+      await _dayOpsPending;
+      await _tombSavePending;
+    }
+  }
+
+  Future<void> _delete(String kind, String id) {
+    final prev = _tombSavePending;
+    Future<void> run() async {
+      if (prev != null) await prev;
+      final key = '$kind:$id';
+      _keyMutations[key] = (_keyMutations[key] ?? 0) + 1;
+      await _loadTombstones();
+      _echo.rememberDelete(key);
+      _noteSize(key, fits: true);
+      _tombstones[key] = ServerClock.now().millisecondsSinceEpoch;
+      _pendingUndeletes.remove(key);
+      _pendingDeletes.add(key);
+      _incoming[kind]?.remove(id);
+      _queueR2Delete(kind, id);
+      await _saveTombstones();
+    }
+    late final Future<void> f;
+    f = run().whenComplete(() {
+      if (identical(_tombSavePending, f)) _tombSavePending = null;
+    });
+    _tombSavePending = f;
+    return f.then((_) async {
+      if (!isConfigured) return;
+      final owner = _activePairKey;
+      await _serial('$kind:$id', () => _uploadDelete(kind, id, owner));
+    });
   }
 
   Future<void> _deleteMany(String kind, Iterable<String> ids) async {
@@ -1220,6 +1267,7 @@ class SyncService implements SyncPort {
 
   final Map<String, bool> _dayOps = {};
   Future<void>? _dayOpsLoad;
+  Future<void>? _dayOpsPending;
 
   Future<void>? _dayFlush;
 
@@ -1338,8 +1386,13 @@ class SyncService implements SyncPort {
 
   @visibleForTesting
   void useClientForTest(SupabaseClient? client, String owner) {
+    final nextOwner = client == null ? '' : owner;
+    if (client == null || nextOwner != _activePairKey) {
+      _sessionEpoch++;
+    }
+    _wipePaused = false;
     _supabase = client;
-    _activePairKey = client == null ? '' : owner;
+    _activePairKey = nextOwner;
     _isInitialized = client != null;
     if (client == null) {
       _incomingFlush?.cancel();
@@ -1451,7 +1504,7 @@ class SyncService implements SyncPort {
   static const _unparsedKey = 'sync_unparsed_since_v1';
   static const _build = String.fromEnvironment(
     'FLUTTER_BUILD_NUMBER',
-    defaultValue: '0',
+    defaultValue: '1',
   );
 
   final Map<String, String> _unparsedSince = {};
@@ -1807,9 +1860,22 @@ class SyncService implements SyncPort {
         final r2Due = _lastR2PullAt == null ||
             now.difference(_lastR2PullAt!) >= _r2PullInterval;
         final archiveDirty = needsPullFromDigest(d, 'archive', 'archive');
-        final arch = archiveDirty
-            ? await pullArchive(pullR2: r2Due)
-            : (r2Due ? await pullR2Archive() : 0);
+        int arch;
+        var r2Ok = false;
+        if (archiveDirty) {
+          final res = await _pullArchiveWithR2(pullR2: r2Due);
+          arch = res.applied;
+          r2Ok = res.r2Ok;
+        } else if (r2Due) {
+          final res = await _pullR2ArchiveDetailed();
+          arch = res.applied;
+          r2Ok = res.ok;
+        } else {
+          arch = 0;
+        }
+        if (r2Due && r2Ok) {
+          _lastR2PullAt = now;
+        }
         return n + arch;
       }),
       slotsPulled,
@@ -1990,9 +2056,73 @@ class SyncService implements SyncPort {
 
   void _resumeLive() {
     _hidden = false;
-    if (!isConfigured) return;
+    if (!isConfigured || _restorePaused) return;
     if (_subscription == null) subscribeToRemoteChanges();
     CloudKvService().resumeLive();
+  }
+
+  Future<void> pauseForWipe() async {
+    _wipePaused = true;
+    _incomingFlush?.cancel();
+    _incomingFlush = null;
+    _incoming.clear();
+    final ch = _subscription;
+    _subscription = null;
+    if (ch != null) {
+      try {
+        await ch.unsubscribe();
+      } catch (e) {
+        ErrorLog.note('SYNC PAUSE WIPE', e);
+      }
+    }
+    final running = _syncAllRun;
+    if (running != null) {
+      try {
+        await running;
+      } catch (e, st) {
+        ErrorLog.note('SYNC PAUSE WIPE', e, st);
+      }
+    }
+  }
+
+  void resumeAfterWipe() {
+    _wipePaused = false;
+    if (isConfigured && !_hidden && !_restorePaused && _subscription == null) {
+      subscribeToRemoteChanges();
+    }
+  }
+
+  Future<T> runPausedForRestore<T>(Future<T> Function() action) async {
+    _restorePaused = true;
+    _incomingFlush?.cancel();
+    _incomingFlush = null;
+    _incoming.clear();
+    final ch = _subscription;
+    final wasSubscribed = ch != null;
+    _subscription = null;
+    if (ch != null) {
+      try {
+        await ch.unsubscribe();
+      } catch (e) {
+        ErrorLog.note('SYNC PAUSE RESTORE', e);
+      }
+    }
+    final running = _syncAllRun;
+    if (running != null) {
+      try {
+        await running;
+      } catch (e, st) {
+        ErrorLog.note('SYNC PAUSE RESTORE', e, st);
+      }
+    }
+    try {
+      return await action();
+    } finally {
+      _restorePaused = false;
+      if (wasSubscribed && isConfigured && !_hidden && _subscription == null) {
+        subscribeToRemoteChanges();
+      }
+    }
   }
 
   void _retryStart() {
@@ -2035,10 +2165,26 @@ class SyncService implements SyncPort {
 
   static const Duration _autoSyncGap = Duration(seconds: 20);
 
-  Future<Map<String, int>> syncAll() =>
-      _syncAllRun ??= _syncAllOnce().whenComplete(() => _syncAllRun = null);
+  Future<Map<String, int>> syncAll() {
+    final running = _syncAllRun;
+    if (running != null && _syncAllEpoch == _sessionEpoch) {
+      return running;
+    }
+    final epoch = _sessionEpoch;
+    late final Future<Map<String, int>> run;
+    run = _syncAllOnce().whenComplete(() {
+      if (identical(_syncAllRun, run)) {
+        _syncAllRun = null;
+        _syncAllEpoch = -1;
+      }
+    });
+    _syncAllRun = run;
+    _syncAllEpoch = epoch;
+    return run;
+  }
 
   Future<Map<String, int>>? _syncAllRun;
+  int _syncAllEpoch = -1;
 
   int _runErrors = 0;
 
@@ -2087,17 +2233,29 @@ class SyncService implements SyncPort {
         return none;
       }
     }
+    final owner = _activePairKey;
+    final epoch = _sessionEpoch;
+    bool stale() => epoch != _sessionEpoch || owner != _activePairKey;
+    if (owner.isEmpty) return none;
     try {
       await _loadSyncState();
+      if (stale()) return none;
       final digest = await _fetchSyncDigest();
+      if (stale()) return none;
       if (needsPullFromDigest(digest, 'deleted', 'tomb')) {
         await pullTombstones();
       }
+      if (stale()) return none;
       await _flushPendingDeletes();
+      if (stale()) return none;
       await _flushDayOps();
+      if (stale()) return none;
       final mergedLogs = await _mergeHabitYears();
+      if (stale()) return none;
       final pulled = await pullAll(digest: digest, tombstonesPulled: true);
+      if (stale()) return none;
       if (cloudLimit.value != null) await _checkQuota();
+      if (stale()) return none;
       final tasks = TasksStorageService();
       final habits = HabitsStorageService();
       final pushed = await Future.wait([
@@ -2126,7 +2284,9 @@ class SyncService implements SyncPort {
           ]),
         ),
       ]);
+      if (stale()) return none;
       await _saveSyncState();
+      if (stale()) return none;
       if (_queues.isEmpty && _keyMutations.length > 2000) {
         _keyMutations.clear();
       }
@@ -2137,6 +2297,7 @@ class SyncService implements SyncPort {
         'logs': pulled['logs']! + mergedLogs,
         'subjects': pulled['subjects']! + pushed[3],
       };
+      if (stale()) return none;
       _lastSyncFailed = _runErrors > 0;
       lastError.value = _runFailure?.text;
       _log('[SYNC ALL COMPLETE] $counts errors=$_runErrors');
@@ -2146,6 +2307,7 @@ class SyncService implements SyncPort {
       }
       return counts;
     } catch (e) {
+      if (stale()) return none;
       _lastSyncFailed = true;
       lastError.value = SyncFailure.of(e).text;
       ErrorLog.note('SYNC ALL', e);

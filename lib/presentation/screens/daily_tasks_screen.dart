@@ -1,7 +1,8 @@
 import '../../domain/models/google_calendar_event_item.dart';
 import '../../data/services/external_calendar_service.dart';
 import 'dart:math' as math;
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, visibleForTesting;
 import 'package:flutter/gestures.dart'
     show
         DelayedMultiDragGestureRecognizer,
@@ -38,6 +39,31 @@ import '../../core/utils/text_fold.dart';
 
 part 'plan/plan_models.dart';
 part 'plan/slot_editor.dart';
+
+@visibleForTesting
+List<GoogleCalendarEventItem> filterExternalCalendarEventsForLogicalDay(
+  DateTime day,
+  List<GoogleCalendarEventItem> sameDayEvents,
+  List<GoogleCalendarEventItem> nextDayEvents,
+) {
+  final seen = <String>{};
+  final out = <GoogleCalendarEventItem>[];
+  void take(List<GoogleCalendarEventItem> source) {
+    for (final e in source) {
+      if (e.isFromApp || e.isAllDay || e.start == null) continue;
+      if (!seen.add(e.id)) continue;
+      final logical = LogicalDateHelper.getLogicalDate(e.start!);
+      if (logical.year == day.year &&
+          logical.month == day.month &&
+          logical.day == day.day) {
+        out.add(e);
+      }
+    }
+  }
+  take(sameDayEvents);
+  take(nextDayEvents);
+  return out;
+}
 
 class DailyTasksScreen extends StatefulWidget {
   final VoidCallback onOpenVoice;
@@ -368,10 +394,23 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
   }
 
   bool get _swipeTasks => UiPrefsService().swipes(CompleteSection.tasks);
+  int _swipeRollbackToken = 0;
 
-  void _slotSwiped(_ScheduleSlotModel slot) {
+  Future<void> _slotSwiped(_ScheduleSlotModel slot) async {
+    final prev = slot.isDone;
     setState(() => slot.isDone = true);
-    _toggleSlotStore(slot);
+    final ok = await _toggleSlotStore(slot);
+    if (!ok && mounted) {
+      setState(() {
+        slot.isDone = prev;
+        _swipeRollbackToken++;
+      });
+      _loadFromTasksStorage();
+      AppToast.showError(
+        context,
+        tr('Не вдалося зберегти зміну', 'Could not save the change'),
+      );
+    }
   }
 
   static const _calPrefix = 'gcal_';
@@ -385,15 +424,25 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     if (!ui.calendarInPlan || svc.source == CalendarSource.none) return [];
     final day = DateTime.tryParse(dayKey);
     if (day == null) return [];
+    final nextDay = LogicalDateHelper.addDays(day, 1);
     final monthKey =
-        '${svc.source.name}|${svc.generation}|${day.year}-${day.month}';
+        '${svc.source.name}|${svc.generation}|${day.year}-${day.month}|${nextDay.year}-${nextDay.month}';
     if (_calMonthAsked != monthKey) {
       _calMonthAsked = monthKey;
-      WidgetsBinding.instance.addPostFrameCallback((_) => svc.ensureMonth(day));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        svc.ensureMonth(day);
+        if (nextDay.month != day.month || nextDay.year != day.year) {
+          svc.ensureMonth(nextDay);
+        }
+      });
     }
+    final events = filterExternalCalendarEventsForLogicalDay(
+      day,
+      svc.eventsOn(day),
+      svc.eventsOn(nextDay),
+    );
     final out = <_ScheduleSlotModel>[];
-    for (final e in svc.eventsOn(day)) {
-      if (e.isFromApp || e.isAllDay || e.start == null) continue;
+    for (final e in events) {
       final id = '$_calPrefix${e.id}';
       _calEvents[id] = e;
       final end = e.end ?? e.start!.add(const Duration(hours: 1));
@@ -417,15 +466,21 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
 
   bool _isCalendarRow(_ScheduleSlotModel s) => s.id.startsWith(_calPrefix);
 
-  Future<void> _toggleSlotStore(_ScheduleSlotModel slot) async {
-    if (_isCalendarRow(slot)) {
-      await ExternalCalendarService().toggleDone(
-        _loadedSlotsDate.isNotEmpty ? _loadedSlotsDate : _activeDate,
-        slot.id.substring(_calPrefix.length),
-      );
-      return;
+  Future<bool> _toggleSlotStore(_ScheduleSlotModel slot) async {
+    try {
+      if (_isCalendarRow(slot)) {
+        await ExternalCalendarService().toggleDone(
+          _loadedSlotsDate.isNotEmpty ? _loadedSlotsDate : _activeDate,
+          slot.id.substring(_calPrefix.length),
+        );
+        return true;
+      }
+      await TasksStorageService().toggleScheduleSlot(slot.id);
+      return true;
+    } catch (e) {
+      ErrorLog.note('DAILY TASKS: slot toggle not saved', e);
+      return false;
     }
-    await _saved(() => TasksStorageService().toggleScheduleSlot(slot.id));
   }
 
   void _taskSwiped(_DailyTaskViewModel task) {
@@ -455,6 +510,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
     } catch (e) {
       ErrorLog.note('DAILY TASKS: toggle not saved', e);
       if (mounted) {
+        setState(() => _swipeRollbackToken++);
         _loadFromTasksStorage();
         AppToast.showError(
             context, tr('Не вдалося зберегти зміну', 'Could not save the change'));
@@ -464,7 +520,8 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
 
   Future<void> _toggleSlotWithAnimation(_ScheduleSlotModel slot) async {
     if (_completingSlotIds.contains(slot.id)) return;
-    if (!slot.isDone) {
+    final prev = slot.isDone;
+    if (!prev) {
       setState(() => _completingSlotIds.add(slot.id));
       await Future.delayed(const Duration(milliseconds: 260));
       if (!mounted) {
@@ -476,12 +533,19 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
         _completingSlotIds.remove(slot.id);
         slot.isDone = true;
       });
-      await _toggleSlotStore(slot);
     } else {
       setState(() {
         slot.isDone = false;
       });
-      await _toggleSlotStore(slot);
+    }
+    final ok = await _toggleSlotStore(slot);
+    if (!ok && mounted) {
+      setState(() => slot.isDone = prev);
+      _loadFromTasksStorage();
+      AppToast.showError(
+        context,
+        tr('Не вдалося зберегти зміну', 'Could not save the change'),
+      );
     }
   }
 
@@ -1907,6 +1971,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
             itemBuilder: (_, s) => DfSwipeDone(
               itemKey: ValueKey('swipe_slot_${s.id}'),
               enabled: _swipePlan && !completed && !s.isDone,
+              resetToken: _swipeRollbackToken,
               onDone: () => _slotSwiped(s),
               child: _buildScheduleSlotCard(s),
             ),
@@ -2385,6 +2450,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
         itemBuilder: (_, t) => DfSwipeDone(
           itemKey: ValueKey('swipe_task_${t.id}'),
           enabled: _swipeTasks && !t.isCompleted,
+          resetToken: _swipeRollbackToken,
           onDone: () => _taskSwiped(t),
           child: DfCard(child: _buildTaskCard(t, todayDate)),
         ),
@@ -2445,6 +2511,7 @@ class _DailyTasksScreenState extends State<DailyTasksScreen>
                 child: DfSwipeDone(
                   itemKey: ValueKey('swipe_task_${t.id}'),
                   enabled: swipe && !t.isCompleted,
+                  resetToken: _swipeRollbackToken,
                   onDone: () => _taskSwiped(t),
                   child: DfCard(child: _buildTaskCard(t, todayDate)),
                 ),

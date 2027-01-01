@@ -43,10 +43,28 @@ class FakeBucket {
 let bucket;
 let env;
 globalThis.fetch = async (_url, init) => {
-  const uid = init.headers.Authorization.slice('Bearer '.length);
+  const token = init.headers.Authorization.slice('Bearer '.length);
+  let uid = token;
+  const parts = token.split('.');
+  if (parts.length === 3) {
+    try {
+      const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+      uid = typeof payload?.sub === 'string' ? payload.sub : '';
+    } catch {
+      uid = '';
+    }
+  }
   return uid.startsWith('u')
     ? new Response(JSON.stringify({ id: uid }))
     : new Response('', { status: 401 });
+};
+
+const makeJwt = (sub, iatSec) => {
+  const h = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+  const p = Buffer.from(
+    JSON.stringify({ sub, iat: iatSec, exp: Math.floor(Date.now() / 1000) + 3600 }),
+  ).toString('base64url');
+  return `${h}.${p}.sig`;
 };
 
 beforeEach(() => {
@@ -73,7 +91,10 @@ test('DELETE /account removes only the own archive, over all pages', async () =>
   await put('slot_2026-01', ['b'], 'u2');
   const res = await call('DELETE', '/account');
   assert.deepEqual(await res.json(), { deleted: 5 });
-  assert.deepEqual([...bucket.map.keys()], ['archives/u2/slot_2026-01.json.gz']);
+  assert.deepEqual([...bucket.map.keys()].sort(), [
+    'archives/u1/_wiped.json',
+    'archives/u2/slot_2026-01.json.gz',
+  ]);
 });
 
 test('DELETE /items removes the ids from every month of the kind', async () => {
@@ -114,4 +135,35 @@ test('no sign-in and bad bodies are refused', async () => {
   assert.equal((await call('DELETE', '/items', { kind: 'kv', ids: [] })).status, 400);
   const many = Array.from({ length: 1001 }, (_, i) => `${i}`);
   assert.equal((await call('DELETE', '/items', { kind: 'task', ids: many })).status, 413);
+});
+
+test('DELETE /account writes _wiped.json, rejects pre-wipe JWT, allows post-wipe JWT, and manifest ignores it', async () => {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const preWipeToken = makeJwt('u1', nowSec - 60);
+  const postWipeToken = makeJwt('u1', nowSec + 60);
+
+  assert.equal((await put('slot_2026-01', ['a'], preWipeToken)).status, 200);
+  const del = await call('DELETE', '/account', undefined, preWipeToken);
+  assert.equal(del.status, 200);
+  assert.ok(bucket.map.has('archives/u1/_wiped.json'));
+
+  const rejectedPut = await put('slot_2026-01', ['b'], preWipeToken);
+  assert.equal(rejectedPut.status, 401);
+  assert.deepEqual(await rejectedPut.json(), { error: 'session_invalidated' });
+
+  const rejectedDel = await call('DELETE', '/items', { kind: 'slot', ids: ['a'] }, preWipeToken);
+  assert.equal(rejectedDel.status, 401);
+  assert.deepEqual(await rejectedDel.json(), { error: 'session_invalidated' });
+
+  const manifestBefore = await call('GET', '/manifest', undefined, postWipeToken);
+  assert.equal(manifestBefore.status, 200);
+  assert.deepEqual(await manifestBefore.json(), { objects: [] });
+
+  const allowedPut = await put('slot_2026-02', ['c'], postWipeToken);
+  assert.equal(allowedPut.status, 200);
+
+  const manifestAfter = await call('GET', '/manifest', undefined, postWipeToken);
+  assert.equal(manifestAfter.status, 200);
+  const manifestBody = await manifestAfter.json();
+  assert.deepEqual(manifestBody.objects.map((o) => o.id), ['slot_2026-02']);
 });

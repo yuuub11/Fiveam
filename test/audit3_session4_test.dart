@@ -1,6 +1,6 @@
 import 'dart:async';
-import 'dart:ui' show Size;
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:daily_tracker_app/core/utils/pending_saves.dart';
@@ -64,6 +64,13 @@ void main() {
 
     test('without a key store the old place keeps the user signed in',
         () async {
+      const channel =
+          MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+          channel, (_) async => throw MissingPluginException());
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       SharedPreferences.setMockInitialValues(
           {'sb-abcd-auth-token': '{"s":1}'});
       final s = SecureSessionStorage('sb-abcd-auth-token');

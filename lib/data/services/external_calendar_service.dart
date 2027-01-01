@@ -236,6 +236,7 @@ class ExternalCalendarService extends ChangeNotifier {
   static Duration freshFor = const Duration(minutes: 5);
 
   Future<void> ensureMonth(DateTime anyDay, {bool force = false}) async {
+    if (!_doneLoaded) await loadDone();
     await _loadDiskCache();
     final m = DateTime(anyDay.year, anyDay.month, 1);
     final prev = DateTime(m.year, m.month - 1, 1);
@@ -710,7 +711,7 @@ class ExternalCalendarService extends ChangeNotifier {
         }
         if (!created && (res.statusCode < 200 || res.statusCode >= 300)) {
           if (kDebugMode) {
-            debugPrint('[EXTERNAL CALENDAR SAVE] $status ${res.body}');
+            debugPrint('[EXTERNAL CALENDAR SAVE] status=$status');
           }
           return tr('Google відповів помилкою $status',
               'Google returned error $status');

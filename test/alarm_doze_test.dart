@@ -17,6 +17,10 @@ void main() {
       sent = c;
       return true;
     });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
     AndroidAlarmManager.setTestOverrides(
         getCallbackHandle: (_) => CallbackHandle.fromRawHandle(1));
 
