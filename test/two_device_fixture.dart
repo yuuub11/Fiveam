@@ -13,6 +13,10 @@ import 'package:daily_tracker_app/data/services/tasks_storage_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+class _RlsDenied implements Exception {
+  const _RlsDenied();
+}
+
 class FakeCloud {
   FakeCloud._(this._http);
   final HttpServer _http;
@@ -22,7 +26,7 @@ class FakeCloud {
 
   int? failAfter;
   int requests = 0;
-  DateTime _last = DateTime.utc(2000);
+  DateTime _last = DateTime.utc(2030, 1, 1);
 
   static Future<FakeCloud> start() async {
     final c = FakeCloud._(await HttpServer.bind('127.0.0.1', 0));
@@ -34,24 +38,39 @@ class FakeCloud {
 
   Map<String, Map<String, dynamic>> table(String name) => tables[name] ??= {};
 
-  Set<String> ids(String name) =>
-      {for (final r in table('study_os_$name').values) '${r['id']}'};
+  Set<String> ids(String name, {String? userId}) => {
+        for (final r in table('study_os_$name').values)
+          if (userId == null || r['sync_user_id'] == userId) '${r['id']}',
+      };
 
   String _now() {
-    final t = DateTime.now().toUtc();
-    _last = t.isAfter(_last) ? t : _last.add(const Duration(microseconds: 1));
-    if (_last.microsecond == 0) {
-      _last = _last.add(const Duration(microseconds: 1));
-    }
+    _last = _last.add(const Duration(milliseconds: 1));
     return _last.toIso8601String();
   }
 
   static bool _deletedTable(String t) => t == 'study_os_deleted';
   static String _timeOf(String t) => _deletedTable(t) ? 'deleted_at' : 'updated_at';
 
-  void _write(String t, Map<String, dynamic> row) {
-    final key = _deletedTable(t) ? '${row['kind']}:${row['id']}' : '${row['id']}';
-    table(t)[key] = {...?table(t)[key], ...row, _timeOf(t): _now()};
+  void _write(String t, String userId, Map<String, dynamic> row) {
+    final claimed = row['sync_user_id'];
+    if (claimed != null && '$claimed' != userId) {
+      throw const _RlsDenied();
+    }
+    final key = _deletedTable(t)
+        ? '$userId:${row['kind']}:${row['id']}'
+        : '$userId:${row['id']}';
+    table(t)[key] = {
+      ...?table(t)[key],
+      ...row,
+      'sync_user_id': userId,
+      _timeOf(t): _now(),
+    };
+  }
+
+  static String _userIdOf(HttpRequest r) {
+    final raw = r.headers.value('x-test-user-id') ?? r.headers.value('apikey');
+    if (raw == null || raw.isEmpty || raw == 'anon') return 'user-1';
+    return raw;
   }
 
   Future<void> _answer(HttpRequest r) async {
@@ -70,10 +89,23 @@ class FakeCloud {
       out = {'message': 'down'};
     } else {
       if (left != null) failAfter = left - 1;
-      out = _run(r.method, r.uri, body.isEmpty ? null : jsonDecode(body));
-      if (out is List &&
-          '${r.headers['accept']}'.contains('vnd.pgrst.object')) {
-        out = out.first;
+      try {
+        out = _run(
+          r.method,
+          r.uri,
+          body.isEmpty ? null : jsonDecode(body),
+          _userIdOf(r),
+        );
+        if (out is List &&
+            '${r.headers['accept']}'.contains('vnd.pgrst.object')) {
+          out = out.first;
+        }
+      } on _RlsDenied {
+        code = 403;
+        out = {
+          'code': '42501',
+          'message': 'new row violates row-level security policy',
+        };
       }
     }
     r.response
@@ -83,9 +115,9 @@ class FakeCloud {
     await r.response.close();
   }
 
-  Object? _run(String method, Uri uri, Object? body) {
+  Object? _run(String method, Uri uri, Object? body, String userId) {
     final name = uri.pathSegments.last;
-    if (uri.path.contains('/rpc/')) return _rpc(name, body as Map? ?? {});
+    if (uri.path.contains('/rpc/')) return _rpc(name, body as Map? ?? {}, userId);
     final where = _filter(uri.queryParametersAll);
     switch (method) {
       case 'POST':
@@ -94,15 +126,25 @@ class FakeCloud {
             Map<String, dynamic>.from(x as Map),
         ];
         for (final x in rows) {
-          _write(name, x);
+          _write(name, userId, x);
         }
-        return rows.map((x) => {...x, 'updated_at': _last.toIso8601String()}).toList();
+        return rows
+            .map((x) => {
+                  ...x,
+                  'sync_user_id': userId,
+                  'updated_at': _last.toIso8601String(),
+                })
+            .toList();
       case 'DELETE':
-        table(name).removeWhere((_, x) => where(x));
+        table(name).removeWhere(
+            (_, x) => x['sync_user_id'] == userId && where(x));
         return [];
     }
     final time = _timeOf(name);
-    final rows = table(name).values.where(where).toList()
+    final rows = table(name)
+        .values
+        .where((x) => x['sync_user_id'] == userId && where(x))
+        .toList()
       ..sort((a, b) {
         for (final k in [time, 'id', 'kind']) {
           final c = '${a[k]}'.compareTo('${b[k]}');
@@ -172,10 +214,11 @@ class FakeCloud {
     return (r) => tests.every((f) => f(r));
   }
 
-  Object? _rpc(String name, Map p) {
+  Object? _rpc(String name, Map p, String userId) {
     String? newest(String t) {
       String? m;
       for (final r in table('study_os_$t').values) {
+        if (r['sync_user_id'] != userId) continue;
         final v = '${r[_timeOf('study_os_$t')]}';
         if (m == null || v.compareTo(m) > 0) m = v;
       }
@@ -183,16 +226,16 @@ class FakeCloud {
     }
 
     List<int> bitsOf(String habit, int year) {
-      final row = table('study_os_habit_years')['${habit}_y$year'];
+      final row = table('study_os_habit_years')['$userId:${habit}_y$year'];
       return row == null
           ? List.filled(46, 0)
           : [...base64Decode('${(row['data'] as Map)['bits']}')];
     }
 
     void save(String habit, int year, List<int> bits) =>
-        _write('study_os_habit_years', {
+        _write('study_os_habit_years', userId, {
           'id': '${habit}_y$year',
-          'sync_user_id': 'user-1',
+          'sync_user_id': userId,
           'data': {'habit_id': habit, 'year': year, 'bits': base64Encode(bits)},
         });
 
@@ -246,15 +289,20 @@ class FakeCloud {
 typedef _Job = ({Future<Object?> Function() run, SendPort reply});
 
 class Device {
-  Device._(this._isolate, this._port, this._cloud);
+  Device._(this._isolate, this._port, this._cloud, this.userId);
   final Isolate _isolate;
   final SendPort _port;
   final FakeCloud _cloud;
+  final String userId;
 
-  static Future<Device> start(FakeCloud cloud, DateTime now) async {
+  static Future<Device> start(
+    FakeCloud cloud,
+    DateTime now, {
+    String userId = 'user-1',
+  }) async {
     final ready = ReceivePort();
     final isolate = await Isolate.spawn(_main, ready.sendPort);
-    final d = Device._(isolate, await ready.first as SendPort, cloud);
+    final d = Device._(isolate, await ready.first as SendPort, cloud, userId);
     await d.clock(now);
     await d.online();
     return d;
@@ -287,12 +335,12 @@ class Device {
   Future<void> clock(DateTime now) =>
       on(() async => LogicalDateHelper.clock = () => now);
 
-  Future<void> online() => _connect(_cloud.port);
-  Future<void> _connect(int port) => on(() async {
+  Future<void> online() => _connect(_cloud.port, userId);
+  Future<void> _connect(int port, String owner) => on(() async {
         SyncService().useClientForTest(
-            SupabaseClient('http://127.0.0.1:$port', 'anon',
+            SupabaseClient('http://127.0.0.1:$port', owner,
                 authOptions: const AuthClientOptions(autoRefreshToken: false)),
-            'user-1');
+            owner);
         await TasksStorageService().init();
         await HabitsStorageService().init();
         await SubjectTasksService().init();

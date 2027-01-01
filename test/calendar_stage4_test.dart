@@ -138,6 +138,7 @@ void main() {
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
+    SettingsService().forgetCache();
     PhoneEventIds.shared.forgetForTest();
     phone = FakeGateway();
     DeviceCalendarGateway.instance = phone;

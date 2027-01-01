@@ -25,14 +25,14 @@ int _markedDays() => HabitsStorageService().allHabits.fold(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUpAll(() async {
+  setUp(() async {
     SharedPreferences.setMockInitialValues({});
     RecordStore.useInMemorySqliteForTest(true);
     LogicalDateHelper.clock = () => FiveYears.now;
     await FiveYears.seed();
     SyncService().resetTombstonesForTest();
   });
-  tearDownAll(() {
+  tearDown(() {
     RecordStore.useInMemorySqliteForTest(false);
     LogicalDateHelper.clock = DateTime.now;
   });

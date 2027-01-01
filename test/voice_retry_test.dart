@@ -36,11 +36,10 @@ void main() {
     });
 
     final messenger = t.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(
-        const MethodChannel('plugins.flutter.io/path_provider'),
-        (c) async => tmp.path);
-    messenger.setMockMethodCallHandler(
-        const MethodChannel('com.llfbandit.record/messages'), (c) async {
+    const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
+    const recordChannel = MethodChannel('com.llfbandit.record/messages');
+    messenger.setMockMethodCallHandler(pathChannel, (c) async => tmp.path);
+    messenger.setMockMethodCallHandler(recordChannel, (c) async {
       switch (c.method) {
         case 'create':
           final id = (c.arguments as Map)['recorderId'];
@@ -58,6 +57,10 @@ void main() {
           return {'current': -30.0, 'max': -10.0};
       }
       return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(pathChannel, null);
+      messenger.setMockMethodCallHandler(recordChannel, null);
     });
 
     var online = false;

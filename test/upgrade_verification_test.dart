@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:daily_tracker_app/core/localization/app_strings.dart';
+import 'package:daily_tracker_app/core/utils/logical_date_helper.dart';
 import 'package:daily_tracker_app/data/services/settings_service.dart';
 import 'package:daily_tracker_app/data/services/kpi_schedule_service.dart';
 import 'package:daily_tracker_app/domain/models/planner_entities.dart' show KpiLesson;
@@ -14,8 +15,14 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() async {
+    LogicalDateHelper.clock = () => DateTime(2026, 12, 28, 12);
     SharedPreferences.setMockInitialValues({});
+    SettingsService().forgetCache();
     await SettingsService().getSettings();
+  });
+
+  tearDown(() {
+    LogicalDateHelper.clock = DateTime.now;
   });
 
   group('1. Bilingual Localization (uk / en)', () {

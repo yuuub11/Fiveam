@@ -1,16 +1,27 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:daily_tracker_app/core/utils/logical_date_helper.dart';
+import 'package:daily_tracker_app/core/utils/server_clock.dart';
 import 'package:daily_tracker_app/data/services/app_data_service.dart';
 import 'package:daily_tracker_app/data/services/habits_storage_service.dart';
 import 'package:daily_tracker_app/data/services/subject_tasks_service.dart';
 import 'package:daily_tracker_app/data/services/sync_service.dart';
 import 'package:daily_tracker_app/data/services/tasks_storage_service.dart';
-import 'package:daily_tracker_app/core/utils/logical_date_helper.dart';
 import 'package:daily_tracker_app/domain/models/planner_entities.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'two_device_fixture.dart';
 
-TaskItem _task(String id, [String day = '2026-12-28']) => TaskItem(
-    id: id, title: 'Task $id', logicalDate: day, updatedAt: DateTime.now());
+final _baseTime = DateTime(2026, 12, 28, 12);
+
+TaskItem _task(String id, [String day = '2026-12-28', DateTime? updatedAt]) =>
+    TaskItem(
+      id: id,
+      title: 'Task $id',
+      logicalDate: day,
+      updatedAt: updatedAt ?? _baseTime,
+    );
 
 ScheduleSlotItem _slot(String id) => ScheduleSlotItem(
       id: id,
@@ -45,14 +56,63 @@ Future<String> Function() _work(String id) => () async {
       return day;
     };
 
+Future<(int, int, int)> Function() _rlsProbe(int port) => () async {
+      final httpClient = HttpClient();
+      try {
+        final readReq = await httpClient.getUrl(
+          Uri.parse(
+            'http://127.0.0.1:$port/rest/v1/study_os_tasks?sync_user_id=eq.user-1',
+          ),
+        );
+        readReq.headers.set('apikey', 'user-2');
+        final readRes = await readReq.close();
+        final readBody = jsonDecode(await utf8.decodeStream(readRes)) as List;
+
+        final spoofReq = await httpClient.postUrl(
+          Uri.parse('http://127.0.0.1:$port/rest/v1/study_os_tasks'),
+        );
+        spoofReq.headers.set('apikey', 'user-2');
+        spoofReq.headers.contentType = ContentType.json;
+        spoofReq.write(jsonEncode({
+          'id': 'shared_id',
+          'sync_user_id': 'user-1',
+          'data': {'id': 'shared_id', 'title': 'Hacked'},
+        }));
+        final spoofRes = await spoofReq.close();
+        await spoofRes.drain<void>();
+
+        final delReq = await httpClient.deleteUrl(
+          Uri.parse(
+            'http://127.0.0.1:$port/rest/v1/study_os_tasks?id=eq.shared_id',
+          ),
+        );
+        delReq.headers.set('apikey', 'user-2');
+        final delRes = await delReq.close();
+        await delRes.drain<void>();
+
+        return (readRes.statusCode, readBody.length, spoofRes.statusCode);
+      } finally {
+        httpClient.close(force: true);
+      }
+    };
+
+Future<void> _waitUntil(bool Function() ready) async {
+  final limit = Stopwatch()..start();
+  while (!ready() && limit.elapsed < const Duration(seconds: 3)) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+}
+
 void main() {
   late FakeCloud cloud;
   late Device a, b;
 
   setUp(() async {
     cloud = await FakeCloud.start();
-    final now = DateTime(2026, 12, 28, 12);
-    [a, b] = await Future.wait([Device.start(cloud, now), Device.start(cloud, now)]);
+    [a, b] = await Future.wait([
+      Device.start(cloud, _baseTime),
+      Device.start(cloud, _baseTime),
+    ]);
   });
   tearDown(() async {
     a.stop();
@@ -120,26 +180,29 @@ void main() {
     await a.offline();
     await b.offline();
     await a.on(() async {
+      ServerClock.resetForTest(const Duration(seconds: 10));
       final t = TasksStorageService();
       await t.addTask(_task('a'));
       await t.deleteTask('3');
       await t.updateScheduleSlot(t.slotById('p1')!.copyWith(title: 'From A'));
       await t.updateTask(t.allTasks
           .firstWhere((x) => x.id == '4')
-          .copyWith(title: 'Old A', updatedAt: DateTime.now()));
+          .copyWith(title: 'Old A', updatedAt: DateTime(2026, 12, 28, 12, 1)));
       await HabitsStorageService().toggleHabitCompletion('h',
           timestamp: DateTime(2026, 12, 27, 12));
+      ServerClock.resetForTest();
     });
-    await Future<void>.delayed(const Duration(milliseconds: 20));
     await b.on(() async {
+      ServerClock.resetForTest(const Duration(seconds: 20));
       final t = TasksStorageService();
       await t.addTask(_task('b'));
       await t.updateTask(t.allTasks
           .firstWhere((x) => x.id == '4')
-          .copyWith(title: 'New B', updatedAt: DateTime.now()));
+          .copyWith(title: 'New B', updatedAt: DateTime(2026, 12, 28, 12, 2)));
       final h = HabitsStorageService();
       await h.toggleHabitCompletion('h');
       await h.toggleHabitCompletion('h', timestamp: DateTime(2026, 12, 22, 12));
+      ServerClock.resetForTest();
     });
     await b.online();
     expect(await b.sync(), isTrue);
@@ -182,9 +245,10 @@ void main() {
     });
     await both();
     expect(cloud.ids('tasks'), {'1', '3', '4', 'later'});
-    expect(
-        await a.on(_restore(backup)), isTrue);
-    await a.on(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    expect(await a.on(_restore(backup)), isTrue);
+    await _waitUntil(
+      () => cloud.ids('tasks').contains('2') && !cloud.ids('deleted').contains('2'),
+    );
     await both();
     final s = await b.state();
     expect(s.where((x) => x.startsWith('task')), hasLength(5));
@@ -197,8 +261,7 @@ void main() {
     final backup =
         await a.on(() => AppDataService().exportFullBackupJson());
     await b.offline();
-    expect(
-        await b.on(_restore(backup)), isTrue);
+    expect(await b.on(_restore(backup)), isTrue);
     expect(await b.state(), await a.state());
   });
 
@@ -224,5 +287,56 @@ void main() {
         contains('2026-12-28,2026-12-29 2/2'));
     expect(
         await a.on(() async => SyncService().lastSyncFailed), isFalse);
+  });
+
+  test('two users are isolated by RLS and cannot read or overwrite each other',
+      () async {
+    final userB = await Device.start(cloud, _baseTime, userId: 'user-2');
+    addTearDown(userB.stop);
+
+    await a.on(() async {
+      await TasksStorageService().addTask(TaskItem(
+        id: 'shared_id',
+        title: 'Secret A',
+        logicalDate: '2026-12-28',
+        updatedAt: _baseTime,
+      ));
+      await HabitsStorageService().addHabit(_habit('h'));
+      await HabitsStorageService()
+          .toggleHabitCompletion('h', timestamp: _baseTime);
+    });
+    expect(await a.sync(), isTrue);
+
+    expect(await userB.sync(), isTrue);
+    expect(await userB.state(), isEmpty);
+
+    await userB.on(() async {
+      await TasksStorageService().addTask(TaskItem(
+        id: 'shared_id',
+        title: 'User B task',
+        logicalDate: '2026-12-28',
+        updatedAt: DateTime(2026, 12, 28, 13),
+      ));
+    });
+    expect(await userB.sync(), isTrue);
+    expect(await a.sync(), isTrue);
+
+    expect(
+      await a.state(),
+      contains('task shared_id Secret A 2026-12-28 false'),
+    );
+    expect(
+      await userB.state(),
+      equals(['task shared_id User B task 2026-12-28 false']),
+    );
+
+    expect(await userB.on(_rlsProbe(cloud.port)), (200, 0, 403));
+
+    expect(cloud.ids('tasks', userId: 'user-1'), {'shared_id'});
+    expect(await a.sync(), isTrue);
+    expect(
+      await a.state(),
+      contains('task shared_id Secret A 2026-12-28 false'),
+    );
   });
 }
