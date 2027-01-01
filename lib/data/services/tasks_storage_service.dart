@@ -1206,6 +1206,24 @@ class TasksStorageService extends ChangeNotifier {
     notifyListeners();
   }
 
+  List<ScheduleSlotItem> laterInSeries(String slotId) {
+    final slot = _slotsCache.where((s) => s.id == slotId).firstOrNull;
+    final series = slot?.seriesId;
+    if (slot == null || series == null) return const [];
+    return [
+      for (final s in _slotsCache)
+        if (s.seriesId == series &&
+            s.logicalDate.compareTo(slot.logicalDate) > 0)
+          s,
+    ];
+  }
+
+  Future<void> deleteScheduleSlots(List<String> slotIds) async {
+    for (final id in slotIds) {
+      await deleteScheduleSlot(id);
+    }
+  }
+
   Future<void> deleteScheduleSlot(String slotId) async {
     final slot = _slotsCache.firstWhere(
       (s) => s.id == slotId,
@@ -1329,7 +1347,44 @@ class TasksStorageService extends ChangeNotifier {
     return moved.length;
   }
 
-  Future<void> updateScheduleSlot(ScheduleSlotItem slot) async {
+  Future<void> updateScheduleSlot(
+    ScheduleSlotItem slot, {
+    bool following = false,
+  }) async {
+    final later =
+        following ? laterInSeries(slot.id) : const <ScheduleSlotItem>[];
+    await _updateScheduleSlot(slot);
+    await addScheduleSlots([for (final s in later) _likeFirst(slot, s)]);
+  }
+
+  static ScheduleSlotItem _likeFirst(
+    ScheduleSlotItem first,
+    ScheduleSlotItem later,
+  ) =>
+      ScheduleSlotItem(
+        id: later.id,
+        logicalDate: later.logicalDate,
+        isDone: later.isDone,
+        alarmId: later.alarmId,
+        linkedTaskId: later.linkedTaskId,
+        calendarEventId: later.calendarEventId,
+        startTime: first.startTime,
+        endTime: first.endTime,
+        title: first.title,
+        category: first.category,
+        iconCodePoint: first.iconCodePoint,
+        colorHex: first.colorHex,
+        alarmEnabled: first.alarmEnabled,
+        description: first.description,
+        location: first.location,
+        guests: first.guests,
+        addMeet: first.addMeet,
+        colorId: first.colorId,
+        seriesId: first.seriesId,
+        repeatDays: first.repeatDays,
+      );
+
+  Future<void> _updateScheduleSlot(ScheduleSlotItem slot) async {
     final idx = _slotsCache.indexWhere((s) => s.id == slot.id);
     if (idx != -1) {
       ScheduleSlotItem slotToUpdate = slot.copyWith(

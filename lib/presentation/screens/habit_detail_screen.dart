@@ -12,6 +12,8 @@ import '../widgets/study_os_svg_icons.dart';
 import '../widgets/habit_look.dart';
 import '../../core/localization/date_names.dart';
 import '../../core/utils/time_format.dart';
+import '../../core/utils/error_log.dart';
+import '../widgets/app_toast.dart';
 
 const _ukMonths = DateNames.ukMonths;
 const _enMonths = DateNames.enMonths;
@@ -410,8 +412,16 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
   }
 
   Future<void> _toggle(DateTime day) async {
-    await _store.toggleHabitCompletion(_h.id,
-        timestamp: LogicalDateHelper.getDayStartTime(day));
+    try {
+      await _store.toggleHabitCompletion(_h.id,
+          timestamp: LogicalDateHelper.getDayStartTime(day));
+    } catch (e) {
+      ErrorLog.note('HABIT DAY SAVE', e);
+      if (!mounted) return;
+      _reload();
+      AppToast.showError(context,
+          tr('Не вдалося зберегти зміну', 'Could not save the change'));
+    }
   }
 
   int _score(Set<String> keys) {
