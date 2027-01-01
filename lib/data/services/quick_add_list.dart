@@ -1,16 +1,22 @@
 import '../../core/utils/logical_date_helper.dart';
 import 'fast_ukrainian_voice_parser.dart';
 import 'parsed_voice_item.dart';
+import 'teacher_message.dart';
 import 'thing_numbers.dart';
 import 'voice_rules.dart';
 
 class QuickAddList {
-  QuickAddList._(this._groups);
+  QuickAddList._(this._groups) : _message = null;
+  QuickAddList._message(String this._message) : _groups = const [];
 
   final List<_Group> _groups;
+  final String? _message;
 
   static final _number = RegExp(r'^\s*(\d{1,2})[.)]\s*(?!\d)(?=\S)');
-  static final _bullet = RegExp(r'^\s*[-–—•*▪]\s+(?=\S)');
+  static const _action = r"(?=[\p{L}'’ʼ]{2,}(?:ти|тися|тись)(?!\p{L}))";
+  static final _bareNumber = RegExp('^\\s*(\\d{1,2})\\s+$_action', unicode: true);
+  static final _bullet = RegExp(r'^\s*(?:[-–—•*▪]\s+|[✅☑✔🔹🔸📌]\uFE0F?\s*)(?=\S)', unicode: true);
+  static final _keycap = RegExp('(\\d)\uFE0F?\u20E3\\s*');
   static final _emptyMark = RegExp(r'^\s*(?:\d{1,2}[.)]|[-–—•*▪])\s*$');
   static final _wordStart = RegExp(r'\p{L}', unicode: true);
   static final _digit = RegExp(r'\d');
@@ -32,8 +38,9 @@ class QuickAddList {
   );
 
   static QuickAddList? read(String text) {
-    final byLine = _lines(text);
-    final groups = byLine ?? _inline(text);
+    if (TeacherMessage.read(text, 'uk') != null) return QuickAddList._message(text);
+    final plain = text.replaceAllMapped(_keycap, (m) => '${m[1]}. ');
+    final groups = _lines(plain) ?? _inline(plain);
     if (groups == null) return null;
     return QuickAddList._(groups);
   }
@@ -48,8 +55,12 @@ class QuickAddList {
     if (marked < 2) return null;
     final groups = [_Group()];
     var loose = <String>[];
+    var last = 0;
     for (final line in lines) {
-      final number = _number.firstMatch(line);
+      var number = _number.firstMatch(line);
+      final bare = number == null ? _bareNumber.firstMatch(line) : null;
+      if (bare != null && last > 0 && int.parse(bare[1]!) == last + 1) number = bare;
+      if (number != null) last = int.parse(number[1]!);
       final mark = number ?? _bullet.firstMatch(line);
       if (mark == null) {
         loose.add(line);
@@ -94,7 +105,7 @@ class QuickAddList {
     final group = _Group()..header = head;
     var from = first.end;
     for (var n = 2; n < 100; n++) {
-      final next = RegExp('(?<=[\\s,;])$n[.)]\\s*(?=\\p{L})', unicode: true)
+      final next = RegExp('(?<=[\\s,;])$n(?:[.)]\\s*(?=\\p{L})|\\s+$_action)', unicode: true)
           .allMatches(flat, from)
           .firstOrNull;
       if (next == null) break;
@@ -130,9 +141,10 @@ class QuickAddList {
     return FastUkrainianVoiceParser.extractKpiSubject(line);
   }
 
-  List<GeminiParsedItem> parse(String uiLang) => [
-        for (final g in _groups) ...g.parse(uiLang),
-      ];
+  List<GeminiParsedItem> parse(String uiLang) => switch (_message) {
+        final text? => TeacherMessage.read(text, uiLang) ?? const [],
+        null => [for (final g in _groups) ...g.parse(uiLang)],
+      };
 
   List<GeminiParsedItem> check(List<GeminiParsedItem> ai, String uiLang) {
     final own = parse(uiLang);
@@ -143,7 +155,7 @@ class QuickAddList {
             ? own[i].copyWith(
                 title: FastUkrainianVoiceParser.localizeTitleForUi(
                     ai[i].title, uiLang),
-                description: ai[i].description,
+                description: _message == null ? ai[i].description : own[i].description,
                 priority: ai[i].priority,
               )
             : own[i],
@@ -156,7 +168,7 @@ class QuickAddList {
     List<String> of(String s) => [for (final m in _numbers.allMatches(s)) m[0]!];
     return ai.title.trim().isNotEmpty &&
         of('${ai.title} ${ai.description ?? ''}').join(' ') ==
-            of(own.title).join(' ');
+            of('${own.title} ${own.description ?? ''}').join(' ');
   }
 }
 
@@ -185,6 +197,35 @@ class _Group {
     return name[0].toUpperCase() + name.substring(1);
   }
 
+  static final _work = RegExp(
+    r'(?<!\p{L})(?:дз|лр|мкр|ргр|зкр|лаб\p{L}*|протокол\p{L}*)(?!\p{L})',
+    caseSensitive: false,
+    unicode: true,
+  );
+  static final _clock = RegExp(r'(?<!\p{L})(?:о|об|at)\s+\d|\d:\d\d', caseSensitive: false, unicode: true);
+
+  static bool _isWork(GeminiParsedItem item) =>
+      item.type == 'kpi_task' || _work.hasMatch(item.title);
+
+  static GeminiParsedItem _asWritten(
+      GeminiParsedItem item, String text, String? when, String uiLang) {
+    if (_when(text) != null || _clock.hasMatch(text) || item.type == 'habit') return item;
+    final title = text
+        .replaceAll(RegExp(r'[_\s]+'), ' ')
+        .replaceAll(RegExp(r'[\s.;,!]+$'), '');
+    final today = LogicalDateHelper.currentLogicalDate();
+    return item.copyWith(
+      type: 'kpi_task',
+      category: 'Study',
+      title: FastUkrainianVoiceParser.localizeTitleForUi(title, uiLang),
+      clearScheduledTime: true,
+      alarmRequired: false,
+      subjectName: item.subjectName ?? (uiLang == 'en' ? 'General (KPI)' : 'Загальне (КПІ)'),
+      logicalDate: when == null ? LogicalDateHelper.formatKey(today) : null,
+      deadline: when == null ? DateTime(today.year, today.month, today.day, 23, 59) : null,
+    );
+  }
+
   static String? _when(String line) {
     final text = FastUkrainianVoiceParser.canonical(line);
     return FastUkrainianVoiceParser.deadlineIn(
@@ -194,7 +235,8 @@ class _Group {
   }
 
   List<GeminiParsedItem> parse(String uiLang) {
-    final subject = header.isEmpty ? null : _subjectOf(header);
+    final subject = (header.isEmpty ? null : _subjectOf(header)) ??
+        (_study ? TeacherMessage.topicOf(items.join(' ')) : null);
     final when = header.isEmpty ? null : _when(header);
     final out = <GeminiParsedItem>[
       if (subject == null &&
@@ -228,7 +270,7 @@ class _Group {
                   : DateTime(day.year, day.month, day.day, 23, 59)),
         );
       }
-      out.add(item);
+      out.add(_isWork(item) ? _asWritten(item, text, when, uiLang) : item);
     }
     return out;
   }

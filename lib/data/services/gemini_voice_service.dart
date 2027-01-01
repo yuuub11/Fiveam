@@ -986,7 +986,10 @@ ${VoiceRules.promptRules(now: now)}''';
   }) {
     final uiLang = _resolveOutputLanguage(targetUiLang);
     final list = QuickAddList.read(originalTranscript);
-    if (list != null) return list.check(items, uiLang);
+    if (list != null) {
+      final checked = list.check(items, uiLang);
+      if (checked.isNotEmpty) return checked;
+    }
     final spoken = ThingNumbers.hide(originalTranscript).text;
     final allowHabits =
         FastUkrainianVoiceParser.hasExplicitHabitKeyword(originalTranscript) ||
