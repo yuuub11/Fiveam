@@ -1,3 +1,4 @@
+import '../../core/utils/logical_date_helper.dart';
 import '../../core/utils/stable_hash.dart';
 import '../../core/utils/time_format.dart';
 
@@ -135,10 +136,18 @@ class ScheduleSlotItem {
 
   static String normalizeTime(String? raw) => normalizeHhmm(raw);
 
-  factory ScheduleSlotItem.fromMap(Map<String, dynamic> map) =>
-      ScheduleSlotItem(
+  static final RegExp _logicalDatePattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+
+  factory ScheduleSlotItem.fromMap(Map<String, dynamic> map) {
+    final rawDate = map['logicalDate'];
+    if (rawDate is! String ||
+        !_logicalDatePattern.hasMatch(rawDate) ||
+        LogicalDateHelper.parseStrict(rawDate) == null) {
+      throw FormatException('Invalid logicalDate: $rawDate');
+    }
+    return ScheduleSlotItem(
         id: map['id'] as String,
-        logicalDate: map['logicalDate'] as String,
+        logicalDate: rawDate,
         startTime: normalizeTime(map['startTime'] as String?),
         endTime: normalizeTime(map['endTime'] as String?),
         title: map['title'] as String,
@@ -173,4 +182,5 @@ class ScheduleSlotItem {
               ]
             : const [],
       );
+  }
 }

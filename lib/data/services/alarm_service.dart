@@ -89,6 +89,29 @@ const maxPlannedAlarms = 450;
 @visibleForTesting
 ({bool kept, int? evicted}) reserveAlarmPlace(
     SharedPreferences prefs, int alarmId, int atMs) {
+  final result = _planAlarmSlot(prefs, alarmId, atMs);
+  if (!result.kept) return result;
+  if (result.evicted case final int far) {
+    unawaited(prefs.remove('alarm_at_$far'));
+  }
+  unawaited(prefs.setInt('alarm_at_$alarmId', atMs));
+  return result;
+}
+
+@visibleForTesting
+Future<({bool kept, int? evicted})> reserveAlarmPlaceAsync(
+    SharedPreferences prefs, int alarmId, int atMs) async {
+  final result = _planAlarmSlot(prefs, alarmId, atMs);
+  if (!result.kept) return result;
+  if (result.evicted case final int far) {
+    await prefs.remove('alarm_at_$far');
+  }
+  await prefs.setInt('alarm_at_$alarmId', atMs);
+  return result;
+}
+
+({bool kept, int? evicted}) _planAlarmSlot(
+    SharedPreferences prefs, int alarmId, int atMs) {
   var planned = 0;
   int? furthest;
   var furthestAt = 0;
@@ -104,12 +127,9 @@ const maxPlannedAlarms = 450;
     }
   }
   if (planned < maxPlannedAlarms || furthest == null) {
-    unawaited(prefs.setInt('alarm_at_$alarmId', atMs));
     return (kept: true, evicted: null);
   }
   if (atMs >= furthestAt) return (kept: false, evicted: null);
-  unawaited(prefs.remove('alarm_at_$furthest'));
-  unawaited(prefs.setInt('alarm_at_$alarmId', atMs));
   return (kept: true, evicted: furthest);
 }
 
@@ -686,6 +706,27 @@ class AlarmService {
     return 0;
   }
 
+  Future<void> _reserveChain = Future<void>.value();
+
+  @visibleForTesting
+  Future<({bool kept, int? evicted})> reserveAlarmPlaceSerializedForTest(
+          SharedPreferences prefs, int alarmId, int atMs) =>
+      _reserveSerialized(prefs, alarmId, atMs);
+
+  Future<({bool kept, int? evicted})> _reserveSerialized(
+      SharedPreferences prefs, int alarmId, int atMs) {
+    final prev = _reserveChain;
+    final completer = Completer<({bool kept, int? evicted})>();
+    _reserveChain = prev.then((_) async {
+      try {
+        completer.complete(await reserveAlarmPlaceAsync(prefs, alarmId, atMs));
+      } catch (e, st) {
+        completer.completeError(e, st);
+      }
+    });
+    return completer.future;
+  }
+
   Future<void> scheduleAlarm({
     required int alarmId,
     required String title,
@@ -758,7 +799,7 @@ class AlarmService {
       }
 
       if (existingAt == null) {
-        final place = reserveAlarmPlace(prefs, alarmId, targetMs);
+        final place = await _reserveSerialized(prefs, alarmId, targetMs);
         if (!place.kept) return;
         final evicted = place.evicted;
         if (evicted != null) await cancelAlarm(evicted);

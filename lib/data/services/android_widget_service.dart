@@ -291,8 +291,12 @@ class AndroidWidgetService {
     }
   }
 
-  void onOpenTarget(void Function(String target) handler) {
+  void onOpenTarget(void Function(String target)? handler) {
     if (!_android) return;
+    if (handler == null) {
+      _channel.setMethodCallHandler(null);
+      return;
+    }
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'openTarget' && call.arguments is String) {
         handler(call.arguments as String);

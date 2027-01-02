@@ -398,7 +398,7 @@ export default {
       for (const o of await listAll(env.ARCHIVE_BUCKET, `${prefix}${kind}_`)) {
         const res = await removeItems(env.ARCHIVE_BUCKET, o.key, ids);
         if (res.status === 'corrupt') {
-          console.error('unreadable archive month, delete skipped', o.key);
+          console.error('unreadable archive month, delete skipped', o.key.slice(prefix.length));
           corrupt++;
           continue;
         }

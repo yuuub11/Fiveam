@@ -653,12 +653,6 @@ begin
     if not found then
       raise exception 'account deleted' using errcode = '42501';
     end if;
-    if u.blocked and u.bytes + delta <= public.study_os_limit('account_bytes')
-       and (u.first_day = current_date or u.day_bytes + delta <= public.study_os_limit('day_bytes')) then
-      u.blocked := false;
-      u.strikes := 0;
-      delete from public.study_os_blocked where sync_user_id = uid;
-    end if;
     if u.blocked then
       reason := 'blocked';
     elsif u.bytes + delta > public.study_os_limit('account_bytes') then
@@ -1201,13 +1195,6 @@ begin
       max(case when key = 'strikes_to_block' then value end)
     into lim_account, lim_day, lim_db_full, lim_young_days, lim_big_account, lim_strikes
     from public.study_os_limits;
-    if u.blocked
-       and u.bytes + delta <= coalesce(lim_account, 20971520)
-       and (u.first_day = current_date or u.day_bytes + delta <= coalesce(lim_day, 5242880)) then
-      u.blocked := false;
-      u.strikes := 0;
-      delete from public.study_os_blocked where sync_user_id = uid;
-    end if;
     if u.blocked then reason := 'blocked';
     elsif u.bytes + delta > coalesce(lim_account, 20971520) then reason := 'account_bytes';
     elsif u.first_day <> current_date and u.day_bytes + delta > coalesce(lim_day, 5242880) then reason := 'day_bytes';

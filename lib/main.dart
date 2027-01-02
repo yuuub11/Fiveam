@@ -155,7 +155,9 @@ void main() async {
         },
       );
     }
-    if (kDebugMode) await ShowcaseDataSeeder.seedIfEmpty();
+    if (kDebugMode && const bool.fromEnvironment('SEED_SHOWCASE')) {
+      await ShowcaseDataSeeder.seedIfEmpty();
+    }
   } catch (e) {
     ErrorLog.note('STORAGE INIT', e);
   }
@@ -211,19 +213,6 @@ void main() async {
     });
   }
 
-  if (kIsWeb) {
-    Timer? extReloadDebounce;
-    RecordStore.externalChanges.addListener(() {
-      extReloadDebounce?.cancel();
-      extReloadDebounce = Timer(const Duration(milliseconds: 150), () {
-        background('RELOAD', SettingsService().reloadFromStorage());
-        background('RELOAD', TasksStorageService().reloadFromStorage());
-        background('RELOAD', HabitsStorageService().reloadFromStorage());
-        background('RELOAD', SubjectTasksService().init());
-        CloudKvService.deepWorkChanged.value++;
-      });
-    });
-  }
   if (AppConfig.hasSupabaseConfig) {
     unawaited(SyncService()
         .initialize(
@@ -409,6 +398,9 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
     HabitsStorageService.corruptionDetected.addListener(_onStorageCorruption);
     TasksStorageService.corruptionDetected.addListener(_onStorageCorruption);
     SyncService().cloudLimit.addListener(_onCloudLimit);
+    if (kIsWeb) {
+      RecordStore.externalChanges.addListener(_onExternalChanges);
+    }
     if (RecordStore.damagedDatabaseReplaced.value) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _tellDamagedDb());
     }
@@ -585,6 +577,22 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
       SettingsService().cachedSettings.resolvedNotificationLanguage;
 
   Timer? _dayTimer;
+  Timer? _extReloadDebounce;
+
+  void _onExternalChanges() {
+    _extReloadDebounce?.cancel();
+    _extReloadDebounce = Timer(const Duration(milliseconds: 150), () {
+      unawaited(SettingsService().reloadFromStorage().catchError(
+          (Object e) => ErrorLog.note('RELOAD', e)));
+      unawaited(TasksStorageService().reloadFromStorage().catchError(
+          (Object e) => ErrorLog.note('RELOAD', e)));
+      unawaited(HabitsStorageService().reloadFromStorage().catchError(
+          (Object e) => ErrorLog.note('RELOAD', e)));
+      unawaited(SubjectTasksService().init().catchError(
+          (Object e) => ErrorLog.note('RELOAD', e)));
+      CloudKvService.deepWorkChanged.value++;
+    });
+  }
 
   void _startDayTimer() {
     _dayTimer?.cancel();
@@ -641,6 +649,10 @@ class _DailyTrackerAppState extends State<DailyTrackerApp>
   @override
   void dispose() {
     _dayTimer?.cancel();
+    _extReloadDebounce?.cancel();
+    if (kIsWeb) {
+      RecordStore.externalChanges.removeListener(_onExternalChanges);
+    }
     WidgetsBinding.instance.removeObserver(this);
     SettingsService().removeListener(_onSettingsUpdate);
     AppTheme.accentOverride.removeListener(_onSettingsUpdate);
@@ -986,6 +998,9 @@ class _MainNavigationShellState extends State<MainNavigationShell>
     SettingsService().removeListener(_onStorageUpdate);
     UiPrefsService().removeListener(_onUiPrefs);
     AlarmService.openTab.removeListener(_onNotificationTap);
+    if (!kIsWeb && Platform.isAndroid) {
+      AndroidWidgetService().onOpenTarget(null);
+    }
     if (_isDeepWorkActive) _deepWorkActive = false;
     super.dispose();
   }
@@ -1117,7 +1132,8 @@ class _MainNavigationShellState extends State<MainNavigationShell>
                     math.Random().nextInt(AppTheme.habitPalette.length)]),
                 iconCodePoint: Icons.star_border.codePoint,
                 reminderEnabled: at != null,
-                repeatType: 'Weekly',
+                repeatType:
+                    (perWeek == 7 && days.length == 7) ? 'Daily' : 'Weekly',
                 frequency: perWeek,
                 activeDays: days,
                 frequencyLabel: perWeek == 7
