@@ -13,6 +13,17 @@ int? _parseInt(Object? v) =>
 String? _parseStr(Object? v) =>
     v is String ? v : (v is num || v is bool ? v.toString() : null);
 
+final RegExp _logicalDatePattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+
+String _requireLogicalDate(Object? v) {
+  if (v is! String ||
+      !_logicalDatePattern.hasMatch(v) ||
+      LogicalDateHelper.parseStrict(v) == null) {
+    throw FormatException('Invalid logical_date: $v');
+  }
+  return v;
+}
+
 class TaskItem {
   final String id;
   final String title;
@@ -112,7 +123,7 @@ class TaskItem {
       deadline: _parseDate(map['deadline']),
       durationMinutes: _parseInt(map['duration_minutes']) ?? 30,
       isCompleted: (map['is_completed'] == 1 || map['is_completed'] == true),
-      logicalDate: map['logical_date'] as String,
+      logicalDate: _requireLogicalDate(map['logical_date']),
       priority: switch (map['priority']) {
         'low' => PriorityLevel.low,
         'high' => PriorityLevel.high,

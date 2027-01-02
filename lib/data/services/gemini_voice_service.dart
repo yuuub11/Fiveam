@@ -464,6 +464,9 @@ class GeminiVoiceService {
     String mimeType = 'audio/m4a',
     String speechLanguage = 'auto',
   }) async {
+    if (!await AiConsent.isGiven(apiKey)) {
+      throw StateError('AI data consent not given');
+    }
     final detected = detectAudioFormat(audioBytes, fallbackMimeType: mimeType);
     if (_twoSteps) {
       return _transcribeAudioWithGroq(

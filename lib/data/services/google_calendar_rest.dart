@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import '../../core/utils/run_limited.dart';
 import 'device_calendar_gateway.dart' show EventRemovedByUser;
 import 'google_token_manager.dart';
+import 'settings_service.dart';
 import '../../core/utils/error_log.dart';
 
 class GoogleCalendarRest {
@@ -51,10 +52,19 @@ class GoogleCalendarRest {
         'Content-Type': 'application/json',
       };
 
-  static Uri _eventUri([String? id]) => Uri.parse(id == null
-      ? '$eventsBase/primary/events?conferenceDataVersion=1'
-      : '$eventsBase/primary/events/${Uri.encodeComponent(id)}'
-          '?conferenceDataVersion=1');
+  static String _resolvedCalendarId() {
+    final raw = (SettingsService().cachedSettings.googleCalendarId ?? '').trim();
+    if (raw.isEmpty || _digitsOnlyRe.hasMatch(raw)) return 'primary';
+    return raw;
+  }
+
+  static Uri _eventUri([String? id]) {
+    final cal = Uri.encodeComponent(_resolvedCalendarId());
+    return Uri.parse(id == null
+        ? '$eventsBase/$cal/events?conferenceDataVersion=1'
+        : '$eventsBase/$cal/events/${Uri.encodeComponent(id)}'
+            '?conferenceDataVersion=1');
+  }
 
   Future<String?> upsert({
     required String token,
@@ -156,7 +166,8 @@ class GoogleCalendarRest {
   }) async {
     try {
       final from = start.toUtc();
-      final uri = Uri.parse('$eventsBase/primary/events?singleEvents=true'
+      final cal = Uri.encodeComponent(_resolvedCalendarId());
+      final uri = Uri.parse('$eventsBase/$cal/events?singleEvents=true'
           '&timeMin=${from.toIso8601String()}'
           '&timeMax=${from.add(const Duration(minutes: 1)).toIso8601String()}'
           '&maxResults=50&fields=items(id,summary,start)');
@@ -193,7 +204,8 @@ class GoogleCalendarRest {
       var token = await _token();
       if (token == null || token.isEmpty) return -1;
       var refreshed = false;
-      final uri = Uri.parse('$eventsBase/primary/events'
+      final cal = Uri.encodeComponent(_resolvedCalendarId());
+      final uri = Uri.parse('$eventsBase/$cal/events'
           '?privateExtendedProperty=${Uri.encodeQueryComponent('fiveam=$tag')}'
           '&maxResults=250&fields=items(id)');
       var n = 0;
@@ -236,8 +248,9 @@ class GoogleCalendarRest {
   Future<bool> delete(String eventId, {String? token}) async {
     if (!isGoogleEventId(eventId)) return false;
     try {
+      final cal = Uri.encodeComponent(_resolvedCalendarId());
       final uri = Uri.parse(
-          '$eventsBase/primary/events/${Uri.encodeComponent(eventId.trim())}');
+          '$eventsBase/$cal/events/${Uri.encodeComponent(eventId.trim())}');
       var bearer = token ?? await _token();
       var refreshed = false;
       final waits = [1, 3];

@@ -1353,7 +1353,7 @@ class KpiScheduleService extends ChangeNotifier {
               .toString()
               .trim();
       final dateStr = (item['date'] ?? '').toString();
-      final parsedDate = DateTime.tryParse(dateStr);
+      final parsedDate = LogicalDateHelper.parseStrict(dateStr)?.toLocal();
       if (subject.isEmpty || parsedDate == null) continue;
       final id = (item['id'] ?? '$subject|$dateStr').toString();
       final explicitTime = (item['time'] ?? item['startTime'] ?? '')
